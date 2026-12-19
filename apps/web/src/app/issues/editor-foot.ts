@@ -31,15 +31,18 @@ const RESTORED = $localize`Restored what you were writing.`;
         </button>
         <button
           type="button"
-          appButton="accent"
+          [appButton]="tone()"
           size="md"
           [busy]="busy()"
           [unavailable]="blank() || length() > limit()"
           [busyLabel]="busyLabel()"
-          [attr.aria-keyshortcuts]="keys"
+          [attr.aria-keyshortcuts]="shortcut() ? keys : null"
           (click)="act.emit()"
         >
-          {{ action() }}<app-key-cap bare [key]="cap" />
+          {{ action() }}
+          @if (shortcut()) {
+            <app-key-cap bare [key]="cap" />
+          }
         </button>
       }
     </div>
@@ -101,6 +104,10 @@ export class EditorFoot {
   readonly blank = input(false);
   /** Close only. */
   readonly readOnly = input(false);
+  /** The action's look: accent, or ink where something else on the page is the one orange (a request's internal note beside Reply to customer). */
+  readonly tone = input<'accent' | 'ink'>('accent');
+  /** Ctrl/⌘+Enter acts: off for a reply to a customer, which is sent only by its button (Customer Service design). */
+  readonly shortcut = input(true);
   readonly act = output();
   readonly cancelled = output();
   protected readonly restoredText = RESTORED;

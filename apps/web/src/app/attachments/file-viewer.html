@@ -22,10 +22,12 @@
         <a appButton="ghost" size="md" [href]="download(file.id)" download
           ><app-file-glyph name="download" /><ng-container i18n>Download</ng-container></a
         >
-        <button type="button" appButton="ghost" size="md" (click)="files.copyLink(file)">
-          <app-icon name="link" /><ng-container i18n>Copy link</ng-container>
-        </button>
-        @if (file.mayDelete) {
+        @if (mayCopy) {
+          <button type="button" appButton="ghost" size="md" (click)="copy(file)">
+            <app-icon name="link" /><ng-container i18n>Copy link</ng-container>
+          </button>
+        }
+        @if (file.mayDelete && mayRemove) {
           <button type="button" appButton="ghost" size="md" class="delete" (click)="remove(file)">
             <app-file-glyph name="trash" /><ng-container i18n>Delete</ng-container>
           </button>

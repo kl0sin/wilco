@@ -66,6 +66,20 @@ export class ProjectsStore {
     });
   }
 
+  /** A project's Customer Service as its settings answered it: the list says so at once, and the sidebar's "Customer requests" with it, without a read (review I6). */
+  markService(key: string, on: boolean): void {
+    const answer = this.answer();
+    const projects = answer.projects;
+    if (!projects?.some((project) => project.key === key && !!project.customerService !== on))
+      return;
+    this.answer.set({
+      ...answer,
+      projects: projects.map((project) =>
+        project.key === key ? { ...project, customerService: on } : project,
+      ),
+    });
+  }
+
   /** Asks once per person: the top bar's switcher and project nav both need the list, and neither asks a second time. */
   ensure(): Promise<void> {
     const personId = this.personId();

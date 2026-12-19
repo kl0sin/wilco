@@ -42,6 +42,7 @@ async function render(
   const status = signal<SessionStatus>('signedOut');
   const store = {
     status,
+    customer: () => false,
     refresh: vi.fn(async () => status.set(options.refreshed ?? 'ready')),
   };
   const leave = vi.fn();

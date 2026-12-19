@@ -81,7 +81,11 @@ export class OrgSettingsPage {
       ? [{ label: $localize`Custom fields`, link: ['/settings', 'fields'] }]
       : []),
     ...(['Owner', 'Admin'].includes(this.session.role() ?? '')
-      ? [{ label: $localize`GitHub`, link: ['/settings', 'github'] }]
+      ? [
+          { label: $localize`GitHub`, link: ['/settings', 'github'] },
+          // Customer companies (Customer Service design, "Who manages what"): the organisation's Owners and Admins.
+          { label: $localize`Customers`, link: ['/settings', 'customers'] },
+        ]
       : []),
   ]);
 }

@@ -136,6 +136,8 @@ export class IssueEditor {
   readonly sending = signal(false);
   /** Escape closed the composer with a draft, which waits for Write a comment. */
   readonly composerKept = signal(false);
+  /** On a customer's request, what the composer writes (Customer Service design, "Words"): an internal note by default, or a reply the customer sees, on purpose. Each has its own draft, never carried across; back on the note after a send, a Cancel and on every visit. */
+  readonly composerMode = signal<'note' | 'reply'>('note');
   /** The id the composer's comment is sent with: made when it first opens, kept with the draft. */
   private composerId = '';
   /** Raised by every open and close of the composer and of an edit: an answer to a form that closed meanwhile writes nothing to the one opened since. */
@@ -159,6 +161,7 @@ export class IssueEditor {
   open(key: string, mayUpdate: () => boolean): Promise<void> {
     this.visit++;
     this.key = key;
+    this.composerMode.set('note');
     this.stopEditing();
     this.editingDescription.set(false);
     this.restoredDescription.set(false);
@@ -531,6 +534,29 @@ export class IssueEditor {
     if (person && !keep) dropDraft(person, this.composerKey());
     this.shutComposer();
     this.composerKept.set(false);
+    this.composerMode.set('note');
+    // The note's own draft, Escape-closed, still waits for Write a comment.
+    this.composerKept.set(!!this.keptComposer()?.closed);
+  }
+
+  /** Internal note or Reply to customer: what is written in one mode is kept as that mode's draft, and the other mode's own draft (or nothing) takes its place. */
+  setComposerMode(mode: 'note' | 'reply'): void {
+    if (mode === this.composerMode()) return;
+    const person = this.session.person()?.id;
+    if (this.composerOpen()) {
+      if (WRITTEN.test(this.composerDraft())) this.storeComposer();
+      else if (person) dropDraft(person, this.composerKey());
+    }
+    this.composerMode.set(mode);
+    const kept = this.keptComposer();
+    if (this.composerOpen()) {
+      const written = WRITTEN.test(kept?.markdown ?? '');
+      this.composerTurn++;
+      this.composerId = written ? kept!.id : newId();
+      this.composerDraft.set(written ? kept!.markdown : '');
+      this.composerRestored.set(written);
+      if (written && kept?.closed) this.storeComposer();
+    } else this.composerKept.set(!!kept?.closed && WRITTEN.test(kept.markdown));
   }
 
   /** Escape: the composer closes and its draft is kept, marked closed, so it waits for Write a comment. True when a draft was kept; a blank one is dropped. */
@@ -540,6 +566,14 @@ export class IssueEditor {
     const kept = WRITTEN.test(this.composerDraft()) && this.storeComposer(true);
     if (!kept && person) dropDraft(person, this.composerKey());
     this.shutComposer();
+    if (this.composerMode() === 'reply') {
+      // A reply closed by Escape waits as the reply's draft; the composer is back on the internal note, its own kept draft said.
+      this.composerMode.set('note');
+      this.composerKept.set(
+        WRITTEN.test(this.keptComposer()?.markdown ?? '') && !!this.keptComposer()?.closed,
+      );
+      return kept;
+    }
     this.composerKept.set(kept);
     return kept;
   }
@@ -559,7 +593,12 @@ export class IssueEditor {
     this.sending.set(true);
     try {
       const outcome = await this.settleComment(
-        this.store.addComment(clean(this.composerDraft()), this.composerId, attachments),
+        this.store.addComment(
+          clean(this.composerDraft()),
+          this.composerId,
+          attachments,
+          this.composerMode() === 'reply' ? 'public' : undefined,
+        ),
         visit,
       );
       // Cancelled meanwhile: its draft is already gone, and a composer opened since is not this one. Kept by Escape meanwhile and sent: it is no draft any more.
@@ -748,7 +787,7 @@ export class IssueEditor {
   }
 
   private composerKey(): string {
-    return `${this.key}#comment`;
+    return this.composerMode() === 'reply' ? `${this.key}#reply` : `${this.key}#comment`;
   }
 
   private editKey(): string {

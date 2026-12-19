@@ -1320,6 +1320,8 @@ describe('IssueStore', () => {
         ],
         [{ status: 413, body: '' }, 'too_large'],
         [refused(422, 'validation_failed'), 'not_saved'],
+        // A reply to a request that stopped taking them has words of its own (review minor 3).
+        [refused(422, 'not_a_request'), 'not_a_request'],
         [{ status: 500, body: '' }, 'not_saved'],
         ['offline', 'not_saved'],
       ] as const)(

@@ -1,7 +1,7 @@
 import { Component, input, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import type { ForYouItem, IssueListItem } from '@wilco/contracts';
+import type { ForYouItem, IssueListItem, RequestClock } from '@wilco/contracts';
 import { fyAct, fyItem, FY_PIOTR } from '../for-you/testing';
 import { FOOT_LINES } from '../session/for-you.client';
 import { NOW } from '../ui/format/now';
@@ -404,5 +404,31 @@ describe('rowSeed (issue preview plan, task 2b.1)', () => {
     });
     const epic = listItem(fleetIssue({ type: { ...issue.type, level: 'epic' } }));
     expect(rowSeed(epic, FLEET)).toBeNull();
+  });
+});
+
+describe('IssueRow: a request (Customer Service plan, Task 8)', () => {
+  const request = (clock: RequestClock | null) =>
+    ({
+      ...listItem(fleetIssue({ labels: ['fuel cards', 'reports'] })),
+      customer: { company: 'Northwind', state: 'team_replied', clock },
+    }) as IssueListItem;
+
+  it('leads the meta with the mark and the time; the link says them first', async () => {
+    const { el, description } = await render(
+      request({ kind: 'waiting', since: '2026-11-29T08:40:00.000Z' }),
+    );
+    const meta = el.querySelector('.meta')!;
+    expect([...meta.children].map((child) => child.className.split(' ')[0])).toEqual(['request']);
+    expect(meta.querySelector('app-request-time .full')?.textContent?.trim()).toMatch(
+      /^Waiting \d+ h$/,
+    );
+    expect(description()[0]).toMatch(/^Request of Northwind\. Waiting \d+ h\.$/);
+  });
+
+  it('says the state of a request with no time on the issue list', async () => {
+    const { el, description } = await render(request(null));
+    expect(el.querySelector('.meta .request-state')?.textContent?.trim()).toBe('Team replied');
+    expect(description()[0]).toBe('Request of Northwind. Team replied.');
   });
 });

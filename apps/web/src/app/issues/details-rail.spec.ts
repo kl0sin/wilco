@@ -186,6 +186,78 @@ describe('DetailsRail', () => {
     ]);
   });
 
+  it('draws a request’s customer as a customer and names who asked, the request and who sees it (review I3, I4)', async () => {
+    const lena = { id: '019aa0c0-0000-7000-8000-000000000911', name: 'Lena P.', image: null };
+    const marek = { id: '019aa0c0-0000-7000-8000-000000000912', name: 'Marek D.', image: null };
+    const request = {
+      number: 14,
+      kind: 'Something is broken',
+      state: 'with_team' as const,
+      requester: lena,
+      company: {
+        id: '019aa0c0-0000-7000-8000-000000000990',
+        name: 'Northwind Logistics',
+        mark: 'Northwind',
+      },
+      title: 'Gate 3 scanner offline',
+      message: 'Gate 3 scanner offline.',
+      emailed: [lena],
+      seenBy: [lena, marek],
+      files: [],
+      sentAt: '2026-12-17T09:20:00.000Z',
+      follows: null,
+      clock: null,
+      waitingSince: '2026-12-17T09:20:00.000Z',
+      firstReplyDueAt: null,
+      firstRepliedAt: null,
+      firstReplyMinutes: null,
+      firstReplyTargetMinutes: null,
+      solveDueAt: null,
+      solveMinutes: null,
+      solveTargetMinutes: null,
+      dayMinutes: 480,
+      live: true,
+    };
+    const { el, rows, fixture } = await render(
+      fleetIssue({
+        id: '019aa0c0-0000-7000-8000-000000000555',
+        key: 'FLT-14',
+        reporter: lena,
+        request,
+        customer: { company: 'Northwind', state: 'with_team', clock: null },
+      }),
+    );
+    const viewed = vi.fn();
+    fixture.componentInstance.viewedAs.subscribe(viewed);
+    // Right under Reporter, before Type and the project's fields (design review I2), with the kind its customer chose.
+    const terms = rows().map(([term]) => term);
+    expect(terms.slice(terms.indexOf('Reporter'), terms.indexOf('Reporter') + 5)).toEqual([
+      'Reporter',
+      'Requested by',
+      'Request',
+      'Who sees it',
+      'Type',
+    ]);
+    expect(rows()).toEqual(
+      expect.arrayContaining([
+        // The dashed face's initial, then the name.
+        ['Reporter', 'L Lena P.'],
+        ['Requested by', 'Lena P., Northwind Logistics'],
+        ['Request', '14 · Something is broken · Waiting for the team'],
+        ['Who sees it', 'Lena P. and Marek D.'],
+      ]),
+    );
+    // The customer's face, never a colleague's, in Reporter; Requested by names them, as screen 8 does.
+    expect(el.querySelectorAll('dd app-customer-face')).toHaveLength(1);
+    const link = [...el.querySelectorAll('a')].find((a) =>
+      a.textContent?.includes('View as customer'),
+    )!;
+    expect(link.getAttribute('target')).toBe('_blank');
+    link.addEventListener('click', (event) => event.preventDefault());
+    link.click();
+    expect(viewed).toHaveBeenCalledTimes(1);
+  });
+
   it('lists the rows in the mockup’s order with their values', async () => {
     const { el, rows } = await render();
     expect(rows()).toEqual([
@@ -278,6 +350,20 @@ describe('DetailsRail', () => {
         ['Piotr', 'true'],
       ],
       expect.stringContaining('Nobody matches “xyz”. Check the spelling.'),
+    ]);
+  });
+
+  it('offers you right after Unassigned, as the command menu’s Assign does (flow scan 2026-12-18)', async () => {
+    const { open } = await render(fleetIssue({ assignee: null }), {
+      people: [ANNA_REF, LONG, PIOTR],
+      me: PIOTR_ME,
+    });
+    await open('Assignee');
+    expect(options().map((option) => tidy(spoken(option)))).toEqual([
+      'Unassigned',
+      'Piotr',
+      'Anna K.',
+      LONG.name,
     ]);
   });
 
@@ -542,6 +628,14 @@ describe('DetailsRail', () => {
         ['Sprint', 'Sprint 14'],
         ['Size', 'Sprint', 'Parent'],
       ]);
+    });
+
+    it('names the ended sprint a done issue stays in, and an open one there shows in the backlog (flow scan 2026-12-18)', async () => {
+      const ended = { number: 1, name: 'Sprint 1' };
+      const doneThere = await render({ ...done, sprint: null, endedSprint: ended });
+      expect(sprintRow(doneThere.rows)).toEqual(['Sprint', 'Sprint 1 · ended']);
+      const reopened = await render(fleetIssue({ sprint: null, endedSprint: ended }));
+      expect(sprintRow(reopened.rows)).toEqual(['Sprint', 'Backlog']);
     });
 
     it('offers the Sprint row as plain text to a Viewer and for a done issue', async () => {
@@ -920,6 +1014,25 @@ describe('DetailsRail, on an idea', () => {
     options()[3]!.click();
     await fixture.whenStable();
     expect(released).toHaveBeenCalledWith(null);
+    // The same release is no change for a planned issue, but plans one that is in it by fact (release planning design: "a change too").
+    released.mockClear();
+    release.querySelector('button')!.click();
+    await fixture.whenStable();
+    options()[1]!.click();
+    await fixture.whenStable();
+    expect(released).not.toHaveBeenCalled();
+    fixture.componentRef.setInput('environments', {
+      ...DSP_247_WHERE,
+      release: { ...DSP_247_WHERE.release!, byFact: true },
+    });
+    await fixture.whenStable();
+    release.querySelector('button')!.click();
+    await fixture.whenStable();
+    options()[1]!.click();
+    await fixture.whenStable();
+    expect(released).toHaveBeenCalledWith('2.6');
+    fixture.componentRef.setInput('environments', DSP_247_WHERE);
+    await fixture.whenStable();
     const from = el.querySelector('.from-code')!;
     expect(tidy(from.querySelector('h3')?.textContent ?? '')).toBe('From the code');
     expect(tidy(from.querySelector('.say')?.textContent ?? '')).toBe(

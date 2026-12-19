@@ -174,3 +174,77 @@ for (const width of [1280, 390] as const)
     await second.getByRole('button', { name: 'Cancel' }).click();
     await expect(second).toBeHidden();
   });
+
+// The epic's branch (epic branch design, prototype H5): main's lane in ink and the epic's branch in its colour, both in the 40 px gutter at every width; no orange anywhere on it; a 60-character branch and a 120-character title wrap whole at 390 with nothing scrolling sideways.
+for (const width of [1440, 390] as const)
+  test(`the epic’s branch at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/styleguide/code');
+    const multi = page.locator('app-epic-branch-view.multi');
+    await multi.scrollIntoViewIfNeeded();
+    const gut = multi.locator('.srow .gut').first();
+    expect((await gut.boundingBox())?.width).toBe(40);
+    const ink = await style(page.locator('body'), 'color');
+    expect(await style(multi.locator('.srow .gut .lm').first(), 'border-left-color')).toBe(ink);
+    const violet = await multi.evaluate((node) => {
+      const probe = document.createElement('i');
+      probe.style.color = 'var(--epic-violet-ink)';
+      node.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+    expect(await style(multi.locator('.srow .gut .le').first(), 'border-left-color')).toBe(violet);
+    expect(await style(multi.locator('.bar .b'), 'background-color')).toBe(violet);
+    await expect(multi.locator('.legend')).toHaveText(['main', 'the epic’s branch']);
+    // Orange means only "something is about to happen": nothing on this page is.
+    const accent = await multi.evaluate((node) => {
+      const probe = document.createElement('i');
+      probe.style.color = 'var(--accent)';
+      node.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+    const colours = await page.locator('app-epic-branch-view *').evaluateAll((nodes) =>
+      nodes.flatMap((node) => {
+        const s = getComputedStyle(node);
+        return [s.color, s.backgroundColor, s.borderLeftColor];
+      }),
+    );
+    expect(colours).not.toContain(accent);
+    const long = page.locator('app-epic-branch-view.long');
+    await long.scrollIntoViewIfNeeded();
+    await expect(long.locator('.sum li').first()).toContainText(
+      'feature/dsp-180-driver-app-works-offline-in-tunnel-car-parks',
+    );
+    expect((await long.locator('.srow .gut').first().boundingBox())?.width).toBe(40);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+  });
+
+// The epic's Code card (epic branch design, "The epic page: one row"): one row, a real link to the branch's page, a line per repository; ⋯ "More for Code" with its one item in the empty head; nothing scrolls sideways at 390.
+for (const width of [1440, 390] as const)
+  test(`the epic’s Code card and its row at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/styleguide/code');
+    const row = page.locator('app-code-section.epic-row a.branch-row');
+    await row.scrollIntoViewIfNeeded();
+    await expect(row).toHaveAttribute('href', '/issues/DSP-180/branch');
+    await expect(row).toHaveAccessibleName(
+      /^The epic’s branch feature\/dsp-180-driver-app-offline Last into main: #158 /,
+    );
+    expect((await row.boundingBox())?.height).toBeGreaterThanOrEqual(48);
+    await expect(page.locator('app-code-section.epic-two .branch-line')).toHaveCount(2);
+    await expect(page.locator('app-code-section.epic-row button.more')).toHaveCount(0);
+    const more = page.locator('app-code-section.epic-menu .head.none button.more');
+    await expect(more).toHaveAccessibleName('More for Code');
+    await more.click();
+    await expect(page.getByRole('menuitem')).toHaveText(['Set the epic’s branch…']);
+    await page.keyboard.press('Escape');
+    await expect(more).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+  });

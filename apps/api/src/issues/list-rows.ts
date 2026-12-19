@@ -11,6 +11,7 @@ import {
 import { type Kysely, type SelectQueryBuilder, sql, type SqlBool } from 'kysely';
 import type { DB } from '../db/db.types.js';
 import { httpsImage } from '../people/https-image.js';
+import { markOf, requestLive } from '../service/request-reads.js';
 import { today } from './sprint-settle.js';
 
 // The read rule (epics design, "Reads"): a row's epic is its parent while that parent is live and of epic level, and only for a row of standard level, so a row that drifted out of the rule reads as no epic, never a wrong one. `parent_type.id` is set exactly when the row has an epic. Its key is the row's own project's (a parent is in the same project). Joined by `listRows` and `load`, and the epic filter's `none` reads it.
@@ -67,6 +68,22 @@ export const listRows = (db: Kysely<DB>) =>
     .innerJoin('status', 'status.id', 'issue.status_id')
     .leftJoin('user as assignee', 'assignee.id', 'issue.assignee_id')
     .leftJoin('sprint', (join) => join.onRef('sprint.id', '=', 'issue.sprint_id').on(openSprint))
+    // A customer's request carries its mark (Customer Service design, "Keeping requests in sight").
+    .leftJoin('service_request as req', 'req.issue_id', 'issue.id')
+    .leftJoin('customer_company as req_company', 'req_company.id', 'req.company_id')
+    .select([
+      sql<string | null>`coalesce(req_company.short_name, req_company.name)`.as('req_mark'),
+      requestLive.as('req_live'),
+      'req.created_at as req_created_at',
+      'req.waiting_since as req_waiting_since',
+      'req.first_reply_due_at as req_first_reply_due_at',
+      'req.first_reply_minutes as req_first_reply_minutes',
+      'req.solve_due_at as req_solve_due_at',
+      'req.solve_minutes as req_solve_minutes',
+      'req.clock as req_clock',
+      'issue.resolved_at as req_resolved_at',
+      'issue.resolution as req_resolution',
+    ])
     .select([
       'issue.id',
       'issue.number',
@@ -128,5 +145,6 @@ export function toListItem(row: ListRow, projectKey: string): IssueListItem {
       row.sprint_number === null || row.sprint_name === null
         ? null
         : { number: row.sprint_number, name: row.sprint_name },
+    customer: markOf(row),
   };
 }

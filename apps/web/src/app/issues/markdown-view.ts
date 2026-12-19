@@ -17,6 +17,8 @@ import { renderMarkdown } from './markdown';
 })
 export class MarkdownView {
   readonly source = input.required<string>();
+  /** A customer wrote it: drawn by the outsider's rules (`renderMarkdown`). */
+  readonly outside = input(false);
   /** Drawn but not seen until prose.css is in, so the text never shows unstyled. */
   protected readonly prose = inject(PROSE_STYLES)();
   private readonly store = inject(IssueStore, { optional: true });
@@ -25,7 +27,13 @@ export class MarkdownView {
     () => new Map((this.store?.people() ?? []).map((person) => [person.id, person.name])),
   );
   protected readonly html = computed(() =>
-    renderMarkdown(this.source(), this.names(), this.files?.live(), this.files?.sizes()),
+    renderMarkdown(
+      this.source(),
+      this.names(),
+      this.files?.live(),
+      this.files?.sizes(),
+      this.outside(),
+    ),
   );
 
   protected open(event: Event): void {

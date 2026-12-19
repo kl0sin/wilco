@@ -2217,7 +2217,7 @@ describe('BacklogPage, under a filter (filters design)', () => {
     it('asks the store’s choices for the people, the labels and the epics the menus want', async () => {
       one();
       const { fixture, server } = await render({
-        'GET /projects/FLT/people': ok([]),
+        'GET /projects/FLT/people?holders=1': ok([]),
         'GET /projects/FLT/labels': ok([]),
         'GET /projects/FLT/epics?limit=100': ok({ items: [], nextCursor: null }),
       });
@@ -2228,7 +2228,7 @@ describe('BacklogPage, under a filter (filters design)', () => {
       await fixture.whenStable();
       expect(gets(server)).toEqual(
         expect.arrayContaining([
-          '/projects/FLT/people',
+          '/projects/FLT/people?holders=1',
           '/projects/FLT/labels',
           '/projects/FLT/epics?limit=100',
         ]),

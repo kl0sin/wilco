@@ -7,6 +7,7 @@ import {
   inject,
   input,
   output,
+  LOCALE_ID,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { BoardCard } from '@wilco/contracts';
@@ -15,13 +16,18 @@ import { footsIt } from '../session/for-you-words';
 import { ActivityStrip } from '../ui/atoms/activity-strip';
 import { ChangedMark } from '../ui/atoms/changed-mark';
 import { Chip } from '../ui/atoms/chip';
+import { CustomerFace } from '../ui/atoms/customer-face';
 import { Face } from '../ui/atoms/face';
 import { IssueKey } from '../ui/atoms/issue-key';
 import { Mark } from '../ui/atoms/mark';
 import { PriorityGlyph } from '../ui/atoms/priority-glyph';
+import { RequestMark } from '../ui/atoms/request-mark';
+import { RequestTime } from '../ui/atoms/request-time';
 import { SizeChip } from '../ui/atoms/size-chip';
 import { TypeIcon } from '../ui/atoms/type-icon';
+import { NOW } from '../ui/format/now';
 import { RelativeTimePipe } from '../ui/format/relative-time';
+import { requestSentence, requestTime } from '../ui/format/request-time';
 import { ListRow } from '../ui/molecules/list-row';
 import type { CardMove } from './board';
 import { BoardHandle, CARD_SHORTCUTS } from './board-handle';
@@ -54,6 +60,9 @@ import { WhoTag } from '../ui/atoms/who-tag';
     IssueKey,
     Mark,
     PriorityGlyph,
+    CustomerFace,
+    RequestMark,
+    RequestTime,
     SizeChip,
     TypeIcon,
     RelativeTimePipe,
@@ -92,6 +101,7 @@ export class BoardCardView {
       chips: `${base}-chips`,
       labels: `${base}-labels`,
       mark: `${base}-mark`,
+      request: `${base}-request`,
     };
   })();
   private readonly lines = inject(FOOT_LINES, { optional: true });
@@ -122,6 +132,7 @@ export class BoardCardView {
     const card = this.card();
     return [
       this.ids.meta,
+      card.customer ? this.ids.request : null,
       card.lastChange || this.line() ? this.ids.last : null,
       card.blockedBy.length ? this.ids.blocked : null,
       card.stuck ? this.ids.chips : null,
@@ -148,6 +159,17 @@ export class BoardCardView {
           : $localize`Usually ${stuck.usualDays}:days: days.`;
     return `${here} ${usual}`;
   });
+  /** "Request of Northwind. Reply due in 40 min.": the mark and the time, which the card draws hidden from screen readers. */
+  protected readonly requestWords = computed(() => {
+    const request = this.card().customer;
+    return request ? requestSentence(request, this.now(), this.locale) : '';
+  });
+  protected readonly requestTime = computed(() => {
+    const request = this.card().customer;
+    return request ? requestTime(request, this.now(), this.locale) : null;
+  });
+  private readonly now = inject(NOW);
+  private readonly locale = inject(LOCALE_ID);
   /** "Blocked by DSP-212, …, In progress.": every open blocker, which the chip (a pointer shortcut) does not say. */
   protected readonly blockedWords = computed(() => blockedSentence(this.card().blockedBy));
   /** "Labels: a, b, c.": every label, which the chips (pointer shortcuts) do not say. */
@@ -180,18 +202,23 @@ export class BoardCardView {
     });
   }
 
-  /** The stuck chip shows when it fits (`stuckFits`), its box hidden otherwise; unmeasured (no layout yet) it shows. */
+  /** The stuck chip shows when it fits after the blocked chip and the request's time (`stuckFits`), its box hidden otherwise; then the time takes its short form when even it alone passes the line. Unmeasured (no layout yet) both show whole. */
   private fit(): void {
     const line = this.host.querySelector<HTMLElement>('.chips');
     const chip = line?.querySelector<HTMLElement>(':scope > app-chip[data-tone="warn"]');
-    if (!line || !chip) return;
-    chip.style.display = '';
+    const time = line?.querySelector<HTMLElement>(':scope > app-request-time');
+    if (!line || (!chip && !time)) return;
+    if (chip) chip.style.display = '';
+    time?.removeAttribute('data-short');
     const room = line.clientWidth;
-    const wide = chip.getBoundingClientRect().width;
-    if (!room || !wide) return;
+    if (!room) return;
     const gap = parseFloat(getComputedStyle(line).columnGap) || 0;
-    const blocked =
-      line.querySelector(':scope > app-blocked-chip')?.getBoundingClientRect().width ?? 0;
-    if (!stuckFits(room, gap, blocked, wide)) chip.style.display = 'none';
+    const width = (el: Element | null | undefined) => el?.getBoundingClientRect().width ?? 0;
+    const blocked = width(line.querySelector(':scope > app-blocked-chip'));
+    const taken = (blocked ? blocked + gap : 0) + (time ? width(time) : 0);
+    if (chip && width(chip) && !stuckFits(room, gap, taken, width(chip)))
+      chip.style.display = 'none';
+    if (time && (blocked ? blocked + gap : 0) + width(time) > room + 0.5)
+      time.setAttribute('data-short', '');
   }
 }

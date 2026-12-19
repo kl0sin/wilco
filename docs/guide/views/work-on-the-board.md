@@ -13,7 +13,7 @@ Open **Board** in the project's sidebar.
 
 ![Dispatch's board: Sprint 2 with its days left and goal, the filters, the line about your last visit with Next changed, the columns To do, Reopened, In progress and the start of Code review with their cards, and the Done column folded to a rail on the right.](../images/board-overview.png)
 
-1. **Sprint** or **All open**: which issues the board shows.
+1. **Sprint** or **All open**, in a project with sprints: which issues the board shows.
 2. **Changed since my last visit**: shows only the cards that changed since you last looked.
 3. **Next changed** (or press J): goes to the next changed card.
 4. A card's **Move** button: every move of the card, from the keyboard or a menu.
@@ -22,7 +22,7 @@ Open **Board** in the project's sidebar.
 ## What the board shows
 
 - **Sprint** shows the issues of the running sprint. The header says the sprint's name, how far it has got, the working days left and its goal. When no sprint runs, the board says "No sprint is running.", or when the next one begins, such as "Sprint 3 begins on Mon 4 Jan.", with **Plan in the backlog** and **Show all open issues**. See [Plan a sprint](../plan/plan-a-sprint.md).
-- **All open** shows every open issue of the project, in or out of a sprint. The **Done** column then shows "Done in the last 14 days".
+- **All open** shows every open issue, in or out of a sprint. The **Done** column then shows "Done in the last 14 days".
 
 The filters above the columns narrow the cards. See [Filter the issue list](filter-the-issue-list.md).
 

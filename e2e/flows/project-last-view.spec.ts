@@ -118,6 +118,23 @@ test('a project opens on the view its person used last; an explicit view address
     await second.close();
   }
 
+  // "1 assigned to you" on Projects is a link to the project's issues assigned to you (flow fixes 2026-12-18), not to its last view.
+  const me = (await (await page.request.get('/api/v1/me')).json()) as { user: { id: string } };
+  const mine = await page.request.post(`/api/v1/projects/${KEY}/issues`, {
+    data: { title: 'Scanner drops the route id at the dock door', assigneeId: me.user.id },
+    headers: origin(page),
+  });
+  expect(mine.ok()).toBe(true);
+  await page.goto('/');
+  const count = page
+    .locator('app-project-row', { hasText: NAME })
+    .getByRole('link', { name: '1 assigned to you' });
+  await expect(count).toBeVisible();
+  await count.click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${KEY}/issues\\?assignee=me$`));
+  await expect(page.getByText('Showing issues assigned to you.')).toBeVisible();
+  await expect(page.locator('a[data-peek]')).toHaveCount(1);
+
   const project = (await (await page.request.get(`/api/v1/projects/${KEY}`)).json()) as {
     configVersion: number;
   };

@@ -321,7 +321,7 @@ describe('Styleguide', () => {
     ) as HTMLElement;
     const trigger = section.querySelector('app-zone-select button');
     expect(trigger?.querySelector('.drawn')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'UTC GMT+0 7:00 AM',
+      'UTC GMT+0 07:00',
     );
     // Named by the field's label and the value's words; what the template draws is hidden from the name.
     const [label, value] = (trigger?.getAttribute('aria-labelledby') ?? '')
@@ -331,7 +331,7 @@ describe('Styleguide', () => {
       label?.textContent?.trim(),
       value?.querySelector('.drawn')?.getAttribute('aria-hidden'),
       value?.querySelector('.tw\\:sr-only')?.textContent?.trim(),
-    ]).toEqual(['Time zone', 'true', 'UTC, GMT+0, 7:00 AM']);
+    ]).toEqual(['Time zone', 'true', 'UTC, GMT+0, 07:00']);
   });
 
   it('shows the icons milestone 7, the organisation’s settings and the Ideas board added among the others', async () => {
@@ -367,8 +367,8 @@ describe('Styleguide', () => {
         ),
       );
     }
-    // Each of the one long page's 32 sections, and Connect's and Help's since, on exactly one category's page.
-    expect([drawn.length, new Set(drawn).size]).toEqual([34, 34]);
+    // Each of the one long page's 32 sections, and Connect's, Help's, the support portal's and Customer Service's three (request atoms, request parts, service settings) since, on exactly one category's page.
+    expect([drawn.length, new Set(drawn).size]).toEqual([38, 38]);
   });
 
   it('shows every status glyph with its name, the unknown token as to do', async () => {

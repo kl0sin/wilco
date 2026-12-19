@@ -146,9 +146,16 @@ async function walk(page: Page, path: string, label: string) {
   await open(page, path);
   const stops = await tabStops(page);
   const reached: string[] = [];
+  let previous: string | null = null;
   for (const stop of stops) {
     await page.keyboard.press('Tab');
-    const now = await focused(page);
+    let now = await focused(page);
+    // A native time or date field is one stop with a Tab per part (hours, minutes, AM or PM): Tab past its other parts.
+    for (let part = 0; part < 4 && previous !== null && now?.walk === previous; part++) {
+      await page.keyboard.press('Tab');
+      now = await focused(page);
+    }
+    previous = now?.walk ?? null;
     expect(now, `${label}: Tab ${stop.index} (${stop.name}) left the page`).not.toBeNull();
     reached.push(now?.walk ?? 'none');
     expect(now?.visible, `${label}: ${stop.name} matches :focus-visible`).toBe(true);
@@ -267,6 +274,16 @@ const NAMED: Record<keyof typeof CATEGORIES, string[]> = {
   code: ['Open #133 on GitHub'],
   connect: ['Download for Claude Desktop', 'Copy the line', 'Revoke'],
   help: ['Plan and ship a release', 'Search every category', 'opens larger'],
+  support: [
+    'Lena P.',
+    'Back to wilco',
+    'Route export leaves out the last stop',
+    'Ask about Dispatch',
+    'route-export-14-12.csv',
+    'Attach files',
+    'Try again',
+    'Team members: sign in with Google',
+  ],
 };
 
 // The busy buttons of every category, in each page's order: a part that turns busy shows here, on its category's page.

@@ -15,6 +15,7 @@ export function projectItem(overrides: Partial<ProjectListItem> = {}): ProjectLi
     activity: Array<number>(14).fill(0),
     lastChangeAt: null,
     recentActors: [],
+    customerService: false,
     ...overrides,
   };
 }

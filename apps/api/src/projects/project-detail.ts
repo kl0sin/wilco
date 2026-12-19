@@ -85,7 +85,7 @@ export async function detailOf(
     .where('id', '=', projectId)
     .executeTakeFirstOrThrow();
   const visibility = project.visibility as Visibility;
-  const [types, statuses, transitions, fields] = await Promise.all([
+  const [types, statuses, transitions, fields, service] = await Promise.all([
     db
       .selectFrom('issue_type')
       .select(['id', 'name', 'icon', 'level'])
@@ -112,6 +112,11 @@ export async function detailOf(
       .orderBy('t.id')
       .execute(),
     shownFields(db, projectId).execute(),
+    db
+      .selectFrom('project_service')
+      .select('enabled')
+      .where('project_id', '=', projectId)
+      .executeTakeFirst(),
   ]);
   return {
     id: project.id,
@@ -135,6 +140,7 @@ export async function detailOf(
       toStatusId: t.to_status_id,
     })),
     fields: fields.map(toProjectField),
+    customerService: service?.enabled ?? false,
   };
 }
 

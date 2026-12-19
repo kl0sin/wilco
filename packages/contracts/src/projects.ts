@@ -72,6 +72,8 @@ export const projectListItemSchema = z.extend(projectSchema, {
   recentActors: z.array(personRefSchema).check(z.maxLength(3)),
   // The caller's effective role here, so the web can hide what the server would refuse.
   role: projectRoleSchema,
+  // Customer Service is on: the sidebar shows "Customer requests" without a read of its own. The API always sends it; optional so the web's older fixtures still parse.
+  customerService: z.optional(z.boolean()),
 });
 export type ProjectListItem = z.infer<typeof projectListItemSchema>;
 export const projectListSchema = z.array(projectListItemSchema);
@@ -174,6 +176,8 @@ export const projectDetailSchema = z.extend(projectSchema, {
   fields: z.array(projectFieldSchema),
   configVersion: z.int().check(z.positive()),
   role: projectRoleSchema,
+  // Customer Service is on (Customer Service design): the project's "Customer requests" queue shows. Optional while the web's fixtures are older; the API always sends it.
+  customerService: z.optional(z.boolean()),
 });
 export type ProjectDetail = z.infer<typeof projectDetailSchema>;
 
@@ -190,7 +194,12 @@ export const setProjectMemberSchema = z.strictObject({ role: projectRoleSchema }
 export type SetProjectMember = z.infer<typeof setProjectMemberSchema>;
 
 // The people who can read a project, for its assignee picker and filter (decision 20).
-export const projectPeopleSchema = z.array(personRefSchema);
+// A person of `GET /projects/:key/people`; `disabled` only with `?holders=1`, for a disabled person who still holds live issues here, so a filter finds their issues (flow fixes 2026-12-18).
+export const projectPersonSchema = z.extend(personRefSchema, {
+  disabled: z.optional(z.literal(true)),
+});
+export type ProjectPerson = z.infer<typeof projectPersonSchema>;
+export const projectPeopleSchema = z.array(projectPersonSchema);
 // The distinct labels of a project's live issues, in their most common spelling, sorted, at most LABELS_CAP (decision 46).
 export const LABELS_CAP = 200;
 export const projectLabelsSchema = z.array(z.string()).check(z.maxLength(LABELS_CAP));

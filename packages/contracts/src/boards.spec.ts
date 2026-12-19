@@ -147,6 +147,7 @@ describe('boardSchema', () => {
         endDate: '2026-11-26',
       },
       nextSprint: null,
+      runsSprints: true,
       today: '2026-11-20',
       lastVisit: '2026-11-20T05:00:00.000Z',
       changedOutside: false,

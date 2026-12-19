@@ -87,7 +87,12 @@ export function configCommand(
   return configCommandAnswering(db, audit, access, key, options, work, settingsOf);
 }
 
-type ConfigOptions = { version: number; refused: AuditChange; archived?: 'refuse' | 'only' };
+// `version` null: the command keeps its own version (Customer Service's settings), or none.
+type ConfigOptions = {
+  version: number | null;
+  refused: AuditChange;
+  archived?: 'refuse' | 'only';
+};
 
 // The same command answering something else than the project's settings, read in its transaction with the caller's access as it is now (the code settings answer `codeProjectSchema`).
 export function configCommandAnswering<T>(
@@ -129,7 +134,7 @@ export function configCommandAnswering<T>(
       const archived = project.archivedAt !== null;
       if ((options.archived ?? 'refuse') === 'refuse' && archived) throw settingsError.archived();
       if (options.archived === 'only' && !archived) throw settingsError.notArchived();
-      if (options.version !== project.configVersion)
+      if (options.version !== null && options.version !== project.configVersion)
         throw settingsError.versionConflict(project.configVersion);
       const record: RecordChange = (change) =>
         audit.record(

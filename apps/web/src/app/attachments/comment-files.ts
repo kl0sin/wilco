@@ -6,8 +6,8 @@ import {
   sizeWords,
   type Attachment,
 } from '@wilco/contracts';
-import { AttachmentsStore, lookWord } from './attachments.store';
-import { FileGlyph } from './file-glyph';
+import { AttachmentsStore } from './attachments.store';
+import { FileGlyph, lookWord } from './file-glyph';
 
 /** A comment's files under its text (attachments design, "A comment with files"): a video as its first frame with the play mark, then one quiet line per file (its glyph, its name, its size), no chip, no box. A picture its text shows is not repeated. A picture, PDF or video opens the viewer; any other file downloads. */
 @Component({
@@ -124,10 +124,14 @@ import { FileGlyph } from './file-glyph';
   `,
 })
 export class CommentFiles {
-  readonly comment = input.required<string>();
+  readonly comment = input('');
   readonly body = input('');
+  /** These files by id in place of a comment's: a customer's request's own, under its first entry (Customer Service design, "kept as sent"). */
+  readonly ids = input<readonly string[] | null>(null);
   private readonly files = inject(AttachmentsStore);
   private readonly carried = computed(() => {
+    const ids = this.ids();
+    if (ids) return this.files.shown().filter((file) => ids.includes(file.id));
     const inText = new Set(attachmentIdsIn(this.body()));
     return this.files
       .shown()

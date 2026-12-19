@@ -79,7 +79,13 @@ describe("a project's field switches", () => {
       [
         'success',
         f.fleet.id,
-        { fieldId: customer.id, enabled: true, required: false, typeIds: null },
+        {
+          fieldId: customer.id,
+          enabled: true,
+          required: false,
+          typeIds: null,
+          fields: ['enabled'],
+        },
       ],
     ]);
   });
@@ -108,6 +114,7 @@ describe("a project's field switches", () => {
       enabled: true,
       required: true,
       typeIds: [bug],
+      fields: ['enabled', 'required', 'typeIds'],
     });
   });
 
@@ -292,6 +299,7 @@ describe("a project's field switches", () => {
       enabled: false,
       required: false,
       typeIds: null,
+      fields: ['enabled', 'typeIds'],
     });
     // Every stored switch sent back as it is passes and writes nothing.
     const before = [version(), (await auditRows()).length];

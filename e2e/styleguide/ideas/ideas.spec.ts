@@ -623,3 +623,16 @@ for (const width of [1440, 390]) {
     });
   }
 }
+
+// A sentence built around a key cap goes whole on a touch screen, where the atom draws no cap (flow fix review I2): on a tablet the adder keeps its room but not "↵ puts it in".
+test.describe('touch at 1024', () => {
+  test.use({ hasTouch: true });
+  test('the adder says no "puts it in" without its key', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await page.goto('/styleguide/ideas');
+    const adder = page.locator('app-idea-adder').first();
+    await expect(adder.locator('input')).toBeVisible();
+    expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true);
+    await expect(adder.locator('.hint')).toBeHidden();
+  });
+});

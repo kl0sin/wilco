@@ -16,6 +16,7 @@ async function render(
     restored?: boolean;
     kept?: boolean;
     saving?: boolean;
+    customer?: string | null;
   } = {},
 ) {
   const fixture = TestBed.createComponent(DescriptionCard);
@@ -27,12 +28,14 @@ async function render(
     save: vi.fn(),
     close: vi.fn(),
     escaped: vi.fn(),
+    newLinked: vi.fn(),
   };
   fixture.componentInstance.edit.subscribe(spies.edit);
   fixture.componentInstance.typed.subscribe(spies.typed);
   fixture.componentInstance.save.subscribe(spies.save);
   fixture.componentInstance.closeEditor.subscribe(spies.close);
   fixture.componentInstance.escaped.subscribe(spies.escaped);
+  fixture.componentInstance.newLinked.subscribe(spies.newLinked);
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
   // A key cap beside a button's words is hidden from screen readers (Edit E, Save ⌘↵): left out, as the name leaves it.
@@ -69,6 +72,56 @@ describe('DescriptionCard', () => {
       'Sign in on a tablet.',
       undefined,
     ]);
+  });
+
+  it('on a request, shows the customer’s words with no Edit and says why, Attach a file kept', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), AttachmentsStore] });
+    const { el, text, button, edit, newLinked } = await render({
+      canEdit: true,
+      customer: 'Northwind Logistics',
+    });
+    expect([
+      text(el.querySelector('.prose p')),
+      button('Edit'),
+      el.querySelector('app-key-cap'),
+      text(el.querySelector('.locked')),
+      !!button('Attach a file'),
+    ]).toEqual([
+      'Sign in on a tablet.',
+      undefined,
+      null,
+      'The customer wrote this. Link a new issue for the team’s own work.',
+      true,
+    ]);
+    // E opens nothing there.
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', bubbles: true }));
+    expect(edit).not.toHaveBeenCalled();
+    // "Link a new issue" is a button for someone who may add issues (team review I5), words only for anyone else.
+    const linkNew = button('Link a new issue')!;
+    linkNew.click();
+    expect(newLinked).toHaveBeenCalledWith(linkNew);
+    TestBed.resetTestingModule();
+    const reader = await render({ customer: 'Northwind Logistics' });
+    expect([
+      text(reader.el.querySelector('.locked')),
+      reader.el.querySelector('.locked button'),
+    ]).toEqual(['The customer wrote this. Link a new issue for the team’s own work.', null]);
+    TestBed.resetTestingModule();
+    expect((await render({ canEdit: true })).el.querySelector('.locked')).toBeNull();
+  });
+
+  it('draws a customer’s description by the outsider’s rules: no mention chip, single line breaks kept (review of the evening, I1)', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), AttachmentsStore] });
+    const mention = 'Ask [@Anna K.](mention:user/019aa0c0-0000-7000-8000-000000000001)';
+    const theirs = await render({ description: `Van 4\n${mention}`, customer: 'Northwind' });
+    expect([
+      theirs.el.querySelector('.prose .wl-mention'),
+      !!theirs.el.querySelector('.prose br'),
+    ]).toEqual([null, true]);
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideRouter([]), AttachmentsStore] });
+    const ours = await render({ description: `Van 4\n${mention}` });
+    expect(ours.el.querySelector('.prose .wl-mention')).not.toBeNull();
   });
 
   it('says No description. when there is none, with Edit still there', async () => {

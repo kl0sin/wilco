@@ -36,6 +36,8 @@ export const pushPayload = z.object({
     .array(
       z.object({
         id: sha,
+        // False for a commit pushed before to any branch: a merge of `main` brings `main`'s commits again (epic's branch design, "What wilco knows", 3).
+        distinct: z.boolean().default(true),
         message: z.string(),
         timestamp: z.iso.datetime({ offset: true }),
         url: z.url(),

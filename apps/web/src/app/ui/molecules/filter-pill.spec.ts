@@ -136,6 +136,25 @@ describe('FilterPill', () => {
     expect(fixture.componentInstance.toggled).toEqual([PIOTR.id]);
   });
 
+  it('lets a person’s name beside a face give way, and keeps a word like "Me" whole (flow fixes review B1)', async () => {
+    const { fixture, group, settle } = await render();
+    const long = 'Olek Bartłomiejczyk-Wiśniewski';
+    fixture.componentInstance.faces.set([
+      { person: ANNA, pressed: true, label: 'Me' },
+      { person: { ...PIOTR, name: long }, pressed: true, label: long },
+    ]);
+    await settle();
+    const toggles = [...group().querySelectorAll<HTMLButtonElement>('button[aria-pressed]')];
+    expect(
+      toggles.map((toggle) => [toggle.textContent?.trim(), toggle.classList.contains('named')]),
+    ).toEqual([
+      ['Me', false],
+      [long, true],
+    ]);
+    // The whole name stays in the toggle's name when the word is cut.
+    expect(toggles[1]?.getAttribute('aria-label')).toBe(`Show issues assigned to ${long}`);
+  });
+
   it('names the group pill’s menu button like a pill, with its values', async () => {
     const { fixture, group, settle } = await render();
     const chevron = () => group().querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]');

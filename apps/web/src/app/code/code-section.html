@@ -1,4 +1,9 @@
-<section class="wl-card" [class.open]="open()" [attr.aria-labelledby]="id + '-h'">
+<section
+  class="wl-card"
+  [class.open]="open()"
+  [class.with-row]="branchLines().length > 0 || setting()"
+  [attr.aria-labelledby]="id + '-h'"
+>
   @let code = this.code();
   @if (empty()) {
     <div class="head none">
@@ -7,7 +12,24 @@
       <button type="button" class="copy" appButton="ghost" size="md" (click)="copy()">
         <app-icon name="branch" /><span i18n>Copy branch name</span>
       </button>
+      @if (menu()) {
+        <button
+          type="button"
+          class="more"
+          appButton="ghost"
+          size="md"
+          aria-label="More for Code"
+          i18n-aria-label
+          [cdkMenuTriggerFor]="moreMenu"
+          [cdkMenuPosition]="positions"
+        >
+          <app-icon name="more" />
+        </button>
+      }
     </div>
+    @if (setting()) {
+      <app-epic-branch-form [epicKey]="issueKey()" (closed)="closeSetting($event)" />
+    }
   } @else {
     <div class="head">
       <h2 [id]="id + '-h'">
@@ -39,7 +61,24 @@
       @if (newest(); as words) {
         &ngsp;<span class="words">{{ words }}</span>
       }
+      @if (menu()) {
+        <button
+          type="button"
+          class="more"
+          appButton="ghost"
+          size="md"
+          aria-label="More for Code"
+          i18n-aria-label
+          [cdkMenuTriggerFor]="moreMenu"
+          [cdkMenuPosition]="positions"
+        >
+          <app-icon name="more" />
+        </button>
+      }
     </div>
+    @if (setting()) {
+      <app-epic-branch-form [epicKey]="issueKey()" (closed)="closeSetting($event)" />
+    }
     <div class="body" [id]="id + '-body'" [hidden]="!open()">
       @if (code.pullRequests.length) {
         <h3 i18n>Pull requests</h3>
@@ -146,4 +185,31 @@
       }
     </div>
   }
+  @if (branchLines().length) {
+    <!-- The epic's branch (epic branch design, "The epic page: one row"): one link to its page, a line per repository. -->
+    <a class="branch-row" [routerLink]="['/issues', issueKey(), 'branch']" (click)="follow()">
+      <span class="branch-head"
+        ><app-icon name="branch" /><span class="label" i18n>The epic’s branch</span></span
+      >&ngsp;<span class="branch-lines">
+        @for (line of branchLines(); track $index) {
+          <span class="branch-line" [class.one]="!line.repository"
+            ><span class="mono">{{ line.branch }}</span
+            >&ngsp;
+            @if (line.repository) {
+              <span class="repository">{{ line.repository }}</span>&ngsp;
+            }
+            <span class="where">{{ line.state }}</span></span
+          >&ngsp;
+        }
+      </span>
+      <app-icon class="go" name="arrow-right" />
+    </a>
+  }
 </section>
+<ng-template #moreMenu>
+  <div cdkMenu appMenuPanel>
+    <button type="button" cdkMenuItem appMenuItem (cdkMenuItemTriggered)="setting.set(true)" i18n>
+      Set the epic’s branch…
+    </button>
+  </div>
+</ng-template>

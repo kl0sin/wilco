@@ -288,6 +288,14 @@ test.describe.serial('the Linked issues section', () => {
       await expect(find(page)).toBeFocused();
       await expect(said(page)).toHaveText(sentence);
     }
+    // A wording clicked with the pointer leaves the caret in the field: the key typed next lands there (flow scan 2026-12-18).
+    await section(page).locator('fieldset label', { hasText: 'relates to' }).click();
+    await expect(section(page).getByRole('radio', { name: 'relates to' })).toBeChecked();
+    await expect(find(page)).toBeFocused();
+    await page.keyboard.type(k(21));
+    await expect(find(page)).toHaveValue(k(21));
+    await page.keyboard.press('Escape');
+    await expect(find(page)).toHaveValue('');
     // An exact key comes first among the many that start alike.
     await find(page).fill(k(21));
     await expect(options(page).first()).toHaveText(new RegExp(`^\\s*${k(21)}(?!\\d)`));

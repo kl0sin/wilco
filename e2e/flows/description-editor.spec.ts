@@ -416,7 +416,14 @@ test('the New issue dialog writes its description in the same editor, toolbar on
   ]);
   expect(bar && text && bar.y + bar.height <= text.y + 1).toBe(true);
   await dialog.getByRole('textbox', { name: 'Title' }).fill('Depot gate scanner');
+  // Tab from the title goes on into the description's text, so what is typed next lands there (flow scan 2026-12-18); the toolbar is a Shift+Tab back.
   await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('textbox', { name: 'Description', exact: true })).toBeFocused();
+  // The editor settles its caret on the next frame (Tiptap's focus command); a person's next key comes later than that, so the flow waits for it too.
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+  await page.keyboard.press('Shift+Tab');
   await expect(
     dialog.getByRole('toolbar', { name: 'Formatting' }).getByRole('button', { name: 'Bold' }),
   ).toBeFocused();

@@ -216,6 +216,9 @@ export const CONFIG_ACTIONS = [
   'code_rule_changed',
   'code_rule_removed',
   'code_rules_reordered',
+  // Customer Service (Customer Service design): who switched it and changed what customers see.
+  'customer_service_changed',
+  'customer_service_switched',
 ] as const;
 export const configActionSchema = z.enum(CONFIG_ACTIONS);
 export type ConfigAction = z.infer<typeof configActionSchema>;
@@ -230,6 +233,7 @@ export const configChangeSchema = z.object({
   from: z.nullable(visibilitySchema),
   to: z.nullable(visibilitySchema),
   enabled: z.nullable(z.boolean()),
+  required: z.nullable(z.boolean()), // a field switch's Required after it (project_field_changed); null on every other action
   // The view made the Ideas board's default: column, group and sort ids as stored, and the fields they name, as named now (Ideas design, "API"). Null on every other action.
   view: z.nullable(
     z.object({

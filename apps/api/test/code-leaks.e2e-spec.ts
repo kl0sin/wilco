@@ -1,4 +1,10 @@
-import { codeIssueSchema, codeProjectSchema } from '@wilco/contracts';
+import {
+  codeEpicBranchSchema,
+  codeIssueSchema,
+  codeProjectSchema,
+  issueSchema,
+  projectDetailSchema,
+} from '@wilco/contracts';
 import { sql } from 'kysely';
 import type request from 'supertest';
 import { signInAs } from './support/auth.js';
@@ -107,6 +113,45 @@ describe('code leaks', () => {
       .expect(403);
   });
 
+  it("answers a hidden epic's branch exactly as a missing one, and lets its Viewer read it", async () => {
+    const epicType = projectDetailSchema
+      .parse((await as(f.anna).get('/projects/HRB').expect(200)).body)
+      .types.find((type) => type.level === 'epic')!.id;
+    const epic = issueSchema.parse(
+      (
+        await as(f.anna)
+          .post('/projects/HRB/issues', { title: 'Berths for the night shift', typeId: epicType })
+          .expect(201)
+      ).body,
+    );
+    const before = (await auditRows()).length;
+    const body = { repository: DISPATCH_WEB.fullName, branch: 'release/berths' };
+    for (const [method, suffix] of [
+      ['get', ''],
+      ['get', '/choices'],
+      ['put', ''],
+    ] as const) {
+      const answers = [];
+      for (const key of [epic.key, 'HRB-9999', 'NOPE-1'])
+        answers.push(
+          seen(
+            method === 'get'
+              ? await as(tom).get(`/issues/${key}/epic-branch${suffix}`)
+              : await as(tom).put(`/issues/${key}/epic-branch`, body),
+          ),
+        );
+      expect(answers[0]?.status, `${method}${suffix}`).toBe(404);
+      for (const answer of answers.slice(1))
+        expect(answer, `${method}${suffix}`).toEqual(answers[0]);
+    }
+    expect((await auditRows()).length).toBe(before);
+    expect(
+      codeEpicBranchSchema.parse(
+        (await as(f.piotr).get(`/issues/${epic.key}/epic-branch`).expect(200)).body,
+      ),
+    ).toMatchObject({ connected: true, epic: { key: epic.key } });
+  });
+
   it("never links a private project's key through a repository only Dispatch uses", async () => {
     await sendWebhook(
       f.app,
@@ -201,5 +246,65 @@ describe('code leaks', () => {
       await rows(sql`delete from code_connection where app_id = 515151`);
       await rows(sql`delete from organisation where name = 'Other organisation'`);
     }
+  });
+
+  it("never offers nor takes a private project's branch through a repository it shares with Dispatch", async () => {
+    // Harbour now uses dispatch-web too; its epic's branch there names its key and its child's pull request goes into it.
+    await as(f.anna)
+      .put('/projects/HRB/code/repositories', {
+        version: await version('HRB'),
+        repositoryIds: [ids.get(HARBOUR_API.id), ids.get(DISPATCH_WEB.id)],
+      })
+      .expect(200);
+    const epicTypeOf = async (key: string) =>
+      projectDetailSchema
+        .parse((await as(f.anna).get(`/projects/${key}`).expect(200)).body)
+        .types.find((type) => type.level === 'epic')!.id;
+    const make = async (key: string, body: object) =>
+      issueSchema.parse((await as(f.anna).post(`/projects/${key}/issues`, body).expect(201)).body);
+    const pricing = await make('HRB', {
+      title: 'Northwind berth pricing',
+      typeId: await epicTypeOf('HRB'),
+    });
+    const night = await make('HRB', { title: 'Price the night berths', parentId: pricing.id });
+    const hiddenBranch = `feature/${pricing.key.toLowerCase()}-northwind-berth-pricing`;
+    await sendWebhook(
+      f.app,
+      'push',
+      pushEvent(DISPATCH_WEB, hiddenBranch, [{ message: 'Price the night berths at 40 a tonne' }]),
+    ).expect(200);
+    await sendWebhook(
+      f.app,
+      'pull_request',
+      pullRequestEvent(DISPATCH_WEB, {
+        number: 961,
+        title: `${night.key} Price the night berths`,
+        head: `feature/${night.key.toLowerCase()}-night`,
+        base: hiddenBranch,
+      }),
+    ).expect(200);
+    const offline = await make('DSP', {
+      title: 'Driver app works offline',
+      typeId: await epicTypeOf('DSP'),
+    });
+    const choices = (await as(tom).get(`/issues/${offline.key}/epic-branch/choices`).expect(200))
+      .body as { repositories: { repository: string; offered: string[] }[] };
+    expect(choices.repositories.flatMap((r) => r.offered)).not.toContain(hiddenBranch);
+    const refused = async (branch: string) =>
+      seen(
+        await as(tom).put(`/issues/${offline.key}/epic-branch`, {
+          repository: DISPATCH_WEB.fullName,
+          branch,
+        }),
+      );
+    const hiddenAnswer = await refused(hiddenBranch);
+    expect(hiddenAnswer.status).toBe(422);
+    expect(JSON.parse(hiddenAnswer.text)).toMatchObject({ fields: { branch: 'not_offered' } });
+    expect(await refused('release/nobody-has-this-branch')).toEqual(hiddenAnswer);
+    expect(
+      codeEpicBranchSchema.parse(
+        (await as(tom).get(`/issues/${offline.key}/epic-branch`).expect(200)).body,
+      ).repositories,
+    ).toEqual([]);
   });
 });

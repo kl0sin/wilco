@@ -25,6 +25,7 @@ export const forYouActKindSchema = z.enum([
   'delivered',
   'created',
   'restored',
+  'late', // a customer's request passed a due time (Customer Service design): to its assignee and the project's watchers, by nobody
 ]);
 export type ForYouActKind = z.infer<typeof forYouActKindSchema>;
 
@@ -36,6 +37,7 @@ export const forYouActSchema = z.strictObject({
   kind: forYouActKindSchema,
   actor: z.nullable(personRefSchema),
   viaMcp: z.boolean(),
+  viaPortal: z.optional(z.literal(true)), // a customer's act in the portal (they raised it, they wrote); absent otherwise
   at: z.iso.datetime(),
   status: z.optional(z.string()),
   field: z.optional(z.string()),
@@ -45,6 +47,7 @@ export const forYouActSchema = z.strictObject({
   blocker: z.optional(keyRef),
   health: z.optional(ideaHealthSchema),
   delivery: z.optional(keyRef),
+  target: z.optional(z.enum(['reply', 'solve'])), // a `late` act's: the first reply or the solve
 });
 export type ForYouAct = z.infer<typeof forYouActSchema>;
 
@@ -57,6 +60,7 @@ export const forYouItemSchema = z.strictObject({
     type: z.strictObject({ name: z.string(), icon: z.string() }),
     status: z.strictObject({ name: z.string(), color: z.string(), category: statusCategorySchema }),
     projectKey: projectKeySchema,
+    customer: z.optional(z.nullable(z.string())), // a request's company mark; optional while the web's fixtures are older
   }),
   at: z.iso.datetime(),
   opened: z.boolean(),

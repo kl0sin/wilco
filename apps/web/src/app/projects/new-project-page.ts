@@ -112,6 +112,11 @@ export class NewProjectPage {
           });
         else if (result.status === 403)
           this.toasts.show($localize`Only Owners and Admins create projects.`);
+        // One Ideas board an organisation: a retry never helps (flow scan 2026-12-18).
+        else if (error.code === 'ideas_board_exists')
+          this.toasts.show(
+            $localize`The organisation already has its Ideas board. Pick another template.`,
+          );
         else this.toasts.show($localize`The project could not be created. Try again.`);
       } finally {
         this.busy.set(false);

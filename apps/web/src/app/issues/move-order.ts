@@ -11,7 +11,7 @@ export interface MoveTargets {
   allowed: readonly MoveTarget[];
   /** The project's other statuses, in its order, the current one left out. */
   locked: readonly Status[];
-  /** A status id: the first forward target, else the first done one for an open issue, else none. */
+  /** A status id: the first forward target (from a to-do status of a delivery project, the first that is not to-do), else the first done one for an open issue, else none. */
   preselect: string | null;
 }
 
@@ -30,7 +30,7 @@ export function transitionsFrom(project: ProjectDetail, status: Status): Transit
     );
 }
 
-/** The command menu's Move step (design 2026-11-24, the actions table): the issue's allowed targets ordered by their place in the project's lanes (`lanesOf`, open then done), one per target status, the transition from the current status winning over one from any status. From a done status every open target is backward, so a done issue preselects nothing and a backward move is never preselected. */
+/** The command menu's Move step (design 2026-11-24, the actions table): the issue's allowed targets ordered by their place in the project's lanes (`lanesOf`, open then done), one per target status, the transition from the current status winning over one from any status. From a done status every open target is backward, so a done issue preselects nothing and a backward move is never preselected. From a to-do status of a delivery project the next step is the first forward target that is not to-do (To do goes to In progress, not to Reopened beside it; flow scan 2026-12-18), else the first forward one; an idea's stages go one by one, as "Being worked out" is a to-do stage too. */
 export function orderTargets(
   project: ProjectDetail,
   issue: Pick<Issue, 'status' | 'transitions'>,
@@ -58,7 +58,12 @@ export function orderTargets(
   const allowed = [...of('forward'), ...of('done'), ...of('back').reverse()].map(
     ({ status, transition, direction }) => ({ status, transition, direction }),
   );
-  const first = of('forward')[0] ?? (isDone ? undefined : of('done')[0]);
+  const forward = of('forward');
+  const started =
+    project.kind === 'delivery' && issue.status.category === 'todo'
+      ? forward.find((target) => target.status.category !== 'todo')
+      : undefined;
+  const first = started ?? forward[0] ?? (isDone ? undefined : of('done')[0]);
   return {
     allowed,
     locked: lanes.filter((status) => status.id !== issue.status.id && !chosen.has(status.id)),

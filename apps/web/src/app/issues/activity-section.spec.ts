@@ -67,6 +67,65 @@ async function render(
 }
 
 describe('ActivitySection', () => {
+  it('keeps the customer raising a request as its one row in the stream, their files said by the strip; under Changes the files stay (one source)', async () => {
+    const lena = { id: '019aa0c0-0000-7000-8000-000000000911', name: 'Lena P.', image: null };
+    const raised: HistoryEntry = {
+      ...created,
+      requestId: '019aa0c0-0000-7000-8000-000000000690',
+      actor: lena,
+      via: 'portal',
+    };
+    const file: HistoryEntry = {
+      ...raised,
+      requestId: '019aa0c0-0000-7000-8000-000000000691',
+      changes: [
+        {
+          kind: 'attachment_added',
+          field: null,
+          oldId: null,
+          newId: '019aa0c0-0000-7000-8000-000000000921',
+          oldDisplay: null,
+          newDisplay: 'scan.png',
+        },
+      ],
+    };
+    const { fixture, el } = await render(
+      false,
+      [comment(1, '2026-11-10T10:00:00.000Z'), file, raised],
+      'everything',
+    );
+    fixture.componentRef.setInput('request', {
+      number: 14,
+      requester: lena,
+      company: {
+        id: '019aa0c0-0000-7000-8000-000000000990',
+        name: 'Northwind Logistics',
+        mark: 'Northwind',
+      },
+      emailed: [lena],
+      seenBy: [lena],
+      sentAt: raised.occurredAt,
+      follows: null,
+      clock: null,
+      waitingSince: raised.occurredAt,
+      firstReplyDueAt: null,
+      firstRepliedAt: null,
+      firstReplyMinutes: null,
+      firstReplyTargetMinutes: null,
+      solveDueAt: null,
+      dayMinutes: 480,
+      live: true,
+    });
+    await fixture.whenStable();
+    expect(el.querySelectorAll('.wl-entries > li')).toHaveLength(2);
+    expect(el.textContent).toContain('created this issue');
+    expect(el.textContent).not.toContain('scan.png');
+    expect(el.textContent).not.toContain('As sent');
+    fixture.componentRef.setInput('show', 'changes');
+    await fixture.whenStable();
+    expect(el.textContent).toContain('scan.png');
+  });
+
   it('shows the heading, the lead and the list', async () => {
     const { el, text } = await render(false);
     expect([

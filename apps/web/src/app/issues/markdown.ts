@@ -66,6 +66,8 @@ let files: ReadonlySet<string> = new Set();
 let sizes: ReadonlyMap<string, readonly [number, number]> = new Map();
 /** Inside a link's words: a picture there is drawn as its words alone, never a link in a link. */
 let inLink = false;
+/** Text an outsider wrote (a customer's request or message): no other host's picture whatever the install allows, no mention chip, single line breaks kept as the portal keeps them. */
+let outside = false;
 const OPEN = (name: string) => $localize`Open ${name}:name:`;
 
 /** A mention in the stored form (For you design, "Reading"), read before the link tokenizer with the matcher every side shares: drawn as text, "@" and the person's current name, or the stored label, quiet, when the id is not among `names` (a person who has left, been disabled, or no longer reads the project). Never a link; the id never reaches the page. */
@@ -74,6 +76,7 @@ export const mentionToken: TokenizerAndRendererExtension = {
   level: 'inline',
   start: (src) => src.indexOf('[@'),
   tokenizer: (src) => {
+    if (outside) return undefined;
     const found = mentionAt(src);
     return found ? { type: 'mention', ...found } : undefined;
   },
@@ -127,7 +130,7 @@ const markdown = new Marked({
           : '';
       }
       if (!/^https:\/\//i.test(href)) return escapeHtml(text);
-      if (remoteImages()) return false; // marked's own <img>
+      if (remoteImages() && !outside) return false; // marked's own <img>
       // The CSP lets no other host's picture load (a reader's browser would tell the host who reads): a link to it.
       if (inLink) return escapeHtml(text);
       return `<a href="${escapeHtml(href)}" rel="noopener noreferrer">${escapeHtml(text || href)}</a>`;
@@ -148,23 +151,26 @@ const markdown = new Marked({
   },
 });
 
-/** Never throws, and never depends on how much stack is left: a description nested deeper than `MOST_LEVELS` is shown as plain text. `people` names the mentioned (id to current name); `live` holds the ids of the issue's files a text may draw; `pictures` their sizes, where known. */
+/** Never throws, and never depends on how much stack is left: a description nested deeper than `MOST_LEVELS` is shown as plain text. `people` names the mentioned (id to current name); `live` holds the ids of the issue's files a text may draw; `pictures` their sizes, where known; `outsider` marks a customer's text (see `outside`). */
 export function renderMarkdown(
   source: string,
   people: ReadonlyMap<string, string> = new Map(),
   live: ReadonlySet<string> = new Set(),
   pictures: ReadonlyMap<string, readonly [number, number]> = new Map(),
+  outsider = false,
 ): string {
   names = people;
   files = live;
   sizes = pictures;
+  outside = outsider;
   try {
-    return markdown.parse(source, { async: false });
+    return markdown.parse(source, { async: false, breaks: outsider });
   } catch {
     return `<p>${escapeHtml(source)}</p>`;
   } finally {
     names = new Map();
     files = new Set();
     sizes = new Map();
+    outside = false;
   }
 }

@@ -308,8 +308,17 @@ export class WebhookHandler {
       const branchIssues = issuesOf(name);
       // An environment's branch keeps every commit it hears (design, "What is stored"): the promotion rules and the late merge-commit lookup read them.
       const environments = payload.deleted ? [] : await environmentsFor(trx, repositoryId, name);
+      // So does a branch some epic has set by hand (epic's branch design, "What is stored"): its commits that name no issue are its "Commits that name no issue".
+      const epicBranch =
+        !payload.deleted &&
+        (await trx
+          .selectFrom('epic_branch')
+          .select('issue_id')
+          .where('repository_id', '=', repositoryId)
+          .where('branch', '=', name)
+          .executeTakeFirst()) !== undefined;
       const kept =
-        branchIssues.length > 0 || environments.length > 0
+        branchIssues.length > 0 || environments.length > 0 || epicBranch
           ? commits
           : commits.filter((c) => issuesOf(c.message).length > 0);
       const head = SHA.test(payload.after) && !ZERO_SHA.test(payload.after) ? payload.after : null;
@@ -324,7 +333,7 @@ export class WebhookHandler {
       let branchId: string | null = null;
       let deletedAt: Date | null = null;
       let wasDeletedAt: Date | null = null;
-      if (branchIssues.length > 0 || kept.length > 0 || environments.length > 0) {
+      if (branchIssues.length > 0 || kept.length > 0 || environments.length > 0 || epicBranch) {
         const branch = await trx
           .insertInto('code_branch')
           .values({
@@ -388,16 +397,20 @@ export class WebhookHandler {
           for (const issue_id of issuesOf(commit.message))
             links.push({ issue_id, commit_id: idOf.get(commit.id)!, source: 'commit_message' });
       }
-      // In the order pushed, so `seen` orders them; an environment's branch also records `after` when wilco knows it (a branch created at a commit heard elsewhere).
+      // In the order pushed, so `seen` orders them; an environment's branch also records `after` when wilco knows it (a branch created at a commit heard elsewhere), with no `first_push` mark. Each commit's `distinct` says whether this push was the first anywhere.
       const seen = [
         ...kept.map((c) => c.id),
         ...(environments.length > 0 && head !== null ? [head] : []),
       ];
+      const firstPush = [
+        ...kept.map((c) => c.distinct),
+        ...(environments.length > 0 && head !== null ? [null] : []),
+      ];
       if (seen.length > 0)
         await sql`
-          insert into code_branch_commit (branch_id, commit_id, pushed_at)
-          select ${branchId}::uuid, c.id, ${pushedAt}::timestamptz
-          from unnest(${seen}::text[]) with ordinality as k(sha, n)
+          insert into code_branch_commit (branch_id, commit_id, pushed_at, first_push)
+          select ${branchId}::uuid, c.id, ${pushedAt}::timestamptz, k.first_push
+          from unnest(${seen}::text[], ${firstPush}::boolean[]) with ordinality as k(sha, first_push, n)
           join code_commit c on c.repository_id = ${repositoryId}::uuid and c.sha = k.sha
           order by k.n
           on conflict do nothing`.execute(trx);

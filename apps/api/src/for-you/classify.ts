@@ -71,7 +71,7 @@ export function classified(
   const meText = sql`${user}::text`;
   return sql`
     select x.row_id, x.rel, x.id as event_id, x.issue_id as on_id, x.occurred_at as at, x.actor_id,
-      x.via = 'mcp' as via_mcp, x.field_key, x.new_display, x.old_display, x.new_v, x.old_v, x.comment_id,
+      x.via = 'mcp' as via_mcp, x.via = 'portal' as via_portal, x.field_key, x.new_display, x.old_display, x.new_v, x.old_v, x.comment_id, x.late_target,
       cm.health,
       -- A mention with a move names the status it was moved to: the writer's newest move at or before it.
       case when k.kind = 'mentioned' and mn.source = 'comment_with_move' then (
@@ -87,12 +87,19 @@ export function classified(
       case x.rel when 'blocker' then 'blocker_closed' when 'delivery' then 'delivered' else k.kind end as kind,
       case
         when k.kind is null then 'never'
+        -- A late request needs its assignee and whoever hears about the project's requests; nobody else (Customer Service design, "Late").
+        when k.kind = 'late' then
+          case when x.rel = 'own' and (f.assigned or exists (
+            select from project_service_watcher pw join issue li on li.project_id = pw.project_id
+            where li.id = x.issue_id and pw.user_id = ${me})) then 'needs' else 'never' end
         -- An act on another issue reaches only as that issue's close by someone else.
         when x.rel <> 'own' then
           case when k.kind = 'moved' and ns.category = 'done' and x.actor_id <> ${me} then 'needs' else 'never' end
         -- P's own act: only one made with P's token on P's work, which P should look at.
         when x.actor_id = ${me} then
           case when x.via = 'mcp' and f.assigned then 'needs' else 'never' end
+        -- An assignment of an issue that is done by now needs nothing: the work is finished (flow scan 2026-12-18). A reopen makes it count again.
+        when k.kind in ('assigned_you', 'created_assigned_you') and x.resolved_at is not null then 'never'
         when k.kind in ('assigned_you', 'created_assigned_you', 'answered', 'mentioned', 'mentioned_in_description') then 'needs'
         when k.kind in ('commented', 'updated', 'health') and f.assigned then 'needs'
         when k.kind = 'health' and f.idea and f.reported then 'needs'
@@ -155,6 +162,7 @@ export function classified(
     ) born on true
     cross join lateral (
       select case
+        when x.kind = 'request_late' then 'late'
         when x.actor_id is null or x.via = 'import' or x.link_id is not null then null
         -- A mention, while its text still names P; one in a description that came with a creation assigned to P is told as that.
         when mn.source <> 'description' and cm.names_me then 'mentioned'

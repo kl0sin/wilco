@@ -3,7 +3,7 @@ import { viewLink } from '../issues/views.store';
 import type { IconName } from '../ui/atoms/icon';
 
 export type ProjectViewId =
-  'issues' | 'backlog' | 'board' | 'releases' | 'ideas' | 'members' | 'settings';
+  'issues' | 'backlog' | 'board' | 'requests' | 'releases' | 'ideas' | 'members' | 'settings';
 export interface ProjectView {
   id: ProjectViewId;
   label: string;
@@ -13,8 +13,13 @@ export interface ProjectView {
   paths: 'exact' | 'subset';
 }
 
-/** Issues, Backlog, Board, Releases (only with `releases`: a delivery project; code-and-releases design, "Releases without environments"), Ideas (only with `ideas`: the project has its own live Ideas; Ideas per project design, "The project's row"), Members, Settings of `key`, in sidebar order, with the sidebar's labels, icons and router links. Which one is current is each caller's own rule. */
-export function projectViews(key: string, ideas = false, releases = false): readonly ProjectView[] {
+/** Issues, Backlog, Board, Customer requests (only with `requests`: the project has Customer Service on; Customer Service design, "The Customer requests queue", never a count), Releases (only with `releases`: a delivery project; code-and-releases design, "Releases without environments"), Ideas (only with `ideas`: the project has its own live Ideas; Ideas per project design, "The project's row"), Members, Settings of `key`, in sidebar order, with the sidebar's labels, icons and router links. Which one is current is each caller's own rule. */
+export function projectViews(
+  key: string,
+  ideas = false,
+  releases = false,
+  requests = false,
+): readonly ProjectView[] {
   const views: ProjectView[] = [
     {
       id: 'issues',
@@ -67,6 +72,14 @@ export function projectViews(key: string, ideas = false, releases = false): read
       icon: 'release',
       link: ['/projects', key, 'releases'],
       paths: 'subset',
+    });
+  if (requests)
+    views.splice(3, 0, {
+      id: 'requests',
+      label: $localize`Customer requests`,
+      icon: 'inbox',
+      link: ['/projects', key, 'requests'],
+      paths: 'exact',
     });
   return views;
 }

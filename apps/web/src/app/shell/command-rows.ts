@@ -191,8 +191,16 @@ export function rootRows(sources: RootSources): RootRow[] {
       { kind: 'navigate', url: view.link },
       more,
     );
-  const projectPages = (projectKey: string, current: boolean) =>
-    projectViews(projectKey, !!sources.projectIdeas).map((view) => {
+  // As the sidebar shows them (`project-nav.ts`): Releases for a delivery project, Customer requests with Customer Service on, the own Ideas for the current project only, whose key the menu knows (flow fixes 2026-12-18).
+  const projectPages = (projectKey: string, current: boolean) => {
+    const item = sources.projects?.find((project) => project.key === projectKey);
+    const releases = item?.kind === 'delivery';
+    return projectViews(
+      projectKey,
+      !!sources.projectIdeas && projectKey === key,
+      releases,
+      releases && item?.customerService === true,
+    ).map((view) => {
       const link = view.link.join('/');
       // The Ideas' own key's addresses (its settings, its ideas' pages) are its row's, not Issues' or Settings'.
       const inIdeas = !!sources.projectIdeas && projectKeyOf(path) === sources.projectIdeas;
@@ -207,6 +215,7 @@ export function rootRows(sources: RootSources): RootRow[] {
       const id = view.id === 'ideas' ? 'project-ideas' : view.id;
       return { id, label: view.label, icon: view.icon, link, current: current && shown };
     });
+  };
 
   if (key !== null) {
     // The issue page before its issue arrived: one row, selected as row 1 and inert, so ⌘K ↵ while it loads never leaves the page; Move takes its place once the issue is there. It has no text, so typing never finds it.

@@ -34,6 +34,8 @@ export type ActRow = {
   kind: ForYouActKind;
   at: Date;
   via_mcp: boolean;
+  /** A customer's act in the portal. */
+  via_portal: boolean;
   field_key: string | null;
   new_display: string | null;
   old_display: string | null;
@@ -64,6 +66,10 @@ export type ActRow = {
   status_name: string;
   status_color: string;
   status_category: StatusCategory;
+  /** A `late` act's target, from its event's meta. */
+  late_target: 'reply' | 'solve' | null;
+  /** A request's company mark (Customer Service design); null on a team issue. */
+  customer: string | null;
 };
 
 const person = (id: string | null, name: string | null, image: string | null): PersonRef | null =>
@@ -76,6 +82,7 @@ function actOf(row: ActRow): ForYouAct {
     kind: row.kind,
     actor: person(row.actor_id, row.actor_name, row.actor_image),
     viaMcp: row.via_mcp,
+    ...(row.via_portal ? { viaPortal: true as const } : {}),
     at: row.at.toISOString(),
   };
   const next = person(row.new_v, row.new_name, row.new_image);
@@ -90,6 +97,8 @@ function actOf(row: ActRow): ForYouAct {
       return { ...act, blocker: { key: row.on_key } };
     case 'delivered':
       return { ...act, delivery: { key: row.on_key } };
+    case 'late':
+      return row.late_target === null ? act : { ...act, target: row.late_target };
     case 'health':
     case 'updated':
       return row.health === null ? act : { ...act, health: row.health };
@@ -109,15 +118,36 @@ function actOf(row: ActRow): ForYouAct {
   }
 }
 
-/** A comment's words as plain text: a leading mention of the reader (`me`) dropped, Markdown marks dropped, a mention as "@" and the person's current name from `names` (the readers of the row's project, as the issue draws them), or its stored words for a person who has left, been disabled or no longer reads it (For you design, "The sentence on each row"); at most 280 characters, cut at a word with "…". */
+// The ASCII punctuation the marks are made of, and that a backslash escapes (CommonMark 2.4): hidden from the marks' patterns as private-use characters, and given back at the end, so an escaped character, a code span and a name read as written.
+const hide = (text: string) =>
+  text.replace(/[!-/:-@[-`{-~]/g, (char) => String.fromCharCode(0xe000 + char.charCodeAt(0)));
+const ENTITIES: Record<string, string> = { lt: '<', gt: '>', quot: '"', amp: '&' };
+const shown = (text: string) =>
+  text.replace(/[\ue021-\ue07e]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xe000));
+
+/** A comment's words as plain text: a leading mention of the reader (`me`) dropped, Markdown marks and escapes dropped (an escaped character is itself, code is as written), a mention as "@" and the person's current name from `names` (the readers of the row's project, as the issue draws them), or its stored words for a person who has left, been disabled or no longer reads it (For you design, "The sentence on each row"); at most 280 characters, cut at a word with "…". */
 export function quoteOf(
   markdown: string,
   me?: string,
   names: ReadonlyMap<string, string> = new Map(),
 ): string {
   const kept = me ? markdown.replace(leadingMention(me), '') : markdown;
-  const text = withMentions(kept, (id, label) => `@${names.get(id) ?? label}`)
+  const text = withMentions(kept, (id, label) => `@${hide(names.get(id) ?? label)}`)
     .replace(/```[^\n]*\n?/g, ' ')
+    // A code span as its text, an escaped character as itself, a backslash's line break as a space.
+    .replace(
+      /(`+)([\s\S]*?)\1|\\([!-/:-@[-`{-~])|\\\n/g,
+      (_, _ticks, code?: string, char?: string) => hide(code ?? char ?? ' '),
+    )
+    // The editor writes & < > outside code as entities (tiptap's encodeHtmlEntities): each as its character, hidden like an escaped one; one pass, so "&amp;lt;" reads "&lt;" (review 2026-12-18).
+    .replace(
+      /&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|(lt|gt|quot|amp));/g,
+      (entity, dec?: string, hex?: string, name?: string) => {
+        const code = dec ? Number(dec) : hex ? parseInt(hex, 16) : 0;
+        if (name) return hide(ENTITIES[name]!);
+        return code > 0 && code <= 0x10ffff ? hide(String.fromCodePoint(code)) : entity;
+      },
+    )
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '')
@@ -125,8 +155,9 @@ export function quoteOf(
     .replace(/(^|\W)[*_](\S[^*_]*?)[*_](?=\W|$)/g, '$1$2')
     .replace(/\s+/g, ' ')
     .trim();
-  if (text.length <= QUOTE_MAX) return text;
-  const cut = text.slice(0, QUOTE_MAX);
+  const said = shown(text);
+  if (said.length <= QUOTE_MAX) return said;
+  const cut = said.slice(0, QUOTE_MAX);
   const space = cut.lastIndexOf(' ');
   return `${(space > 0 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
@@ -157,6 +188,7 @@ function itemOf(rows: ActRow[], me: string, names: MentionNames): ForYouItem {
         category: first.status_category,
       },
       projectKey: first.project_key,
+      customer: first.customer,
     },
     at: first.row_at.toISOString(),
     opened: first.row_opened,

@@ -166,6 +166,13 @@ export function storeDoneFolded(folded: boolean): void {
       display: flex;
       align-self: stretch;
     }
+    /* Folded, only the drawn rail takes a card: a release in the gutter beside it or the foot below it is outside every lane, and the card goes home (flow scan 2026-12-18). */
+    :host([data-lane]) {
+      pointer-events: none;
+    }
+    :host([data-lane]) .rail {
+      pointer-events: auto;
+    }
     /* Lit and refused as a lane (board-drag.css), on the rail's own surface. */
     :host(.wl-lit) .rail {
       background: color-mix(in srgb, var(--st) 10%, var(--lane));

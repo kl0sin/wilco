@@ -43,7 +43,7 @@ The key cannot change once the project is created: Settings says "Keys cannot ch
 ## Limits
 
 - A project cannot be deleted. When it is no longer used, archive it: see [Archive a project](archive-a-project.md).
-- The organisation has one Ideas board. Once it exists, the Ideas template refuses a second one. A delivery project can have its own Ideas: see [Give a project its own ideas](../ideas/give-a-project-its-own-ideas.md).
+- The organisation has one Ideas board. Once it exists, the Ideas template refuses a second one and says "The organisation already has its Ideas board. Pick another template." A delivery project can have its own Ideas: see [Give a project its own ideas](../ideas/give-a-project-its-own-ideas.md).
 - The template sets the start. Statuses, types and the workflow can be changed afterwards: see [Change statuses, types and the workflow](change-statuses-types-and-workflow.md).
 
 ## Related

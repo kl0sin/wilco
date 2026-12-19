@@ -1,0 +1,171 @@
+/* The epic's branch: History's lanes and stretches (prototype H5 `.s-*`, `.vn`, `.vc`). */
+/* History: the lanes in the 40 px gutter, main in ink, the epic's branch in its colour; headed stretches; plain rows. */
+.lanes {
+  margin: 0;
+  padding: 0 0 var(--space-8);
+  list-style: none;
+}
+.legend,
+.head,
+.srow {
+  display: grid;
+  column-gap: var(--eb-gap);
+  padding-inline: var(--space-12) var(--space-20);
+}
+.legend {
+  grid-template-columns: var(--eb-gut) minmax(0, 1fr);
+  column-gap: var(--space-6);
+  min-block-size: var(--eb-legend);
+}
+.legend:first-child {
+  margin-block-start: var(--space-12);
+}
+.head {
+  grid-template-columns: var(--eb-gut) minmax(0, 1fr);
+  min-block-size: var(--eb-head);
+}
+.srow {
+  position: relative;
+  grid-template-columns: var(--eb-gut) var(--eb-key) minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  min-block-size: var(--eb-row);
+}
+/* Rows of the list part (`wl-row`, the title a stretched `wl-row-link`): the History's rows keep their inset hairline instead of the list's. */
+.srow + .srow {
+  box-shadow: none;
+}
+.srow + .srow::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: calc(var(--space-12) + var(--eb-gut) + var(--eb-gap)) var(--space-20);
+  block-size: var(--eb-hair);
+  background: var(--hairline);
+}
+.gut {
+  position: relative;
+  align-self: stretch;
+}
+.gut i {
+  position: absolute;
+  inset-block: 0;
+  inline-size: 0;
+  border-inline-start: var(--eb-lane) solid var(--text);
+}
+.gut .lm {
+  inset-inline-start: calc(var(--eb-main-x) - var(--eb-lane) / 2);
+}
+.gut .le {
+  inset-inline-start: calc(var(--eb-epic-x) - var(--eb-lane-epic) / 2);
+  border-inline-start-width: var(--eb-lane-epic);
+  border-color: var(--eb-ink);
+}
+.gut .from-mid {
+  inset-block-start: 50%;
+}
+.gut .to-mid {
+  inset-block-end: auto;
+  block-size: var(--eb-start-dot);
+}
+.gut .tick {
+  inset-block: 50% auto;
+  inline-size: auto;
+  block-size: 0;
+  border-inline-start: 0;
+  border-block-start: var(--eb-lane) solid var(--text);
+  inset-inline-end: var(--eb-tick-out);
+}
+.gut .t-main {
+  inset-inline-start: var(--eb-main-x);
+}
+.gut .t-epic {
+  inset-inline-start: var(--eb-epic-x);
+  border-color: var(--eb-ink);
+}
+.lab {
+  align-self: center;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+.lab.epic {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--eb-ink);
+}
+.vc {
+  position: absolute;
+  inset: 0 auto auto 0;
+  overflow: visible;
+}
+.vc path {
+  fill: none;
+  stroke: var(--eb-ink);
+  stroke-width: 2;
+}
+.vn {
+  position: absolute;
+  inset-block-start: 50%;
+  inline-size: var(--eb-dot);
+  block-size: var(--eb-dot);
+  box-sizing: border-box;
+  border-radius: var(--radius-round);
+  background: var(--card);
+  box-shadow: var(--eb-dot-ring);
+  translate: -50% -50%;
+}
+.head .vn {
+  inset-block-start: var(--eb-head-dot);
+}
+.head[data-kind='start'] .vn {
+  inset-block-start: var(--eb-start-dot);
+}
+.vn.on-main {
+  inset-inline-start: var(--eb-main-x);
+}
+.vn.on-epic {
+  inset-inline-start: var(--eb-epic-x);
+}
+.vn.big {
+  inline-size: var(--eb-dot-big);
+  block-size: var(--eb-dot-big);
+}
+.vn.ink {
+  background: var(--text);
+}
+.vn.fill {
+  background: var(--eb-ink);
+}
+.vn.commit {
+  inline-size: var(--eb-commit);
+  block-size: var(--eb-commit);
+  border-radius: var(--radius-bar);
+  border: var(--eb-dot-edge) solid var(--eb-ink);
+}
+.vn.open {
+  border: var(--eb-dot-edge) solid var(--chip-ok);
+}
+.vn.ring {
+  border: var(--eb-dot-edge) solid var(--eb-ink);
+}
+.ht {
+  padding-block: var(--space-20) var(--space-6);
+}
+.ht h3 {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-semibold);
+}
+.ht p {
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text2);
+}
+.st {
+  min-inline-size: 0;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text2);
+}

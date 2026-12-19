@@ -25,13 +25,14 @@ export function currentUrl(): Signal<string> {
   return url.asReadonly();
 }
 
-/** Whether the page asks to stand alone, without the shell (`data: { bare: true }`: /connect/done, a full screen of its own as sign-in). Learned on the first navigation as soon as its route is known, before the guard lets the session in, so a page opened in a new tab never shows the sidebar for a moment; on later ones when the navigation ends, so the shell changes with the page. A plain subscription, as above. */
-export function bareRoute(): Signal<boolean> {
+/** Whether the page asks to stand alone, without the shell (`data: { bare: true }`: /connect/done, a full screen of its own as sign-in; `'portal'`: the support portal, which draws its own header, so not even the wordmark). Learned on the first navigation as soon as its route is known, before the guard lets the session in, so a page opened in a new tab never shows the sidebar for a moment; on later ones when the navigation ends, so the shell changes with the page. A plain subscription, as above. */
+export function bareRoute(): Signal<boolean | 'portal'> {
   const router = inject(Router);
-  const bare = signal(false);
-  const leaf = (node: ActivatedRouteSnapshot) => {
+  const bare = signal<boolean | 'portal'>(false);
+  const leaf = (node: ActivatedRouteSnapshot): boolean | 'portal' => {
     while (node.firstChild) node = node.firstChild;
-    return node.data['bare'] === true;
+    const value: unknown = node.data['bare'];
+    return value === 'portal' ? value : value === true;
   };
   const arrived = router.events.subscribe((event) => {
     if (event instanceof RoutesRecognized && !router.navigated) bare.set(leaf(event.state.root));

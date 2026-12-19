@@ -315,6 +315,16 @@ const person = (id: string, name: string): PersonRef => ({
           (cleared)="sprint.set([])"
         />
       </li>
+      <li class="narrow">
+        <!-- Long names in a pill as wide as the bar at 390 px: each name gives way with an ellipsis, the faces, "Me" and the chevron keep their size. -->
+        <app-filter-pill
+          label="Assignee"
+          i18n-label
+          [values]="longNames"
+          [faces]="longFaces"
+          [menu]="assigneeMenu.menu()"
+        />
+      </li>
     </ul>
     <h3 i18n>Result summary</h3>
     <ul>
@@ -365,6 +375,11 @@ const person = (id: string, name: string): PersonRef => ({
       flex-direction: column;
       gap: var(--space-12);
       max-inline-size: var(--measure);
+    }
+    /* 342 px: the filter bar's width at 390 px. */
+    .narrow {
+      inline-size: calc(var(--space-18) * 19);
+      max-inline-size: 100%;
     }
     .row-menu {
       --menu-min-width: 200px;
@@ -543,8 +558,21 @@ export class PeopleControls {
     { person: this.anna, pressed: this.assignee().includes('me'), label: $localize`Me` },
     ...this.people
       .filter((option) => option.value && this.assignee().includes(option.value))
-      .map((option) => ({ person: option.person as PersonRef, pressed: true })),
+      .map((option) => {
+        const chosen = option.person as PersonRef;
+        return { person: chosen, pressed: true, label: chosen.name };
+      }),
   ]);
+  private readonly longPeople = [
+    person('3', 'Jan S. – test account for the maintenance crew'),
+    person('6', 'Olek Bartłomiejczyk-Wiśniewski'),
+    person('7', 'Ewa Nowakowska-Zielińska'),
+  ];
+  protected readonly longNames = [$localize`Me`, ...this.longPeople.map((each) => each.name)];
+  protected readonly longFaces: readonly FilterFace[] = [
+    { person: this.anna, pressed: true, label: $localize`Me` },
+    ...this.longPeople.map((each) => ({ person: each, pressed: true, label: each.name })),
+  ];
   protected readonly summary = $localize`Showing issues assigned to Anna K.`;
   protected readonly signInUrl = 'https://wilco.example.com/sign-in';
 

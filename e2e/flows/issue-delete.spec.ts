@@ -157,6 +157,12 @@ for (const width of [1440, 390]) {
         template: 'software',
         visibility: 'organisation',
       });
+      // The empty Issues: "or press C anywhere" only where a key can be pressed; on touch the sentence goes whole, not just its key (flow fix review I2).
+      await page.goto(`/projects/${key}/issues`);
+      await expect(page.getByRole('heading', { name: 'Start with the first issue' })).toBeVisible();
+      const press = page.locator('app-start-ways .or');
+      if (narrow) await expect(press).toBeHidden();
+      else await expect(press).toHaveText(/^\s*or press\s*C\s*anywhere\s*$/);
       const project = (await (await page.request.get(`/api/v1/projects/${key}`)).json()) as {
         types: { id: string; level: string }[];
       };

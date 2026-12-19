@@ -24,8 +24,16 @@ export function testEnv(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
     GOOGLE_CLIENT_ID: 'test-client-id',
     GOOGLE_CLIENT_SECRET: 'test-client-secret',
     ATTACHMENTS_DIR: TEST_ATTACHMENTS_DIR,
+    // Mail goes nowhere (each test that sends sets its own transport), so Customer Service can be switched on.
+    SMTP_URL: 'log:',
+    MAIL_FROM: 'Harbor Systems support <support@example.com>',
     ...overrides,
   };
+  // `log:` goes only with the development sign-in (config.ts): an app started without it has no mail unless the test gives one.
+  if (env.DEV_SIGN_IN !== 'true' && !('SMTP_URL' in overrides)) {
+    env.SMTP_URL = undefined;
+    env.MAIL_FROM = undefined;
+  }
   return Object.fromEntries(Object.entries(env).filter(([, value]) => value !== undefined));
 }
 

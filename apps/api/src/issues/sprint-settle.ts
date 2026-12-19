@@ -69,7 +69,7 @@ type SprintRow = {
   unsized: number;
 };
 
-// The open sprints by start date with their size tallies (decision 25), the organisation's day and the last sprint that ended. A read: callers settle first (Task 6).
+// The open sprints by start date with their size tallies (decision 25), the organisation's day, the last sprint that ended and every ended one by name (to name one an address keeps). A read: callers settle first (Task 6).
 export async function sprintList(db: Kysely<DB>, projectId: string): Promise<SprintList> {
   // One day for the whole answer, even when the reads straddle midnight, and one look-up of the zone.
   const day = await todayOf(db);
@@ -87,15 +87,15 @@ export async function sprintList(db: Kysely<DB>, projectId: string): Promise<Spr
     where s.project_id = ${projectId} and s.ended_at is null
     group by s.id
     order by s.start_date`.execute(db);
-  const ended = await db
+  const endedAll = await db
     .selectFrom('sprint')
     .select(['number', 'name', sql<string>`end_date::text`.as('end')])
     .where('project_id', '=', projectId)
     .where('ended_at', 'is not', null)
     .orderBy('end_date', 'desc')
     .orderBy('number', 'desc')
-    .limit(1)
-    .executeTakeFirst();
+    .execute();
+  const ended = endedAll[0];
   return {
     today: day,
     sprints: rows.map((row) => ({
@@ -109,6 +109,7 @@ export async function sprintList(db: Kysely<DB>, projectId: string): Promise<Spr
       tally: { XS: row.xs, S: row.s, M: row.m, L: row.l, XL: row.xl, none: row.unsized },
     })),
     lastEnded: ended ? { number: ended.number, name: ended.name, endDate: ended.end } : null,
+    ended: endedAll.map(({ number, name }) => ({ number, name })),
   };
 }
 

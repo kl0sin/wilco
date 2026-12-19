@@ -4,7 +4,7 @@ import type { AuthMethods } from '@wilco/contracts';
 import { SessionClient, type DevSignInResult } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 
-/** Leaves the app for another address (Google's sign-in). Replaced in tests. */
+/** Leaves the app for another address (Google's sign-in, the support portal), as a fresh page. Replaced in tests. */
 export const LEAVE_APP = new InjectionToken<(url: string) => void>('LEAVE_APP', {
   factory: () => (url) => {
     window.location.href = url;
@@ -137,6 +137,8 @@ export class SignInFlow {
   /** Reads the session and opens the app when somebody is signed in; after a sign-in, nobody signed in is a failure. */
   private async openApp(afterSignIn = false): Promise<void> {
     await this.store.refresh();
+    // A customer signed in through the team's development sign-in: the portal is theirs, opened as a fresh page, as the portal's own crossings do.
+    if (this.store.customer()) return this.leave('/support');
     const status = this.store.status();
     if (status === 'ready') await this.router.navigateByUrl(this.returnUrl);
     else if (status === 'error') this.problem.set('server_error');

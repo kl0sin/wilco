@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import type { ProjectDetail } from '@wilco/contracts';
 import { ToastService } from '../toasts/toast.service';
+import { lanesOf } from '../issues/board';
 import { RouterLink } from '@angular/router';
 import { ButtonDirective } from '../ui/atoms/button';
 import { LinkDirective } from '../ui/atoms/link';
@@ -58,10 +59,10 @@ import {
         }
         <div class="wl-card order">
           <span class="in-order" i18n>In order</span>
-          <app-status-flow [statuses]="project.statuses" [arrows]="true" />
+          <app-status-flow [statuses]="inOrder()" [arrows]="true" />
         </div>
         <app-transition-list
-          [statuses]="project.statuses"
+          [statuses]="inOrder()"
           [draft]="draft()"
           (draftChange)="edit($event)"
           [disabled]="!store.editable()"
@@ -128,6 +129,13 @@ export class WorkflowSection implements HasDraft {
   private readonly base = signal<WorkflowDraft>(new Map());
   protected readonly draft = signal<WorkflowDraft>(new Map());
   protected readonly saved = signal(false);
+  /** The statuses as the board stands them (`lanesOf`): the open ones, then the done ones, each in the project's order, so a status added after Closed is drawn before Done here too (flow scan 2026-12-18). */
+  protected readonly inOrder = computed(() => {
+    const project = this.store.project();
+    if (!project) return [];
+    const { open, done } = lanesOf(project);
+    return [...open, ...done];
+  });
   readonly dirty = computed(() => !sameDraft(this.draft(), this.base()));
 
   constructor() {

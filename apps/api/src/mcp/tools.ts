@@ -104,7 +104,12 @@ import type { Guide } from '../help/guide.js';
 import { apiError, isApiError, validationFailed } from '../http/api-error.js';
 import { RATE_LIMITED } from '../http/error-body.js';
 import type { Limiter } from '../http/limiter.js';
-import { type IssueService, resolveMe, SEARCH_PAGE } from '../issues/issue.service.js';
+import {
+  type IssueService,
+  requestTextLocked,
+  resolveMe,
+  SEARCH_PAGE,
+} from '../issues/issue.service.js';
 import { parseIssueKey } from '../issues/issue-key.js';
 import type { BoardService } from '../issues/board.service.js';
 import type { IdeasService } from '../ideas/ideas.service.js';
@@ -142,6 +147,8 @@ import {
   ideaListLines,
   issueLines,
   issueText,
+  REQUEST_LOCKED,
+  REQUEST_NOTE,
   linkSentence,
   namedMentions,
   oneLine,
@@ -257,6 +264,17 @@ export function shown(
                   suggestion: where.suggestion?.answer === null ? where.suggestion : null,
                 }),
             ...(follow === null ? {} : { follow }),
+            request: issue.request
+              ? {
+                  number: issue.request.number,
+                  note: `${REQUEST_NOTE} ${REQUEST_LOCKED}`,
+                  requester: issue.request.requester,
+                  customerCompany: issue.request.company.name,
+                  waitingSince: issue.request.waitingSince,
+                  firstReplyDueAt: issue.request.firstReplyDueAt,
+                  solveDueAt: issue.request.solveDueAt,
+                }
+              : null,
           }),
   };
 }
@@ -398,7 +416,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: 'Search issues',
       description:
-        'Issues matching typed filters (all optional, combined with AND): project key, status name or category, assignee ("me", "none", a person\'s whole name, an email or an id from find_users), type, priority, label, parent (the key of an epic, or "none" for issues in no epic), sprint ("current", "next", "backlog" or a sprint\'s name; needs project), release (a release\'s name, "next" with what joins it by fact, or "none"; needs project), updatedSince (ISO time in UTC, ending in Z), resolvedSince and resolvedBefore (ISO times in UTC, ending in Z: done in that window, so "what was done last week" is one call), text (part of the title, the description or a comment, or the start of a key). 25 a page, most recently changed first; pass nextCursor for more. No query language. Archived projects are searched only when named.',
+        'Issues matching typed filters (all optional, combined with AND): project key, status name or category, assignee ("me", "none", a person\'s whole name, an email or an id from find_users), type, priority, label, parent (the key of an epic, or "none" for issues in no epic), sprint ("current", "next", "backlog" or a sprint\'s name; needs project), release (a release\'s name, "next" with what joins it by fact, or "none"; needs project), updatedSince (ISO time in UTC, ending in Z), resolvedSince and resolvedBefore (ISO times in UTC, ending in Z: done in that window, so "what was done last week" is one call), text (part of the title, the description or a comment, or the start of a key), customer (true: only requests customers raised through support). 25 a page, most recently changed first; pass nextCursor for more. No query language. Archived projects are searched only when named.',
       inputSchema: withJsonSchema(searchIssuesInput),
       outputSchema: withJsonSchema(searchIssuesOutput),
       annotations: READ,
@@ -1330,6 +1348,8 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           if (kind === null) throw kindNotAllowed();
           // Read first, so a key outside the token answers as every tool's does.
           const issue = await issues.get(access, key);
+          // A request's description is the customer's: refused before anything is stored.
+          if (place === 'description' && issue.request) throw requestTextLocked();
           // The id chosen here, so the text that will link the file is checked before anything is stored.
           const fileId = id ?? uuidv7();
           const markdown = attachmentLink({ id: fileId, name, look: lookOf(kind) });
@@ -1432,6 +1452,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           // A link is signed only where its upload can work: the person may change the issue and the project is not archived.
           await context.attachments.mayAdd(access, issue.key);
           const place = to ?? 'issue';
+          if (place === 'description' && issue.request) throw requestTextLocked();
           const id = uuidv7();
           const link = context.fileLinks.upload(access, {
             key: issue.key,

@@ -79,6 +79,31 @@ describe('For you, the read', () => {
     ]);
   });
 
+  it('leaves out an assignment of an issue that is done by now, a comment there still needing the person, and tells it again once the issue is reopened (flow scan 2026-12-18)', async () => {
+    // Made assigned to Tom, then finished: nothing needs him; the move is news on what he follows.
+    const finished = await create(
+      { title: 'Depot gate opens twice', assigneeId: tom.userId },
+      f.piotr,
+    );
+    await moveTo(f.app, f.piotr, finished.key, 'Done');
+    // Assigned to him after it was done: nothing needs him either.
+    const handed = await create({ title: 'Yard light timer' }, f.piotr);
+    await moveTo(f.app, f.piotr, handed.key, 'Done');
+    await assign(f.piotr, handed.key, tom);
+    const read = await forYou(f.app, tom);
+    expect(rowOf(read, finished.key)?.part).toBe('follow');
+    expect(rowOf(read, finished.key)?.item.acts.map((a) => a.kind)).toEqual(['moved']);
+    expect(rowOf(read, handed.key)?.part).toBe('follow');
+    expect(rowOf(read, handed.key)?.item.acts.map((a) => a.kind)).not.toContain('assigned_you');
+
+    // A comment on his finished work still needs him, as on any issue assigned to him.
+    await comment(f.app, jan, finished.key, 'The gate still opens twice at night.');
+    expect(await reached(f.app, tom, finished.key)).toEqual(['needs', ['commented']]);
+    // Reopened, the assignment needs him again.
+    await moveTo(f.app, f.piotr, handed.key, 'Reopened');
+    expect(await reached(f.app, tom, handed.key)).toEqual(['needs', ['assigned_you']]);
+  });
+
   it('tells a comment on the work assigned, and an answer to the person, quoting it', async () => {
     const work = await create({ title: 'Photo upload from the job sheet', assigneeId: tom.userId });
     await opened(f.app, tom, work.key);

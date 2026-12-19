@@ -12,6 +12,7 @@ import type {
   Size,
   Status,
 } from '@wilco/contracts';
+import { CustomerFace } from '../ui/atoms/customer-face';
 import { EpicTag } from '../ui/atoms/epic-tag';
 import { Face } from '../ui/atoms/face';
 import { IssueKey } from '../ui/atoms/issue-key';
@@ -94,6 +95,7 @@ const FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
   imports: [
     DatePipe,
     NgTemplateOutlet,
+    CustomerFace,
     EpicTag,
     Face,
     IssueKey,
@@ -122,8 +124,9 @@ const FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
       border-radius: var(--radius-round);
       box-shadow: var(--ring-edge);
     }
-    /* wilco's own changes carry its mark in ink, without the faces' edge ring (sprint frame 18). */
-    .face.mark {
+    /* wilco's own changes carry its mark in ink, and a customer's their dashed face, without the faces' edge ring (sprint frame 18). */
+    .face.mark,
+    .face.customer {
       box-shadow: none;
     }
     .body {

@@ -263,8 +263,20 @@ describe('issue types in project settings', () => {
     );
     expect(switched.map((e) => e.details)).toEqual(
       expect.arrayContaining([
-        { fieldId: customer, enabled: true, required: true, typeIds: [typeId('Task')] },
-        { fieldId: both, enabled: true, required: true, typeIds: [typeId('Task')] },
+        {
+          fieldId: customer,
+          enabled: true,
+          required: true,
+          typeIds: [typeId('Task')],
+          fields: ['typeIds'],
+        },
+        {
+          fieldId: both,
+          enabled: true,
+          required: true,
+          typeIds: [typeId('Task')],
+          fields: ['typeIds'],
+        },
       ]),
     );
     expect(switched).toHaveLength(2);
@@ -300,6 +312,7 @@ describe('issue types in project settings', () => {
       enabled: false,
       required: true,
       typeIds: null,
+      fields: ['enabled', 'typeIds'],
     });
   });
   it('refuses a retired type as a destination, and adds a type under a retired name again', async () => {
@@ -362,6 +375,7 @@ describe('issue types in project settings', () => {
       enabled: false,
       required: true,
       typeIds: null,
+      fields: ['enabled', 'typeIds'],
     });
   });
   it('keeps one standard type: the last cannot be retired or made an epic', async () => {

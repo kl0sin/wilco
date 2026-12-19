@@ -2198,7 +2198,7 @@ describe('IssuePage, its states', () => {
       'Issue not found | There is no issue with this key, or you cannot see it.Issues in Fleet',
     ]);
   });
-  it('leads a missing issue back to its project when the key names one the person sees, and to all projects otherwise', async () => {
+  it('leads a missing issue back to its project when the key names one the person sees, and to all projects otherwise, where it also says whom to ask: the same for a hidden project and one that does not exist', async () => {
     const gone: Reply = {
       status: 404,
       body: { statusCode: 404, code: 'issue_not_found', message: 'Issue not found' },
@@ -2211,12 +2211,22 @@ describe('IssuePage, its states', () => {
         'GET /projects/FLT': project,
       });
       const link = el.querySelector('app-page-state a');
-      ways.push([text(link), link?.getAttribute('href')]);
+      ways.push([
+        text(el.querySelector('app-page-state .wl-lead')),
+        text(link),
+        link?.getAttribute('href'),
+      ]);
       vi.restoreAllMocks();
     }
+    const said = 'There is no issue with this key, or you cannot see it.';
+    // A member of the project is not told to ask to be added to it (review 2026-12-18).
     expect(ways).toEqual([
-      ['Issues in Fleet', '/projects/FLT/issues'],
-      ['All projects', '/'],
+      [said, 'Issues in Fleet', '/projects/FLT/issues'],
+      [
+        `${said} If someone sent you this link, ask them to add you to its project.`,
+        'All projects',
+        '/',
+      ],
     ]);
   });
   it('fades the issue in only when its skeleton came into sight, so a quick load arrives with the page', async () => {
@@ -4526,7 +4536,7 @@ const FROZEN_DELIVERY_PAGE = {
   keyline: 'FLT-449in',
   title: 'Sign-in loop with single sign-on',
   // Code and releases, delivery 2: "Copy branch name" beside the copy line, both said by toast (the copy button's inline "Copied" no longer here).
-  row: 'To do Send to ReopenedCopy line for assistantCopy branch nameAssigned to Piotr',
+  row: 'To do Send to In progressCopy line for assistantCopy branch nameAssigned to Piotr',
   terms: [
     'Status',
     'Assignee',
@@ -4778,6 +4788,34 @@ describe('IssuePage, the code that names the issue', () => {
       el.querySelector('app-code-section .counts')?.textContent?.replace(/\s+/g, ' ').trim(),
     ).toBe('Pull requests 2 · Commits 7');
     expect(codeCalls(server)).toEqual(['/projects/FLT/code', '/issues/FLT-449/code']);
+    // A standard issue never asks for an epic's branch.
+    expect(server.calls.some((call) => call.path.endsWith('/epic-branch'))).toBe(false);
+  });
+
+  it('on an epic draws the row with the Code card from the epic’s code: no other read', async () => {
+    const epicType = FLEET.types.find((type) => type.level === 'epic')!;
+    const row = {
+      repositories: [
+        {
+          repository: 'dispatch-team/dispatch-web',
+          branch: 'feature/flt-449-sign-in',
+          found: 'key' as const,
+          intoMain: null,
+          merges: [],
+        },
+      ],
+      unbranched: [],
+    };
+    const { el, server } = await render({
+      ...codeRoutes({ ...ISSUE_CODE, epicBranch: row }),
+      'GET /issues/FLT-449': ok({ ...issue, type: epicType }),
+    });
+    expect(server.calls.some((call) => call.path.endsWith('/epic-branch'))).toBe(false);
+    const link = el.querySelector('app-code-section a.branch-row');
+    expect(link?.getAttribute('href')).toBe('/issues/FLT-449/branch');
+    expect(link?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'The epic’s branch feature/flt-449-sign-in Not into main yet',
+    );
   });
 
   it('draws nothing, and holds no room, when the issue’s code says it is not connected', async () => {

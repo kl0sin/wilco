@@ -20,6 +20,7 @@ import type {
   CustomValue,
   EpicRef,
   Issue,
+  IssueRequest,
   Priority,
   PersonRef,
   ProjectDetail,
@@ -33,7 +34,12 @@ import { WhereCard, furthest, sinceDay } from '../code/where-card';
 import { SessionStore } from '../session/session.store';
 import { formatDay } from '../ui/atoms/sprint-meter';
 import { NOW } from '../ui/format/now';
+import { ButtonDirective } from '../ui/atoms/button';
+import { CustomerFace } from '../ui/atoms/customer-face';
+import { Icon } from '../ui/atoms/icon';
 import { PersonLabel } from '../ui/atoms/person-label';
+import { requestStateWords } from '../ui/format/request-time';
+import { previewOf, seenByWords } from './request-line';
 import { PriorityLabel } from '../ui/atoms/priority-label';
 import { SizeChip } from '../ui/atoms/size-chip';
 import { SizeLabel } from '../ui/atoms/size-label';
@@ -54,6 +60,7 @@ import {
   priorityOptions,
   sizeOptions,
   SPRINT_ACTIVE,
+  SPRINT_ENDED,
   sprintOption,
   sprintOptions,
   typeOption,
@@ -91,6 +98,9 @@ import { WhoTag } from '../ui/atoms/who-tag';
   selector: 'app-details-rail',
   imports: [
     WhoTag,
+    ButtonDirective,
+    CustomerFace,
+    Icon,
     ColourProperty,
     CustomFieldProperty,
     DatePipe,
@@ -215,6 +225,13 @@ import { WhoTag } from '../ui/atoms/who-tag';
       min-inline-size: 0;
       padding-inline: var(--space-8);
     }
+    .value > app-customer-face {
+      margin-inline-end: var(--space-6);
+    }
+    .said {
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
+    }
     .line {
       min-inline-size: 0;
       overflow: hidden;
@@ -316,6 +333,29 @@ export class DetailsRail {
   protected readonly ids = inject(ID_PREFIX);
   readonly issue = input.required<Issue>();
   readonly project = input.required<ProjectDetail | null>();
+  /** "View as customer" was followed: the page puts the composer back on the internal note. */
+  readonly viewedAs = output();
+  /** The reporter's name when it is the customer who raised the request: drawn with the customer's face. */
+  protected readonly customerReporter = computed(() => {
+    const issue = this.issue();
+    const requester = issue.request?.requester;
+    return requester && issue.reporter?.id === requester.id ? requester.name : null;
+  });
+  /** "14 · Something is broken · Waiting for the team": the request's number for its company, the kind its customer chose, and its state. */
+  protected readonly requestWords = computed(() => {
+    const request = this.issue().request;
+    if (!request) return '';
+    return [request.number, request.kind, requestStateWords(request.state)]
+      .filter((part) => part !== null)
+      .join(' · ');
+  });
+  protected readonly seenBy = seenByWords;
+  protected readonly preview = previewOf;
+  protected requestedBy(request: IssueRequest): string {
+    return request.requester
+      ? `${request.requester.name}, ${request.company.name}`
+      : request.company.name;
+  }
   private readonly tags = inject(LIVE_TAGS, { optional: true });
   /** Who changed a field just now, by its history name (`status`, `assignee`, …): a list of one while the tag stands, so a tag shown again is drawn anew. */
   protected whoOf(field: string): Who[] {
@@ -378,7 +418,9 @@ export class DetailsRail {
       ? { ...option, shownAs: `${option.size}, ${option.label}` }
       : option,
   );
-  protected readonly assignees = computed(() => assigneeOptions(this.people()));
+  protected readonly assignees = computed(() =>
+    assigneeOptions(this.people(), this.injector.get(SessionStore).person()?.id),
+  );
   protected readonly types = computed(() => typeOptions(this.project()?.types ?? []));
   /** The assignee and the type as the trigger shows them when the pickers no longer offer them (a person who left, a type the project dropped). */
   protected readonly assigneeShown = computed(() => {
@@ -394,12 +436,19 @@ export class DetailsRail {
   protected readonly sprintEditable = computed(
     () => this.canUpdate() && this.sprints() !== null && this.issue().resolvedAt === null,
   );
-  /** What the row says: the issue's open sprint, else where it shows: the backlog when open, nowhere ("None") when done (plan decision 35). */
+  /** What the row says: the issue's open sprint, else where it shows: the backlog when open, and when done the ended sprint it stays in (plan decision 38; `endedWord` after it, flow scan 2026-12-18) or nowhere ("None", plan decision 35). */
   protected readonly sprintText = computed(() => {
     const issue = this.issue();
-    return issue.sprint?.name ?? (issue.resolvedAt !== null ? $localize`None` : $localize`Backlog`);
+    if (issue.sprint) return issue.sprint.name;
+    if (issue.resolvedAt === null) return $localize`Backlog`;
+    return issue.endedSprint?.name ?? $localize`None`;
   });
+  /** A done issue's ended sprint: its name is followed by this word, quiet, as "· active" is. */
+  protected readonly sprintEnded = computed(
+    () => !this.issue().sprint && this.issue().resolvedAt !== null && !!this.issue().endedSprint,
+  );
   protected readonly activeWord = SPRINT_ACTIVE;
+  protected readonly endedWord = SPRINT_ENDED;
   /** An open sprint the list does not hold yet, drawn in the trigger as the issue has it. Drawn without "· active": the issue's sprint reference carries no state, so a sprint that began after the list was read says so once the list is read again. */
   protected readonly sprintShown = computed(() => {
     const sprint = this.issue().sprint;
@@ -479,10 +528,12 @@ export class DetailsRail {
     return formatDay(iso, this.locale);
   }
   protected readonly noTargetWord = $localize`no target`;
-  /** The Release picker's choice, only when it differs from the issue's. */
+  /** The Release picker's choice, only when it differs from the issue's, or when it plans the next release the issue is in by fact (release planning design: "a change too"; it then stays when reopened). */
   readonly released = output<string | null>();
   protected pickRelease(name: string | null): void {
-    if (name !== (this.where()?.release?.name ?? null)) this.released.emit(name);
+    const release = this.where()?.release ?? null;
+    if (name !== (release?.name ?? null) || (name !== null && release?.byFact))
+      this.released.emit(name);
   }
   /** "staging · since yesterday": the furthest environment reached; null says "None yet". */
   protected readonly landed = computed(() => {

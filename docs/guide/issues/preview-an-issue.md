@@ -19,6 +19,7 @@ A click on an issue shows it in a preview, so the list stays where it was. The p
 At the top of the pane:
 
 - J and K walk to the next and the previous issue of the list without closing the pane. On the board, J and K go down and up the column, and ← and → go across the columns.
+- After you pick a value in the preview, such as an assignee or a size, J and K go on at once. An issue that a pick takes out of a filtered list stays in the preview, and J and K go on from its place.
 - **Open DSP-26** (or Enter) goes to the issue page.
 - **⋯** (**More for the preview**) holds what a click does, below. For a project's Admins it also holds **Delete issue…**. See [Delete and restore an issue](delete-and-restore-an-issue.md).
 - **×** (**Close the preview**), or Escape, closes it. Escape first closes an open menu or field.

@@ -174,3 +174,98 @@ test('filters on the issue list live in the URL: pasted, toggled, Back, cleared,
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await checkAccessibility(page, 'the issue list with its filters at 390 px');
 });
+
+// Flow fixes 2026-12-18, items 3 and 4: an issue opened from a long filtered list keeps the list's filters in its "Issues" crumb, and Back puts the list's place back: its scroll and focus on the row that was opened, past a Show more. Opened directly, the crumb is plain.
+test('Back from an issue opened in a long filtered list keeps the place, also when the issue left it; its Issues crumb keeps the filters for that issue only', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, 'anna@example.com', 'Anna K.');
+  const key = `B${tail}`;
+  await api(page, 'POST', '/projects', {
+    key,
+    name: `Yard check ${run}`,
+    template: 'software',
+    visibility: 'organisation',
+  });
+  // 60 labelled "yard" (a page of 50, then Show more) and one without, which the filter leaves out.
+  const me = await api<{ user: { id: string } }>(page, 'GET', '/me');
+  const gate = await api<{ key: string }>(page, 'POST', `/projects/${key}/issues`, {
+    title: 'Gate camera misses the plate',
+  });
+  for (let n = 1; n <= 60; n++)
+    await api(page, 'POST', `/projects/${key}/issues`, {
+      title: `Yard bay ${n} needs a new sign`,
+      labels: ['yard'],
+    });
+  // Triage: the unassigned ones.
+  const list = `/projects/${key}/issues?assignee=none&label=yard`;
+  await page.goto(list);
+  await expectIssueList(page, `Yard check ${run}`);
+  await page.getByRole('button', { name: 'Show more', exact: true }).click();
+  const rows = page.locator('a[data-peek]');
+  await expect(rows).toHaveCount(60);
+  // The 55th row, past the first page: Enter on it opens the issue's page.
+  const opened = (await rows.nth(54).getAttribute('data-peek'))!;
+  await rows.nth(54).focus();
+  await rows.nth(54).scrollIntoViewIfNeeded();
+  const scrolled = await page.evaluate(() => window.scrollY);
+  expect(scrolled).toBeGreaterThan(500);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/issues/${opened}$`));
+  const crumb = page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', {
+    name: 'Issues',
+    exact: true,
+  });
+  await expect(crumb).toHaveAttribute('href', list);
+
+  // Back: the filters, the rows past Show more, the scroll and the row that was opened, focused.
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`${list.replace('?', '\\?')}$`));
+  await expect(page.locator(`a[data-peek="${opened}"]`)).toBeFocused();
+  expect(Math.abs((await page.evaluate(() => window.scrollY)) - scrolled)).toBeLessThanOrEqual(2);
+
+  // An issue reached by a link from there is not in that list: its crumb is plain (review I2); back on the opened one, the crumb leads to the same list, forward.
+  await api(page, 'POST', `/issues/${opened}/links`, { as: 'relates', other: gate.key });
+  await page.locator(`a[data-peek="${opened}"]`).press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/issues/${opened}$`));
+  await expect(crumb).toHaveAttribute('href', list);
+  await page.getByRole('link', { name: /Gate camera misses the plate/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/issues/${gate.key}$`));
+  await expect(crumb).toHaveAttribute('href', `/projects/${key}/issues`);
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/issues/${opened}$`));
+  await expect(crumb).toHaveAttribute('href', list);
+  await crumb.click();
+  await expect(page).toHaveURL(new RegExp(`${list.replace('?', '\\?')}$`));
+  await expectIssueList(page, `Yard check ${run}`);
+
+  // Opened directly, the crumb is plain.
+  await page.goto(`/issues/${opened}`);
+  await expect(crumb).toHaveAttribute('href', `/projects/${key}/issues`);
+
+  // Assigned on its page, the issue leaves the list: Back focuses the row now at its place, the scroll kept (review I1). A row halfway down, so the list, one row shorter, still reaches the scroll.
+  await page.goto(list);
+  await expectIssueList(page, `Yard check ${run}`);
+  await page.getByRole('button', { name: 'Show more', exact: true }).click();
+  await expect(rows).toHaveCount(60);
+  const triaged = (await rows.nth(30).getAttribute('data-peek'))!;
+  const next = (await rows.nth(31).getAttribute('data-peek'))!;
+  await rows.nth(30).focus();
+  await rows.nth(30).scrollIntoViewIfNeeded();
+  const kept = await page.evaluate(() => window.scrollY);
+  expect(kept).toBeGreaterThan(500);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/issues/${triaged}$`));
+  const issue = await api<{ version: number }>(page, 'GET', `/issues/${triaged}`);
+  await api(page, 'PATCH', `/issues/${triaged}`, {
+    version: issue.version,
+    assigneeId: me.user.id,
+  });
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`${list.replace('?', '\\?')}$`));
+  await expect(rows).toHaveCount(59);
+  await expect(page.locator(`a[data-peek="${next}"]`)).toBeFocused();
+  expect(Math.abs((await page.evaluate(() => window.scrollY)) - kept)).toBeLessThanOrEqual(2);
+});

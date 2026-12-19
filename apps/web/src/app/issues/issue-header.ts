@@ -108,6 +108,10 @@ import { Enter, Leave } from '../ui/atoms/enter-leave';
           [color]="issue().epicColor"
         />
         <app-issue-key [key]="issue().key" size="sm" />
+        @if (requestOf(); as words) {
+          <!-- A customer's request (Customer Service design): its number for its company, as the customer knows it. -->
+          <span class="dot" aria-hidden="true">·</span><span class="in of">{{ words }}</span>
+        }
       }
       @if (!idea() && issue().parent; as parent) {
         <!-- Its epic (epics design, "Where the tag goes"): "· in" and the tag, a link to the epic's page, named by the words the tag stands for. -->
@@ -163,7 +167,7 @@ import { Enter, Leave } from '../ui/atoms/enter-leave';
     <app-issue-title
       [class.idea]="idea()"
       [title]="issue().title"
-      [canEdit]="canUpdate()"
+      [canEdit]="canUpdate() && requestOf() === null"
       [editing]="editingTitle()"
       [draft]="titleDraft()"
       [note]="titleNote()"
@@ -311,6 +315,12 @@ import { Enter, Leave } from '../ui/atoms/enter-leave';
       font-size: var(--fs-small);
       line-height: var(--lh-small);
       color: var(--text3);
+    }
+    /* A request's "Request 14 of Northwind Logistics" gives way to the line's end: a long company name wraps. */
+    .in.of {
+      flex: 0 1 auto;
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
     }
     /* The "⋯" keeps the line's end and its size; the tag gives way first. It is the page's help button's square (32, radius-md), centred on the 20 px line by its negative block margin, so the two stand on one line and nothing under it moves. Its ink is the comment's "⋯" (the text colour), not the line's quiet --text3. */
     .more {
@@ -517,6 +527,8 @@ export class IssueHeader implements OnChanges {
   /** Who else has the issue open now (presence), by first arrival; never the reader. */
   readonly here = input<readonly PersonRef[]>([]);
   /** The value after the stage on an idea's key line (its Area), from the idea's part. */
+  /** "Request 14 of Northwind Logistics" after the key, on a customer's request (whose title is the customer's: no inline edit); null on a team issue. */
+  readonly requestOf = input<string | null>(null);
   readonly kicker = input<string | null>(null);
   protected readonly positions = MENU_POSITIONS;
   protected readonly moreLabel = computed(() => $localize`More for ${this.issue().key}:key:`);

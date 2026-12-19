@@ -325,6 +325,8 @@ J and K walk while a frame is open, with focus in the frame or on the view's row
 
 A walk replaces the address (above), keeps the frame's scroll at the top of the new issue, keeps focus where it was (the modal, the pane's control, or the row, which moves to the new row when focus was on a row), and says the preview's sentence.
 
+A pick in a frame's picker (an option of a Details select, a move in the status menu, chosen by a click, Enter or Space, and Move pressed in the move panel that a status opens, once the move is answered) gives focus to the frame itself, not back to the picker's trigger, which keeps its letters: J and K go on at once (flow fixes 2026-12-18). Escape and Tab out of a picker leave focus on its trigger, as before. An issue a pick takes out of a filtered list (the list's live read drops its row) keeps its place in the frozen order, so J and K go on from it.
+
 ### Full editing in a frame
 
 Everything the page lets this person do, with the page's components, toasts and Undo, because the frame holds the page's own container.
@@ -386,7 +388,7 @@ Exactly as the page draws them, by the same `canUpdate` (`state === 'ready' && m
 - **Loading past 300 ms**: the skeleton's body blocks fade in where Details, the description, links and Activity go (`app-issue-skeleton` with `part="body"`, its delayed fade); when the issue lands, the body fades in only if the skeleton was seen (the page's `waited` rule), else it appears at once.
 - **Loading with no seed** (a reload, a pasted address): the page's whole skeleton (`part="all"`), with its timing.
 - **A walk while a save is in flight**: the next issue's seeded header at once, held; its body after the save's answer, then as above.
-- **Not found, no access**: the page's missing state in the body, "Issue not found" and "There is no issue with this key, or you cannot see it.", without its link (Close is the way out); the head without Open.
+- **Not found, no access**: the page's missing state in the body, "Issue not found" and "There is no issue with this key, or you cannot see it.", without its link (Close is the way out); the head without Open. Since 2026-12-18 (flow scan) the page itself adds "If someone sent you this link, ask them to add you to its project." to that sentence where the key names no project the person reads (the way out is then "All projects"), the same for a hidden project and one that does not exist; a member of the key's project, whose way out is "Issues in Dispatch", reads the first sentence only (review 2026-12-18). A frame does not add it, as its issue came from a list.
 - **Failed** (offline, a server error): the page's failed state, "The issue could not be loaded." with Try again (focused when focus was in the frame); the head keeps Open and Close.
 - **Offline while editing**: the store's refusal, "Your change was not saved. Try again.", as on the page.
 - **Deleted, for an Admin**: the page's deleted state.

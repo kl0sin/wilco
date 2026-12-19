@@ -1519,7 +1519,7 @@ async function releaseOf(
   };
 }
 
-/** Where an issue is (`codeIssueEnvironmentsSchema`): every environment of its project in order with its arrival, the release whose stored rows hold it (not the next one's fact set: the picker then says None, "joins the next release when Done"), the planned releases for the picker, its pending or kept suggestion, and its open pull requests in the repositories the project uses now. */
+/** Where an issue is (`codeIssueEnvironmentsSchema`): every environment of its project in order with its arrival, the release that holds it (its stored row, else the next release when it is in that one's fact set, `byFact`, as the release page lists it: flow scan 2026-12-18), the planned releases for the picker, its pending or kept suggestion, and its open pull requests in the repositories the project uses now. */
 export async function issueEnvironmentsOf(
   db: Kysely<DB>,
   issueId: string,
@@ -1575,6 +1575,13 @@ export async function issueEnvironmentsOf(
     ])
     .where('ri.issue_id', '=', issueId)
     .executeTakeFirst();
+  // No stored row: the next release holds it by fact when it is in that release's fact set (Done, or on `cutFrom`).
+  const next = planned[0];
+  const byFact =
+    release === undefined &&
+    next !== undefined &&
+    (await factSetOf(db, issue.project_id, await modeOfProject(db, issue.project_id), issueId))
+      .length > 0;
   const suggestion = envs.length < 2 ? undefined : await shownOfIssue(db, issueId);
   const open =
     used.length === 0
@@ -1616,14 +1623,16 @@ export async function issueEnvironmentsOf(
               by: e.by_login === null ? null : actor(e.by_login),
             },
     })),
-    release:
-      release === undefined
+    release: byFact
+      ? { name: next!.name, state: 'planned', next: true, target: next!.target, byFact: true }
+      : release === undefined
         ? null
         : {
             name: release.name,
             state: stateOf(release),
             next: planned[0]?.id === release.id,
             target: release.target,
+            byFact: false,
           },
     planned: planned.map((p, at) => ({ name: p.name, target: p.target, next: at === 0 })),
     suggestion:

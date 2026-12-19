@@ -105,6 +105,7 @@ describe('the project list', () => {
       'activity',
       'archivedAt',
       'assignedToMe',
+      'customerService',
       'description',
       'id',
       'key',

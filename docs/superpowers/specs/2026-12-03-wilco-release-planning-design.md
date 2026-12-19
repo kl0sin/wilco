@@ -275,14 +275,14 @@ The exact words and looks are the prototype's (`app.js`, `shots/`) unless this t
 ### The issue
 
 - **The Details Release row** is a listbox picker like Sprint (`app-select`) while the issue is in a planned release or in none.
-  - Its value: "2.6 · Fri 18 Dec" ("· no target"), or "None".
+  - Its value: "2.6 · Fri 18 Dec" ("· no target"), or "None". An issue in the next release's fact set (no stored row: Done, or on `cutFrom`) names the next release too, as the release page lists it; `GET /issues/:key/environments` says so with `release.byFact` (flow scan fix of 2026-12-18: the row said None for an issue its release listed).
   - The options are the planned releases, each with "next · Fri 11 Dec" or its target ("no target yet"), then None.
   - None's hint: for an issue in no release, "joins the next release when Done", or "when it reaches staging"; for an issue in a release, where None takes it out for good, "stays out until someone plans it", as the command menu says.
   - The toasts: "DSP-247 is in 2.6 now.", and "DSP-247 is in no release now. It stays out until someone plans it."
   - In an open or shipped release the row stays read-only, as today ("2.4 · open").
   - The row now shows for every delivery project, also with no release.
 - **Under it, "From the code"** shows the issue's pending suggestion (sentence, evidence, Move and Keep) or its kept line.
-- **MCP `get_issue`** says "Planned for release 2.6." and a pending suggestion's sentence.
+- **MCP `get_issue`** says "Planned for release 2.6." ("In release 1.1: it joined when Done." or "… joined on staging." by fact) and a pending suggestion's sentence.
 
 ### The command menu
 

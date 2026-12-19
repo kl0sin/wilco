@@ -3,6 +3,7 @@ import { APIError, createAuthEndpoint } from 'better-auth/api';
 import { setSessionCookie } from 'better-auth/cookies';
 import { z } from 'zod';
 import { originOf } from '../http/request-context.js';
+import { CUSTOMER_SESSION_SECONDS } from '../service/customer-rows.js';
 import type { AuthDeps, SignInRules } from './auth.js';
 
 // Password-less sign-in for local use and automated tests. loadConfig refuses it in production. The same four rules as Google's sign-in decide who gets in, with the address's domain standing in for Google's hosted domain and the address taken as verified (it is development only and already trusts the address). The session goes through the same hooks and the same cookie function as the Google callback, so the disabled check, membership and the sign_in entry happen there.
@@ -25,7 +26,11 @@ export const devSignIn = ({
         const domain = email.slice(email.lastIndexOf('@') + 1);
         // A person who exists keeps their stored name.
         const existing = (await internal.findUserByEmail(email))?.user;
-        const verdict = await admission({ hd: domain, emailVerified: true, email }, existing?.id);
+        // A stored customer person signs in as that customer (flows and tests use it): the team's admission rules are not theirs, and the session hook refuses one who may not use the portal.
+        const customer = (existing as { kind?: unknown } | undefined)?.kind === 'customer';
+        const verdict = customer
+          ? 'customer'
+          : await admission({ hd: domain, emailVerified: true, email }, existing?.id);
         // A disabled person is refused by the session hook, as at every sign-in.
         if (verdict === 'not_invited') {
           await audit.record({
@@ -53,7 +58,13 @@ export const devSignIn = ({
         const user = existing ?? (await create());
         const session = await internal.createSession(user.id);
         if (!session) throw new APIError('INTERNAL_SERVER_ERROR', { message: 'No session.' });
-        await setSessionCookie(ctx, { session, user });
+        // A customer's cookie lasts as long as their session (Customer Service design, "Sign-in for customers").
+        await setSessionCookie(
+          ctx,
+          { session, user },
+          undefined,
+          customer ? { maxAge: CUSTOMER_SESSION_SECONDS } : undefined,
+        );
         return ctx.json({ userId: user.id });
       },
     ),

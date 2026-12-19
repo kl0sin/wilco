@@ -9,4 +9,5 @@ export const VIA: Record<Via, string> = {
   form: $localize`through the form`,
   automation: $localize`automation`,
   import: $localize`imported`,
+  portal: $localize`through support`,
 };

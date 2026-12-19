@@ -1,5 +1,5 @@
 // Plan: sprints, the backlog and epics on Dispatch as seeded (Sprint 1 ended, Sprint 2 running, Sprint 3 planned), shot as Piotr, its Admin; dialogs are shot and closed, never confirmed. The release state comes from scripts/demo-seed.mjs (1.0 shipped, 1.1 next with a target, 1.2 with the Billing export epic's issues, 1.3 empty).
-export default async function ({ BASE, open, area, mark, unmark, settle }) {
+export default async function ({ BASE, as, open, area, mark, unmark, settle }) {
   let page = await open();
   await page.goto('/projects/DSP/releases');
   await settle(page);
@@ -102,4 +102,146 @@ export default async function ({ BASE, open, area, mark, unmark, settle }) {
   await area(page, 'epics-parent-row', [rail, epics], 8);
   await page.keyboard.press('Escape');
   await page.context().close();
+
+  // Follow an epic's branch: the seeded stack hears no GitHub, so the page's one read is answered with invented deliveries for the epic's real children (epic branch design, the prototype's "multi": into main twice, one on its way, one with a branch only, one straight into main).
+  const piotr = await as('piotr');
+  const { items: epicList } = await piotr('GET', '/api/v1/projects/DSP/epics');
+  const driver = epicList.find(
+    (one) => one.title === 'Driver app works offline in tunnels and car parks',
+  );
+  const { items: kids } = await piotr(
+    'GET',
+    `/api/v1/projects/DSP/issues?epic=${driver.key}&limit=50`,
+  );
+  page = await open('piotr', { width: 1440, height: 1500 });
+  await page.route(`**/api/v1/issues/${driver.key}/epic-branch`, (route) =>
+    route.fulfill({ json: epicBranchOf(driver, kids) }),
+  );
+  await page.goto(`/issues/${driver.key}/branch`);
+  await settle(page);
+  await area(page, 'epic-branch-page', [
+    page.getByRole('navigation', { name: 'Breadcrumb' }),
+    page.getByRole('heading', { name: 'Needs action' }),
+    page.getByRole('button', { name: 'Commits that name no issue' }),
+  ]);
+  await page.context().close();
+}
+
+const WEB = 'dispatch-team/dispatch-web';
+const hoursAgo = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString();
+const sha = (seed) => seed.padEnd(40, '0');
+const actor = (login, name) => ({ login, name });
+
+/** The epic's branch as `GET /issues/:key/epic-branch` answers it, for the epic's children in their order: the first three into the branch (two taken into main by #150 and #158), one pushed straight to it, one on its way, one with a branch only, one straight into main; the rest have no code. */
+function epicBranchOf(epic, kids) {
+  const pr = (number, extra = {}) => ({
+    number,
+    state: 'merged',
+    url: `https://github.com/${WEB}/pull/${number}`,
+    waitingFor: [],
+    mergedBy: null,
+    ...extra,
+  });
+  const part = (key, standing, at, extra = {}) => ({
+    key,
+    standing,
+    at,
+    pullRequest: null,
+    commit: null,
+    branchName: null,
+    inMain: null,
+    ...extra,
+  });
+  const k = kids.map((kid) => kid.key);
+  const plan = [
+    (key) =>
+      part(key, 'in', hoursAgo(80), {
+        pullRequest: pr(141, { mergedBy: actor('maja-w', 'Maja W.') }),
+        inMain: 150,
+      }),
+    (key) =>
+      part(key, 'in', hoursAgo(50), {
+        pullRequest: pr(143, { mergedBy: actor('jan-s', 'Jan S.') }),
+        inMain: 158,
+      }),
+    (key) =>
+      part(key, 'in', hoursAgo(5), {
+        pullRequest: pr(161, { mergedBy: actor('piotr-p', 'Piotr') }),
+      }),
+    (key) =>
+      part(key, 'pushed', hoursAgo(20), {
+        commit: { sha: sha('a91c3e2'), url: `https://github.com/${WEB}/commit/${sha('a91c3e2')}` },
+      }),
+    (key) =>
+      part(key, 'way', hoursAgo(2), {
+        pullRequest: pr(146, { state: 'open', waitingFor: [actor('tom-r', 'Tom R.')] }),
+      }),
+    (key) =>
+      part(key, 'branch', hoursAgo(21), { branchName: `feature/${key.toLowerCase()}-two-edits` }),
+    (key) =>
+      part(key, 'skipped', hoursAgo(98), {
+        pullRequest: pr(139, { mergedBy: actor('olek-b', 'Olek B.') }),
+      }),
+  ];
+  return {
+    connected: true,
+    epic: {
+      key: epic.key,
+      title: epic.title,
+      color: epic.epicColor ?? 'indigo',
+      project: { key: 'DSP', name: 'Dispatch' },
+    },
+    repositories: [
+      {
+        repository: WEB,
+        branch: `feature/${epic.key.toLowerCase()}-driver-app-offline`,
+        found: 'key',
+        deleted: false,
+        startedAt: hoursAgo(260),
+        defaultBranch: 'main',
+        intoMain: null,
+        merges: [
+          {
+            number: 158,
+            url: `https://github.com/${WEB}/pull/158`,
+            mergedAt: hoursAgo(22),
+            mergedBy: actor('piotr-p', 'Piotr'),
+          },
+          {
+            number: 150,
+            url: `https://github.com/${WEB}/pull/150`,
+            mergedAt: hoursAgo(76),
+            mergedBy: actor('anna-k', 'Anna K.'),
+          },
+        ],
+        parts: k.slice(0, plan.length).map((key, i) => plan[i](key)),
+        loose: [
+          {
+            sha: sha('c7e41a9'),
+            firstLine: 'Fix lint after the merge',
+            author: actor('piotr-p', 'Piotr'),
+            at: hoursAgo(6),
+            url: `https://github.com/${WEB}/commit/${sha('c7e41a9')}`,
+            inMain: null,
+          },
+          {
+            sha: sha('3f0b2d1'),
+            firstLine: 'Bump the map library to 4.2',
+            author: actor('jan-s', 'Jan S.'),
+            at: hoursAgo(54),
+            url: `https://github.com/${WEB}/commit/${sha('3f0b2d1')}`,
+            inMain: 158,
+          },
+        ],
+      },
+    ],
+    unbranched: [],
+    children: kids.map((kid, i) => ({
+      key: kid.key,
+      title: kid.title,
+      done: kid.status.category === 'done',
+      named: i < plan.length,
+      assignee: kid.assignee,
+    })),
+  };
 }

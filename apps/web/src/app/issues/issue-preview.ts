@@ -97,6 +97,19 @@ function scrollBody(event: KeyboardEvent, body: HTMLElement | null | undefined):
   return true;
 }
 
+/** A pick in a picker's list, which the CDK draws outside the frame (an option or a menu item pressed, or Enter or Space in the list or its search field): its trigger in the frame gets focus back from it. Move pressed in the frame's move panel (a status picked from its menu) is one too: the move's answer gives focus back to the status's trigger. Escape and Tab are not picks. */
+function picks(event: Event): boolean {
+  const target = event.target as Element | null;
+  if (!target?.closest) return false;
+  // A key on Move presses it: the click that follows is the pick.
+  if (target.closest('[data-key-holder] [data-move]')) return !(event instanceof KeyboardEvent);
+  if (!target.closest('.cdk-overlay-pane') || target.closest('[data-key-holder]')) return false;
+  const item = target.closest('[role="option"], [role^="menuitem"]');
+  if (event instanceof KeyboardEvent)
+    return event.key === 'Enter' || (event.key === ' ' && item !== null);
+  return item !== null;
+}
+
 /**
  * The issue preview's frame (issue preview design, "One renderer", "The pane"): the issue drawn by the page's own container, `app-issue-work` with `holder="pane"`, under the preview's head. The docked pane: fixed into the sheet's right edge, flush with its top (or the window's) or under the view's header and its filter line where the view names them (`under`), right and bottom (or the window's), the sheet's radius on the outer corners that meet the sheet's, a hairline on its left, no shadow, on `--canvas`; 420 px, 400 on a sheet under 700; its body scrolls inside a `sheet` and `frame` container, so the parts take the page's narrow look by the pane's width. A region named "Preview of DSP-221", not modal: focus stays where the gesture left it.
  *
@@ -436,6 +449,8 @@ export class IssuePreview {
   /** Counts closes and reopens: a close's wait that a reopen overtook drops nothing. */
   private leaves = 0;
   private readonly closeModalOnDestroy = inject(DestroyRef).onDestroy(() => this.modalRef?.close());
+  /** A pick is on its way (`picks`): until the next focus in the frame, or the next press. */
+  private picking = false;
 
   constructor() {
     effect(() => {
@@ -454,8 +469,15 @@ export class IssuePreview {
       const pane = this.pane()?.nativeElement;
       pane?.addEventListener('keydown', (event) => this.keys(event), true);
       pane?.addEventListener('click', (event) => this.links(event), true);
+      pane?.addEventListener('focusin', (event) => this.picked(event, pane), true);
     });
+    // Seen before the picker's own handlers, which hand focus back to its trigger at once.
+    // Every press decides again, so a pick is never taken for a later one: a pointer or a key on something else ends it.
+    const pick = (event: Event) => (this.picking = !!this.key() && picks(event));
+    const presses = ['pointerdown', 'click', 'keydown'];
+    for (const press of presses) document.addEventListener(press, pick, true);
     inject(DestroyRef).onDestroy(() => {
+      for (const press of presses) document.removeEventListener(press, pick, true);
       this.destroyed = true;
       this.sayAfter?.stop();
       cancelAnimationFrame(this.docking);
@@ -658,6 +680,19 @@ export class IssuePreview {
     }
   }
 
+  /** A picker of the frame handing focus back to its trigger after a pick (an assignee, a priority, a size, a move): the frame itself takes it, where J and K walk, so a walk through the list goes on at once (flow fixes 2026-12-18). The trigger keeps its letters (`page-keys.ts`); Escape and Tab leave focus on it. */
+  private picked(event: FocusEvent, frame: HTMLElement | null): void {
+    const target = event.target as Element | null;
+    if (!this.picking) return;
+    // The first focus in the frame after a pick ends it, wherever it lands.
+    this.picking = false;
+    if (!frame || !target?.matches('[aria-haspopup]')) return;
+    // Once the picker's own handlers have run, and only while its trigger still holds focus.
+    queueMicrotask(() => {
+      if (document.activeElement === target) frame.focus({ preventScroll: true });
+    });
+  }
+
   /** Tab on the row that opened the frame goes into it, to its first control (design call 42). */
   protected tabIn(event: KeyboardEvent): void {
     // The origin itself, or one of its row's own controls out of the Tab order (an Ideas row's roving owner, fields, health, Update), never a field the row opened (its composer).
@@ -786,6 +821,7 @@ export class IssuePreview {
     const pane = ref.overlayRef.overlayElement;
     pane.addEventListener('keydown', (event) => this.modalKeys(event), true);
     pane.addEventListener('click', (event) => this.links(event), true);
+    pane.addEventListener('focusin', (event) => this.picked(event, this.modalElement()), true);
     // The scrim: a click pressed and released on it with under 5 px of travel closes; a press that travels does nothing (design, "The modal on the board").
     let down: { x: number; y: number } | null = null;
     ref.overlayRef.backdropElement?.addEventListener('pointerdown', (event) => {

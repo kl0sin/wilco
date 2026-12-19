@@ -107,6 +107,30 @@ describe('ProjectNav', () => {
     },
   );
 
+  // Customer Service plan, Task 9: the queue's row under Board, only while the project has Customer Service on, never a count.
+  it('puts Customer requests under Board while the project has Customer Service on, from the project list alone (review I6)', async () => {
+    const on = await at('/projects/FLT/requests', {
+      status: 200,
+      body: [{ ...project('FLT'), customerService: true }],
+    });
+    expect(on.links().slice(2, 5)).toEqual([
+      ['Board', '/projects/FLT/board', null],
+      ['Customer requests', '/projects/FLT/requests', 'page'],
+      ['Releases', '/projects/FLT/releases', null],
+    ]);
+    // No read of its own: the rows wait for the project list only.
+    expect(
+      vi
+        .mocked(globalThis.fetch)
+        .mock.calls.map(([url]) => String(url))
+        .filter((url) => url.includes('/service')),
+    ).toEqual([]);
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+    const off = await at('/projects/FLT/board');
+    expect(off.links().map(([label]) => label)).not.toContain('Customer requests');
+  });
+
   // Fleet's own Ideas (Ideas per project design, "The project's row").
   const FLTI = { key: 'FLTI', parentKey: 'FLT', name: 'Fleet', onBoard: true, archived: false };
   it.each([

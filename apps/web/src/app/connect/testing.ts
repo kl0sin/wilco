@@ -18,6 +18,7 @@ export const FLT: ProjectListItem = {
   activity: Array<number>(14).fill(0),
   lastChangeAt: null,
   recentActors: [],
+  customerService: false,
 };
 export const OPS: ProjectListItem = {
   ...FLT,

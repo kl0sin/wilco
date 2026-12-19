@@ -15,11 +15,18 @@ const parse = (page: Parameters<typeof viewQuerySchema>[0], query: string) =>
 describe('saved views', () => {
   it('names each page its own keys, in the address order', () => {
     expect(VIEW_KEYS).toEqual({
-      issues: ['status', 'type', 'assignee', 'priority', 'label', 'epic', 'sprint'],
-      backlog: ['type', 'assignee', 'priority', 'label', 'epic'],
-      board: ['type', 'assignee', 'priority', 'label', 'epic', 'scope'],
+      issues: ['status', 'type', 'assignee', 'priority', 'label', 'epic', 'sprint', 'customer'],
+      backlog: ['type', 'assignee', 'priority', 'label', 'epic', 'customer'],
+      board: ['type', 'assignee', 'priority', 'label', 'epic', 'scope', 'customer'],
       ideas: ['health', 'owner', 'stage'],
     });
+  });
+
+  it("keeps customers' requests only as customer=1, once", () => {
+    expect(parse('board', 'customer=1&type=Bug').data).toBe('type=Bug&customer=1');
+    expect(parse('issues', 'customer=2').success).toBe(false);
+    expect(parse('issues', 'customer=1&customer=1').success).toBe(false);
+    expect(parse('ideas', 'customer=1').success).toBe(false);
   });
 
   it('keeps a query in the page key order, as URLSearchParams writes it', () => {

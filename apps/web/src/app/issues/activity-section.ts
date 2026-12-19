@@ -11,7 +11,14 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import type { ActivityItem, ActivityShow, PersonRef, ProjectField, Status } from '@wilco/contracts';
+import type {
+  ActivityItem,
+  ActivityShow,
+  IssueRequest,
+  PersonRef,
+  ProjectField,
+  Status,
+} from '@wilco/contracts';
 import { RouterLink } from '@angular/router';
 import { ButtonDirective } from '../ui/atoms/button';
 import { LinkDirective } from '../ui/atoms/link';
@@ -19,7 +26,7 @@ import { reducedMotion } from '../ui/atoms/reorder-motion';
 import { EntriesFoot } from '../ui/molecules/entries-foot';
 import { foldOrderMoves } from './activity-fold';
 import { ActivityList, type CommentWriting } from './activity-list';
-import { CommentComposer, type ComposerPlace } from './comment-composer';
+import { CommentComposer, type ComposerPlace, type ReplyTo } from './comment-composer';
 import type { CommentEntry } from './comment-entry';
 
 export type { CommentWriting } from './activity-list';
@@ -37,6 +44,10 @@ export interface ComposerState {
   sending: boolean;
   status: string | null;
   readOnly: boolean;
+  /** On a live customer's request (Customer Service design): who a reply goes to; null without Reply to customer. */
+  reply?: ReplyTo | null;
+  /** What the composer writes: an internal note, or a reply to the customer. */
+  mode?: 'note' | 'reply';
 }
 
 const CHOICES: readonly { show: ActivityShow; label: string }[] = [
@@ -117,7 +128,9 @@ function release(card: HTMLElement, shrunk: number): void {
         </div>
       }
     </div>
-    @if (!idea()) {
+    @if (request()) {
+      <p i18n>Comments are internal unless they say “Customer sees this”.</p>
+    } @else if (!idea()) {
       <p i18n>Every change is kept with who made it, when and how.</p>
     }
     <!-- With a composer the card is always drawn: its first row is where one writes, or why one cannot (comments plan Task 3.8). -->
@@ -136,6 +149,9 @@ function release(card: HTMLElement, shrunk: number): void {
             [sending]="writer.sending"
             [status]="writer.status"
             [readOnly]="writer.readOnly"
+            [reply]="writer.reply ?? null"
+            [mode]="writer.mode ?? 'note'"
+            (modeChange)="composeMode.emit($event)"
             [rows]="items().length > 0"
             [first]="noComment()"
             (opened)="ask()"
@@ -275,6 +291,8 @@ export class ActivitySection {
   readonly show = input<ActivityShow>('everything');
   /** An idea's page (ideas design, "Comments"): headed Comments, no filter, its comments shown and "Show the history" (the Everything view) as the fold at the card's foot. */
   readonly idea = input(false);
+  /** A customer's request: the lead says how comments are seen. */
+  readonly request = input<IssueRequest | null>(null);
   protected readonly showHistory = $localize`Show the history`;
   protected readonly hideHistory = $localize`Hide the history`;
   readonly statuses = input.required<Status[]>();
@@ -300,6 +318,8 @@ export class ActivitySection {
   readonly composeSend = output();
   readonly composeCancel = output();
   readonly composeEscape = output();
+  /** Internal note or Reply to customer picked. */
+  readonly composeMode = output<'note' | 'reply'>();
   readonly edit = output<string>();
   readonly remove = output<string>();
   readonly editTyped = output<string>();
@@ -328,8 +348,19 @@ export class ActivitySection {
   readonly limit = input<number | null>(null);
   /** In a frame, the issue whose page holds the rest: "Earlier entries are on DSP-221's page." in place of "Show earlier …" when there is more. */
   readonly foot = input<{ key: string } | null>(null);
-  protected readonly drawn = computed(() => {
+  /** The stream as drawn: on a request, the customer's own files sent through the portal are said by the description's strip or under their message, so their rows leave the stream and the customer raising it stays its one line; under Changes they stay. */
+  private readonly stream = computed(() => {
     const items = this.items();
+    if (!this.request() || this.show() === 'changes') return items;
+    return items.filter(
+      (item) =>
+        item.type !== 'change' ||
+        item.via !== 'portal' ||
+        !item.changes.every((change) => change.kind === 'attachment_added'),
+    );
+  });
+  protected readonly drawn = computed(() => {
+    const items = this.stream();
     const limit = this.limit();
     if (limit === null) return items;
     const shown = foldOrderMoves(items);
@@ -343,7 +374,7 @@ export class ActivitySection {
   });
   protected readonly toPage = computed(() => {
     const foot = this.foot();
-    return foot && (this.drawn().length < this.items().length || this.hasMore()) ? foot : null;
+    return foot && (this.drawn().length < this.stream().length || this.hasMore()) ? foot : null;
   });
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
@@ -440,7 +471,7 @@ export class ActivitySection {
 
   /** The row of the entry at this place in the list, to put focus on (the first of a page that arrived), or null. Order moves fold into the newest of their run (plan decision 40), so this is the first shown row from that entry on, or the row an entry there folded into. Only the stream's own rows count, never a list inside a comment. */
   row(index: number): HTMLElement | null {
-    const items = this.items();
+    const items = this.stream();
     const shown = foldOrderMoves(items);
     const from = items.slice(index).find((item) => shown.includes(item));
     // None shown from there on: those entries folded into the last row shown.

@@ -88,7 +88,7 @@ export class BoardService {
     const { rows: clock } = await sql<{ now: Date }>`select now() as now`.execute(db);
     const now = clock[0]?.now;
     if (!now) throw new Error('The database answered no time.');
-    const { today, sprints } = await sprintList(db, project.id);
+    const { today, sprints, lastEnded } = await sprintList(db, project.id);
     const active = sprints.find((sprint) => sprint.state === 'active') ?? null;
     const next = sprints.find((sprint) => sprint.state === 'planned') ?? null;
     const scope = query.scope ?? (active ? 'sprint' : 'open');
@@ -117,6 +117,7 @@ export class BoardService {
         scope === 'sprint' && !active && next
           ? { number: next.number, name: next.name, startDate: next.startDate }
           : null,
+      runsSprints: sprints.length > 0 || lastEnded !== null,
       today,
       lastVisit,
       readAt: now.toISOString(),
@@ -140,6 +141,7 @@ export class BoardService {
       priorities: query.priority,
       labels: query.label,
       epics: query.epic,
+      customer: query.customer === '1' || undefined,
       ...(scope === 'sprint' && active ? { sprint: active.number } : {}),
     };
     const window = addDays(today, -(BOARD_DAYS - 1));
@@ -214,6 +216,7 @@ export class BoardService {
       query.priority,
       query.label,
       query.epic,
+      query.customer,
     ];
     if (since === null || filtered.every((value) => value === undefined)) return false;
     // ponytail: at most 200 changed issues are looked at; a busier board since the visit says false for the rest.
@@ -223,7 +226,7 @@ export class BoardService {
         select from issue_event e
         where e.issue_id = i.id and e.occurred_at > ${since}::timestamptz
           and e.field_key is distinct from 'rank' and e.actor_id is distinct from ${access.caller.userId}::uuid
-          and e.kind not in ('commented', 'comment_edited', 'comment_deleted') and e.link_id is null)
+          and e.kind not in ('commented', 'comment_edited', 'comment_deleted', 'request_late') and e.link_id is null)
       limit 200`.execute(db);
     if (rows.length === 0) return false;
     const ids = rows.map((row) => row.id);

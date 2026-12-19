@@ -28,8 +28,23 @@ test('a private project: hidden from a Member, read-only for a Viewer, hidden ag
     const piotr = await second.newPage();
     await signIn(piotr, `piotr.p.${run}@example.com`, PIOTR);
 
-    // Anna creates it as private, with one issue.
+    // A second Ideas board is refused, and the form says why, not "Try again" (flow scan 2026-12-18). The organisation's board first, as on every real database.
+    const board = await page.request.post('/api/v1/projects', {
+      data: { key: 'IDEA', name: 'Ideas', template: 'ideas' },
+      headers: { origin: new URL(page.url()).origin },
+    });
+    expect([201, 409]).toContain(board.status());
     await page.locator('app-page-header').getByRole('link', { name: 'New project' }).click();
+    await page.getByLabel('Name', { exact: true }).fill(`More ideas ${run}`);
+    await page.getByRole('radio', { name: /^Ideas/ }).check();
+    await page.getByRole('button', { name: 'Create project' }).click();
+    await expect(
+      page.getByText('The organisation already has its Ideas board. Pick another template.'),
+    ).toBeVisible();
+    await expect(page.getByText('The project could not be created. Try again.')).toHaveCount(0);
+
+    // Anna creates it as private, with one issue.
+    await page.getByRole('radio', { name: /^Software team/ }).check();
     await page.getByLabel('Name', { exact: true }).fill(SECRET);
     await page.getByLabel('Key', { exact: true }).fill(KEY);
     await page.getByRole('radio', { name: 'Private' }).check();
@@ -44,6 +59,15 @@ test('a private project: hidden from a Member, read-only for a Viewer, hidden ag
     // Piotr, an organisation Member without a role in it, cannot tell it from a missing project.
     await piotr.goto(`/projects/${KEY}/issues`);
     await expect(piotr.getByRole('heading', { level: 1, name: 'Project not found' })).toBeVisible();
+    // A link to its issue says whom to ask, and the same as a key that does not exist: it reveals nothing (flow scan 2026-12-18).
+    const said: string[] = [];
+    for (const key of [`${KEY}-1`, `${KEY}-99`]) {
+      await piotr.goto(`/issues/${key}`);
+      await expect(piotr.getByRole('heading', { level: 1, name: 'Issue not found' })).toBeVisible();
+      said.push(await piotr.locator('app-page-state').innerText());
+    }
+    expect(said[0]).toContain('If someone sent you this link, ask them to add you to its project.');
+    expect(said[1]).toBe(said[0]);
 
     // Anna adds him as a Viewer on its members screen.
     await page.getByRole('link', { name: 'Members' }).click();

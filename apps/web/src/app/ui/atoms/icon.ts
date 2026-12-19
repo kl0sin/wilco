@@ -53,6 +53,7 @@ export type IconName =
   | 'auto'
   | 'sign-out'
   | 'tray'
+  | 'inbox'
   | 'branch'
   | 'desktop'
   | 'globe'
@@ -62,7 +63,8 @@ export type IconName =
   | 'download'
   | 'external'
   | 'key'
-  | 'book';
+  | 'book'
+  | 'mail';
 
 /** The drawings as data, one loop draws them all: a case per icon in the template cost the initial bundle some 4 kB more (measured 2026-11-28). The shell's are in `shell-icon.ts`. */
 const DRAWINGS: Record<IconName, readonly Shape[]> = {
@@ -113,6 +115,13 @@ const DRAWINGS: Record<IconName, readonly Shape[]> = {
   // The shell's icons (sidebar, switcher, account menu), on the 16 px grid.
   issues: [p('M3.2 4h.01M3.2 8h.01M3.2 12h.01', 2), p('M6.5 4h7M6.5 8h7M6.5 12h5')],
   tray: [r(2.5, 2.5, 11, 4.5, 1.5), p('M2.5 10h11M2.5 13.5h7.5')],
+  // Customer requests (Customer Service prototype, the project's sidebar).
+  inbox: [
+    p(
+      'M2.5 9.5 4.3 3.6c.2-.6.7-1.1 1.4-1.1h4.6c.7 0 1.2.5 1.4 1.1l1.8 5.9v3c0 .6-.4 1-1 1h-9c-.6 0-1-.4-1-1Z',
+    ),
+    p('M2.5 9.5h3l1 1.5h3l1-1.5h3'),
+  ],
   board: [r(2, 2.5, 12, 11, 2.2), p('M6 2.5v11M10 2.5v7')],
   members: [
     c(6, 5.6, 2.3),
@@ -140,6 +149,8 @@ const DRAWINGS: Record<IconName, readonly Shape[]> = {
   external: [
     p('M8.5 2.5h3v3M11.5 2.5 6.8 7.2M10 8.5v2a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h2'),
   ],
+  // An envelope: an email goes out (Customer Service, "Email them the portal address").
+  mail: [r(1.5, 3, 11, 8, 1.6), p('m2 4 5 3.6 5-3.6')],
   key: [c(4.5, 9.5, 2.5), p('M6.3 7.7 11.5 2.5M9.6 4.4l1.6 1.6')],
   branch: [
     c(4.5, 3.5, 1.6),

@@ -46,6 +46,8 @@ Open the epic like any issue, for example by clicking the arrow on its group in 
 
 An epic can be planned in a sprint or a release like any issue. Its issues are planned on their own.
 
+When the team merges an epic's issues into one shared branch, the epic's **Code** card leads to a page that shows what of the epic is already in `main`. See [Follow an epic's branch](follow-an-epics-branch.md).
+
 ## Follow epics on the board and in lists
 
 - The board, the backlog and the issue list filter by **Epic**, including **No epic**. See [Filter the issue list](../views/filter-the-issue-list.md).

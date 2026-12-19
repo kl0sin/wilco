@@ -25,6 +25,10 @@ import {
   codeRulePreviewSchema,
   type CodeEnvironmentCreate,
   type CodeEnvironmentPatch,
+  type CodeEpicBranch,
+  type CodeEpicBranchChoices,
+  type CodeEpicBranchSet,
+  codeEpicBranchSetSchema,
   type CodeGithub,
   type CodeGithubHealth,
   type CodeIssue,
@@ -78,6 +82,28 @@ export class CodeController {
   @Get('issues/:key/code')
   issue(@CurrentAccess() access: Access, @Param('key') key: string): Promise<CodeIssue> {
     return this.code.issue(access, key);
+  }
+
+  @Get('issues/:key/epic-branch')
+  epicBranch(@CurrentAccess() access: Access, @Param('key') key: string): Promise<CodeEpicBranch> {
+    return this.code.epicBranch(access, key);
+  }
+
+  @Get('issues/:key/epic-branch/choices')
+  epicBranchChoices(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+  ): Promise<CodeEpicBranchChoices> {
+    return this.code.epicBranchChoices(access, key);
+  }
+
+  @Put('issues/:key/epic-branch')
+  setEpicBranch(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Body(new ZodPipe(codeEpicBranchSetSchema)) body: CodeEpicBranchSet,
+  ): Promise<CodeEpicBranch> {
+    return this.code.setEpicBranch(access, key, body);
   }
 
   @Get('code/github')

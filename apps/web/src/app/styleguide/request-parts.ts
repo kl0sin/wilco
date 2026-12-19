@@ -1,0 +1,218 @@
+import { Component } from '@angular/core';
+import type { ActivityItem, IssueRequest, PersonRef } from '@wilco/contracts';
+import { ActivitySection, type ComposerState } from '../issues/activity-section';
+import { DescriptionCard } from '../issues/description-card';
+import { DetailsRail, narrowWindow } from '../issues/details-rail';
+import { RequestLine } from '../issues/request-line';
+import { FLEET, fleetIssue } from '../issues/testing';
+import { NOW } from '../ui/format/now';
+
+const SAMPLE_NOW = new Date('2026-12-17T10:00:00.000Z');
+const at = (minutes: number) => new Date(SAMPLE_NOW.getTime() + minutes * 60_000).toISOString();
+const person = (n: number, name: string): PersonRef => ({
+  id: `019aa0c0-0000-7000-8000-0000000009${String(n).padStart(2, '0')}`,
+  name,
+  image: null,
+});
+const ANNA = person(1, 'Anna K.');
+const PIOTR = person(2, 'Piotr');
+const LENA = person(11, 'Lena P.');
+const MAREK = person(12, 'Marek D.');
+const OLA = person(13, 'Ola S.');
+
+/** Request 14 of Northwind Logistics, its first reply due in 40 minutes (in its last quarter: the orange ring). */
+const REQUEST: IssueRequest = {
+  number: 14,
+  kind: 'Something is broken',
+  state: 'with_team',
+  requester: LENA,
+  company: {
+    id: '019aa0c0-0000-7000-8000-000000000990',
+    name: 'Northwind Logistics',
+    mark: 'Northwind',
+  },
+  emailed: [LENA, MAREK],
+  seenBy: [LENA, MAREK, OLA],
+  sentAt: at(-160),
+  follows: null,
+  clock: { kind: 'due', target: 'reply', at: at(40), soonAt: at(-20) },
+  waitingSince: at(-160),
+  firstReplyDueAt: at(40),
+  firstRepliedAt: null,
+  firstReplyMinutes: null,
+  firstReplyTargetMinutes: 200,
+  solveDueAt: at(6 * 24 * 60),
+  solveMinutes: null,
+  solveTargetMinutes: null,
+  dayMinutes: 480,
+  live: true,
+};
+/** What Lena wrote in New request: the issue's description. */
+const DESCRIPTION =
+  'Since Friday the route export leaves out the last stop of each route. We export at **6:00** for the morning vans.';
+const LATE: IssueRequest = {
+  ...REQUEST,
+  clock: { kind: 'due', target: 'reply', at: at(-120), soonAt: at(-170) },
+  firstReplyDueAt: at(-120),
+};
+const REPLIED: IssueRequest = {
+  ...REQUEST,
+  firstRepliedAt: at(-40),
+  firstReplyMinutes: 120,
+  firstReplyTargetMinutes: 240,
+  clock: { kind: 'due', target: 'solve', at: at(6 * 24 * 60), soonAt: at(5 * 24 * 60) },
+};
+const WAITING: IssueRequest = {
+  ...REQUEST,
+  clock: { kind: 'waiting', since: at(-19 * 60) },
+  firstReplyDueAt: null,
+  firstReplyTargetMinutes: null,
+  solveDueAt: null,
+};
+const SOLVED: IssueRequest = {
+  ...REPLIED,
+  state: 'solved',
+  clock: null,
+  solveDueAt: at(-60),
+  solveMinutes: 960,
+  solveTargetMinutes: 1440,
+};
+
+/** A customer's message and the team's reply, as the stream holds them (newest first). */
+const STREAM: ActivityItem[] = [
+  {
+    type: 'comment',
+    id: '019aa0c0-0000-7000-8000-000000000981',
+    issueKey: 'FLT-449',
+    author: MAREK,
+    occurredAt: at(-30),
+    via: 'portal',
+    clientName: null,
+    body: 'The PDF works for now, thanks. Will the fix be in before Friday?',
+    version: 1,
+    editedAt: null,
+    deleted: null,
+    health: null,
+    visibility: 'public',
+    customer: { company: 'Northwind Logistics' },
+  },
+  {
+    type: 'comment',
+    id: '019aa0c0-0000-7000-8000-000000000982',
+    issueKey: 'FLT-449',
+    author: PIOTR,
+    occurredAt: at(-60),
+    via: 'web',
+    clientName: null,
+    body: 'Thanks, Marek. A fix is on its way; until then the PDF export has every stop.',
+    version: 1,
+    editedAt: null,
+    deleted: null,
+    health: null,
+    visibility: 'public',
+    customer: null,
+  },
+];
+
+/** A customer's request on the team's issue page (Customer Service prototype round 3, screen 8): the line under the title in each of its times, the Description the customer wrote with its lock line, the Details rail's request rows with View as customer, and the Activity with the composer's two modes. Invented data only. */
+@Component({
+  selector: 'app-request-parts',
+  imports: [ActivitySection, DescriptionCard, DetailsRail, RequestLine],
+  providers: [{ provide: NOW, useValue: () => SAMPLE_NOW }],
+  template: `
+    <h3 i18n>
+      The line under the title: due soon, late, replied, waiting without targets, and solved
+    </h3>
+    <div class="lines">
+      @for (request of lines; track $index) {
+        <app-request-line [request]="request" />
+      }
+    </div>
+
+    <h3 i18n>The Description and the Details rail of a request</h3>
+    <div class="page">
+      <app-description-card [description]="description" [customer]="'Northwind Logistics'" />
+      <app-details-rail
+        [narrow]="narrow()"
+        [issue]="issue"
+        [project]="project"
+        [people]="[ANNA, PIOTR]"
+      />
+    </div>
+
+    <h3 i18n>The Activity: an internal note by default</h3>
+    <app-activity-section
+      class="activity"
+      [items]="stream"
+      [statuses]="project.statuses"
+      [request]="request"
+      [composer]="composer('note')"
+    />
+
+    <h3 i18n>The Activity: a reply to the customer, open</h3>
+    <app-activity-section
+      class="activity"
+      [items]="stream"
+      [statuses]="project.statuses"
+      [request]="request"
+      [composer]="composer('reply')"
+    />
+  `,
+  styles: `
+    .lines {
+      display: grid;
+      gap: var(--space-12);
+      margin-block-end: var(--space-24);
+    }
+    .page {
+      --sample-rail: 360px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, var(--sample-rail));
+      gap: var(--space-24);
+      align-items: start;
+      margin-block-end: var(--space-24);
+    }
+    .activity {
+      --sample-activity: 760px;
+      display: block;
+      max-inline-size: var(--sample-activity);
+      margin-block-end: var(--space-24);
+    }
+    @media (width < 640px) {
+      .page {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+  `,
+})
+export class RequestParts {
+  protected readonly ANNA = ANNA;
+  protected readonly PIOTR = PIOTR;
+  protected readonly narrow = narrowWindow();
+  protected readonly project = FLEET;
+  protected readonly request = REQUEST;
+  protected readonly description = DESCRIPTION;
+  protected readonly lines = [REQUEST, LATE, REPLIED, WAITING, SOLVED];
+  protected readonly stream = STREAM;
+  protected readonly issue = fleetIssue({
+    reporter: LENA,
+    request: REQUEST,
+    customer: { company: 'Northwind', state: 'with_team', clock: REQUEST.clock },
+  });
+
+  protected composer(mode: 'note' | 'reply'): ComposerState {
+    return {
+      person: ANNA,
+      may: 'write',
+      projectName: 'Dispatch',
+      open: mode === 'reply',
+      draft: mode === 'reply' ? 'It goes out in Thursday’s release.' : '',
+      restored: false,
+      sending: false,
+      status: null,
+      readOnly: false,
+      reply: { first: 'Lena P.', people: 'Lena P. and Marek D.', company: 'Northwind Logistics' },
+      mode,
+    };
+  }
+}

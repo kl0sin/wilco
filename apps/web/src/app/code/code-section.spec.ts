@@ -1,6 +1,12 @@
 import { Clipboard } from '@angular/cdk/clipboard';
 import { TestBed } from '@angular/core/testing';
-import { codeIssueSchema, codeProjectSchema, type CodeIssue } from '@wilco/contracts';
+import { provideRouter } from '@angular/router';
+import {
+  codeIssueSchema,
+  codeProjectSchema,
+  type CodeEpicBranch,
+  type CodeIssue,
+} from '@wilco/contracts';
 import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
 import { declared } from '../ui/atoms/testing';
@@ -16,9 +22,23 @@ import {
   DSP_221_CODE,
   DSP_224_CODE,
   DSP_228_CODE,
+  EPIC_NOW,
+  mergedEpicBranch,
+  midEpicBranch,
+  multiEpicBranch,
+  twoEpicBranch,
 } from './testing';
 
-async function render(code: CodeIssue, { copies = true, key = 'DSP-221' } = {}) {
+async function render(
+  code: CodeIssue,
+  {
+    copies = true,
+    key = 'DSP-221',
+    epic = null as CodeEpicBranch | null,
+    canSet = false,
+    now = CODE_NOW,
+  } = {},
+) {
   const copy = vi.fn<(text: string) => boolean>(() => copies);
   const show = vi.fn();
   TestBed.configureTestingModule({
@@ -26,13 +46,16 @@ async function render(code: CodeIssue, { copies = true, key = 'DSP-221' } = {}) 
       { provide: Clipboard, useValue: { copy } },
       { provide: ToastService, useValue: { show } },
       { provide: SessionStore, useValue: {} },
-      { provide: NOW, useValue: () => CODE_NOW },
+      { provide: NOW, useValue: () => now },
+      provideRouter([]),
     ],
   });
   const fixture = TestBed.createComponent(CodeSection);
   fixture.componentRef.setInput('code', code);
   fixture.componentRef.setInput('issueKey', key);
   fixture.componentRef.setInput('branchName', code.branchName);
+  fixture.componentRef.setInput('epicBranch', epic);
+  fixture.componentRef.setInput('canSetBranch', canSet);
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
   const text = (node: Element | null | undefined) =>
@@ -233,5 +256,97 @@ describe('CodeSection', () => {
       undefined,
       'feature/dsp-224-keep-the-map-tiles',
     ]);
+  });
+
+  describe('an epic’s branch', () => {
+    const at = { key: 'DSP-180', now: EPIC_NOW };
+    const hand = (b: CodeEpicBranch): CodeEpicBranch => ({
+      ...b,
+      repositories: b.repositories.map((r) => ({ ...r, found: 'hand' as const })),
+    });
+    const unbranched = (b: CodeEpicBranch): CodeEpicBranch => ({
+      ...b,
+      unbranched: ['dispatch-team/dispatch-api'],
+    });
+
+    it('a standard issue’s card has no row and no menu', async () => {
+      const { el } = await render(DSP_221_CODE, { canSet: true });
+      expect(el.querySelector('a.branch-row, button.more')).toBeNull();
+    });
+
+    it('one row, a real link to the page, with where the branch stands; a line per repository', async () => {
+      const { el, text } = await render(DSP_221_CODE, { ...at, epic: midEpicBranch() });
+      const row = el.querySelector('a.branch-row')!;
+      expect(row.getAttribute('href')).toBe('/issues/DSP-180/branch');
+      expect(text(row)).toBe(
+        'The epic’s branch feature/dsp-180-driver-app-offline Not into main yet',
+      );
+      TestBed.resetTestingModule();
+      const multi = await render(DSP_221_CODE, { ...at, epic: multiEpicBranch() });
+      expect(multi.text(multi.el.querySelector('.branch-line'))).toBe(
+        `feature/dsp-180-driver-app-offline Last into main: #${158} 22 hours ago`,
+      );
+      TestBed.resetTestingModule();
+      const merged = await render(DSP_221_CODE, { ...at, epic: mergedEpicBranch() });
+      expect(merged.text(merged.el.querySelector('.branch-line'))).toContain(
+        `Last into main: #${152} 58 minutes ago`,
+      );
+      TestBed.resetTestingModule();
+      const two = await render(DSP_221_CODE, { ...at, epic: twoEpicBranch() });
+      expect([...two.el.querySelectorAll('.branch-line')].map((line) => two.text(line))).toEqual([
+        'feature/dsp-180-driver-app-offline dispatch-web Not into main yet',
+        `feature/dsp-180-driver-app-offline dispatch-api #${93} into main, open`,
+      ]);
+    });
+
+    it('the row stands in the empty card too; with no branch there is no row', async () => {
+      const { el } = await render(DSP_224_CODE, { ...at, epic: hand(midEpicBranch()) });
+      expect(el.querySelector('.head.none')).not.toBeNull();
+      expect(el.querySelector('a.branch-row')).not.toBeNull();
+      TestBed.resetTestingModule();
+      const none = await render(DSP_224_CODE, {
+        ...at,
+        epic: { ...unbranched(midEpicBranch()), repositories: [] },
+      });
+      expect(none.el.querySelector('a.branch-row')).toBeNull();
+    });
+
+    it('⋯ offers “Set the epic’s branch…” to whoever may edit, while a repository has none found or one was set by hand', async () => {
+      const found = await render(DSP_221_CODE, { ...at, epic: midEpicBranch(), canSet: true });
+      expect(found.el.querySelector('button.more')).toBeNull();
+      TestBed.resetTestingModule();
+      const viewer = await render(DSP_221_CODE, { ...at, epic: unbranched(midEpicBranch()) });
+      expect(viewer.el.querySelector('button.more')).toBeNull();
+      TestBed.resetTestingModule();
+      const empty = await render(DSP_224_CODE, {
+        ...at,
+        epic: { ...unbranched(midEpicBranch()), repositories: [] },
+        canSet: true,
+      });
+      const more = empty.el.querySelector('.head.none button.more')!;
+      expect(more.getAttribute('aria-label')).toBe('More for Code');
+      await empty.click(more);
+      const item = document.querySelector<HTMLElement>('[role="menuitem"]')!;
+      expect(item.textContent?.trim()).toBe('Set the epic’s branch…');
+      TestBed.resetTestingModule();
+      const set = await render(DSP_221_CODE, { ...at, epic: hand(midEpicBranch()), canSet: true });
+      expect(set.el.querySelector('.head button.more')).not.toBeNull();
+    });
+
+    it('takes the row from the epic’s code when nothing else is given', async () => {
+      const mid = midEpicBranch();
+      const { el } = await render({ ...DSP_221_CODE, epicBranch: mid }, at);
+      expect(el.querySelector('a.branch-row')?.getAttribute('href')).toBe('/issues/DSP-180/branch');
+    });
+
+    it('after a save with no row left (cleared to a key nothing carries), focus goes to ⋯', async () => {
+      const epic = { ...unbranched(midEpicBranch()), repositories: [] };
+      const { el, fixture } = await render(DSP_224_CODE, { ...at, epic, canSet: true });
+      (fixture.componentInstance as unknown as { closeSetting(saved: boolean): void }).closeSetting(
+        true,
+      );
+      await fixture.whenStable();
+      expect(document.activeElement).toBe(el.querySelector('button.more'));
+    });
   });
 });

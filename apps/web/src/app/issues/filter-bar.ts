@@ -14,7 +14,7 @@ import {
   viewChild,
   type TemplateRef,
 } from '@angular/core';
-import type { EpicRef, PersonRef, ProjectDetail, Sprint } from '@wilco/contracts';
+import type { EpicRef, PersonRef, ProjectDetail, ProjectPerson, Sprint } from '@wilco/contracts';
 import { EpicTag } from '../ui/atoms/epic-tag';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { PriorityGlyph } from '../ui/atoms/priority-glyph';
@@ -32,7 +32,8 @@ import {
   type FilterKey,
   type Filters,
 } from './filters';
-import { sprintPlace } from './property-options';
+import { NotifyRequests } from './notify-requests';
+import { SPRINT_ENDED as ENDED, sprintPlace } from './property-options';
 
 /** The next filters, and whether the change starts a history entry (milestone 6 decision 42: one per gesture). */
 export interface FilterChange {
@@ -63,6 +64,7 @@ const NO_EPIC = $localize`No epic`;
     PriorityGlyph,
     PersonLabel,
     EpicTag,
+    NotifyRequests,
   ],
   template: `
     <app-search-field
@@ -128,6 +130,7 @@ const NO_EPIC = $localize`No epic`;
       i18n-clearLabel
       [values]="shown().assignee"
       [faces]="faces()"
+      [words]="filters().assignee.includes('none') ? [unassigned] : []"
       [menu]="assigneeMenu.menu()"
       (opened)="opened('assignee')"
       (toggled)="toggle($event)"
@@ -190,6 +193,18 @@ const NO_EPIC = $localize`No epic`;
         [values]="filters().sprint"
         (valuesChange)="set('sprint', $event, true)"
       />
+    }
+    <!-- From customers (Customer Service design, "Keeping requests in sight"): at the end, while the project has Customer Service on or the address asks for it; "Notify me about requests" beside it while it is pressed. -->
+    @if (project().customerService || filters().customer.length) {
+      <app-filter-pill
+        label="From customers"
+        i18n-label
+        [pressed]="filters().customer.length > 0"
+        (pressedChange)="set('customer', $event ? ['1'] : [], true)"
+      />
+      @if (filters().customer.length && project().customerService) {
+        <app-notify-requests [projectKey]="project().key" />
+      }
     }
     <!-- A filter of the page's own after the pills (the board's "Changed since my last visit"). -->
     <ng-content />
@@ -303,13 +318,15 @@ export class FilterBar {
   readonly filters = input.required<Filters>();
   readonly project = input.required<ProjectDetail>();
   /** The people who can read the project, null until loaded. */
-  readonly people = input<readonly PersonRef[] | null>(null);
+  readonly people = input<readonly ProjectPerson[] | null>(null);
   /** The project's labels, null until loaded. */
   readonly labels = input<readonly string[] | null>(null);
   /** The viewer: "Me" in the assignee menu and the group pill. */
   readonly me = input<PersonRef | null>(null);
   /** The project's open sprints, null until loaded. */
   readonly sprints = input<readonly Pick<Sprint, 'number' | 'name' | 'state'>[] | null>(null);
+  /** The project's ended sprints, read with the open ones: never a choice, only the name of one the address keeps ("Sprint 1 · ended", flow scan 2026-12-18). */
+  readonly endedSprints = input<readonly Pick<Sprint, 'number' | 'name'>[]>([]);
   /** Offers the Status pill: the board leaves it out (plan P2B decision 28). */
   readonly withStatus = input(true);
   /** Offers the Sprint pill: the board leaves it out, its scope is the sprint. */
@@ -436,10 +453,14 @@ export class FilterBar {
       })),
       assignee: [
         ...(me ? [{ value: 'me', label: $localize`Me` }] : []),
-        { value: 'none', label: $localize`Unassigned` },
+        { value: 'none', label: this.unassigned },
         ...people
           .filter((person) => person.id !== me?.id || chosen.includes(person.id))
-          .map((person) => ({ value: person.id, label: person.name })),
+          .map((person) => ({
+            value: person.id,
+            // Disabled, still holding issues here (flow fixes 2026-12-18): a plain word, no mark.
+            label: person.disabled ? $localize`${person.name}:name: (disabled)` : person.name,
+          })),
         ...missing.map((value) => ({ value, label: notFound($localize`Unknown person`) })),
       ].map((option): FilterOption => ({ ...option, glyph: this.personGlyph() })),
       priority: Object.entries(PRIORITY_NAMES).map(([value, label]): FilterOption => ({
@@ -469,7 +490,7 @@ export class FilterBar {
           ? []
           : this.filters()
               .sprint.filter((value) => value !== 'backlog' && this.sprintNamed(value) === null)
-              .map((value) => ({ value, label: notFound(sprintNumbered(value)) }))),
+              .map((value) => ({ value, label: this.notOpen(value) }))),
       ],
     };
   });
@@ -487,7 +508,7 @@ export class FilterBar {
     const ids = filters.assignee.filter((value) => value !== 'me' && value !== 'none');
     const assignee = filters.assignee.flatMap((value) => {
       if (value === 'me') return [$localize`Me`];
-      if (value === 'none') return [$localize`Unassigned`];
+      if (value === 'none') return [this.unassigned];
       if (people === null) return [];
       return [this.nameOf(value) ?? notFound($localize`Unknown person`)];
     });
@@ -510,11 +531,13 @@ export class FilterBar {
         if (value === 'backlog') return BACKLOG;
         const name = this.sprintNamed(value);
         if (name !== null) return name;
-        return this.sprints() === null ? sprintNumbered(value) : notFound(sprintNumbered(value));
+        return this.sprints() === null ? sprintNumbered(value) : this.notOpen(value);
       }),
     };
   });
 
+  /** The group pill's word for "Unassigned" chosen, which no face stands for. */
+  protected readonly unassigned = $localize`Unassigned`;
   /** The group pill: "Me", then each chosen person (filters frame 02). */
   protected readonly faces = computed<readonly FilterFace[]>(() => {
     const me = this.me();
@@ -532,7 +555,8 @@ export class FilterBar {
         name: notFound($localize`Unknown person`),
         image: null,
       };
-      faces.push({ person, pressed: true });
+      // Named beside the face, as "Me" is, so the pill says whose issues it shows (flow fixes 2026-12-18).
+      faces.push({ person, pressed: true, label: person.name });
     }
     return faces;
   });
@@ -677,6 +701,12 @@ export class FilterBar {
 
   private nameOf(id: string): string | null {
     return nameIn(this.people(), id);
+  }
+
+  /** A sprint the address names that is not open: "Sprint 1 · ended" for an ended one, else not found. */
+  private notOpen(value: string): string {
+    const ended = this.endedSprints().find((sprint) => String(sprint.number) === value);
+    return ended ? `${ended.name} ${ENDED}` : notFound(sprintNumbered(value));
   }
 
   /** An open sprint's name by its number in the address, or null. */

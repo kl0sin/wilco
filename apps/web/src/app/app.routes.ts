@@ -8,12 +8,19 @@ import {
   type Routes,
 } from '@angular/router';
 import { DEV_ROUTES } from './dev-routes';
-import { signedIn, signedOut } from './session/session.guards';
+import { customerToPortal, signedIn, signedOut } from './session/session.guards';
 import { SessionStore } from './session/session.store';
+
+/** A page of the support portal: drawn without the team's shell (App's `bare`). */
+const PORTAL = { bare: 'portal' };
 
 /** The page's key in the title: `FLT – wilco`. */
 const keyTitle: ResolveFn<string> = (route) =>
   $localize`${route.paramMap.get('key') ?? ''}:key: – wilco`;
+
+/** The epic's branch's title: `DSP-180 · The epic’s branch – wilco`. */
+const epicBranchTitle: ResolveFn<string> = (route) =>
+  $localize`${route.paramMap.get('key') ?? ''}:key: · The epic’s branch – wilco`;
 
 /** The settings' title: `FLT settings – wilco`. */
 const settingsTitle: ResolveFn<string> = (route) =>
@@ -38,6 +45,10 @@ const ideasTitle: ResolveFn<string> = (route) => {
     ? $localize`Ideas – wilco`
     : $localize`${key}:key: ideas – wilco`;
 };
+
+/** The queue's title, `DSP customer requests – wilco`. */
+const requestsTitle: ResolveFn<string> = (route) =>
+  $localize`${route.paramMap.get('key') ?? ''}:key: customer requests – wilco`;
 
 /** Releases' title, `DSP releases – wilco`, and a release's, `DSP 2.4 – wilco`. */
 const releasesTitle: ResolveFn<string> = (route) => {
@@ -101,6 +112,14 @@ export const routes: Routes = [
     loadComponent: () => import('./issues/board-page').then((m) => m.BoardPage),
     canActivate: [signedIn],
     title: boardTitle,
+  },
+  {
+    // The Customer requests queue (Customer Service design, "The Customer requests queue").
+    path: 'projects/:key/requests',
+    data: { help: 'issues/answer-a-customer' },
+    loadComponent: () => import('./issues/requests-page').then((m) => m.RequestsPage),
+    canActivate: [signedIn],
+    title: requestsTitle,
   },
   {
     path: 'projects/:key/releases',
@@ -172,6 +191,13 @@ export const routes: Routes = [
         canDeactivate: [leaveDraft],
       },
       {
+        // Customer Service (Customer Service design, "Project › Settings › Customer Service").
+        path: 'service',
+        data: { help: 'admin/run-customer-service' },
+        loadComponent: () => import('./settings/service-section').then((m) => m.ServiceSection),
+        canDeactivate: [leaveDraft],
+      },
+      {
         path: 'changes',
         data: { help: 'admin/change-statuses-types-and-workflow' },
         loadComponent: () => import('./settings/changes-section').then((m) => m.ChangesSection),
@@ -184,6 +210,14 @@ export const routes: Routes = [
     ],
     canActivate: [signedIn],
     title: settingsTitle,
+  },
+  {
+    // The epic's branch (epic branch design, "The page"): a page of its own, so a link can be sent and Back works.
+    path: 'issues/:key/branch',
+    data: { help: 'plan/follow-an-epics-branch' },
+    loadComponent: () => import('./code/epic-branch-page').then((m) => m.EpicBranchPage),
+    canActivate: [signedIn],
+    title: epicBranchTitle,
   },
   {
     path: 'issues/:key',
@@ -250,6 +284,15 @@ export const routes: Routes = [
     title: $localize`People – wilco`,
   },
   {
+    // A customer company (Customer Service prototype, screen 6): its own page with its own header, under Organisation › Customers.
+    path: 'settings/customers/:id',
+    data: { help: 'admin/run-customer-service' },
+    loadComponent: () =>
+      import('./settings/customer-company-page').then((m) => m.CustomerCompanyPage),
+    canActivate: [signedIn],
+    title: $localize`Customers – wilco`,
+  },
+  {
     // The organisation's settings (org-settings prototype, variant B): General, Custom fields and GitHub as sections, each its own chunk, as a project's settings.
     path: 'settings',
     loadComponent: () => import('./settings/org-settings-page').then((m) => m.OrgSettingsPage),
@@ -275,6 +318,14 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./settings/org-github-section').then((m) => m.OrgGithubSection),
         title: $localize`GitHub – wilco`,
+      },
+      {
+        // Organisation › Customers (Customer Service design, "Who manages what"): customer companies, apart from People.
+        path: 'customers',
+        data: { help: 'admin/run-customer-service' },
+        loadComponent: () =>
+          import('./settings/org-customers-section').then((m) => m.OrgCustomersSection),
+        title: $localize`Customers – wilco`,
       },
     ],
     canActivate: [signedIn],
@@ -305,11 +356,56 @@ export const routes: Routes = [
     canActivate: [signedOut],
     title: $localize`Sign in – wilco`,
   },
+  {
+    // The support portal's sign-in (Customer Service design, "Sign-in for customers"): a page of its own, without the portal's header, and the page a sign-in link opens.
+    path: 'support/sign-in',
+    loadComponent: () => import('./support/sign-in-page').then((m) => m.PortalSignInPage),
+    data: PORTAL,
+    title: $localize`Sign in – Support`,
+  },
+  {
+    path: 'support/sign-in/link',
+    loadComponent: () => import('./support/link-page').then((m) => m.PortalLinkPage),
+    data: PORTAL,
+    title: $localize`Sign in – Support`,
+  },
+  {
+    // The support portal (Customer Service design, "The look"): a customer's pages under its own header, never the team's shell or session (`bare: 'portal'`, App). Its sections inline, each its own chunk, as settings' are. No help: the guide is the team's.
+    path: 'support',
+    loadComponent: () => import('./support/support-shell').then((m) => m.SupportShell),
+    data: PORTAL,
+    children: [
+      {
+        path: '',
+        loadComponent: () => import('./support/dashboard-page').then((m) => m.PortalDashboardPage),
+        data: PORTAL,
+      },
+      {
+        path: 'new',
+        loadComponent: () =>
+          import('./support/new-request-page').then((m) => m.PortalNewRequestPage),
+        data: PORTAL,
+        title: $localize`New request – Support`,
+      },
+      {
+        path: 'requests/:number',
+        loadComponent: () => import('./support/request-page').then((m) => m.PortalRequestPage),
+        data: PORTAL,
+        title: (route) =>
+          $localize`Request ${route.paramMap.get('number') ?? ''}:number: – Support`,
+      },
+      // Any other portal address (an old link, a typo) opens the portal's start, never the team's Page not found.
+      { path: '**', redirectTo: '' },
+    ],
+    title: $localize`Support`,
+  },
   ...DEV_ROUTES,
   // Lazy too: its page header and page parts are the only ones the first load would carry (the initial bundle budget).
   {
     path: '**',
     loadComponent: () => import('./not-found/not-found-page').then((m) => m.NotFoundPage),
+    // A customer's old bookmark of a team page lands in the portal.
+    canActivate: [customerToPortal],
     title: $localize`Page not found – wilco`,
   },
 ];

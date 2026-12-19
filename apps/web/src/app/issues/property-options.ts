@@ -18,11 +18,12 @@ export function personOption(person: PersonRef): PersonOption {
   return { value: person.id, label: person.name, face: person };
 }
 
-/** Unassigned first (`unset`: an empty pill), then the people in the order the store gives. */
-export function assigneeOptions(people: readonly PersonRef[]): PersonOption[] {
+/** Unassigned first (`unset`: an empty pill), then you (`me`, when you are among the people), then the others in the order the store gives: the command menu's Assign order. */
+export function assigneeOptions(people: readonly PersonRef[], me?: string | null): PersonOption[] {
+  const you = people.filter((person) => person.id === me);
   return [
     { value: null, label: $localize`Unassigned`, face: null, unset: true },
-    ...people.map(personOption),
+    ...[...you, ...people.filter((person) => person.id !== me)].map(personOption),
   ];
 }
 
@@ -49,6 +50,8 @@ export function sizeOptions(): SizeOption[] {
 
 /** The running sprint's word after its name, one translation unit: the Details rail draws it quietly beside the name, and `sprintPlace` puts it in the label the trigger and the Move to menu are named by, so both say the same. */
 export const SPRINT_ACTIVE = $localize`:@@sprintActive:· active`;
+/** An ended sprint's word after its name, as "· active" is: a done issue's Details row and the Sprint pill of an address that keeps one (flow scan 2026-12-18). */
+export const SPRINT_ENDED = $localize`:@@sprintEnded:· ended`;
 
 /** The words of a sprint in a list of places: "Sprint 14 · active" for the running one (plan decision 30, the Move to menu says the same). */
 export function sprintPlace(name: string, active: boolean): string {

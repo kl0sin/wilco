@@ -74,6 +74,7 @@ describe('SettingsPage', () => {
       '/projects/FLT/settings/fields',
       // A delivery project's Code and environments (code-and-releases design), before Changes.
       '/projects/FLT/settings/code',
+      '/projects/FLT/settings/service',
       '/projects/FLT/settings/changes',
       // An Admin's last section (deleted issues design).
       '/projects/FLT/settings/deleted',
@@ -95,6 +96,7 @@ describe('SettingsPage', () => {
         'Workflow',
         'Fields',
         'Code and environments',
+        'Customer Service',
         'Changes',
       ]);
     },
@@ -105,6 +107,7 @@ describe('SettingsPage', () => {
     const { el } = await render({ 'GET /projects/FLT/settings': ok(ideas) });
     const links = [...el.querySelectorAll('nav[aria-label="Project settings"] a')];
     expect(links.map((link) => link.textContent?.trim())).not.toContain('Code and environments');
+    expect(links.map((link) => link.textContent?.trim())).not.toContain('Customer Service');
   });
 
   it('shows loading, failed with Try again, and missing states', async () => {

@@ -37,6 +37,8 @@ At least one sign-in method must be on: `DEV_SIGN_IN=true`, or both Google setti
 | `ATTACHMENT_MAX_MB`                  | API             | The largest file a person may attach, in whole MB from 1 to 1024. Default 25                                                                                                                                                                                                                                            |
 | `ATTACHMENTS_DIR`                    | API             | Where the attachments' files are kept. Created at start; the API refuses to start only when it cannot write there. Default `.data/attachments` under the API's working directory; the image sets `/data/attachments`                                                                                                    |
 | `ATTACHMENTS_MIN_FREE_MB` | API | The free space, in whole MB, that an upload must leave on the disk of `ATTACHMENTS_DIR`, checked before the file is read. An upload that would leave less is refused with 507, so the disk the database or the logs share never fills. `0` turns the check off. Default 1024 |
+| `SMTP_URL` | API | The SMTP server wilco sends Customer Service's mail through (the sign-in link, "The team replied", "Your request is solved"), as `smtp://` or `smtps://` with its user and password. Set with `MAIL_FROM`, or neither. Without them a project cannot switch Customer Service on. `log:` sends nothing and logs each mail whole (its recipient, subject and text, sign-in links included, so never share such a log), for development only (refused unless `DEV_SIGN_IN=true`). Example `smtps://user:pass@smtp.example:465` |
+| `MAIL_FROM` | API | Who that mail comes from, an address with an optional name. Set with `SMTP_URL`, or neither. No team member's address is ever used. Example `Support <support@example.com>` |
 | `GITHUB_URL`                         | API             | Where GitHub is, an `http` or `https` address. Read when a GitHub connection is made, then kept on it. Default `https://github.com`                                                                                                                                                                                     |
 | `GITHUB_API_URL`                     | API             | GitHub's API address, likewise. Default `https://api.github.com`                                                                                                                                                                                                                                                        |
 | `JIRA_EMAIL` | import command | The Jira administrator's email for [the trial import from Jira](import-from-jira.md). Required by that command only |
@@ -44,7 +46,7 @@ At least one sign-in method must be on: `DEV_SIGN_IN=true`, or both Google setti
 
 ## The server's `.env`
 
-[Install on a server](install-on-a-server.md) fills in one `.env` beside `deploy/compose.yml`. Besides the settings above that it passes on (`WILCO_BASE_URL`, `BETTER_AUTH_SECRET`, `ALLOWED_EMAIL_DOMAINS`, `OWNER_EMAIL`, the Google pair, `WILCO_PUBLIC`, `WILCO_UPDATE_CHECK` and `WILCO_IMAGE`), it holds these (`WILCO_IMAGE` is both: the image to run, and its name passed on):
+[Install on a server](install-on-a-server.md) fills in one `.env` beside `deploy/compose.yml`. Besides the settings above that it passes on (`WILCO_BASE_URL`, `BETTER_AUTH_SECRET`, `ALLOWED_EMAIL_DOMAINS`, `OWNER_EMAIL`, the Google pair, `WILCO_PUBLIC`, `WILCO_UPDATE_CHECK`, `SMTP_URL`, `MAIL_FROM` and `WILCO_IMAGE`), it holds these (`WILCO_IMAGE` is both: the image to run, and its name passed on):
 
 | Variable                  | Meaning                                                                                                                       |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
@@ -62,6 +64,7 @@ At least one sign-in method must be on: `DEV_SIGN_IN=true`, or both Google setti
 - An `http` `WILCO_BASE_URL` with `NODE_ENV=production`.
 - With `NODE_ENV=production`, or with a `WILCO_BASE_URL` other than `http` on `localhost`, `127.0.0.1` or `[::1]`, an example secret this repository publishes (in the compose file, these documents and the test settings) as `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_SECRET` or the password in `DATABASE_URL`, percent-encoded or not.
 - Only one of the two Google settings.
+- Only one of `SMTP_URL` and `MAIL_FROM`, or `SMTP_URL=log:` without `DEV_SIGN_IN=true`.
 - An `OWNER_EMAIL` whose domain is not in `ALLOWED_EMAIL_DOMAINS`, when that is set.
 - A database role that can change the schema or the audit log.
 - Any of these in its environment:

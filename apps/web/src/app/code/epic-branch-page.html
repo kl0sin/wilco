@@ -1,0 +1,58 @@
+<app-page width="workspace">
+  @if (branch(); as b) {
+    <app-page-header heading="The epic’s branch" i18n-heading>
+      <div crumb>
+        <nav class="wl-crumbs" aria-label="Breadcrumb" i18n-aria-label>
+          <a appLink tone="crumb" [routerLink]="['/projects', b.epic.project.key]">
+            @if (project(); as project) {
+              <app-project-tile [project]="project" [size]="28" />
+            }
+            {{ b.epic.project.name }}</a
+          >
+          <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
+          <a appLink tone="crumb" [routerLink]="['/projects', b.epic.project.key, 'issues']" i18n
+            >Issues</a
+          >
+          <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
+          <a appLink tone="crumb" [routerLink]="['/issues', b.epic.key]">{{ b.epic.key }}</a>
+          <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
+          <span [attr.aria-current]="'page'" i18n>The epic’s branch</span>
+        </nav>
+        <p class="kicker">
+          <app-type-icon
+            [icon]="'epic'"
+            name="Epic"
+            i18n-name
+            [color]="b.epic.color"
+          /><app-issue-key [key]="b.epic.key" size="sm" />&ngsp;<span>{{ b.epic.title }}</span>
+        </p>
+      </div>
+    </app-page-header>
+
+    <app-epic-branch-view [branch]="b" />
+  } @else if (state() === 'failed') {
+    <app-page-state
+      kind="failed"
+      heading="The epic’s branch"
+      i18n-heading
+      message="The epic’s branch could not be loaded."
+      i18n-message
+      (retry)="load()"
+    />
+  } @else {
+    <div class="skeleton" aria-hidden="true">
+      <span class="wl-skeleton sk-crumbs"></span>
+      <span class="wl-skeleton sk-title"></span>
+      <span class="wl-skeleton sk-line"></span>
+      @for (card of [1, 2]; track card) {
+        <span class="wl-skeleton sk-h2"></span>
+        <div class="wl-card sk-card">
+          @for (row of [1, 2, 3]; track row) {
+            <span class="wl-skeleton sk-row"></span>
+          }
+        </div>
+      }
+    </div>
+    <p class="tw:sr-only" role="status" i18n>Loading the epic’s branch…</p>
+  }
+</app-page>

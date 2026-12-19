@@ -11,12 +11,15 @@ const schemas = () => import('@wilco/contracts/access').catch(() => null);
 /** The only place that calls the sign-in and session routes. */
 @Injectable({ providedIn: 'root' })
 export class SessionClient {
-  /** The signed-in person; null on 401 (nobody signed in); 'error' on any other answer, a body that does not parse, or no answer. */
-  async me(): Promise<Me | null | 'error'> {
+  /** The signed-in person; null on 401 (nobody signed in); 'customer' when the session is a customer's, whom the API refuses everywhere but the support portal (403 `portal_only`); 'error' on any other answer, a body that does not parse, or no answer. */
+  async me(): Promise<Me | null | 'customer' | 'error'> {
     const loading = schemas();
     try {
       const response = await fetch('/api/v1/me', { signal: AbortSignal.timeout(TIMEOUT_MS) });
       if (response.status === 401) return null;
+      // Read by hand: the schemas stay out of the initial bundle.
+      if (response.status === 403)
+        return (await codeOf(response)) === 'portal_only' ? 'customer' : 'error';
       if (!response.ok) return 'error';
       const parsed = (await loading)?.meSchema.safeParse(await response.json());
       return parsed?.success ? parsed.data : 'error';
@@ -45,8 +48,7 @@ export class SessionClient {
       const response = await post('/api/auth/dev/sign-in', { email, name });
       if (response.ok) return 'ok';
       if (response.status !== 403) return 'failed';
-      const body: unknown = await response.json();
-      const code = typeof body === 'object' && body !== null && 'code' in body ? body.code : null;
+      const code = await codeOf(response);
       if (code === 'not_invited' || code === 'domain_not_allowed') return 'not_invited';
       return code === 'user_disabled' ? code : 'failed';
     } catch {
@@ -79,6 +81,12 @@ export class SessionClient {
       return false;
     }
   }
+}
+
+/** The refusal's code, or null when the body has none. */
+async function codeOf(response: Response): Promise<unknown> {
+  const body: unknown = await response.json().catch(() => null);
+  return typeof body === 'object' && body !== null && 'code' in body ? body.code : null;
 }
 
 function post(url: string, body: object): Promise<Response> {

@@ -142,7 +142,7 @@ export function issueCommands(
     handlers.setRelease &&
     issue.type.level !== 'epic' &&
     (where.release === null || where.release.state === 'planned') &&
-    where.planned.some((one) => one.name !== where.release?.name)
+    where.planned.some((one) => one.name !== where.release?.name || where.release.byFact)
   )
     verbs.push({
       id: 'add-to-release',
@@ -185,7 +185,8 @@ export function issueCommands(
       icon: 'copy',
       open: () => handlers.copy(),
     });
-  if (sources.canUpdate && !sources.editing)
+  // A customer's request keeps the words they wrote (Customer Service design).
+  if (sources.canUpdate && !sources.editing && !issue.request)
     verbs.push({
       id: 'edit',
       label: $localize`Edit the description`,
@@ -441,7 +442,7 @@ function sprintStep(
   };
 }
 
-/** Add to a release: the other planned releases, the next one first ("next · target Fri 11 Dec", "no target yet"), then No release while it is in one ("stays out until someone plans it"). Nothing preselected. */
+/** Add to a release: the other planned releases (the next one too while the issue is in it only by fact), the next one first ("next · target Fri 11 Dec", "no target yet"), then No release while it is in one ("stays out until someone plans it"). Nothing preselected. */
 function releaseStep(
   sources: IssueCommandSources,
   issue: Issue,
@@ -450,10 +451,12 @@ function releaseStep(
 ): CommandStep {
   const key = issue.key;
   const own = where.release?.name ?? null;
+  // In the next release by fact, that release is offered too: planning it there is a change (release planning design).
+  const pinned = where.release?.byFact ? null : own;
   const target = (iso: string | null) =>
     iso === null ? $localize`no target yet` : $localize`target ${formatDay(iso)}:day:`;
   const options: CommandOption[] = where.planned
-    .filter((one) => one.name !== own)
+    .filter((one) => one.name !== pinned)
     .map((one) => ({
       id: `release-${one.name}`,
       label: one.name,

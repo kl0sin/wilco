@@ -20,6 +20,7 @@ const act = (over: Partial<ActRow> = {}): ActRow => ({
   kind: 'commented',
   at: new Date(Date.UTC(2026, 10, 30, 8, serial % 60)),
   via_mcp: false,
+  via_portal: false,
   field_key: null,
   new_display: null,
   old_display: null,
@@ -50,6 +51,8 @@ const act = (over: Partial<ActRow> = {}): ActRow => ({
   status_name: 'Review',
   status_color: 'lavender',
   status_category: 'in_progress',
+  customer: null,
+  late_target: null,
   ...over,
 });
 
@@ -191,6 +194,31 @@ describe('quoteOf', () => {
         '## Plan\n\n**Can** you _read_ `route_sheet` and [the note](https://example.com)?\n\n- one\n> two',
       ),
     ).toBe('Plan Can you read route_sheet and the note? one two');
+  });
+
+  it('reads an escaped character as itself, never as a mark, and code as written (flow scan 2026-12-18)', () => {
+    const names = new Map([[PIOTR, 'Maja W.']]);
+    // The editor escapes the brackets of "[power]"; the quote showed "\[power\]".
+    expect(
+      quoteOf(`\\[power\\] [@Maja W.](mention:user/${PIOTR}) could you check it?`, ANNA, names),
+    ).toBe('[power] @Maja W. could you check it?');
+    expect(quoteOf('Use \\*only\\* the \\_main\\_ gate, not \\#3 or a \\\\ b')).toBe(
+      'Use *only* the _main_ gate, not #3 or a \\ b',
+    );
+    expect(quoteOf('Run `a\\*b **c**` first,\\\nthen \\`not code\\`')).toBe(
+      'Run a\\*b **c** first, then `not code`',
+    );
+    // A name is words too: its marks are not taken for emphasis.
+    expect(quoteOf(`ask [@x](mention:user/${PIOTR}) now`, ANNA, new Map([[PIOTR, '_Ola_']]))).toBe(
+      'ask @_Ola_ now',
+    );
+    // The editor writes & < > outside code as entities, and code as typed: each reads as its character, once (review 2026-12-18).
+    expect(
+      quoteOf('a &lt; b &amp; c &gt; d, R&amp;D, &quot;x&quot; &#39;y&#39; &#x2192; &#8212;'),
+    ).toBe('a < b & c > d, R&D, "x" \'y\' → —');
+    expect(quoteOf('&amp;lt; is written, `&amp;` in code, &amp;*not* a mark')).toBe(
+      '&lt; is written, &amp; in code, &not a mark',
+    );
   });
 
   it('cuts at 280 characters at a word, with an ellipsis', () => {

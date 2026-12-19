@@ -7,6 +7,7 @@ import { AttachmentsStore } from '../attachments/attachments.store';
 import { CommentFiles } from '../attachments/comment-files';
 import { releaseWords } from '../session/for-you-words';
 import { ButtonDirective } from '../ui/atoms/button';
+import { CustomerFace } from '../ui/atoms/customer-face';
 import { Face } from '../ui/atoms/face';
 import { Icon } from '../ui/atoms/icon';
 import { LinkDirective } from '../ui/atoms/link';
@@ -30,6 +31,7 @@ const SAVING = $localize`Saving the comment…`;
     CdkMenuItem,
     CdkMenuTrigger,
     ButtonDirective,
+    CustomerFace,
     Face,
     Icon,
     MenuHeld,
@@ -75,11 +77,34 @@ const SAVING = $localize`Saving the comment…`;
         ><span class="tw:sr-only">{{ deletedWords }}</span></time
       >
     } @else {
-      <span class="face"><app-face [person]="shown.author" [size]="24" decorative /></span>
+      <span class="face">
+        @if (shown.customer) {
+          <app-customer-face [name]="shown.author.name" [size]="24" />
+        } @else {
+          <app-face [person]="shown.author" [size]="24" decorative />
+        }
+      </span>
       <div class="body">
         <p class="first">
-          <b class="who">{{ shown.author.name }}</b>&ngsp;<span class="line" i18n>commented</span>
-          @if (shown.clientName; as name) {
+          <b class="who">{{ shown.author.name }}</b>&ngsp;
+          @if (shown.customer; as customer) {
+            <!-- A customer's comment (Customer Service design): their company, and it reached the team through the portal. -->
+            <span class="line" i18n>· {{ customer.company }} wrote in the portal</span>
+          } @else if (shown.visibility === 'public') {
+            <span class="line" i18n>replied to the customer</span>
+          } @else {
+            <span class="line" i18n>commented</span>
+          }
+          @if (shown.visibility === 'public' || shown.customer) {
+            &ngsp;<span class="sees"
+              ><app-icon name="eye" [size]="12" /><ng-container i18n
+                >Customer sees this</ng-container
+              ></span
+            >
+          }
+          @if (shown.customer) {
+            <!-- The portal's channel is said by the line itself. -->
+          } @else if (shown.clientName; as name) {
             <span class="via" i18n
               >&nbsp;{{ via[shown.via] }} · <span class="client">{{ name }}</span></span
             >
@@ -145,7 +170,8 @@ const SAVING = $localize`Saving the comment…`;
           (escaped)="editEscape.emit()"
         />
       } @else {
-        <app-markdown class="text" [source]="shown.body" />
+        <!-- A customer's text too: they write it in the same description editor (owner, 2026-12-17), as their request's description. -->
+        <app-markdown class="text" [source]="shown.body" [outside]="!!shown.customer" />
         @if (files?.carries(shown.id)) {
           <app-comment-files class="text files" [comment]="shown.id" [body]="shown.body" />
         }
@@ -218,6 +244,19 @@ const SAVING = $localize`Saving the comment…`;
     .who {
       font-weight: var(--fw-semibold);
       color: var(--text);
+    }
+    .sees {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-4);
+      margin-inline-start: var(--space-8);
+      font-size: var(--fs-caption);
+      font-weight: var(--fw-semibold);
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .sees app-icon {
+      color: var(--text2);
     }
     .via {
       margin-inline-start: var(--space-4);

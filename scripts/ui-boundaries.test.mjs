@@ -21,6 +21,7 @@ const FEATURES = [
   'code',
   'attachments',
   'help',
+  'support',
 ];
 const DENIED_IN_UI = ['@angular/router', '@angular/common/http'];
 /** The feature files the styleguide may import (6.4): presentational parts and their invented fixtures. */
@@ -66,6 +67,7 @@ const STYLEGUIDE_SHOWS = [
   'issues/epic-filter.ts',
   'issues/view-line.ts',
   'issues/view-words.ts',
+  'issues/request-line.ts',
   'issues/testing.ts',
   'ideas/idea-adder.ts',
   'ideas/idea-list.ts',
@@ -85,6 +87,8 @@ const STYLEGUIDE_SHOWS = [
   'code/release-suggestion.ts',
   'code/release-issues.ts',
   'code/ship-dialog.ts',
+  // The epic's branch as its page draws it (epic branch design).
+  'code/epic-branch-view.ts',
   'code/testing.ts',
   'settings/code-environments.ts',
   'settings/second-environment-dialog.ts',
@@ -93,6 +97,8 @@ const STYLEGUIDE_SHOWS = [
   'settings/settings.store.ts',
   'settings/time-zones.ts',
   'settings/zone-select.ts',
+  'settings/targets-part.ts',
+  'settings/kinds-editor.ts',
   'attachments/attachments.store.ts',
   'attachments/file-strip.ts',
   'attachments/file-viewer.ts',
@@ -104,6 +110,16 @@ const STYLEGUIDE_SHOWS = [
   'connect/connection-list.ts',
   'connect/connected-card.ts',
   'connect/testing.ts',
+  // The support portal's presentational parts and their invented fixtures (Customer Service web plan).
+  'support/auth-frame.ts',
+  'support/message-entry.ts',
+  'support/portal-header.ts',
+  'support/preview-bar.ts',
+  'support/product-card.ts',
+  'support/reply-box.ts',
+  'support/request-list.ts',
+  'support/state-words.ts',
+  'support/testing.ts',
 ];
 
 /** The folder a file belongs to: `ui/atoms`, a service, a feature, `shell`, or '' for the files of the app root. */
@@ -155,6 +171,8 @@ const FEATURE_DOORS = [
   { from: 'ideas/delivered-by.ts', to: 'issues/link-search.ts' },
   // An empty board field's menu on the list says where options are added, in the words the issue page's Details uses (one place for both).
   { from: 'ideas/idea-row.ts', to: 'issues/add-options.ts' },
+  // The Workflow page stands the statuses in the board's order, open then done, with the board's own function (flow scan 2026-12-18).
+  { from: 'settings/workflow-section.ts', to: 'issues/board.ts' },
   // Columns opens the settings' field form for a board field's options, the same form, loaded when first opened (ideas design, "Columns").
   { from: 'ideas/columns-panel.ts', to: 'settings/field-form.ts' },
   // The Ideas page defers the issue preview's pane over its rows (issue preview design, "Constraints"; plan 4b.2).
@@ -179,12 +197,20 @@ const FEATURE_DOORS = [
   { from: 'issues/description-card.ts', to: 'attachments/file-glyph.ts' },
   { from: 'issues/description-card.ts', to: 'attachments/file-strip.ts' },
   { from: 'issues/description-card.ts', to: 'attachments/glide.ts' },
-  { from: 'issues/description-field.ts', to: 'attachments/attachments.store.ts' },
+  { from: 'issues/description-field.ts', to: 'attachments/file-target.ts' },
   { from: 'issues/description-editor.ts', to: 'attachments/attachments.store.ts' },
   { from: 'issues/comment-form.ts', to: 'attachments/attachments.store.ts' },
   { from: 'issues/comment-form.ts', to: 'attachments/composer-files.ts' },
   { from: 'issues/comment-entry.ts', to: 'attachments/attachments.store.ts' },
   { from: 'issues/comment-entry.ts', to: 'attachments/comment-files.ts' },
+  // The portal shows a request's files as the team's app does (portal files brief): a line takes the kind's glyph, and a request's page mounts the team's viewer, fed by the page with the portal's own addresses. Never the attachments' store, which reaches the team's API.
+  { from: 'support/message-entry.ts', to: 'attachments/file-glyph.ts' },
+  { from: 'support/request-page.ts', to: 'attachments/file-viewer.ts' },
+  // A customer writes a request's description and their replies in the team's description editor (owner, 2026-12-17), through its field, which loads the editor's chunk; with no files and no mentions it reaches no team route.
+  { from: 'support/new-request-page.ts', to: 'issues/description-field.ts' },
+  { from: 'support/reply-box.ts', to: 'issues/description-field.ts' },
+  // Customer Service switched in its settings shows in the sidebar's project list at once (review I6).
+  { from: 'settings/service.store.ts', to: 'projects/projects.store.ts' },
   { from: 'issues/markdown-view.ts', to: 'attachments/attachments.store.ts' },
   // The New issue dialog takes files into its description as the issue page's editor does: its own store keeps them unsent till the issue is created, and its own veil (attachments design, "Files in the New issue dialog").
   { from: 'issues/new-issue-dialog.ts', to: 'attachments/attachments.store.ts' },
@@ -205,6 +231,8 @@ const FEATURE_DOORS = [
   { from: 'code/release-page.ts', to: 'issues/description-card.ts' },
   { from: 'code/release-page.ts', to: 'projects/projects.store.ts' },
   { from: 'code/releases-page.ts', to: 'projects/projects.store.ts' },
+  // The epic's branch's crumbs draw the project's tile from the shell's project list (epic branch design, "The page").
+  { from: 'code/epic-branch-page.ts', to: 'projects/projects.store.ts' },
   // For you's all-clear stage offers the person's projects as the way on, read from the shell's list (empty-states prototype, take A).
   { from: 'for-you/for-you-page.ts', to: 'projects/projects.store.ts' },
 ];
@@ -372,6 +400,11 @@ test('refuses each import the table forbids', () => {
     ],
     'issues/issue-work.ts': [
       "import { S } from '../ideas/ideas.store';",
+      'a feature never imports another feature',
+    ],
+    // The portal's doors take the glyph and the viewer only, never the team's store.
+    'support/request-page.ts': [
+      "import { S } from '../attachments/attachments.store';",
       'a feature never imports another feature',
     ],
     // The page no longer holds the idea's sections: its container does.

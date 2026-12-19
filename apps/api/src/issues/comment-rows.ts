@@ -1,4 +1,4 @@
-import type { Comment, IdeaHealth, Via } from '@wilco/contracts';
+import type { Comment, CommentVisibility, IdeaHealth, Via } from '@wilco/contracts';
 import { type Kysely, type RawBuilder, type SqlBool, sql } from 'kysely';
 import type { DB } from '../db/db.types.js';
 import { httpsImage } from '../people/https-image.js';
@@ -23,9 +23,25 @@ export async function readComments(
       .where('kind', 'in', ['commented', 'comment_edited', 'comment_deleted'])
       .execute(),
     db
-      .selectFrom('issue_comment')
-      .select(['id', 'author_id', 'body', 'version', 'edited_at', 'deleted_at', 'health'])
-      .where(sql<SqlBool>`id = any(${ids}::uuid[])`)
+      .selectFrom('issue_comment as c')
+      // A customer's comment carries the mark of the request's company (its short name, else its name), by where the text came from: it stays theirs after the person leaves the company or moves to another.
+      .innerJoin('user as a', 'a.id', 'c.author_id')
+      .innerJoin('issue as i', 'i.id', 'c.issue_id')
+      .leftJoin('customer_company as cc', (join) =>
+        join.onRef('cc.id', '=', 'i.customer_company_id').on('a.kind', '=', 'customer'),
+      )
+      .select([
+        'c.id',
+        'c.author_id',
+        'c.body',
+        'c.version',
+        'c.edited_at',
+        'c.deleted_at',
+        'c.health',
+        'c.visibility',
+        sql<string | null>`coalesce(cc.short_name, cc.name)`.as('company'),
+      ])
+      .where(sql<SqlBool>`c.id = any(${ids}::uuid[])`)
       .execute(),
   ]);
   const people = await peopleById(db, [
@@ -76,6 +92,8 @@ export async function readComments(
             clientName: removed.client_name,
           },
           health: row.health as IdeaHealth | null, // a status update's, kept when it is deleted
+          visibility: row.visibility as CommentVisibility,
+          customer: row.company === null ? null : { company: row.company },
         },
       ];
     }),

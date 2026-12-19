@@ -1,14 +1,19 @@
 import { Logger } from '@nestjs/common';
 import { betterAuth, type BetterAuthPlugin, type GenericEndpointContext } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { magicLink } from 'better-auth/plugins/magic-link';
 import type { Kysely } from 'kysely';
 import type { RequestOrigin } from '../access/caller.js';
 import type { AuditDetails, AuditLogService } from '../audit/audit-log.service.js';
 import type { Config } from '../config/config.js';
 import type { DB } from '../db/db.types.js';
+import { Limiter } from '../http/limiter.js';
 import { originOf } from '../http/request-context.js';
+import { signInMail, welcomeMail } from '../mail/mail-texts.js';
+import { LINK_SECONDS, queueMail } from '../mail/outbox.js';
 import { devSignIn } from './dev-sign-in.js';
 import type { InvitationsService } from '../people/invitations.service.js';
+import { CUSTOMER_SESSION_SECONDS, customerStanding } from '../service/customer-rows.js';
 import { type Admission, addressKey, admit, hostedDomainAllowed } from './domain-rule.js';
 
 export const AUTH: unique symbol = Symbol('AUTH');
@@ -54,8 +59,12 @@ const allowlist = (open: ReadonlySet<string>): BetterAuthPlugin => ({
 // `context.path` is the route template: `/callback/:id` for Google. Outside an endpoint (a call from Nest code) there is no context.
 const originFrom = (context: EndpointContext): RequestOrigin =>
   originOf(context?.headers ?? context?.request?.headers);
-const methodOf = (context: EndpointContext): 'dev' | 'google' =>
-  context?.path === '/dev/sign-in' ? 'dev' : 'google';
+const methodOf = (context: EndpointContext): 'dev' | 'google' | 'magic_link' =>
+  context?.path === '/dev/sign-in'
+    ? 'dev'
+    : context?.path === '/magic-link/verify'
+      ? 'magic_link'
+      : 'google';
 // The request id requestContext set (http/request-context.ts): the same in every context Better Auth builds for one request. None outside a request.
 const requestIdOf = (context: EndpointContext): string | null =>
   (context?.headers ?? context?.request?.headers)?.get('x-request-id') ?? null;
@@ -68,7 +77,65 @@ export function createAuth({ db, config, audit, invitations, beforeSession }: Au
       ? ['POST /sign-in/social', 'GET /callback/google', 'POST /callback/google']
       : []),
     ...(config.devSignIn ? ['POST /dev/sign-in'] : []),
+    // Customers ask for a link here (Customer Service design, "Sign-in for customers"). The plugin's own GET /magic-link/verify stays closed: a mail scanner that opens links gets 404 and cannot use a token; the portal's page posts it to /api/v1/portal/sign-in.
+    'POST /sign-in/magic-link',
   ]);
+
+  // At most five links an hour per address (by its key), whatever the client address; the other answers stay the same.
+  const linksPerAddress = new Limiter(5, 60 * 60 * 1000);
+
+  // Mails a sign-in link only to a customer person who may use the portal now; every other address gets the same answer and no mail. `welcome` (Organisation › Customers' "Email them the portal address", a call from Nest code only) words it as a welcome.
+  const sendPortalLink = async (
+    {
+      email,
+      token,
+      metadata,
+    }: { email: string; token: string; metadata?: Record<string, unknown> },
+    context?: EndpointContext,
+  ): Promise<void> => {
+    // An install that cannot send mail queues none: it would go out stale once mail is set up.
+    if (!config.mail) return;
+    const address = email.trim().toLowerCase();
+    const key = addressKey(address);
+    if (key === null || !linksPerAddress.hit(key).allowed) return;
+    const person = await db
+      .selectFrom('user as u')
+      .innerJoin('customer_person as p', 'p.user_id', 'u.id')
+      .innerJoin('customer_company as c', 'c.id', 'p.company_id')
+      .select(['u.id', 'u.name', 'c.name as company'])
+      .where('u.email', '=', address)
+      .where('u.kind', '=', 'customer')
+      .executeTakeFirst();
+    if (!person || typeof (await customerStanding(db, person.id)) !== 'object') return;
+    const callback = (context?.body as { callbackURL?: unknown } | undefined)?.callbackURL;
+    const link = new URL('/support/sign-in/link', config.baseUrl);
+    link.searchParams.set('token', token);
+    link.searchParams.set('as', address);
+    if (
+      typeof callback === 'string' &&
+      callback.startsWith('/support/') &&
+      !callback.startsWith('/support//')
+    )
+      link.searchParams.set('next', callback);
+    const { name: org } = await db
+      .selectFrom('organisation')
+      .select('name')
+      .executeTakeFirstOrThrow();
+    const welcome = metadata?.kind === 'welcome' && !context?.request;
+    await queueMail(db, {
+      to: address,
+      kind: welcome ? 'welcome' : 'sign_in',
+      ...(welcome
+        ? welcomeMail({
+            org,
+            name: person.name,
+            company: person.company,
+            portal: new URL('/support', config.baseUrl).toString(),
+            link: link.toString(),
+          })
+        : signInMail({ org, name: person.name, link: link.toString() })),
+    });
+  };
 
   // Nobody is signed in yet, so the actor is a person with no id. A disabled person is named as the target. Never an email address.
   const rejected = (
@@ -100,7 +167,7 @@ export function createAuth({ db, config, audit, invitations, beforeSession }: Au
   const userRow = (userId: string) =>
     db
       .selectFrom('user')
-      .select(['id', 'email', 'disabled_at'])
+      .select(['id', 'email', 'disabled_at', 'kind'])
       .where('id', '=', userId)
       .executeTakeFirst();
 
@@ -213,6 +280,18 @@ export function createAuth({ db, config, audit, invitations, beforeSession }: Au
       // Runs for create-user, link-account and every returning sign-in with the fresh Google claims, before any row is written.
       validateUserInfo: async ({ user, source }, context) => {
         if (source.method !== 'oauth') return;
+        // A customer's address is a customer's account (Customer Service design, "Who manages what": one address is one kind of account): never a team session. Better Auth refuses an unlinked Google account before this runs, so this stops one that is linked.
+        if (user.id !== undefined && (await userRow(user.id))?.kind === 'customer') {
+          await rejected(
+            originFrom(context),
+            { reason: 'customer_account', method: 'google' },
+            user.id,
+          );
+          return {
+            error: 'customer_account',
+            errorDescription: 'This address signs in to the support portal.',
+          };
+        }
         const hd = source.oauth?.profile?.hd;
         // sign-in and link-account pass the stored id; create-user passes none. `emailVerified` is Google's email_verified.
         const verdict = await admission(
@@ -300,17 +379,31 @@ export function createAuth({ db, config, audit, invitations, beforeSession }: Au
             const byDomain = takeDomain(context);
             const origin = originFrom(context);
             const user = await userRow(session.userId);
-            if (!user || user.disabled_at) {
+            const refuse = async () => {
               await rejected(
                 origin,
                 { reason: 'user_disabled', method: methodOf(context) },
                 session.userId,
               );
-              throw new APIError('FORBIDDEN', {
+              return new APIError('FORBIDDEN', {
                 code: 'user_disabled',
                 message: 'This account has been disabled.',
               });
+            };
+            if (!user || user.disabled_at) throw await refuse();
+            // A customer person joins no organisation (Customer Service design, "Words"): no binding is ever made, and the session lasts 30 days from now, refused unless they are in a company that is not archived. A team member never signs in by a link.
+            if (user.kind === 'customer') {
+              if (typeof (await customerStanding(db, user.id)) !== 'object') throw await refuse();
+              const createdAt = session.createdAt ?? new Date();
+              return {
+                data: {
+                  ...session,
+                  createdAt,
+                  expiresAt: new Date(createdAt.getTime() + CUSTOMER_SESSION_SECONDS * 1000),
+                },
+              };
             }
+            if (methodOf(context) === 'magic_link') throw await refuse();
             try {
               await beforeSession({ id: user.id, email: user.email }, origin, byDomain);
             } catch (error) {
@@ -346,6 +439,7 @@ export function createAuth({ db, config, audit, invitations, beforeSession }: Au
       storage: 'memory',
       customRules: {
         '/sign-in/social': { window: 10, max: 20 },
+        '/sign-in/magic-link': { window: 60, max: 5 },
         ...(config.devSignIn ? { '/dev/sign-in': { window: 10, max: 10_000 } } : {}),
       },
     },
@@ -353,6 +447,13 @@ export function createAuth({ db, config, audit, invitations, beforeSession }: Au
       allowlist(open),
       refusedLink,
       ...(config.devSignIn ? [devSignIn({ audit, admission, markDomain })] : []),
+      // 15 minutes, single use (the plugin consumes a token on its first check), stored hashed in `verification`; never a new account.
+      magicLink({
+        expiresIn: LINK_SECONDS,
+        storeToken: 'hashed',
+        disableSignUp: true,
+        sendMagicLink: sendPortalLink,
+      }),
     ],
   });
 }

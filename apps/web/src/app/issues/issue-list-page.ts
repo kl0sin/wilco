@@ -4,6 +4,7 @@ import {
   DestroyRef,
   ElementRef,
   Injector,
+  PendingTasks,
   afterNextRender,
   computed,
   effect,
@@ -13,7 +14,13 @@ import {
   viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink, type ParamMap } from '@angular/router';
+import {
+  ActivatedRoute,
+  NavigationStart,
+  Router,
+  RouterLink,
+  type ParamMap,
+} from '@angular/router';
 import { map } from 'rxjs';
 import { Dialog } from '@angular/cdk/dialog';
 import type { Issue } from '@wilco/contracts';
@@ -30,6 +37,7 @@ import {
 import { announcePolitely } from '../ui/atoms/announce';
 import { reducedMotion, withReorderMotion } from '../ui/atoms/reorder-motion';
 import { IssuePreview } from './issue-preview';
+import { leaveList, placeAt, type ListSpot } from './list-spot';
 import { rowSeed } from './issue-row';
 import { ISSUES_MOTION } from './issue-list';
 import { FOOT_LINES } from '../session/for-you.client';
@@ -468,12 +476,89 @@ export class IssueListPage {
       },
     );
     inject(DestroyRef).onDestroy(remove);
+    this.keepPlace();
     // A pasted or old address: written once in its canonical form, in place (no history entry); the filters it means are the same, so nothing is asked again.
     effect(() => {
       const params = this.params();
       const filters = this.filters();
       untracked(() => {
         if (!canonical(params, filters)) void this.navigate(filters, false);
+      });
+    });
+  }
+
+  /** The list's place (flow fixes 2026-12-18): left for another page, it is kept (`list-spot.ts`); Back to the same address draws the rows it had (Show more again), its scroll, and focus on the row that was opened, before the app's move to the heading. */
+  private keepPlace(): void {
+    const address = (url: string) => {
+      const tree = this.router.parseUrl(url);
+      const query = { ...tree.queryParams };
+      delete query[PEEK];
+      tree.queryParams = query;
+      return { url: this.router.serializeUrl(tree), query };
+    };
+    const left = this.router.events.subscribe((event) => {
+      if (!(event instanceof NavigationStart)) return;
+      const path = (url: string) => url.split(/[?#]/)[0];
+      if (path(event.url) === path(this.router.url)) return;
+      const opened = /^\/issues\/([^/?#]+)/.exec(event.url)?.[1];
+      const focused = document.activeElement?.closest<HTMLElement>('a[data-peek]');
+      const key = opened ? decodeURIComponent(opened) : (focused?.dataset['peek'] ?? this.peek());
+      const index = this.store.items().findIndex((item) => item.key === key);
+      leaveList({
+        ...address(this.router.url),
+        project: this.key(),
+        key,
+        index: index < 0 ? null : index,
+        scrollY: window.scrollY,
+        rows: this.store.items().length,
+        navigation: event.id,
+      });
+    });
+    inject(DestroyRef).onDestroy(() => left.unsubscribe());
+    const navigation = this.router.currentNavigation();
+    if (navigation?.trigger !== 'popstate') return;
+    const spot = placeAt(
+      address(this.router.serializeUrl(navigation.finalUrl ?? navigation.extractedUrl)).url,
+    );
+    if (spot) this.putBack(spot);
+  }
+
+  private putBack(spot: ListSpot): void {
+    // The app's move to the heading waits for it (`whenStable`); a page left before it ends lets go too.
+    const done = inject(PendingTasks).add();
+    inject(DestroyRef).onDestroy(done);
+    const drawn = () =>
+      spot.key === null || this.store.items().some((item) => item.key === spot.key);
+    const wait = effect(() => {
+      if (this.store.state() === 'loading') return;
+      wait.destroy();
+      untracked(async () => {
+        try {
+          while (
+            this.store.state() === 'ready' &&
+            !drawn() &&
+            this.store.items().length < spot.rows &&
+            (await this.store.more())
+          );
+          await new Promise<void>((resolve) =>
+            afterNextRender(() => resolve(), { injector: this.injector }),
+          );
+          // The opened issue's row; when the issue has left the list (assigned from "Unassigned"), the row now at its place; with no row, the heading, before the app's own move to it would scroll to the top. The scroll comes back after.
+          const items = this.store.items();
+          const key = drawn()
+            ? spot.key
+            : spot.index === null
+              ? null
+              : items[Math.min(spot.index, items.length - 1)]?.key;
+          const row = key
+            ? this.host.querySelector<HTMLElement>(`a[data-peek="${CSS.escape(key)}"]`)
+            : null;
+          if (row) row.focus({ preventScroll: true });
+          else focusHeading(this.host);
+          window.scrollTo(0, spot.scrollY);
+        } finally {
+          done();
+        }
       });
     });
   }

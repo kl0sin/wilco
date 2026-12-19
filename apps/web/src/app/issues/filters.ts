@@ -19,6 +19,8 @@ export interface Filters {
   readonly label: readonly string[];
   readonly epic: readonly string[];
   readonly sprint: readonly string[];
+  /** `['1']`: customers' requests only (Customer Service design, "From customers"); one value at most, as the sprint. */
+  readonly customer: readonly string[];
 }
 export type FilterKey = Exclude<keyof Filters, 'text'>;
 /** The URL's key order, text first (decision 42). */
@@ -30,6 +32,7 @@ export const FILTER_KEYS: readonly FilterKey[] = [
   'label',
   'epic',
   'sprint',
+  'customer',
 ];
 export const NO_FILTERS: Filters = {
   text: null,
@@ -40,6 +43,7 @@ export const NO_FILTERS: Filters = {
   label: [],
   epic: [],
   sprint: [],
+  customer: [],
 };
 
 /** What a list says when the filters leave it empty: the issue list's sentence, the same string in the backlog's lists, groups and sprints (filters design, call 8). */
@@ -67,6 +71,7 @@ const ORDER: Record<FilterKey, (a: string, b: string) => number> = {
   },
   sprint: (a, b) => (a === 'backlog' ? 0 : Number(a)) - (b === 'backlog' ? 0 : Number(b)),
   priority: (a, b) => (LEVEL[a] ?? 0) - (LEVEL[b] ?? 0),
+  customer: codePoints,
   assignee: (a, b) => {
     const rank = (v: string) => (v === 'me' ? 0 : v === 'none' ? 1 : 2);
     return rank(a) - rank(b) || codePoints(a, b);
@@ -96,7 +101,9 @@ export function parseFilters(params: QueryValues): Filters {
       const value = valueOf(key, raw);
       if (value !== null && !kept.has(folded(value))) kept.set(folded(value), value);
     }
-    return [...kept.values()].sort(ORDER[key]).slice(0, key === 'sprint' ? 1 : FILTER_VALUES_CAP);
+    return [...kept.values()]
+      .sort(ORDER[key])
+      .slice(0, key === 'sprint' || key === 'customer' ? 1 : FILTER_VALUES_CAP);
   };
   const text = FILTER_TEXT.safeParse(params.getAll('text')[0] ?? '');
   return {
@@ -108,6 +115,7 @@ export function parseFilters(params: QueryValues): Filters {
     label: values('label'),
     epic: values('epic'),
     sprint: values('sprint'),
+    customer: values('customer'),
   };
 }
 
@@ -151,6 +159,7 @@ export function matches(issue: IssueListItem, filters: Filters, me: string | nul
     (filters.priority.length === 0 || filters.priority.includes(issue.priority)) &&
     filters.label.length === 0 &&
     filters.sprint.length === 0 &&
+    (filters.customer.length === 0 || !!issue.customer) &&
     (filters.epic.length === 0 ||
       (issue.type.level === 'standard' &&
         filters.epic.some((e) =>
@@ -185,6 +194,8 @@ export function summary(
       ? $localize`Showing issues matching “${filters.text}:text:”.`
       : $localize`Showing issues matching your filters.`;
   const [only] = keys;
+  if (keys.length === 1 && only === 'customer')
+    return $localize`Showing issues raised by customers.`;
   if (keys.length === 1 && only === 'epic') {
     if (filters.epic.length === 1 && filters.epic[0] === 'none')
       return $localize`Showing issues without an epic.`;

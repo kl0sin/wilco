@@ -22,8 +22,7 @@
       heading="Issue not found"
       i18n-heading
       [level]="level()"
-      message="There is no issue with this key, or you cannot see it."
-      i18n-message
+      [message]="missingSaid()"
     >
       <!-- A frame's way out is its Close (issue preview design, "States"). -->
       @if (holder() !== 'page') {
@@ -138,7 +137,11 @@
                 (toggleFollow)="toggleFollow()"
                 [branchName]="branchNameOf(top.issue)"
                 [here]="lookers()"
+                [requestOf]="requestOf()"
               >
+                @if (!isIdea() && !top.held && store.issue()?.request; as request) {
+                  <app-request-line [request]="request" />
+                }
                 @if (isIdea() && store.issue(); as issue) {
                   @defer (on immediate) {
                     <app-idea-head
@@ -198,6 +201,7 @@
             [ideaGroups]="idea()?.rail ?? []"
             [ideaLeft]="idea()?.railLeft ?? 1"
             [environments]="railWhere()"
+            (viewedAs)="composeMode('note')"
           >
             @if (isIdea()) {
               <span health>
@@ -214,6 +218,7 @@
             ) {
               <app-description-card
                 [description]="issue.description"
+                [customer]="issue.request?.company?.name ?? null"
                 [canEdit]="canUpdate()"
                 [editing]="editor.editingDescription()"
                 [draft]="editor.descriptionDraft()"
@@ -225,6 +230,7 @@
                 [shown]="isIdea() ? (idea()?.why ?? '') : null"
                 [hint]="isIdea() ? whyHint : null"
                 (edit)="editDescription()"
+                (newLinked)="newLinkedIssue($event)"
                 (typed)="editor.typeDescription($event)"
                 (save)="saveDescription()"
                 (closeEditor)="closeDescription()"
@@ -276,15 +282,22 @@
               @if (codeKey()) {
                 <!-- The Code section (code-and-releases design, "The issue page"): its own chunk, on a delivery project's issue whose project uses a repository; absent on a deleted issue. -->
                 @let code = this.code.issue(issue.key);
-                @if (code?.connected && code; as shown) {
+                @if (code?.connected && code) {
                   @defer (on immediate) {
+                    <!-- An epic's code carries its row (epic branch design): the row comes with the card. -->
                     <app-code-section
-                      [code]="shown"
+                      [code]="code"
                       [issueKey]="issue.key"
-                      [branchName]="branchNameOf(issue) ?? shown.branchName"
+                      [branchName]="branchNameOf(issue) ?? code.branchName"
+                      [canSetBranch]="canUpdate()"
                     />
                   } @placeholder {
-                    <div class="code-room"></div>
+                    <div
+                      class="code-room"
+                      [class.with-row]="!!code.epicBranch?.repositories?.length"
+                      [style.--row-lines]="code.epicBranch?.repositories?.length ?? 0"
+                      [style.--row-lines-narrow]="rowLinesNarrow(code.epicBranch)"
+                    ></div>
                   }
                 } @else if (code === undefined && codeRoom(issue.key)) {
                   <div class="code-room"></div>
@@ -292,6 +305,7 @@
               }
               <app-activity-section
                 [idea]="isIdea()"
+                [request]="store.issue()?.request ?? null"
                 [style.view-transition-name]="linksSliding() ? 'links-after' : null"
                 [items]="store.activity()"
                 [show]="store.show()"
@@ -314,6 +328,7 @@
                 (composeSend)="sendComment()"
                 (composeCancel)="closeComposer()"
                 (composeEscape)="keepComposer()"
+                (composeMode)="composeMode($event, true)"
                 (edit)="editComment($event)"
                 (remove)="removeComment($event)"
                 (editTyped)="editor.typeEdit($event)"

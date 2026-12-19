@@ -14,7 +14,7 @@ import {
 import { Dialog } from '@angular/cdk/dialog';
 import { Location } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink, type Params } from '@angular/router';
 import { map } from 'rxjs';
 import type { Issue } from '@wilco/contracts';
 import { DeletedIssues } from '../api/deleted-issues';
@@ -31,6 +31,7 @@ import { announcePolitely } from '../ui/atoms/announce';
 import { focusHeading } from '../ui/atoms/retry';
 import { ButtonDirective } from '../ui/atoms/button';
 import { IssuePreview } from './issue-preview';
+import { listQueryFor } from './list-spot';
 import { forgetIssue, rememberIssue } from '../commands/recent-issues';
 import { ideasPlaces, parentOf } from '../session/ideas-places';
 import { SessionStore } from '../session/session.store';
@@ -113,7 +114,12 @@ const COMMENT_FRAGMENT = /^comment-([0-9a-f-]{36})$/;
                 ><app-project-tile [project]="project" [size]="28" />{{ project.name }}</a
               >
               <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
-              <a appLink tone="crumb" [routerLink]="['/projects', project.key, 'issues']" i18n
+              <a
+                appLink
+                tone="crumb"
+                [routerLink]="['/projects', project.key, 'issues']"
+                [queryParams]="listQuery(project.key)"
+                i18n
                 >Issues</a
               >
               <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
@@ -218,6 +224,11 @@ export class IssuePage {
     return parentOf(ideasPlaces(this.session), key);
   }
   private readonly router = inject(Router);
+  /** The navigation that opened the page: from an issue list, its "Issues" crumb keeps the list's filters (flow fixes 2026-12-18). */
+  private readonly openedBy = this.router.currentNavigation()?.id;
+  protected listQuery(project: string): Params | null {
+    return listQueryFor(this.openedBy, project, this.key());
+  }
   private readonly location = inject(Location);
   private readonly toasts = inject(ToastService);
   private readonly deletedIssues = inject(DeletedIssues);

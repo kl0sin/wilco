@@ -589,3 +589,16 @@ describe('IssueHeader, on work that delivers an idea', () => {
     expect(el.querySelector('.delivers')).toBeNull();
   });
 });
+
+describe('IssueHeader, on a customer’s request', () => {
+  it('shows the title the customer wrote as text, never as a field to edit', async () => {
+    const { el, fixture, text } = await render(fleetIssue());
+    expect(el.querySelector('.title-button')).not.toBeNull();
+    fixture.componentRef.setInput('requestOf', 'Request 14 of Northwind Logistics');
+    await fixture.whenStable();
+    expect([
+      el.querySelector('.title-button'),
+      text(el.querySelector('app-issue-title h1')),
+    ]).toEqual([null, fleetIssue().title]);
+  });
+});

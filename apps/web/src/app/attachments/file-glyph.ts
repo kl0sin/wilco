@@ -1,4 +1,14 @@
 import { Component, computed, input } from '@angular/core';
+import type { AttachmentLook } from '@wilco/contracts';
+
+/** The kind's word as the look says it in every label (attachments design, "The description card"). */
+export const lookWord = (look: AttachmentLook): string =>
+  ({
+    image: $localize`image`,
+    pdf: $localize`PDF`,
+    video: $localize`video`,
+    file: $localize`file`,
+  })[look];
 
 /** The files' own line glyphs (the attachments prototype's symbols, 16 px grid): the four looks, the clip, Download, Delete and the play mark. Kept here, in the issue page's chunk, rather than in the app's icon atom, whose drawings all load with the first page. */
 export type FileGlyphName =

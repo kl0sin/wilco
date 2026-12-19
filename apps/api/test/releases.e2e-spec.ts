@@ -239,7 +239,7 @@ describe('releases', () => {
       codeIssueEnvironmentsSchema.parse(
         (await as(f.anna).get(`/issues/${pad!.key}/environments`).expect(200)).body,
       ).release,
-    ).toEqual({ name: '1.0', state: 'open', next: false, target: null });
+    ).toEqual({ name: '1.0', state: 'open', next: false, target: null, byFact: false });
     expect(
       codeReleaseDraftSchema.parse(
         (await as(f.anna).get('/projects/DSP/releases/1.0/draft').expect(200)).body,
@@ -617,7 +617,7 @@ describe('releases by Done, without environments', () => {
       ),
     ).toEqual({
       environments: [],
-      release: { name: '1.0', state: 'shipped', next: false, target: null },
+      release: { name: '1.0', state: 'shipped', next: false, target: null, byFact: false },
       planned: [{ name: '1.1', target: null, next: true }],
       suggestion: null,
       openPullRequests: [],
@@ -875,6 +875,7 @@ describe('release planning', () => {
       state: 'planned',
       next: false,
       target: '2026-12-18',
+      byFact: false,
     });
     expect((await where(a.key)).planned).toEqual([
       { name: '1.0', target: null, next: true },
@@ -1063,16 +1064,32 @@ describe('release planning', () => {
 
   it('plans an issue that joins the next release by fact, and its Undo puts it back in the fact set', async () => {
     const pallets = await seedIssue('DPF', 'Pallet labels', f.anna.userId);
+    // Open, it is in no release.
+    expect((await where(pallets.key)).release).toBeNull();
     await done(pallets.id);
     const how = async () =>
       (await release('DPF', 'next')).issues.find((i) => i.key === pallets.key)?.how.added;
     expect(await how()).toBe('cut');
+    // The issue names the release that lists it, by fact (flow scan 2026-12-18: its page said None).
+    const next = (await releases('DPF')).next;
+    const byFact = {
+      name: next.name,
+      state: 'planned',
+      next: true,
+      target: next.target,
+      byFact: true,
+    };
+    expect((await where(pallets.key)).release).toEqual(byFact);
     const planned = await put('DPF', { release: 'next', keys: [pallets.key] });
     expect(planned.moved).toEqual([pallets.key]);
     expect(await how()).toBe('planned');
+    expect((await where(pallets.key)).release).toEqual({ ...byFact, byFact: false });
     await undo('DPF', pallets.key, planned.move).expect(200);
-    expect((await where(pallets.key)).release).toBeNull();
+    expect((await where(pallets.key)).release).toEqual(byFact);
     expect(await how()).toBe('cut');
+    // Taken out for good, it is in no release though Done.
+    await put('DPF', { release: null, keys: [pallets.key] });
+    expect((await where(pallets.key)).release).toBeNull();
   });
 
   describe('by environments', () => {
@@ -1156,10 +1173,22 @@ describe('release planning', () => {
       const { 'Driver breaks': breaks, 'Stop photos': photos, 'Fuel log': fuel } = items;
       await put('DSP', { release: 'next', keys: [photos!.key] }); // not on staging: unfinished
       await land('release/staging', `${fuel!.key} fuel log`, 'fuel', T(11)); // the fact set
+      // On staging, the issue names the next release by fact, as that release lists it (flow scan 2026-12-18).
+      expect((await where(fuel!.key)).release).toMatchObject({
+        name: '1.0',
+        state: 'planned',
+        next: true,
+        byFact: true,
+      });
       expect((await ship('DSP', '1.1', 'move', 409)).code).toBe('release_not_next');
       const cut = await ship('DSP', '1.0', 'move');
       expect(cut).toMatchObject({ name: '1.0', state: 'open', to: sha('fuel') });
       expect(keys(cut.issues)).toEqual([fuel!.key]);
+      expect((await where(fuel!.key)).release).toMatchObject({
+        name: '1.0',
+        state: 'open',
+        byFact: false,
+      });
       expect(
         (await release('DSP', '1.1')).issues.find((i) => i.key === photos!.key)?.how,
       ).toMatchObject({ added: 'carried', from: '1.0' });

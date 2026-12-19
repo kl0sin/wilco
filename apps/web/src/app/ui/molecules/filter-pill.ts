@@ -5,7 +5,7 @@ import { Face } from '../atoms/face';
 import { Icon } from '../atoms/icon';
 import { MENU_POSITIONS_START } from '../atoms/menu';
 
-/** A face toggle of a group pill: the person, whether their filter is on, and an optional word shown beside the face ("Me"). */
+/** A face toggle of a group pill: the person, whether their filter is on, and an optional word shown beside the face ("Me", or the person's name, which gives way with an ellipsis when the pill runs out of room). */
 export interface FilterFace {
   person: PersonRef;
   pressed: boolean;
@@ -23,11 +23,16 @@ const SHOWN_FACES = 3;
   template: `
     @if (faces().length) {
       <div class="pill" role="group" [class.on]="active()" [attr.aria-label]="label()">
-        <span class="label" aria-hidden="true">{{ label() }}</span>
+        <span class="label" aria-hidden="true">{{ words().length ? labelled() : label() }}</span>
+        @if (words().length) {
+          <!-- Chosen values no face stands for ("Unassigned"), said in the chevron's name. -->
+          <span class="values words" aria-hidden="true">{{ words().join(', ') }}</span>
+        }
         @for (face of shownFaces(); track face.person.id) {
           <button
             type="button"
             class="toggle"
+            [class.named]="face.label === face.person.name"
             [attr.aria-pressed]="face.pressed"
             [attr.aria-label]="assignedTo(face)"
             (click)="toggled.emit(face.person.id)"
@@ -167,6 +172,9 @@ const SHOWN_FACES = 3;
       text-overflow: ellipsis;
       font-weight: var(--fw-strong);
     }
+    .words {
+      margin-inline-end: var(--space-4);
+    }
     .count,
     .more {
       font-weight: var(--fw-strong);
@@ -191,9 +199,22 @@ const SHOWN_FACES = 3;
       margin-inline-end: var(--space-2);
     }
     .toggle {
+      flex-shrink: 0;
       min-block-size: var(--space-24);
       padding-inline-end: var(--space-2);
       border-radius: var(--radius-pill);
+    }
+    /* A person's name gives way with an ellipsis, as the plain pill's values do; the faces, a word like "Me" and the chevron keep their size. */
+    .toggle.named {
+      flex-shrink: 1;
+    }
+    .toggle app-face {
+      flex-shrink: 0;
+    }
+    .word {
+      min-inline-size: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     /* Pressed: a ring and gap in the selection colour; not pressed: dimmed, so the state never rests on colour alone. */
     .toggle app-face {
@@ -233,6 +254,8 @@ export class FilterPill {
   readonly pressedChange = output<boolean>();
   /** A group pill when given (assignee): "Me" and the people already chosen. */
   readonly faces = input<readonly FilterFace[]>([]);
+  /** The chosen values of a group pill that no face stands for ("Unassigned"), shown as words after its label. */
+  readonly words = input<readonly string[]>([]);
   /** A face's person id. */
   readonly toggled = output<string>();
   readonly cleared = output<void>();

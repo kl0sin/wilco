@@ -94,7 +94,7 @@ export class ProjectNav {
     const ideas = ideasOfProject(ideasPlaces(this.session), key);
     const inIdeas = computed(() => ideas !== null && projectKeyOf(this.url()) === ideas.key);
     const onIssue = computed(() => this.url().startsWith('/issues/') && !inIdeas());
-    return projectViews(key, ideas !== null, this.releases()).map(
+    return projectViews(key, ideas !== null, this.releases(), this.requests()).map(
       ({ label, icon, link, paths, id }) => {
         const active = isActive(this.router.createUrlTree([...link]), this.router, {
           paths,
@@ -131,6 +131,10 @@ export class ProjectNav {
     return this.project()?.kind === 'delivery';
   });
   private readonly releases = computed(() => this.releasesNow() ?? false);
+  /** "Customer requests" while the project has Customer Service on (Customer Service design, "The Customer requests queue"), from the project list itself, so the rows wait for nothing more (review I6). */
+  private readonly requests = computed(
+    () => this.releases() && this.project()?.customerService === true,
+  );
   protected readonly settled = computed(() => this.releasesNow() !== undefined);
   /** The project the list was asked for again because it did not hold it (a project made visible after the list was read): once per key. */
   private askedAgainFor: string | null = null;

@@ -73,6 +73,7 @@ type Row = {
   height: number | null;
   added_at: Date;
   held_until: Date | null;
+  from_customer: boolean;
 };
 const COLUMNS = [
   'a.id',
@@ -89,6 +90,7 @@ const COLUMNS = [
   'a.height',
   'a.added_at',
   'a.held_until',
+  'a.from_customer',
 ] as const;
 
 type Place = { issueId: string; projectId: string; visibility: Visibility; key: string };
@@ -117,6 +119,46 @@ const mayDelete = (access: Access, at: Place, uploaderId: string) => {
   const may = abilities(access, at);
   return may.administer || (may.update && uploaderId === access.caller.userId);
 };
+
+export type Received = {
+  tmp: string;
+  kind: AttachmentKind;
+  image: boolean;
+  pixels: { width: number; height: number } | null;
+  size: number;
+  sha256: Buffer;
+};
+
+/** A file sent as a request's body, checked before a byte is read (its declared length, the free space), streamed to a temporary file under the limit, sniffed and an image re-encoded. The caller stores it and removes `tmp` in the end; a refusal removes it here. The team's uploads and a customer's (Customer Service design, "Attachments") take this one way in. */
+export async function receiveUpload(
+  config: Config['attachments'],
+  request: Readable & { headers: IncomingHttpHeaders },
+  name: string,
+  max: number,
+): Promise<Received> {
+  const length = request.headers['content-length'];
+  if (length !== undefined && Number(length) > max) throw tooLarge(max);
+  // Before a byte is read: as much as the file may be, under the floor of free space ATTACHMENTS_MIN_FREE_MB keeps.
+  const room = await roomFor(
+    config.dir,
+    length === undefined ? max : Number(length),
+    config.minFreeBytes,
+  );
+  if (!room) throw storageFull();
+  const { tmp } = await receive(request, config.dir, max);
+  try {
+    const kind = sniffKind(await readHead(tmp), name);
+    if (kind === null) throw kindNotAllowed();
+    const image = lookOf(kind) === 'image';
+    const pixels = image
+      ? await prepareImage(tmp, kind).catch(() => Promise.reject(kindNotAllowed()))
+      : null;
+    return { tmp, kind, image, pixels, size: (await stat(tmp)).size, sha256: await sha256Of(tmp) };
+  } catch (error) {
+    await removeAll(tmp);
+    throw error;
+  }
+}
 
 // The attachment commands and reads (attachments design, "Routes" and "Access"). Every file a caller cannot read answers as one that does not exist: 404 `attachment_not_found`.
 @Injectable()
@@ -171,27 +213,14 @@ export class AttachmentService {
       const again = await this.repeat(access, at, query.id);
       if (again) return { attachment: again, created: false };
     }
-    const length = request.headers['content-length'];
-    if (length !== undefined && Number(length) > max) throw tooLarge(max);
-    // Before a byte is read: as much as the file may be, under the floor of free space ATTACHMENTS_MIN_FREE_MB keeps.
-    const room = await roomFor(
-      this.dir,
-      length === undefined ? max : Number(length),
-      this.config.attachments.minFreeBytes,
+    const { tmp, kind, image, pixels, size, sha256 } = await receiveUpload(
+      this.config.attachments,
+      request,
+      query.name,
+      max,
     );
-    if (!room) throw storageFull();
-
-    const { tmp } = await receive(request, this.dir, max);
     let placed: string | undefined;
     try {
-      const kind = sniffKind(await readHead(tmp), query.name);
-      if (kind === null) throw kindNotAllowed();
-      const image = lookOf(kind) === 'image';
-      const pixels = image
-        ? await prepareImage(tmp, kind).catch(() => Promise.reject(kindNotAllowed()))
-        : null;
-      const size = (await stat(tmp)).size;
-      const sha256 = await sha256Of(tmp);
       return await this.db.transaction().execute(async (trx) => {
         const now = await this.lockIssue(trx, access, parsed);
         if (!abilities(access, now).update) throw forbidden();
@@ -615,6 +644,7 @@ export class AttachmentService {
         width: row.width,
         height: row.height,
         held: row.held_until !== null,
+        fromCustomer: row.from_customer,
       };
     });
   }

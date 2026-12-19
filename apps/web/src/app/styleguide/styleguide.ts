@@ -46,9 +46,13 @@ import { CommandParts } from './command-parts';
 import { CodeParts } from './code-parts';
 import { ConnectParts } from './connect-parts';
 import { HelpParts } from './help-parts';
+import { SupportParts } from './support-parts';
 import { AttachmentParts } from './attachment-parts';
 import { EpicParts } from './epic-parts';
 import { ForYouParts } from './for-you-parts';
+import { RequestAtoms } from './request-atoms';
+import { RequestParts } from './request-parts';
+import { ServiceSettingsParts } from './service-settings-parts';
 import { PreviewParts } from './preview-parts';
 import {
   IdeasComposerParts,
@@ -79,7 +83,7 @@ export const CATEGORIES = [
   {
     path: 'foundations',
     name: $localize`Foundations`,
-    holds: $localize`Glyphs, value labels and face looks, project list atoms, motion and toasts`,
+    holds: $localize`Glyphs, value labels and face looks, project list atoms, a request's mark, time and face, motion and toasts`,
   },
   {
     path: 'buttons-and-fields',
@@ -99,12 +103,12 @@ export const CATEGORIES = [
   {
     path: 'settings',
     name: $localize`Settings`,
-    holds: $localize`Settings controls, configuration parts, a project's own Ideas, deleted issues`,
+    holds: $localize`Settings controls, configuration parts, a project's own Ideas, Customer Service, deleted issues`,
   },
   {
     path: 'issue',
     name: $localize`Issue`,
-    holds: $localize`The issue page's parts, links between issues, files, the issue preview`,
+    holds: $localize`The issue page's parts, a customer's request, links between issues, files, the issue preview`,
   },
   { path: 'backlog', name: $localize`Backlog`, holds: $localize`Planning, saved views` },
   { path: 'board', name: $localize`Board`, holds: $localize`The board's parts, epics` },
@@ -124,6 +128,11 @@ export const CATEGORIES = [
     path: 'help',
     name: $localize`Help`,
     holds: $localize`The help home's results, a guide page's text`,
+  },
+  {
+    path: 'support',
+    name: $localize`Support portal`,
+    holds: $localize`The customer's portal: its header, View as customer`,
   },
 ] as const;
 
@@ -178,8 +187,12 @@ export type StyleguideCategory = (typeof CATEGORIES)[number]['path'];
     CodeParts,
     ConnectParts,
     HelpParts,
+    SupportParts,
     AttachmentParts,
     ForYouParts,
+    RequestAtoms,
+    RequestParts,
+    ServiceSettingsParts,
     PreviewParts,
     IdeasParts,
     IdeasRowParts,

@@ -16,8 +16,6 @@ wilco keeps no Google token after sign-in. A refused attempt is logged with Goog
 
 A person is tied to the Google account they first signed in with. Another Google account with the same address, such as one made after the first was deleted and its address given out again, is refused (`account_not_linked`, logged without the address), so it never takes over the old person and their role. The app has no way yet to move a person to a new Google account. An address first used through the development sign-in cannot sign in with Google either.
 
-Google sign-in has been tested only against a stubbed token endpoint, never against real Google.
-
 ## Who gets in
 
 At every Google sign-in, a person gets in when one of these holds, and is refused otherwise ("This Google account has no access to this wilco. Ask an Owner or Admin to invite it."):
@@ -51,9 +49,15 @@ Owners and Admins change organisation roles, and disable and enable people, on *
 
 A change of a role or a person, and a sign-out, must come from the origin of `WILCO_BASE_URL`. The people API is `GET /api/v1/users`, `GET /api/v1/users/:id/projects`, `PATCH /api/v1/users/:id/role`, `POST /api/v1/users/:id/disable` and `POST /api/v1/users/:id/enable`. For Owners and Admins, `GET /api/v1/users` also gives when each person was last seen, their most recent assistant, their projects and the day they joined, and `GET /api/v1/users/:id/projects` lists a person's projects with their role in each (archived projects and Ideas boards left out). Members get neither.
 
+## Customers
+
+Customers of the organisation sign in to the support portal at `/support` with a link by email; team members keep Google. A customer is a person an Owner or Admin added under Organisation › Customers, and only such a person, not disabled, in a company that is not archived, gets a link. The page answers every address the same way, so it never tells a stranger whose address it is. The link works once, for 15 minutes, and opens a page whose button starts the session, so a mail scanner that opens links cannot use it up. At most five links an hour go to one address. A customer's session lasts 30 days and reaches only the portal. Sending the links needs `SMTP_URL` and `MAIL_FROM` (see [Settings](settings.md)). A team member's address never gets a link, and a customer's address cannot sign in to the team.
+
+The routes are `POST /api/auth/sign-in/magic-link` (`{"email": "..."}`, always `{"status": true}`) and `POST /api/v1/portal/sign-in` (`{"token": "..."}`, from wilco's own origin), which answers 400 `link_expired` for a used, unknown or expired link and 403 `cannot_sign_in` for a person who may not sign in.
+
 ## The development sign-in
 
-`DEV_SIGN_IN=true` adds `POST /api/auth/dev/sign-in`, which takes `{"email": "...", "name": "..."}` and signs that person in without any proof, for any name. The same rules decide who gets in, with the address's domain standing in for Google's hosted domain and the address taken as verified: an address in an allowed domain, an invited address, or the named owner. The sign-in page then shows a form for it. It is for local work and automated tests.
+`DEV_SIGN_IN=true` adds `POST /api/auth/dev/sign-in`, which takes `{"email": "...", "name": "..."}` and signs that person in without any proof, for any name. A stored customer's address signs in as that customer. The same rules decide who gets in, with the address's domain standing in for Google's hosted domain and the address taken as verified: an address in an allowed domain, an invited address, or the named owner. The sign-in page then shows a form for it. It is for local work and automated tests.
 
 `docker compose up` has it on, with `anna@example.com` as Owner. The API refuses to start with it when `NODE_ENV=production`, and unless `WILCO_BASE_URL` is `http` on `localhost`, `127.0.0.1` or `[::1]`, because it lets anyone in an allowed domain sign in as anyone.
 

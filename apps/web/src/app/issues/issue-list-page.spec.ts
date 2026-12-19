@@ -902,7 +902,7 @@ describe('IssueListPage filters', () => {
       'GET /projects/FLT/issues': page([loop, token]),
       [`GET /projects/FLT/issues?assignee=${PIOTR_REF.id}`]: page([loop]),
       'GET /projects/FLT/issues?type=Epic': page([]),
-      'GET /projects/FLT/people': { status: 200, body: [PIOTR_REF] },
+      'GET /projects/FLT/people?holders=1': { status: 200, body: [PIOTR_REF] },
     });
     expect(summaryLine(el)).toBe('Showing all issues.');
     await go(fixture, `/?assignee=${PIOTR_REF.id}`);

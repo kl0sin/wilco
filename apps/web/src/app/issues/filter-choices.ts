@@ -5,7 +5,7 @@ import {
   projectPeopleSchema,
   sprintListSchema,
   type EpicRef,
-  type PersonRef,
+  type ProjectPerson,
   type Sprint,
 } from '@wilco/contracts';
 import { ApiClient, type Parser } from '../api/api-client';
@@ -15,9 +15,11 @@ import { trackPending } from '../api/pending';
 export class FilterChoices {
   private readonly api = inject(ApiClient);
   private readonly tasks = inject(PendingTasks);
-  readonly people = signal<readonly PersonRef[] | null>(null);
+  readonly people = signal<readonly ProjectPerson[] | null>(null);
   readonly labels = signal<readonly string[] | null>(null);
   readonly sprints = signal<readonly Sprint[] | null>(null);
+  /** The ended sprints, read with the open ones: only to name one the address keeps (the Sprint pill). */
+  readonly endedSprints = signal<readonly Pick<Sprint, 'number' | 'name'>[]>([]);
   private readonly firstEpics = signal<readonly EpicRef[] | null>(null);
   private readonly foundEpics = signal<readonly EpicRef[]>([]);
   /** The epics loaded, then those found by words that the first page did not hold. */
@@ -40,6 +42,7 @@ export class FilterChoices {
     this.people.set(null);
     this.labels.set(null);
     this.sprints.set(null);
+    this.endedSprints.set([]);
     this.firstEpics.set(null);
     this.foundEpics.set([]);
     this.epicsComplete.set(true);
@@ -50,8 +53,9 @@ export class FilterChoices {
   loadPeople(): Promise<void> {
     if (this.asked.people) return Promise.resolve();
     this.asked.people = true;
+    // With the disabled people who still hold issues here, so their issues can still be found (flow fixes 2026-12-18).
     return this.once(
-      'people',
+      'people?holders=1',
       projectPeopleSchema,
       (data) => this.people.set(data),
       () => {
@@ -79,7 +83,10 @@ export class FilterChoices {
     return this.once(
       'sprints',
       sprintListSchema,
-      (data) => this.sprints.set(data.sprints),
+      (data) => {
+        this.sprints.set(data.sprints);
+        this.endedSprints.set(data.ended ?? []);
+      },
       () => {
         this.asked.sprints = false;
       },

@@ -137,6 +137,27 @@ describe('BoardCardView', () => {
     expect(bare.described()).toContain('Mentioned you · Piotr');
   });
 
+  it('draws a customer’s act in the portal with the customer’s face (review I4)', async () => {
+    const { host } = await render(
+      boardCard('FLT-502', {
+        lastChange: {
+          kind: 'commented',
+          field: null,
+          newDisplay: null,
+          actor: { id: '019aa0c0-0000-7000-8000-000000000911', name: 'Lena P.', image: null },
+          via: 'portal',
+          clientName: null,
+          at: '2026-11-23T06:00:00.000Z',
+        },
+      }),
+    );
+    expect(words(host.querySelector('.last'))).toContain(
+      'Lena P. wrote in the portal, 3 hours ago',
+    );
+    expect(host.querySelector('.last app-customer-face')).not.toBeNull();
+    expect(host.querySelector('.last app-face')).toBeNull();
+  });
+
   it('shows who did what last and when, the title, the key, the size and the strip', async () => {
     const { host, link } = await render(
       boardCard('FLT-502', {
@@ -509,14 +530,18 @@ describe('BoardCardView', () => {
         if (element.matches('.chips')) return room;
         if (element.matches('app-blocked-chip')) return blocked;
         if (element.matches('app-chip[data-tone="warn"]')) return stuckWidth(element);
+        if (element.matches('app-request-time'))
+          return element.hasAttribute('data-short') ? 70 : 110;
         if (element.matches('app-label-chips')) {
           const line = element.closest('.chips')!;
           const chip = line.querySelector('app-chip[data-tone="warn"]');
+          const time = line.querySelector('app-request-time');
           return Math.max(
             0,
             room -
               (line.querySelector('app-blocked-chip') ? blocked : 0) -
-              (chip ? stuckWidth(chip) : 0),
+              (chip ? stuckWidth(chip) : 0) -
+              (time ? width(time) : 0),
           );
         }
         if (element.matches('.label')) return 80;
@@ -592,6 +617,54 @@ describe('BoardCardView', () => {
       expect([card.form(), card.shown()]).toEqual(['short', '4 days here']);
       expect(card.labels()).toEqual([0, '+2']);
       expect(card.line.firstElementChild?.tagName).toBe('APP-BLOCKED-CHIP');
+    });
+
+    describe('a request', () => {
+      const request = (overrides: Partial<BoardCard> = {}) =>
+        stuck({
+          customer: {
+            company: 'Northwind',
+            state: 'with_team',
+            clock: {
+              kind: 'due',
+              target: 'reply',
+              at: '2026-11-24T15:00:00.000Z',
+              soonAt: '2026-11-24T12:00:00.000Z',
+            },
+          },
+          ...overrides,
+        });
+      const time = (card: Awaited<ReturnType<typeof laidOut>>) => {
+        const chip = card.line.querySelector('app-request-time');
+        return chip?.hasAttribute('data-short') ? 'short' : chip ? 'whole' : null;
+      };
+
+      it('draws the mark beside the key and the time after "Blocked by", said in the link', async () => {
+        const card = await laidOut(request({ blockedBy: [DPF_41] }), 400, 144);
+        expect(card.host.querySelector('.meta app-request-mark')?.textContent?.trim()).toBe(
+          'Northwind',
+        );
+        expect(
+          [...card.line.children].map((child) => child.tagName.toLowerCase()).slice(0, 3),
+        ).toEqual(['app-blocked-chip', 'span', 'app-request-time']);
+        const described = card.link().getAttribute('aria-describedby')!.split(' ');
+        expect(described.map((id) => words(card.host.querySelector(`#${id}`)))).toContain(
+          'Request of Northwind. Reply due in 30 h.',
+        );
+      });
+
+      it('gives way on a full line in order: the labels, then the stuck chip, then the time takes its short form', async () => {
+        const roomy = await laidOut(request(), 278, 0);
+        expect([roomy.labels(), roomy.form(), time(roomy)]).toEqual([[1, '+1'], 'short', 'whole']);
+        TestBed.resetTestingModule();
+        vi.restoreAllMocks();
+        const tight = await laidOut(request({ blockedBy: [DPF_41] }), 278, 144);
+        expect([tight.form(), time(tight)]).toEqual(['hidden', 'whole']);
+        TestBed.resetTestingModule();
+        vi.restoreAllMocks();
+        const full = await laidOut(request({ blockedBy: [DSP_212, DPF_41] }), 278, 180);
+        expect([full.form(), time(full), full.labels()]).toEqual(['hidden', 'short', [0, '+2']]);
+      });
     });
 
     it('lets the labels give way entirely where even "+N" has no room (two blockers and stuck)', async () => {

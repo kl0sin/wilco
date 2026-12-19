@@ -120,6 +120,8 @@ export const attachmentSchema = z.object({
   // A picture's size in pixels as stored (one frame of an animation), null for any other file; optional so the web's older fixtures still parse: the reader reserves the picture's box before it loads, so nothing below it moves.
   width: z.optional(z.nullable(z.int().check(z.minimum(1)))),
   height: z.optional(z.nullable(z.int().check(z.minimum(1)))),
+  // Sent by the customer side of a request through the portal: the description card's strip shows these in a group of their own. Optional so the web's older fixtures still parse.
+  fromCustomer: z.optional(z.boolean()),
   held: z.boolean(), // the caller's own file pasted into an editor or an unsent comment and not taken yet: the list shows it to its uploader only, so a draft that came back from storage draws its pictures; the strip, the viewer's walk, the rows and MCP leave it out
 });
 export type Attachment = z.infer<typeof attachmentSchema>;

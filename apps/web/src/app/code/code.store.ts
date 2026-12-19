@@ -7,6 +7,8 @@ import {
   type WritableSignal,
 } from '@angular/core';
 import {
+  codeEpicBranchChoicesSchema,
+  codeEpicBranchSchema,
   codeGithubHealthSchema,
   codeGithubSchema,
   codeRulesSchema,
@@ -22,6 +24,9 @@ import {
   codeReleaseSchema,
   codeReleasesSchema,
   codeSuggestionAnsweredSchema,
+  type CodeEpicBranch,
+  type CodeEpicBranchChoices,
+  type CodeEpicBranchSet,
   type CodeEnvironmentCreate,
   type CodeEnvironmentPatch,
   type CodeGithub,
@@ -98,6 +103,8 @@ export class CodeStore {
   private readonly githubs = signal<ReadonlyMap<string, Read<CodeGithub>>>(new Map());
   /** Organisation › GitHub's health (`GET /code/github/health`), under the one key `''`. */
   private readonly healths = signal<ReadonlyMap<string, Read<CodeGithubHealth>>>(new Map());
+  /** An epic's branch (`GET /issues/:key/epic-branch`, epic branch design). */
+  private readonly epicBranches = signal<ReadonlyMap<string, Read<CodeEpicBranch>>>(new Map());
   /** Projects asked for, per person. */
   private readonly asked = new Set<string>();
   /** Each project's code command still on its way, answering the version it saved (null when it did not): the next one waits for it (`command`). */
@@ -221,6 +228,44 @@ export class CodeStore {
 
   release(project: string, name: string): CodeRelease | null | undefined {
     return this.mine(this.releaseOnes, `${project} ${name}`);
+  }
+
+  /** An epic's branch (epic branch design): what of the epic is in main, in its branch, on its way. `null` when refused (a standard issue, a deleted one, one the person cannot read: 404) or failed. */
+  epicBranch(key: string): CodeEpicBranch | null | undefined {
+    return this.mine(this.epicBranches, key);
+  }
+
+  /** The epic page's Code card and the page `/issues/:key/branch` read it each time they open; the answer's status. */
+  loadEpicBranch(key: string): Promise<number> {
+    return this.read(this.epicBranches, key, () =>
+      this.api.get(`/issues/${path(key)}/epic-branch`, codeEpicBranchSchema),
+    );
+  }
+
+  /** "Set the epic's branch…": the repositories the project uses, each with its set branch and the branches offered; null when it could not be read. */
+  async epicBranchChoices(key: string): Promise<CodeEpicBranchChoices | null> {
+    const answer = await trackPending(this.tasks, () =>
+      this.api.get(`/issues/${path(key)}/epic-branch/choices`, codeEpicBranchChoicesSchema),
+    );
+    return answer.ok ? answer.data : null;
+  }
+
+  /** Sets the epic's branch in a repository, or clears it (`branch: null`); the answer is the epic's branch as it is now, else why not in the settings' words (`refused` `project_archived` in an archived project). The epic's code is read again before it answers. */
+  setEpicBranch(key: string, body: CodeEpicBranchSet): Promise<Answered<CodeEpicBranch>> {
+    const personId = this.personId();
+    return trackPending(this.tasks, async (): Promise<Answered<CodeEpicBranch>> => {
+      const answer = await this.api.put(
+        `/issues/${path(key)}/epic-branch`,
+        body,
+        codeEpicBranchSchema,
+      );
+      if (!answer.ok) return outcomeOf(answer);
+      if (personId === this.personId())
+        this.put(this.epicBranches, key, { personId, value: answer.data });
+      // The epic's Code card draws its row from the epic's code: read again, so the row is there when the form closes.
+      await this.loadIssue(key);
+      return { ok: true, value: answer.data };
+    });
   }
 
   /** The issue page reads it each time it opens; a hover card on a list's row once per page (`once`). */

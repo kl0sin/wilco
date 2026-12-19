@@ -1,5 +1,6 @@
 import {
   canonicalFilters,
+  filterPairs,
   filterParams,
   filtersKey,
   hasFilters,
@@ -34,6 +35,7 @@ describe('parseFilters and filterParams', () => {
       label: [],
       epic: [],
       sprint: [],
+      customer: [],
     });
   });
 
@@ -255,5 +257,27 @@ describe('summary', () => {
       'Showing issues matching your filters.',
       'Showing issues matching your filters.',
     ]);
+  });
+});
+
+describe('the From customers filter', () => {
+  it('round-trips customer=1 last in the address, one value at most, dropping anything else', () => {
+    const filters = parseFilters(url('customer=1&customer=1&status=Done'));
+    expect(filters.customer).toEqual(['1']);
+    expect(new URLSearchParams(filterPairs(filters)).toString()).toBe('status=Done&customer=1');
+    expect(parseFilters(url('customer=yes')).customer).toEqual([]);
+    expect(summary({ ...NO_FILTERS, customer: ['1'] }, () => null)).toBe(
+      'Showing issues raised by customers.',
+    );
+  });
+
+  it('matches only a request', () => {
+    const team = listItem(fleetIssue());
+    const request = {
+      ...team,
+      customer: { company: 'Northwind', state: 'with_team' as const, clock: null },
+    };
+    const only = { ...NO_FILTERS, customer: ['1'] };
+    expect([matches(team, only, null), matches(request, only, null)]).toEqual([false, true]);
   });
 });

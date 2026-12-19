@@ -1,0 +1,143 @@
+/* The epic's branch (epic branch design, "The epic page: one row"; prototype `.gr`): one link under the head and the body, a line per repository, its state at the right before the arrow inside the card; only the label is underlined on hover. The head's ⋯ "More for Code" sits after the toggle's stretched target, so it takes its own clicks. */
+.with-row .head {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+.more {
+  --button-pad: 0;
+  position: relative;
+  flex: none;
+  inline-size: var(--control-md);
+  margin-inline-end: calc(-1 * var(--space-10));
+  color: var(--text2);
+}
+.words + .more,
+.counts + .more {
+  margin-inline-start: 0;
+}
+.head:not(.none):not(:has(.words)) .more {
+  margin-inline-start: auto;
+}
+.branch-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4) var(--space-16);
+  min-block-size: var(--space-48);
+  padding: var(--space-8) var(--space-16) var(--space-8) var(--space-24);
+  border-end-start-radius: var(--radius-card);
+  border-end-end-radius: var(--radius-card);
+  box-shadow: var(--divider);
+  color: var(--text);
+  text-decoration: none;
+  transition: var(--transition-colors);
+}
+.branch-row:hover {
+  background: var(--hover);
+}
+.branch-row:focus-visible {
+  outline-offset: var(--focus-offset-inset);
+}
+.branch-row:hover .label {
+  text-decoration: underline;
+  text-underline-offset: var(--space-4);
+}
+.branch-head {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+.branch-head app-icon,
+.go {
+  color: var(--text2);
+}
+.branch-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+.branch-line {
+  display: grid;
+  grid-template-columns: max-content max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-2) var(--space-10);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+.branch-line.one {
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+.repository,
+.where {
+  color: var(--text2);
+}
+.where {
+  justify-self: end;
+  text-align: end;
+}
+.go {
+  display: grid;
+  place-items: center;
+  inline-size: var(--control-md);
+  block-size: var(--control-md);
+}
+/* Under 640, and in a narrow frame by the frame's width: the row's lines go under its label; the head's words go after ⋯, so ⋯ stays on the first line with Code; in the empty head "No code yet." takes the second line. */
+@media (width < 640px) {
+  .branch-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-inline: var(--space-16) var(--space-8);
+  }
+  .branch-lines {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .go {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+  }
+  .branch-line,
+  .branch-line.one {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .where {
+    justify-self: start;
+    text-align: start;
+  }
+  .head:has(.more) > .words {
+    order: 1;
+  }
+  .none:has(.more) > .words {
+    flex-basis: 100%;
+  }
+}
+@container frame (width < 640px) {
+  .branch-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-inline: var(--space-16) var(--space-8);
+  }
+  .branch-lines {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .go {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+  }
+  .branch-line,
+  .branch-line.one {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .where {
+    justify-self: start;
+    text-align: start;
+  }
+  .head:has(.more) > .words {
+    order: 1;
+  }
+  .none:has(.more) > .words {
+    flex-basis: 100%;
+  }
+}

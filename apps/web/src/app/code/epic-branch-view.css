@@ -1,0 +1,150 @@
+/* The epic's branch, drawn (prototype H5, epic.css `.h5`, `.rp-*`, `.r-*`, `.s-*`, `.vn`, `.vc`, `.share5`, `.ok5`, `.chip5`, `.p5`), on the app's tokens. --eb-ink is the epic's colour, its tag's ink: the lane of the epic's branch, its dots and joins, and the share's "only in the branch". main is ink (--text). */
+:host {
+  display: block;
+  /* The prototype's geometry: the gutter and the key column; the lanes' centres in the gutter (main at 10, the epic's branch at 26) and their strokes; the dots; the rows' heights. */
+  --eb-gut: 40px;
+  /* The key column: 72 px, wider for a project key that needs it (`--eb-key-chars`, the longest key or number on the page, in the keys' mono letters), so every row's title starts on one line. */
+  --eb-key: max(72px, calc(var(--eb-key-chars, 7) * 0.62em + 4px));
+  --eb-gap: var(--space-14);
+  --eb-lane: 1.5px;
+  --eb-lane-epic: 2px;
+  --eb-main-x: 10px;
+  --eb-epic-x: 26px;
+  --eb-tick-out: -4px;
+  --eb-dot: 10px;
+  --eb-dot-big: 14px;
+  --eb-commit: 9px;
+  --eb-dot-edge: 2px;
+  --eb-dot-ring: 0 0 0 2px var(--card);
+  --eb-head-dot: 26px;
+  --eb-start-dot: 22px;
+  --eb-legend: 24px;
+  --eb-head: 44px;
+  --eb-row: 46px;
+  --eb-hair: 1px;
+  --eb-none-edge: 1.5px;
+  --eb-bar: 220px;
+  --eb-bar-line: 6px;
+  --eb-chip-line: 18px;
+  --eb-underline: 3px;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-stretch: var(--stretch-mono);
+  font-size: var(--fs-mono-sm);
+  overflow-wrap: anywhere;
+}
+.strong {
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+.quiet {
+  color: var(--text3);
+}
+.dot {
+  color: var(--text3);
+}
+p,
+h2,
+h3 {
+  margin: 0;
+}
+
+/* The branch per repository and the share line, under the page header. */
+.sum {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  margin: calc(-1 * var(--space-12)) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.sum li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-10);
+  min-inline-size: 0;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text2);
+}
+.sum li > app-icon {
+  color: var(--text2);
+}
+.state {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-6);
+  min-inline-size: 0;
+}
+.state > app-code-glyph {
+  margin-block-start: var(--space-2);
+}
+.share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6) var(--space-12);
+  margin-block-start: var(--space-14);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text2);
+}
+.share b {
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+}
+.share .sep {
+  color: var(--text3);
+}
+.bar {
+  position: relative;
+  flex: none;
+  inline-size: var(--eb-bar);
+  block-size: var(--eb-bar-line);
+  border-radius: var(--eb-bar-line);
+  background: var(--strip-track);
+  overflow: hidden;
+}
+.bar i {
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+  transform: translateX(calc(var(--a) * 100%)) scaleX(var(--b));
+}
+.bar .m {
+  background: var(--text);
+}
+.bar .b {
+  background: var(--eb-ink);
+}
+
+/* The two cards. */
+.sec {
+  margin-block-start: var(--space-28);
+}
+.sec h2 {
+  font-size: var(--fs-name);
+  line-height: var(--lh-name);
+  font-weight: var(--fw-semibold);
+}
+.sec > .wl-card {
+  margin-block-start: var(--space-12);
+  overflow: hidden;
+}
+.part + .part,
+.graph + .graph {
+  box-shadow: var(--divider);
+}
+.repo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-14) var(--space-20) var(--space-4);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-semibold);
+}

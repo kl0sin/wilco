@@ -141,7 +141,15 @@
   ],
   "apps/web/src/app/issues/comment-": [
     "issues/comment-and-mention-people.md",
+    "issues/answer-a-customer.md",
     "images/comment-mention.png"
+  ],
+  "apps/web/src/app/issues/request": [
+    "issues/answer-a-customer.md"
+  ],
+  "apps/web/src/app/issues/notify-requests.ts": [
+    "issues/answer-a-customer.md",
+    "admin/run-customer-service.md"
   ],
   "apps/web/src/app/issues/mention-": [
     "issues/comment-and-mention-people.md",
@@ -185,6 +193,21 @@
   ],
   "apps/web/src/app/settings/": [
     "admin/change-statuses-types-and-workflow.md"
+  ],
+  "apps/web/src/app/settings/org-customers-section": [
+    "admin/run-customer-service.md"
+  ],
+  "apps/web/src/app/settings/customer": [
+    "admin/run-customer-service.md"
+  ],
+  "apps/web/src/app/settings/service": [
+    "admin/run-customer-service.md"
+  ],
+  "apps/web/src/app/settings/kinds-editor.ts": [
+    "admin/run-customer-service.md"
+  ],
+  "apps/web/src/app/settings/targets-part.ts": [
+    "admin/run-customer-service.md"
   ],
   "apps/web/src/app/settings/settings-page": [
     "admin/change-statuses-types-and-workflow.md",
@@ -462,6 +485,10 @@
     "plan/plan-and-ship-a-release.md",
     "images/release-ship-dialog.png"
   ],
+  "apps/web/src/app/code/epic-branch": [
+    "plan/follow-an-epics-branch.md",
+    "images/epic-branch-page.png"
+  ],
   "apps/web/src/app/projects/": [
     "start/sign-in-and-find-your-way.md"
   ],
@@ -486,6 +513,7 @@
   ],
   "apps/web/src/app/session/for-you-words.ts": [
     "start/see-what-needs-you.md",
+    "issues/answer-a-customer.md",
     "images/for-you-page.png",
     "images/for-you-follow.png"
   ],
@@ -563,6 +591,9 @@
     "start/sign-in-and-find-your-way.md",
     "../self-host/sign-in.md"
   ],
+  "apps/web/src/app/support/": [
+    "admin/run-customer-service.md"
+  ],
   "apps/web/src/app/ui/atoms/mark.ts": [
     "../readme/banner-light.png",
     "../readme/banner-dark.png"
@@ -592,11 +623,21 @@
   "apps/api/src/code/rule": [
     "admin/move-issues-with-their-code.md"
   ],
+  "apps/api/src/code/epic-branch": [
+    "plan/follow-an-epics-branch.md"
+  ],
   "apps/api/src/db/migrations/": [
     "../self-host/backups-and-upgrades.md"
   ],
   "apps/api/src/fields/": [
     "admin/add-custom-fields.md"
+  ],
+  "apps/api/src/mail/": [
+    "admin/run-customer-service.md"
+  ],
+  "apps/api/src/service/": [
+    "admin/run-customer-service.md",
+    "issues/answer-a-customer.md"
   ],
   "apps/api/src/for-you/": [
     "start/see-what-needs-you.md"

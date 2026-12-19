@@ -871,6 +871,25 @@ export class PointerDrag<T extends Draggable, Z> {
       if (scrolls(style.overflowX) || scrolls(style.overflowY))
         add(el, el.getBoundingClientRect(), scrolls(style.overflowX), scrolls(style.overflowY));
     }
+    // Past either end of a scroller that reaches beyond itself (`data-reach`, the board's strip), level with it and over nothing of the page that scrolls (the folded Done rail, the gutter, the window's edge), the pointer pushes it sideways as from its very edge: a push at the board's side scrolls the strip (flow scan 2026-12-18). Over the open Done column, a scroller of its own, it does not.
+    if (found.length === 0)
+      for (const el of this.root.querySelectorAll<HTMLElement>('[data-reach]')) {
+        const r = el.getBoundingClientRect();
+        if (y < r.top || y > r.bottom || (x >= r.left && x <= r.right)) continue;
+        found.push({
+          el,
+          box: {
+            left: Math.min(x, r.left),
+            top: r.top,
+            right: Math.max(x, r.right),
+            bottom: r.bottom,
+            scrollLeft: el.scrollLeft,
+            scrollTop: 0,
+            maxLeft: el.scrollWidth - el.clientWidth,
+            maxTop: 0,
+          },
+        });
+      }
     if (page)
       add(
         page,

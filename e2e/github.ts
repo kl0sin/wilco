@@ -48,7 +48,7 @@ const repository = (repo: Repo, pushedAt: number | string) => ({
   pushed_at: pushedAt,
 });
 
-/** A `push` of commits to a branch; each commit `{ message, at?, author? }`. */
+/** A `push` of commits to a branch; each commit `{ message, at?, author?, distinct? }` (`distinct` false: pushed before to another branch, as a merge of `main` brings `main`'s commits again). */
 export function pushEvent(
   repo: Repo,
   branch: string,
@@ -57,6 +57,7 @@ export function pushEvent(
     message: string;
     at?: string;
     author?: { name: string; username?: string };
+    distinct?: boolean;
   }[],
   installationId = INSTALLATION_ID,
   // `after`: the branch's new head when it is not the last commit given (a branch created at a commit heard elsewhere comes with no commits).
@@ -72,6 +73,7 @@ export function pushEvent(
     const id = c.sha ?? sha(`${repo.fullName}:${branch}:${c.message}:${at}`);
     return {
       id,
+      distinct: c.distinct ?? true,
       message: c.message,
       timestamp: c.at ?? new Date().toISOString(),
       url: `https://github.com/${repo.fullName}/commit/${id}`,

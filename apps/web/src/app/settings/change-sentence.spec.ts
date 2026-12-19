@@ -12,6 +12,7 @@ const change = (rest: Partial<ConfigChange>): ConfigChange => ({
   from: null,
   to: null,
   enabled: null,
+  required: null,
   view: null,
   ...rest,
 });
@@ -68,6 +69,21 @@ describe('changeSentence', () => {
     ],
     ['code_rule_removed', { action: 'code_rule_removed', subject: null }, 'removed a rule'],
     ['code_rules_reordered', { action: 'code_rules_reordered' }, 'reordered the rules'],
+    [
+      'customer_service_switched',
+      { action: 'customer_service_switched', enabled: true },
+      'turned Customer Service on',
+    ],
+    [
+      'customer_service_switched off',
+      { action: 'customer_service_switched', enabled: false },
+      'turned Customer Service off',
+    ],
+    [
+      'customer_service_changed',
+      { action: 'customer_service_changed', fields: ['info'] },
+      'changed the Customer Service settings',
+    ],
     ['project_created', { action: 'project_created' }, 'created Fleet'],
     [
       'project_updated',
@@ -149,6 +165,44 @@ describe('changeSentence', () => {
       'project_field_changed of a field that no longer exists',
       { action: 'project_field_changed', subject: null, enabled: true },
       'showed a field that no longer exists',
+    ],
+    [
+      'project_field_changed, made required',
+      {
+        action: 'project_field_changed',
+        subject: 'Customer',
+        fields: ['required'],
+        enabled: true,
+        required: true,
+      },
+      'made the field Customer required',
+    ],
+    [
+      'project_field_changed, made not required',
+      {
+        action: 'project_field_changed',
+        subject: 'Customer',
+        fields: ['required'],
+        enabled: true,
+        required: false,
+      },
+      'made the field Customer not required',
+    ],
+    [
+      'project_field_changed, the types',
+      { action: 'project_field_changed', subject: 'Customer', fields: ['typeIds'], enabled: true },
+      'changed which issue types show the field Customer',
+    ],
+    [
+      'project_field_changed, shown and required at once',
+      {
+        action: 'project_field_changed',
+        subject: 'Customer',
+        fields: ['enabled', 'required'],
+        enabled: true,
+        required: true,
+      },
+      'showed the field Customer',
     ],
     [
       'issue_type_changed of a type that no longer exists',

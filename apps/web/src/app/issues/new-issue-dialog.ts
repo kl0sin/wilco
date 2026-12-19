@@ -27,6 +27,7 @@ import {
   type SprintList,
 } from '@wilco/contracts';
 import { ApiClient } from '../api/api-client';
+import { SessionStore } from '../session/session.store';
 import { AttachmentsStore } from '../attachments/attachments.store';
 import { DropVeil } from '../attachments/drop-veil';
 import { announcePolitely } from '../ui/atoms/announce';
@@ -120,7 +121,7 @@ const stay = (event: BeforeUnloadEvent) => {
   event.returnValue = '';
 };
 
-/** The "New issue" dialog (design 2026-11-23, backlog-new-issue mockup; its properties as variant B of new-issue/variants.html, the owner's choice): the project as read-only words, Title (required, one line, Enter creates), Description (the description editor with its toolbar on top, as on the issue page: design 2026-11-24), and a row of property pills: Type, Priority, Assignee (with search), Size, Labels (a pill that turns into its comma field in place), and Sprint when the project has open sprints (Backlog by default). "Create another" keeps it open after a create with the properties kept, the title and description cleared and focus in Title, and says what was made. A picture or file pasted, dropped or attached into Description is kept in the browser, drawn from the local file, and sent to the issue once it is created (attachments design, "Files in the New issue dialog"); Create waits for them, and a file that fails is said by a toast, the issue created with the rest. Create issue (Ctrl or ⌘ and Enter anywhere) creates through the page, then places the issue in the chosen sprint; when that second step fails the issue stays created in the backlog and the page says why. Server refusals show on their field or on the error line; a lost right or an archive closes it. Cancel, Escape and the backdrop ask first when something was typed; Escape in the link popover closes only the popover. */
+/** The "New issue" dialog (design 2026-11-23, backlog-new-issue mockup; its properties as variant B of new-issue/variants.html, the owner's choice): the project as read-only words, Title (required, one line, Enter creates, Tab goes on into the description's text past its toolbar), Description (the description editor with its toolbar on top, as on the issue page: design 2026-11-24), and a row of property pills: Type, Priority, Assignee (with search), Size, Labels (a pill that turns into its comma field in place), and Sprint when the project has open sprints (Backlog by default). "Create another" keeps it open after a create with the properties kept, the title and description cleared and focus in Title, and says what was made. A picture or file pasted, dropped or attached into Description is kept in the browser, drawn from the local file, and sent to the issue once it is created (attachments design, "Files in the New issue dialog"); Create waits for them, and a file that fails is said by a toast, the issue created with the rest. Create issue (Ctrl or ⌘ and Enter anywhere) creates through the page, then places the issue in the chosen sprint; when that second step fails the issue stays created in the backlog and the page says why. Server refusals show on their field or on the error line; a lost right or an archive closes it. Cancel, Escape and the backdrop ask first when something was typed (after Create another, the properties it kept count as the start); Escape in the link popover closes only the popover. */
 @Component({
   selector: 'app-new-issue-dialog',
   imports: [
@@ -231,25 +232,35 @@ export class NewIssueDialog {
   protected readonly types = typeOptions(this.project.types);
   protected readonly priorities = priorityOptions();
   protected readonly sizes = sizeOptions();
-  protected readonly assignees = computed(() => assigneeOptions(this.people()));
+  private readonly me = inject(SessionStore).person;
+  /** You first after Unassigned, as in every assignee picker. */
+  protected readonly assignees = computed(() => assigneeOptions(this.people(), this.me()?.id));
   protected readonly sprintChoices = computed(() => {
     const list = this.sprints();
     return list && list.sprints.length > 0 ? sprintOptions(list) : null;
   });
   protected readonly nobody = (query: string) =>
     $localize`Nobody matches “${query}:query:”. Check the spelling.`;
-  /** Something would be lost on close: text in Title, Description or Labels, or a property changed from its default. */
+  /** The properties a draft starts with: the defaults, then after a create with Create another the ones it kept. */
+  private readonly start = signal(this.properties());
+  /** Something would be lost on close: text in Title or Description, or Labels or a property changed from what the draft started with (Create another keeps the last issue's, which are not lost). */
   protected readonly typed = computed(
     () =>
       this.title().trim() !== '' ||
       this.description() !== '' ||
-      this.labels().trim() !== '' ||
-      this.typeId() !== (this.project.types[0]?.id ?? '') ||
-      this.priority() !== 'medium' ||
-      this.size() !== null ||
-      this.assignee() !== null ||
-      this.parent() !== null,
+      JSON.stringify(this.properties()) !== JSON.stringify(this.start()),
   );
+
+  private properties() {
+    return {
+      labels: this.labels().trim(),
+      typeId: this.typeId(),
+      priority: this.priority(),
+      size: this.size(),
+      assignee: this.assignee(),
+      parent: this.parent(),
+    };
+  }
 
   constructor() {
     this.files.keepUnsent = true;
@@ -379,6 +390,7 @@ export class NewIssueDialog {
         another,
       });
       if (!another) return this.close();
+      this.start.set(this.properties());
       // The fields too: the bound value may not have changed since the last render.
       this.title.set('');
       this.descriptionField().clear();

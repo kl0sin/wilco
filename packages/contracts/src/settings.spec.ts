@@ -172,6 +172,7 @@ describe('the changes list', () => {
     from: null,
     to: null,
     enabled: null,
+    required: null,
   };
   it('carries the view a board’s default was made from, its fields by name', () => {
     const view = {

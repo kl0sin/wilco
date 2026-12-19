@@ -84,6 +84,13 @@
   white-space: nowrap;
   color: var(--text2);
 }
+/* What the new issue will be linked to (a request's "Link a new issue"), in the writing column's inset. */
+.preset {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: 0 var(--space-24);
+}
 .main {
   display: flex;
   flex-direction: column;

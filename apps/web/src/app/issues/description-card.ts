@@ -20,6 +20,7 @@ import { announcePolitely } from '../ui/atoms/announce';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { KeyCap } from '../ui/atoms/key-cap';
+import { LinkDirective } from '../ui/atoms/link';
 import { DescriptionField } from './description-field';
 import { EditorFoot } from './editor-foot';
 import { MarkdownView } from './markdown-view';
@@ -42,6 +43,7 @@ const SAVING = $localize`Saving the description…`;
     FileStrip,
     Icon,
     KeyCap,
+    LinkDirective,
     MarkdownView,
   ],
   host: { '(document:keydown)': 'shortcut($event)' },
@@ -78,29 +80,31 @@ const SAVING = $localize`Saving the description…`;
               (change)="picked(picker)"
             />
           }
-          @if (kept()) {
-            <span class="kept" [class.titled]="!!heading()"
-              ><app-icon name="clock" [size]="12" /><span class="kept-words" i18n
-                >Draft kept</span
-              ></span
+          @if (customer() === null) {
+            @if (kept()) {
+              <span class="kept" [class.titled]="!!heading()"
+                ><app-icon name="clock" [size]="12" /><span class="kept-words" i18n
+                  >Draft kept</span
+                ></span
+              >
+            }
+            <button
+              #editButton
+              [id]="ids() + 'description-edit'"
+              type="button"
+              class="edit"
+              appButton="ghost"
+              size="sm"
+              aria-label="Edit description"
+              i18n-aria-label
+              [attr.aria-keyshortcuts]="'E'"
+              (click)="edit.emit()"
             >
+              <app-icon name="pen" [size]="12" /><ng-container i18n>Edit</ng-container>
+            </button>
+            <!-- Beside Edit, not in it: inside, its letter would be part of the words a speech user says, which the name "Edit description" does not hold (WCAG 2.5.3). -->
+            <app-key-cap class="edit-key" [key]="'E'" />
           }
-          <button
-            #editButton
-            [id]="ids() + 'description-edit'"
-            type="button"
-            class="edit"
-            appButton="ghost"
-            size="sm"
-            aria-label="Edit description"
-            i18n-aria-label
-            [attr.aria-keyshortcuts]="'E'"
-            (click)="edit.emit()"
-          >
-            <app-icon name="pen" [size]="12" /><ng-container i18n>Edit</ng-container>
-          </button>
-          <!-- Beside Edit, not in it: inside, its letter would be part of the words a speech user says, which the name "Edit description" does not hold (WCAG 2.5.3). -->
-          <app-key-cap class="edit-key" [key]="'E'" />
         }
       </div>
       @if (editing()) {
@@ -131,13 +135,30 @@ const SAVING = $localize`Saving the description…`;
           (cancelled)="closeEditor.emit()"
         />
       } @else if (shown() ?? description(); as source) {
-        <app-markdown [source]="source" />
+        <app-markdown [source]="source" [outside]="customer() !== null" />
       } @else {
         <!-- A release's card puts its own empty state here ("No description yet." and "Draft from the issues"). -->
         <ng-content select="[empty]"><p class="none" i18n>No description.</p></ng-content>
       }
+      @if (customer() !== null && !editing()) {
+        <!-- A customer's request (Customer Service design): the title and description are the customer's words; the portal shows them. -->
+        <p class="note locked">
+          <app-icon name="lock" [size]="12" />
+          @if (canEdit()) {
+            <!-- The team's own work one click away (team review I5): New issue, created blocking this request. -->
+            <span i18n
+              >The customer wrote this.
+              <button #linkNew type="button" appLink (click)="newLinked.emit(linkNew)">
+                Link a new issue</button
+              >&ngsp;for the team’s own work.</span
+            >
+          } @else {
+            <span i18n>The customer wrote this. Link a new issue for the team’s own work.</span>
+          }
+        </p>
+      }
       @if (files && (files.tiles().length || files.rows().length || files.issueUploads().length)) {
-        <app-file-strip />
+        <app-file-strip [customer]="customer()" />
       }
     </section>
   `,
@@ -214,6 +235,16 @@ const SAVING = $localize`Saving the description…`;
     }
     .kept + .edit {
       margin-inline-start: 0;
+    }
+    /* The lock line takes the push to the end; Attach, Draft kept and Edit follow it. */
+    .locked {
+      display: flex;
+      align-items: baseline;
+      gap: var(--space-6);
+    }
+    .locked app-icon {
+      flex: none;
+      color: var(--text3);
     }
     /* An idea's long heading leaves no room beside Edit under 640: the clock stands in E's cap's own box, the cap hidden meanwhile (Edit keeps its shortcut in aria-keyshortcuts), and its words are kept for screen readers only, so the heading, Edit and the card stay exactly where they were (review 1 of the issue preview's delivery 1). */
     .kept-words {
@@ -298,6 +329,8 @@ export class DescriptionCard {
   protected readonly ids = inject(ID_PREFIX);
   readonly description = input.required<string>();
   readonly canEdit = input(false);
+  /** A customer's request: their company's name. The title and description are the customer's words, so there is no Edit, and a line says why; the strip shows the customer's files in a group of their own. Null on any other issue. */
+  readonly customer = input<string | null>(null);
   /** An idea's page (ideas design, "Why it matters, and for whom"): the card's heading, the Markdown it shows (the description after its pitch) and the line over the editor, which edits the whole description. Null for an issue's Description. */
   readonly heading = input<string | null>(null);
   readonly shown = input<string | null>(null);
@@ -315,6 +348,8 @@ export class DescriptionCard {
   /** Who changed the description while it is written here, in words; null says nothing. */
   readonly note = input<string | null>(null);
   readonly edit = output();
+  /** "Link a new issue" under a request's locked text, with the button that opens New issue (focus goes back to it). */
+  readonly newLinked = output<HTMLElement>();
   readonly typed = output<string>();
   readonly save = output();
   /** Cancel, or Close when read-only: the page throws the draft away (or keeps it for a person who may no longer save it). */
@@ -398,6 +433,7 @@ export class DescriptionCard {
   protected shortcut(event: KeyboardEvent): void {
     if (
       !this.canEdit() ||
+      this.customer() !== null ||
       this.editing() ||
       !opensOnKey(event, this.dialogs.openDialogs.length, 'e', this.host)
     )

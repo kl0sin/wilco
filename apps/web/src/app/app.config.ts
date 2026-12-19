@@ -1,5 +1,6 @@
 import {
   ApplicationConfig,
+  DOCUMENT,
   inject,
   provideAppInitializer,
   provideBrowserGlobalErrorListeners,
@@ -13,6 +14,9 @@ import { SessionStore } from './session/session.store';
 import { shouldSkipTransition } from './shell/view-transition';
 import { ThemeService } from './theme/theme.service';
 import { reducedMotion } from './ui/atoms/reduced-motion';
+
+/** An address of the support portal (`/support` and below). */
+export const isPortal = (path: string): boolean => /^\/support(\/|$)/.test(path);
 
 /** The kill switch for page transitions, should a browser's view-transition bug show up. */
 export const VIEW_TRANSITIONS = true;
@@ -37,10 +41,10 @@ export const appConfig: ApplicationConfig = {
           ]
         : []),
     ),
-    // Applies the stored theme before the first render, on every page, and starts the session load without waiting for it: the guards wait for that same load, and a page without a guard gets the person when it arrives.
+    // Applies the stored theme before the first render, on every page, and starts the session load without waiting for it: the guards wait for that same load, and a page without a guard gets the person when it arrives. The support portal never reads the team's session (Customer Service plan, Task 1): its own store asks the portal API. The address is the document's, as the router has not navigated yet.
     provideAppInitializer(() => {
       inject(ThemeService);
-      void inject(SessionStore).load();
+      if (!isPortal(inject(DOCUMENT).location.pathname)) void inject(SessionStore).load();
     }),
   ],
 };

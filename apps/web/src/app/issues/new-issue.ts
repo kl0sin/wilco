@@ -50,6 +50,8 @@ export interface NewIssueData {
   title?: string;
   /** Opened from the command menu: the dialog ignores a plain Enter until it has seen another key or a pointer press (`holdMenuEnter`). */
   fromMenu?: true;
+  /** A line under the dialog's head saying what the new issue will be linked to (a request's "Link a new issue"). */
+  preset?: string;
 }
 
 /** Labels as typed: split on commas, trimmed, blanks and repeats dropped (as the issue's Details save them), whatever their number and length. */
@@ -82,7 +84,7 @@ export function newIssueVerb(button: () => NewIssueButton | undefined): CommandV
   };
 }
 
-const LOAD_FAILED = $localize`The New issue form could not be loaded. Reload the page and try again.`;
+export const LOAD_FAILED = $localize`The New issue form could not be loaded. Reload the page and try again.`;
 
 /** The page header's primary action on Issues, Backlog and Board (design 2026-11-23, "New issue"): the orange button with its key cap, and the C key anywhere on the page outside a field, menu or dialog. The dialog is loaded on first open (its own chunk); focus returns to this button when it closes. The page shows it only to people who may create issues in a project that is not archived. */
 @Component({

@@ -70,6 +70,16 @@ Each word as wilco uses it on screen and in this guide. Where Jira uses another 
 | Delivered by   | The epics and issues that make an idea happen.                                                     | Linked delivery tickets     |
 | Briefing       | The week's summary of the ideas.                                                                   | (none)                      |
 
+## Customer Service
+
+| wilco             | What it is                                                                                                         | In Jira (Service Management) |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------- |
+| Customer          | A person at a client company who asks for help in the portal. Never a member of the organisation.                  | Customer                     |
+| Request           | An issue a customer raised in the portal, with a number for their company, such as Request 14.                      | Request                      |
+| Portal            | The customer's own pages at `/support`: the products they may ask about, their company's requests, and the conversation. | Customer portal         |
+| Reply             | A comment on a request that the customer sees and gets by email. Written with **Reply to customer**.                | Public comment, reply to customer |
+| Internal note     | A comment on a request that only the team sees. It is the default.                                                  | Internal comment             |
+
 ## People and access
 
 | wilco              | What it is                                                                                     | In Jira                     |

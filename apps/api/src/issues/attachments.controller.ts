@@ -41,7 +41,7 @@ import {
 } from './attachment.service.js';
 
 // Express's response, as much of it as the file routes use (no @types/express in this package).
-type FileResponse = ServerResponse & {
+export type FileResponse = ServerResponse & {
   attachment(name: string): unknown;
   sendFile(
     path: string,
@@ -51,7 +51,7 @@ type FileResponse = ServerResponse & {
 };
 
 // The type a file is served with, from its sniffed kind, never the client's. SVG and HTML are only ever bytes to save.
-const TYPES: Record<AttachmentKind, string> = {
+export const TYPES: Record<AttachmentKind, string> = {
   png: 'image/png',
   jpeg: 'image/jpeg',
   gif: 'image/gif',
@@ -220,7 +220,6 @@ export class AttachmentsController {
     this.send(response, file, file.id, TYPES[file.kind], false, 'no-store');
   }
 
-  // A file response (design, "Security headers"): the sniffed type, nosniff, the name in Content-Disposition (inline only for the re-encoded picture, the thumbnail and a video), a sandbox of its own, same-origin only, and asked again each time so the read rule runs (the ETag answers 304). The stored file is named by the row's id under the directory, never by the URL.
   private send(
     response: FileResponse,
     file: Served,
@@ -229,42 +228,56 @@ export class AttachmentsController {
     inline: boolean,
     cache = 'private, no-cache',
   ): void {
-    response.attachment(file.name);
-    if (inline)
-      response.setHeader(
-        'Content-Disposition',
-        String(response.getHeader('Content-Disposition')).replace(/^attachment/, 'inline'),
-      );
-    response.setHeader('Content-Type', type);
-    response.setHeader('X-Content-Type-Options', 'nosniff');
-    response.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
-    response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-    response.setHeader('Cache-Control', cache);
-    response.sendFile(
-      stored,
-      { root: this.attachments.dir, cacheControl: false, dotfiles: 'deny' },
-      (error) => {
-        if (!error || response.headersSent) return;
-        if (error.status === 416) {
-          response.statusCode = 416;
-          response.setHeader('Content-Range', error.headers?.['Content-Range'] ?? '');
-          response.end();
-          return;
-        }
-        // Bytes gone under a live row (a purge racing a read): as missing.
-        const body = attachmentNotFound().getResponse() as {
-          statusCode: number;
-          code: string;
-          message: string;
-        };
-        sendError(response, body);
-      },
-    );
+    sendStored(this.attachments.dir, response, file, stored, type, inline, cache);
   }
 }
 
+// A file response (design, "Security headers"): the sniffed type, nosniff, the name in Content-Disposition (inline only for the re-encoded picture, the thumbnail and a video), a sandbox of its own, same-origin only, and asked again each time so the read rule runs (the ETag answers 304). The stored file is named by the row's id under the directory, never by the URL.
+export function sendStored(
+  dir: string,
+  response: FileResponse,
+  file: Served,
+  stored: string,
+  type: string,
+  inline: boolean,
+  cache = 'private, no-cache',
+): void {
+  response.attachment(file.name);
+  if (inline)
+    response.setHeader(
+      'Content-Disposition',
+      String(response.getHeader('Content-Disposition')).replace(/^attachment/, 'inline'),
+    );
+  response.setHeader('Content-Type', type);
+  response.setHeader('X-Content-Type-Options', 'nosniff');
+  response.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+  response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  response.setHeader('Cache-Control', cache);
+  response.sendFile(stored, { root: dir, cacheControl: false, dotfiles: 'deny' }, (error) => {
+    if (!error || response.headersSent) return;
+    if (error.status === 416) {
+      response.statusCode = 416;
+      response.setHeader('Content-Range', error.headers?.['Content-Range'] ?? '');
+      response.end();
+      return;
+    }
+    // Bytes gone under a live row (a purge racing a read): as missing.
+    const body = attachmentNotFound().getResponse() as {
+      statusCode: number;
+      code: string;
+      message: string;
+    };
+    sendError(response, body);
+  });
+}
+
 // A body cut at the limit: the 413 is written, then the connection dropped so the rest is never read (as the auth body limit does). A body the client stopped sending has nobody to answer.
-function cut(error: unknown, request: IncomingMessage, response: ServerResponse, max: number) {
+export function cut(
+  error: unknown,
+  request: IncomingMessage,
+  response: ServerResponse,
+  max: number,
+) {
   if (error instanceof TooLarge) {
     response.setHeader('Connection', 'close');
     response.once('finish', () => request.destroy());

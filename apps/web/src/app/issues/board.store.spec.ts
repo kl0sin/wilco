@@ -1165,7 +1165,7 @@ describe('BoardStore', () => {
 
   it('loads the people and the labels once each, for the filters', async () => {
     const { store, sent } = await setup({
-      'GET /projects/FLT/people': ok([PEOPLE.anna, PEOPLE.piotr]),
+      'GET /projects/FLT/people?holders=1': ok([PEOPLE.anna, PEOPLE.piotr]),
       'GET /projects/FLT/labels': ok(['auth', 'tablet']),
     });
     await store.load('FLT', LOAD);
@@ -1174,7 +1174,7 @@ describe('BoardStore', () => {
     await store.loadLabels();
     expect(store.people()?.map((person) => person.name)).toEqual(['Anna K.', 'Piotr']);
     expect(store.labels()).toEqual(['auth', 'tablet']);
-    expect(sent('GET', '/projects/FLT/people')).toHaveLength(1);
+    expect(sent('GET', '/projects/FLT/people?holders=1')).toHaveLength(1);
   });
 
   it('injects nothing from the UI', async () => {

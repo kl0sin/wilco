@@ -228,6 +228,12 @@ export type OpenView = ProjectView | 'removed' | null | undefined;
         display: none;
       }
     }
+    /* No key to press on a touch screen: "↵ saves it for everyone" goes whole, as the key cap does (flow fix review I2). */
+    @media (hover: none) {
+      .hint {
+        display: none;
+      }
+    }
   `,
 })
 export class ViewLine {

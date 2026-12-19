@@ -55,9 +55,45 @@
       <div>
         <dt i18n>Reporter</dt>
         <dd>
-          <span class="value"><app-person-label [person]="issue().reporter" [size]="20" /></span>
+          @if (customerReporter(); as name) {
+            <!-- A customer who raised it through support is drawn as a customer, never as a colleague (Customer Service design). -->
+            <span class="value"
+              ><app-customer-face [name]="name" [size]="20" /><span class="said">{{
+                name
+              }}</span></span
+            >
+          } @else {
+            <span class="value"><app-person-label [person]="issue().reporter" [size]="20" /></span>
+          }
         </dd>
       </div>
+      @if (issue().request; as request) {
+        <!-- A customer's request (Customer Service prototype, screen 8): who asked, its number, kind and state for its company, and who reads it in the portal; right under Reporter, before the project's fields can say otherwise (design review I2). -->
+        <div class="group">
+          <dt i18n>Requested by</dt>
+          <dd>
+            <span class="value"
+              ><span class="said">{{ requestedBy(request) }}</span></span
+            >
+          </dd>
+        </div>
+        <div>
+          <dt i18n>Request</dt>
+          <dd>
+            <span class="value"
+              ><span class="said">{{ requestWords() }}</span></span
+            >
+          </dd>
+        </div>
+        <div>
+          <dt i18n>Who sees it</dt>
+          <dd>
+            <span class="value"
+              ><span class="said">{{ seenBy(request) }}</span></span
+            >
+          </dd>
+        </div>
+      }
       <div class="group">
         <dt i18n>Type</dt>
         <dd [class.wl-fade-in]="whoOf('type').length > 0">
@@ -187,10 +223,15 @@
               </ng-template>
             </app-select>
           } @else {
-            <!-- "None" is quiet, as the rail's other empty values are (sprint frame 17). -->
-            <span class="value" [class.quiet]="!issue().sprint && issue().resolvedAt !== null">{{
-              sprintText()
-            }}</span>
+            <!-- "None" is quiet, as the rail's other empty values are (sprint frame 17); a done issue's ended sprint is its name, then "· ended" quiet, as "· active" is. -->
+            <span
+              class="value"
+              [class.quiet]="!issue().sprint && issue().resolvedAt !== null && !sprintEnded()"
+              >{{ sprintText() }}
+              @if (sprintEnded()) {
+                &ngsp;<span class="quiet">{{ endedWord }}</span>
+              }
+            </span>
           }
         </dd>
         @for (tag of whoOf('sprint'); track tag) {
@@ -364,6 +405,14 @@
         </dd>
       </div>
     </dl>
+    @if (issue().request; as request) {
+      <!-- The portal as this request's company sees it, as the person who raised it, in a new tab; the composer goes back to the internal note (review I1). -->
+      <div class="from-code">
+        <a appButton size="sm" target="_blank" [href]="preview(request)" (click)="viewedAs.emit()"
+          ><app-icon name="eye" [size]="14" /><ng-container i18n>View as customer</ng-container></a
+        >
+      </div>
+    }
     <!-- "From the code" (release planning design, "The issue"): the issue's pending suggestion with Move and Keep, or its kept line, under a hairline in the card's own padding. -->
     @if (where()?.suggestion; as suggestion) {
       <div class="from-code">

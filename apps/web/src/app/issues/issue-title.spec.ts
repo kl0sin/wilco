@@ -49,6 +49,41 @@ describe('IssueTitle', () => {
     ]).toEqual([true, 0, TITLE.length, true]);
   });
 
+  describe('a click on the title (flow scan 2026-12-18: one click selected it all)', () => {
+    afterEach(() => {
+      delete (document as { caretPositionFromPoint?: unknown }).caretPositionFromPoint;
+    });
+
+    /** Clicks the title where the browser puts the caret at `offset` of its text, then opens the field as the page does. */
+    async function clickAt(offset: number | null, detail = 1) {
+      const rendered = await render({ canEdit: true });
+      const text = rendered.el.querySelector('.title-text')!.firstChild!;
+      (document as { caretPositionFromPoint?: unknown }).caretPositionFromPoint = () =>
+        offset === null ? null : { offsetNode: text, offset };
+      rendered.el
+        .querySelector('h1 > button')!
+        .dispatchEvent(new MouseEvent('click', { detail, clientX: 40, clientY: 10 }));
+      rendered.fixture.componentRef.setInput('editing', true);
+      rendered.fixture.componentRef.setInput('draft', TITLE);
+      await rendered.fixture.whenStable();
+      rendered.fixture.componentInstance.focusField();
+      const field = rendered.el.querySelector<HTMLTextAreaElement>('textarea')!;
+      return [document.activeElement === field, field.selectionStart, field.selectionEnd];
+    }
+
+    it('puts the caret where the title was clicked, selecting nothing', async () => {
+      expect(await clickAt(8)).toEqual([true, 8, 8]);
+    });
+
+    it('puts the caret at the end when the click was beside the words', async () => {
+      expect(await clickAt(null)).toEqual([true, TITLE.length, TITLE.length]);
+    });
+
+    it('selects the whole title when the keyboard opened it (Enter or Space on the title: no point was clicked)', async () => {
+      expect(await clickAt(8, 0)).toEqual([true, 0, TITLE.length]);
+    });
+  });
+
   it('keeps the title one line: Enter adds no line break, and a pasted one becomes a space', async () => {
     const { el } = await render({ canEdit: true, editing: true, draft: TITLE });
     const field = el.querySelector('textarea[aria-label="Title"]') as HTMLTextAreaElement;

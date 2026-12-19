@@ -47,6 +47,9 @@ services:
       ALLOWED_EMAIL_DOMAINS: example.com
       OWNER_EMAIL: anna@example.com
       DEV_SIGN_IN: 'true'
+      # Customer Service's mail only goes to the log here (development only), so a project can switch it on without a mail server.
+      SMTP_URL: 'log:'
+      MAIL_FROM: 'Harbor Systems support <support@example.com>'
     ports:
       - '127.0.0.1:${WILCO_PORT:-3000}:3000'
     volumes:
@@ -95,6 +98,9 @@ services:
       ALLOWED_EMAIL_DOMAINS: example.com
       OWNER_EMAIL: anna@example.com
       DEV_SIGN_IN: 'true'
+      # Customer Service's mail only goes to the log here (development only), so a project can switch it on without a mail server.
+      SMTP_URL: 'log:'
+      MAIL_FROM: 'Harbor Systems support <support@example.com>'
     ports:
       - '127.0.0.1:${WILCO_E2E_PORT:-3100}:3000'
     # The attachments' files in memory: every run starts with none, as with its fresh database.

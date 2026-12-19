@@ -86,17 +86,19 @@ export class ForYouService {
             from picked group by row_id, part
           )
           select a.row_id, a.part, w.n, w.row_at, w.opened as row_opened, a.pending, a.moved_to,
-            a.event_id, a.kind, a.at, a.via_mcp, a.field_key, a.new_display, a.old_display, a.health,
+            a.event_id, a.kind, a.at, a.via_mcp, a.via_portal, a.field_key, a.new_display, a.old_display, a.health,
             a.actor_id, actor.name as actor_name, actor.image as actor_image,
             a.new_v, nu.name as new_name, nu.image as new_image,
             a.old_v, ou.name as old_name, ou.image as old_image,
             cf.name as custom_name,
-            a.comment_id, case when cm.deleted_at is null then cm.body end as body,
+            a.comment_id, case when cm.deleted_at is null then cm.body end as body, a.late_target,
             op.key || '-' || oi.number as on_key, op.id as on_project_id, op.visibility as on_visibility,
             rp.key as project_key, rp.id as project_id, rp.visibility, rp.kind as project_kind,
             rp.key || '-' || r.number as key, r.title,
             t.name as type_name, t.icon as type_icon,
-            st.name as status_name, st.color as status_color, st.category as status_category
+            st.name as status_name, st.color as status_color, st.category as status_category,
+            (select coalesce(cc.short_name, cc.name) from service_request sr join customer_company cc on cc.id = sr.company_id
+              where sr.issue_id = r.id) as customer
           from picked a
           join per_row w on w.row_id = a.row_id and w.part = a.part
           join issue r on r.id = a.row_id
@@ -207,7 +209,8 @@ export class ForYouService {
         : sql`coalesce(seen.seen_at >= ${visit}::timestamptz or seen.released_at >= ${visit}::timestamptz, false)`;
     const inProject = projectId === null ? sql`true` : sql`r.project_id = ${projectId}::uuid`;
     const columns = sql`e.id, e.issue_id, e.occurred_at, e.actor_id, e.via, e.kind, e.field_key,
-      e.new_value #>> '{}' as new_v, e.old_value #>> '{}' as old_v, e.new_display, e.old_display, e.comment_id, e.link_id`;
+      e.new_value #>> '{}' as new_v, e.old_value #>> '{}' as old_v, e.new_display, e.old_display, e.comment_id, e.link_id,
+      case when e.kind = 'request_late' then e.meta ->> 'target' end as late_target`;
     // Drive 2: the issues with an event in the window (`moved`), kept when the person may follow them (assigned, reporter, a writer, a hand follow: one hashed set from the person's own indexes, so no issue is read for the rest; the classification's followWhy decides, a hand stop included), then their events in the window.
     const follows =
       projectId === null
@@ -275,6 +278,12 @@ export class ForYouService {
         union
         select m.issue_id from issue_mention m
         where m.user_id = ${me} and m.occurred_at > ${horizon} and m.occurred_at <= now()
+        union
+        -- A late request of a project whose requests the person hears about (Customer Service design, "Late").
+        select e.issue_id from project_service_watcher pw
+        join issue_event e on e.project_id = pw.project_id and e.kind = 'request_late'
+          and e.occurred_at > ${horizon} and e.occurred_at <= now()
+        where pw.user_id = ${me}
       ),
       -- Each issue by its key, then the projects hashed once against all of them.
       mine_rows as materialized (

@@ -22,11 +22,16 @@ type ChangedFields = (
 
 // What each action may carry in `details`. People are referenced by id only: no email address or name goes into an entry, its details included. Issue commands write no entry here: their record is `issue_event`.
 export type AuditDetails = {
-  sign_in: { method: 'google' | 'dev' };
+  sign_in: { method: 'google' | 'dev' | 'magic_link' };
   sign_in_rejected: {
-    // `domain_not_allowed` stays in entries written before invitations (sign-in invitations design, "API").
-    reason: 'domain_not_allowed' | 'not_invited' | 'user_disabled' | 'account_not_linked';
-    method: 'google' | 'dev';
+    // `domain_not_allowed` stays in entries written before invitations (sign-in invitations design, "API"). `customer_account`: a customer's address tried to sign in to the team (Customer Service design).
+    reason:
+      | 'domain_not_allowed'
+      | 'not_invited'
+      | 'user_disabled'
+      | 'account_not_linked'
+      | 'customer_account';
+    method: 'google' | 'dev' | 'magic_link';
     hostedDomain?: string | null;
   };
   sign_out: Record<string, never>;
@@ -91,11 +96,13 @@ export type AuditDetails = {
   status_retired: { statusId?: string; movedTo?: string | null; issuesMoved?: number };
   statuses_reordered: Record<string, never>;
   workflow_changed: { statusIds?: string[] };
+  // `fields`: which of the three the change made (since 2026-12-18); an older entry has none.
   project_field_changed: {
     fieldId?: string;
     enabled?: boolean;
     required?: boolean;
     typeIds?: string[] | null;
+    fields?: ('enabled' | 'required' | 'typeIds')[];
   };
   custom_field_created: { type?: CustomFieldType };
   custom_field_changed: { fields?: ChangedFields; optionIds?: string[] };
@@ -141,11 +148,29 @@ export type AuditDetails = {
   code_release_changed: { releaseId?: string; fields?: ('name' | 'target')[] };
   code_release_issues_changed: { releaseId?: string | null; issueIds?: string[] };
   code_release_suggestion_answered: { suggestionId?: string; answer?: 'move' | 'keep' };
+  // The epic's branch set by hand (epic's branch design, "Permissions and privacy"): the epic is the target, the repository by id and the branch name (null: the setting cleared). Absent on a refusal. Not in CONFIG_ACTIONS, and no Activity line on the epic.
+  epic_branch_set: { repositoryId?: string; branch?: string | null };
   // Rules that move issues with their code (code rules design, decision 10): the rule by id, which parts changed and its switch, never a branch, a status or an environment by name. The target is the project. Unlike the other code settings these are in CONFIG_ACTIONS: a rule changes issues, so Settings › Changes shows who set it up.
   code_rule_added: { ruleId?: string };
   code_rule_changed: { ruleId?: string; fields?: string[]; enabled?: boolean };
   code_rule_removed: { ruleId?: string };
   code_rules_reordered: Record<string, never>;
+  // Organisation › Customers (Customer Service design, "Who manages what"): the company is the target; a person and a project by id, never a name or an address. Absent on a refusal.
+  customer_company_created: Record<string, never>;
+  customer_company_changed: { fields?: ('name' | 'shortName' | 'domain')[] };
+  customer_company_archived: Record<string, never>;
+  customer_person_added: { userId?: string };
+  customer_person_disabled: { userId?: string };
+  customer_person_enabled: { userId?: string };
+  customer_person_removed: { userId?: string };
+  // From the company (target the company, the project by id) or from the project (target the project, the company by id).
+  customer_access_given: { projectId?: string; companyId?: string };
+  customer_access_taken: { projectId?: string; companyId?: string };
+  // A project's Customer Service settings (target the project): which parts changed, never a value; its switch; who hears about requests, by id.
+  customer_service_changed: { fields?: string[] };
+  customer_service_switched: { enabled?: boolean };
+  request_watcher_added: { userId?: string };
+  request_watcher_removed: { userId?: string };
 };
 export type AuditAction = keyof AuditDetails;
 
@@ -168,7 +193,8 @@ type AuditEntryOf<A extends AuditAction> = {
       | 'custom_field'
       | 'sprint'
       | 'organisation'
-      | 'invitation';
+      | 'invitation'
+      | 'customer_company';
     id: string;
   };
   details?: AuditDetails[A];
@@ -221,7 +247,7 @@ export const AUDIT_DETAIL_KEYS: { readonly [A in AuditAction]: readonly string[]
   status_retired: ['statusId', 'movedTo', 'issuesMoved'],
   statuses_reordered: [],
   workflow_changed: ['statusIds'],
-  project_field_changed: ['fieldId', 'enabled', 'required', 'typeIds'],
+  project_field_changed: ['fieldId', 'enabled', 'required', 'typeIds', 'fields'],
   custom_field_created: ['type'],
   custom_field_changed: ['fields', 'optionIds'],
   custom_field_retired: [],
@@ -250,10 +276,24 @@ export const AUDIT_DETAIL_KEYS: { readonly [A in AuditAction]: readonly string[]
   code_release_changed: ['releaseId', 'fields'],
   code_release_issues_changed: ['releaseId', 'issueIds'],
   code_release_suggestion_answered: ['suggestionId', 'answer'],
+  epic_branch_set: ['repositoryId', 'branch'],
   code_rule_added: ['ruleId'],
   code_rule_changed: ['ruleId', 'fields', 'enabled'],
   code_rule_removed: ['ruleId'],
   code_rules_reordered: [],
+  customer_company_created: [],
+  customer_company_changed: ['fields'],
+  customer_company_archived: [],
+  customer_person_added: ['userId'],
+  customer_person_disabled: ['userId'],
+  customer_person_enabled: ['userId'],
+  customer_person_removed: ['userId'],
+  customer_access_given: ['projectId', 'companyId'],
+  customer_access_taken: ['projectId', 'companyId'],
+  customer_service_changed: ['fields'],
+  customer_service_switched: ['enabled'],
+  request_watcher_added: ['userId'],
+  request_watcher_removed: ['userId'],
 };
 
 // A refusal for lack of permission inside a transaction. It carries its audit entry out, so `refusals` writes it after the rollback has released the locks.

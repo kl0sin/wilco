@@ -63,6 +63,7 @@ export interface Attachment {
   comment_id: string | null;
   deleted_at: Timestamp | null;
   deleted_by: string | null;
+  from_customer: Generated<boolean>;
   height: number | null;
   held_until: Timestamp | null;
   id: Generated<string>;
@@ -128,6 +129,7 @@ export interface CodeBranch {
 export interface CodeBranchCommit {
   branch_id: string;
   commit_id: string;
+  first_push: boolean | null;
   first_seen_at: Generated<Timestamp>;
   pushed_at: Timestamp | null;
   seen: Generated<Int8>;
@@ -317,6 +319,31 @@ export interface CodeRuleRun {
   worked_at: Timestamp | null;
 }
 
+export interface CustomerCompany {
+  archived_at: Timestamp | null;
+  created_at: Generated<Timestamp>;
+  email_domain: string | null;
+  id: Generated<string>;
+  name: string;
+  next_request_number: Generated<number>;
+  org_id: string;
+  short_name: string | null;
+}
+
+export interface CustomerCompanyProject {
+  company_id: string;
+  granted_at: Generated<Timestamp>;
+  granted_by: string;
+  project_id: string;
+}
+
+export interface CustomerPerson {
+  added_by: string;
+  company_id: string;
+  created_at: Generated<Timestamp>;
+  user_id: string;
+}
+
 export interface CustomField {
   created_at: Generated<Timestamp>;
   created_by: string;
@@ -341,6 +368,14 @@ export interface CustomFieldProject {
   type_ids: string[] | null;
 }
 
+export interface EpicBranch {
+  branch: string;
+  issue_id: string;
+  repository_id: string;
+  set_at: Generated<Timestamp>;
+  set_by: string;
+}
+
 export interface ForYouLook {
   seen_at: Generated<Timestamp>;
   user_id: string;
@@ -363,6 +398,7 @@ export interface Issue {
   created_at: Generated<Timestamp>;
   created_via: Generated<string>;
   custom_values: Generated<Json>;
+  customer_company_id: string | null;
   deleted_at: Timestamp | null;
   deleted_by: string | null;
   description: Generated<string>;
@@ -376,6 +412,7 @@ export interface Issue {
   project_id: string;
   rank: string;
   reporter_id: string;
+  requester_id: string | null;
   resolution: string | null;
   resolved_at: Timestamp | null;
   size: string | null;
@@ -399,6 +436,7 @@ export interface IssueComment {
   issue_id: string;
   project_id: string;
   version: Generated<number>;
+  visibility: Generated<string>;
 }
 
 export interface IssueEnvironment {
@@ -485,6 +523,21 @@ export interface IssueType {
   retired_at: Timestamp | null;
 }
 
+export interface MailOutbox {
+  attempts: Generated<number>;
+  created_at: Generated<Timestamp>;
+  html: string;
+  id: Generated<string>;
+  issue_id: string | null;
+  kind: string;
+  last_error: string | null;
+  next_attempt_at: Generated<Timestamp | null>;
+  sent_at: Timestamp | null;
+  subject: string;
+  text: string;
+  to: string;
+}
+
 export interface OauthClient {
   created_at: Generated<Timestamp>;
   id: string;
@@ -542,6 +595,28 @@ export interface ProjectRepository {
   repository_id: string;
 }
 
+export interface ProjectService {
+  contact: Generated<string>;
+  enabled: Generated<boolean>;
+  first_reply_target_minutes: number | null;
+  info: Generated<string>;
+  link: string | null;
+  project_id: string;
+  public_name: string | null;
+  solve_target_minutes: number | null;
+  support_hours: Generated<string>;
+  time_zone: string | null;
+  version: Generated<number>;
+  working_hours: Json | null;
+}
+
+export interface ProjectServiceWatcher {
+  added_at: Generated<Timestamp>;
+  added_by: string;
+  project_id: string;
+  user_id: string;
+}
+
 export interface ProjectView {
   created_at: Generated<Timestamp>;
   created_by: string;
@@ -567,6 +642,33 @@ export interface RoleBinding {
   role: string;
   scope_id: string;
   scope_type: string;
+}
+
+export interface ServiceRequest {
+  clock: Json | null;
+  company_id: string;
+  created_at: Generated<Timestamp>;
+  first_replied_at: Timestamp | null;
+  first_reply_due_at: Timestamp | null;
+  first_reply_minutes: number | null;
+  follows_issue_id: string | null;
+  issue_id: string;
+  kind_id: string | null;
+  late_notified: Generated<string[]>;
+  number: number;
+  solve_due_at: Timestamp | null;
+  solve_minutes: number | null;
+  solved_at: Timestamp | null;
+  waiting_since: Timestamp | null;
+}
+
+export interface ServiceRequestKind {
+  description: Generated<string>;
+  id: Generated<string>;
+  issue_type_id: string;
+  label: string;
+  position: number;
+  project_id: string;
 }
 
 export interface Session {
@@ -661,6 +763,10 @@ export interface DB {
   code_rule_run: CodeRuleRun;
   custom_field: CustomField;
   custom_field_project: CustomFieldProject;
+  customer_company: CustomerCompany;
+  customer_company_project: CustomerCompanyProject;
+  customer_person: CustomerPerson;
+  epic_branch: EpicBranch;
   for_you_look: ForYouLook;
   invitation: Invitation;
   issue: Issue;
@@ -672,13 +778,18 @@ export interface DB {
   issue_mention: IssueMention;
   issue_seen: IssueSeen;
   issue_type: IssueType;
+  mail_outbox: MailOutbox;
   oauth_client: OauthClient;
   oauth_code: OauthCode;
   organisation: Organisation;
   project: Project;
   project_repository: ProjectRepository;
+  project_service: ProjectService;
+  project_service_watcher: ProjectServiceWatcher;
   project_view: ProjectView;
   role_binding: RoleBinding;
+  service_request: ServiceRequest;
+  service_request_kind: ServiceRequestKind;
   session: Session;
   sprint: Sprint;
   status: Status;

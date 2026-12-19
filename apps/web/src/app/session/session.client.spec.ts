@@ -24,7 +24,11 @@ describe('SessionClient', () => {
     expect(sent(fetch)).toEqual({ url: '/api/v1/me', method: 'GET', body: undefined });
     answer(401, { statusCode: 401, code: 'unauthenticated', message: 'Unauthenticated' });
     expect(await client().me()).toBeNull();
+    // A customer's session: the API answers the team's routes 403 portal_only.
+    answer(403, { statusCode: 403, code: 'portal_only', message: 'Portal only' });
+    expect(await client().me()).toBe('customer');
     for (const [status, body] of [
+      [403, { statusCode: 403, code: 'forbidden', message: 'No' }],
       [500, undefined],
       [200, { user: 'nonsense' }],
     ] as const) {

@@ -62,13 +62,24 @@ function projectRowIds(base: string, project: Pick<ProjectListItem, 'description
     <span class="mine" [id]="ids.mine">
       @let mine = project.assignedToMe;
       <!-- One message with its number: the cap is a sentence of its own, the rest a plural, so a language with several plural forms says each count right. -->
+      <!-- The count opens the project's issues assigned to you (flow fixes 2026-12-18): the list has no "open" choice, so it shows your done ones too. -->
       @if (mine >= cap) {
-        <app-chip tone="count" i18n><b>99+</b>&nbsp;assigned to you</app-chip>
+        <a
+          class="to-mine"
+          [routerLink]="['/projects', project.key, 'issues']"
+          [queryParams]="mineQuery"
+          ><app-chip tone="count" i18n><b>99+</b>&nbsp;assigned to you</app-chip></a
+        >
       } @else if (mine > 0) {
-        <app-chip tone="count" i18n>{mine, plural,
-          =1 {<b>1</b>&nbsp;assigned to you}
-          other {<b>{{ mine }}</b>&nbsp;assigned to you}
-        }</app-chip>
+        <a
+          class="to-mine"
+          [routerLink]="['/projects', project.key, 'issues']"
+          [queryParams]="mineQuery"
+          ><app-chip tone="count" i18n>{mine, plural,
+            =1 {<b>1</b>&nbsp;assigned to you}
+            other {<b>{{ mine }}</b>&nbsp;assigned to you}
+          }</app-chip></a
+        >
       } @else {
         <span class="wl-quiet" i18n>Nothing assigned to you</span>
       }
@@ -125,6 +136,22 @@ function projectRowIds(base: string, project: Pick<ProjectListItem, 'description
       grid-area: mine;
       display: flex;
     }
+    /* Over the row's stretched link, a 24 px target around the 22 px chip, its line kept (as For you's release). */
+    .to-mine {
+      position: relative;
+      z-index: var(--z-content);
+      display: inline-flex;
+      align-items: center;
+      min-block-size: var(--space-24);
+      margin-block: calc((var(--control-chip) - var(--space-24)) / 2);
+      border-radius: var(--radius-pill);
+      text-decoration: none;
+    }
+    @media (hover: hover) {
+      .to-mine:hover app-chip {
+        text-decoration: underline;
+      }
+    }
     .activity {
       grid-area: activity;
       display: flex;
@@ -155,6 +182,7 @@ export class ProjectRow {
   protected readonly ids = computed(() => projectRowIds(this.base, this.project()));
   /** The API stops counting at the cap, so the cap means "more than 99". */
   protected readonly cap = ASSIGNED_CAP;
+  protected readonly mineQuery = { assignee: 'me' };
   private readonly now = inject(NOW);
 
   /** "13 Nov", with the year when it is not this year's. */

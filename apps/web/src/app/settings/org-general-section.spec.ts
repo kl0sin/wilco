@@ -134,7 +134,7 @@ describe('OrgGeneralSection', () => {
     expect(name()?.value).toBe('Depot crew');
     expect(text(zone())).toContain('UTC');
     expect(text(zone())).toContain('GMT+0');
-    expect(text(zone())).toContain('10:00 PM');
+    expect(text(zone())).toContain('22:00');
     expect(describedBy(zone())).toEqual(['Today in the organisation is Tuesday, November 24.']);
     expect(describedBy(name())).toEqual([]);
   });
@@ -147,15 +147,12 @@ describe('OrgGeneralSection', () => {
       [...document.querySelectorAll('.cdk-overlay-container [role="option"]')].map((node) =>
         text(node.querySelector('.tw\\:sr-only')),
       );
-    expect(options().slice(0, 2)).toEqual([
-      'Warsaw, Europe, GMT+1, 11:00 PM',
-      'UTC, GMT+0, 10:00 PM',
-    ]);
+    expect(options().slice(0, 2)).toEqual(['Warsaw, Europe, GMT+1, 23:00', 'UTC, GMT+0, 22:00']);
     expect(options().length).toBeGreaterThan(300);
     const search = document.querySelector<HTMLInputElement>('.cdk-overlay-container input');
     for (const [typed, first] of [
-      ['tok', 'Tokyo, Asia, GMT+9, 7:00 AM'],
-      ['+5:30', 'Colombo, Asia, GMT+5:30, 3:30 AM'],
+      ['tok', 'Tokyo, Asia, GMT+9, 07:00'],
+      ['+5:30', 'Colombo, Asia, GMT+5:30, 03:30'],
     ] as const) {
       if (search) search.value = typed;
       search?.dispatchEvent(new Event('input', { bubbles: true }));
@@ -301,7 +298,7 @@ describe('OrgGeneralSection', () => {
         'Name',
         'Depot crew',
         'Time zone',
-        'Tokyo, Asia (GMT+9) Today in the organisation is Wednesday, November 25, 7:00 AM there now.',
+        'Tokyo, Asia (GMT+9) Today in the organisation is Wednesday, November 25, 07:00 there now.',
       ]);
       TestBed.resetTestingModule();
     }

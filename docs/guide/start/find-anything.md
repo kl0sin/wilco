@@ -18,7 +18,7 @@ Press ⌘K (Ctrl+K on Windows and Linux) on any page, or click **Search or jump 
 The menu shows what you are most likely to want, in this order. The picture shows the first group; scroll the menu for the rest.
 
 1. The issue you are looking at, with its acts: **Move DSP-14 to…**, **Assign DSP-14 to…**, **Add DSP-14 to a sprint…**, **Add DSP-14 to a release…** and more. A key cap such as E says the same act has a key on this page.
-2. The project you are in: **New issue** and its pages.
+2. The project you are in: **New issue** and its pages, as the sidebar shows them, **Releases** and **Customer requests** among them when the project has them.
 3. **Recent**: the issues you opened lately, on this browser.
 4. **Other projects**.
 5. **General**: switch between the light and the dark theme, and **Connect your assistant**.
@@ -31,7 +31,7 @@ The menu shows what you are most likely to want, in this order. The picture show
 
 - A key, such as `DSP-14`: the issue itself, **Open DSP-14**. If it does not exist or you cannot see it, the menu says "No DSP-14" and "It does not exist, or you cannot see it."
 - Words, at least 2 characters: issues whose title or key holds them, from every project you can see, the project you are in first. The menu says this at its foot: "Issues in every project, Dispatch first".
-- A page or a project: "board", "backlog", "people", or a project's name or key. From Issues, Backlog, Board, Members or Settings a project opens on the same page, so from Dispatch's Board you land on Depot floor's Board. From anywhere else, it opens on the page you used last in it.
+- A page or a project: "board", "backlog", "releases", "requests", "people", or a project's name or key. Another project's pages show with its name, such as **Releases** in Depot floor. From Issues, Backlog, Board, Members or Settings a project opens on the same page, so from Dispatch's Board you land on Depot floor's Board. From anywhere else, it opens on the page you used last in it.
 - A saved view by its name, such as Map work, shown with "Board view in Dispatch".
 - An act by its name or a common word: "assign", "status", "sprint", "new", "dark", "sign out". "terminal", "CLI" or "command line" finds **Use wilco from the terminal**, which opens **Connect your assistant** with the **wilco CLI** chosen.
 - Words also find the pages of this guide, under **Help**. **Search help for “…”** opens the help with your words.

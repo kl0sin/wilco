@@ -27,6 +27,7 @@ import {
   CODE_BRANCH_PREFIX_DEFAULT,
   branchName,
   type ActivityShow,
+  type CodeEpicRow,
   type EpicRef,
   type Issue,
   type IssueLink,
@@ -39,7 +40,7 @@ import {
 import { DeletedIssues } from '../api/deleted-issues';
 import { AttachmentsStore } from '../attachments/attachments.store';
 import { DropVeil } from '../attachments/drop-veil';
-import { FileViewer } from '../attachments/file-viewer';
+import { FileViewer, VIEWER_FILES } from '../attachments/file-viewer';
 import { ButtonDirective } from '../ui/atoms/button';
 import { LinkDirective } from '../ui/atoms/link';
 import { NOW } from '../ui/format/now';
@@ -62,6 +63,7 @@ import { IssueEditor, type EditResult } from './issue-editor';
 import { FOOT_LINES } from '../session/for-you.client';
 import { followSaid, releaseWords } from '../session/for-you-words';
 import { IssueHeader, type HeaderIssue } from './issue-header';
+import { RequestLine, namesWords } from './request-line';
 import type { IssueSeed } from '../commands/issue-seed';
 import { IssueSkeleton } from './issue-skeleton';
 import {
@@ -103,7 +105,7 @@ import { ReleaseMoves } from '../code/release-moves';
 import { IdeaBody, IdeaHead, IdeaHealth, type IdeaParts } from '../ideas/idea-sections';
 import { IdeaPageState } from '../ideas/idea-page-state';
 import { ideaShapeOf } from './idea-skeleton-head';
-import { opensOnKey } from './new-issue';
+import { LOAD_FAILED, opensOnKey } from './new-issue';
 import { PROSE_STYLES } from '../ui/atoms/prose-styles';
 import { type LiveRead, LiveUpdates } from '../live/live-updates';
 import { Presence } from '../live/presence';
@@ -123,6 +125,11 @@ const UNDO = $localize`Undo`;
 const epicGone = (epic: string) =>
   $localize`${epic}:epic: was deleted or is no longer an epic. The issue was updated.`;
 const FURTHER = $localize`That comment is further back. Show earlier to reach it.`;
+/** An edit of a reply to the customer that adds a mention (422 `reply_mentions`). */
+const REPLY_MENTIONS = $localize`Not saved: a reply to the customer mentions nobody. Take the mention out, or write it as a note.`;
+/** A reply refused with 422 `not_a_request`: the request stopped taking replies while it was written. */
+const NOT_A_REQUEST = $localize`Not sent: this request no longer takes replies to the customer. Your text is kept; write it as a note.`;
+
 /** What writing a comment says (comments design "The composer", "Editing in place", "Deleting"; plan Task 3.8's table). Refusals are toasts; the foot's lines are said where the person is. */
 const COMMENT_CONFLICT = $localize`This comment changed while you were editing. Your change was not saved.`;
 const CONFLICT_LINE = $localize`Not saved: this comment changed meanwhile.`;
@@ -187,6 +194,7 @@ let frames = 0;
     LinkDirective,
     PageState,
     IssueHeader,
+    RequestLine,
     MovePanel,
     DescriptionCard,
     LinksSection,
@@ -211,6 +219,7 @@ let frames = 0;
     LiveTags,
     { provide: LIVE_TAGS, useFactory: () => inject(LiveTags).tags },
     AttachmentsStore,
+    { provide: VIEWER_FILES, useExisting: AttachmentsStore },
     LinkSearch,
     IdeaPageState,
     { provide: ID_PREFIX, useFactory: () => inject(IssueWork).ids },
@@ -308,6 +317,20 @@ let frames = 0;
     .code-room {
       min-block-size: var(--space-56);
     }
+    /* An epic's room with its branch's row once the branch is known (epic branch design): the row's 48, or its lines (one per repository) between its 8 and 8. */
+    .code-room.with-row {
+      min-block-size: calc(
+        var(--space-56) +
+          max(
+            var(--space-48),
+            var(--space-16) +
+              max(
+                var(--control-md),
+                var(--row-lines) * var(--lh-small) + (var(--row-lines) - 1) * var(--space-2)
+              )
+          )
+      );
+    }
     .epic-room.headed {
       --epic-head: calc(var(--space-14) + var(--lh-caption) + var(--space-2));
     }
@@ -325,6 +348,13 @@ let frames = 0;
       .code-room {
         min-block-size: calc(var(--space-56) + var(--space-14));
       }
+      /* Under 640 the row is its label, then its lines in one column, a repository's lines close together and the repositories 2 apart. */
+      .code-room.with-row {
+        min-block-size: calc(
+          var(--space-56) + var(--space-14) + var(--space-16) + var(--lh-body) + var(--space-4) +
+            var(--row-lines-narrow) * var(--lh-small) + (var(--row-lines) - 1) * var(--space-2)
+        );
+      }
     }
     /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
     @container frame (width < 640px) {
@@ -333,6 +363,13 @@ let frames = 0;
       }
       .code-room {
         min-block-size: calc(var(--space-56) + var(--space-14));
+      }
+      /* Under 640 the row is its label, then its lines in one column, a repository's lines close together and the repositories 2 apart. */
+      .code-room.with-row {
+        min-block-size: calc(
+          var(--space-56) + var(--space-14) + var(--space-16) + var(--lh-body) + var(--space-4) +
+            var(--row-lines-narrow) * var(--lh-small) + (var(--row-lines) - 1) * var(--space-2)
+        );
       }
     }
     /* Activity sits 36 under the description (28 and 8). */
@@ -449,6 +486,12 @@ export class IssueWork {
   readonly ids = computed(() => (this.holder() === 'page' ? '' : this.frame));
   /** The title's heading level: the page's h1, an h2 in a frame. */
   protected readonly level = computed(() => (this.holder() === 'page' ? 1 : 2));
+  /** The missing state's sentence. On the page, where a sent link leads, and only when the key names no project the person reads, it also says whom to ask: the same for a private project and one that never existed, so it tells nothing the way out ("All projects") does not (flow scan and review 2026-12-18). A member of the project is not told to ask to be added; a frame's issue came from a list. The project is read before the missing state is drawn (`findProjectOf`), so the sentence never changes after it. */
+  protected readonly missingSaid = computed(() =>
+    this.holder() === 'page' && !this.store.project()
+      ? $localize`There is no issue with this key, or you cannot see it. If someone sent you this link, ask them to add you to its project.`
+      : $localize`There is no issue with this key, or you cannot see it.`,
+  );
   private readonly narrowWindow = narrowWindow();
   /** Details as a closed disclosure: a page under a 640 px window; never in a frame (issue preview design, call 25). */
   protected readonly narrow = computed(() => this.narrowWindow() && this.holder() === 'page');
@@ -532,7 +575,7 @@ export class IssueWork {
   protected readonly canDelete = computed(
     () => this.canUpdate() && this.store.project()?.role === 'Admin',
   );
-  /** "Send to" beside the status pill (d-beacon-signal issue.html): the status the command menu's Move preselects (the first forward target, else the first done one for an open issue; none for a done issue), for a person who may move it; none while a move panel is open, whose note a send would lose. */
+  /** "Send to" beside the status pill (d-beacon-signal issue.html): the status the command menu's Move preselects (the first forward target, from a to-do status the first that is not to-do, else the first done one for an open issue; none for a done issue), for a person who may move it; none while a move panel is open, whose note a send would lose. */
   protected readonly next = computed(() => {
     const issue = this.store.issue();
     const project = this.store.project();
@@ -573,6 +616,29 @@ export class IssueWork {
   /** The kept edit draft has been opened again (or let be): only then does a link land, so the two never read the stream at once. */
   private readonly settled = signal(false);
   /** The composer row (comments plan Task 3.8): the person's face and "Write a comment", the open form, or why this person cannot comment. An open form stays whatever the role becomes, read-only with Close (plan decision 27). */
+  /** "Request 14 of Northwind Logistics": a customer's request's number for its company, beside the key. */
+  protected readonly requestOf = computed(() => {
+    const request = this.store.issue()?.request;
+    return request
+      ? $localize`Request ${request.number}:number: of ${request.company.name}:company:`
+      : null;
+  });
+  /** On a live request, who a reply goes to (Customer Service design, "Reply to customer"): the person who raised it and every customer who wrote on it, by email, and the company that sees it in the portal; null where there is no Reply mode. */
+  protected readonly replyTo = computed(() => {
+    const request = this.store.issue()?.request;
+    if (!request?.live) return null;
+    // From the request itself, by the mail's own rule, whatever the activity's filter or paging shows (review I2); the person who raised it first.
+    const people = [...request.emailed].sort(
+      (a, b) => Number(b.id === request.requester?.id) - Number(a.id === request.requester?.id),
+    );
+    const first = people[0]?.name ?? request.company.name;
+    return {
+      first,
+      people: people.length ? namesWords(people.map((person) => person.name)) : first,
+      one: people.length < 2,
+      company: request.company.name,
+    };
+  });
   protected readonly composer = computed<ComposerState | null>(() => {
     const person = this.session.person();
     const project = this.store.project();
@@ -589,6 +655,8 @@ export class IssueWork {
       sending: this.editor.sending(),
       status: this.composerStatus(),
       readOnly: may !== 'write' || this.composerStop() !== null,
+      reply: this.replyTo(),
+      mode: this.replyTo() ? this.editor.composerMode() : 'note',
     };
   });
   /** Edit and Delete… by plan decision 27 (Edit for the writer who may work, Delete… for the writer or a project Admin who may work), and the one open edit: read-only with Close once the role is lost, the comment deleted or gone, or it is not this person's. */
@@ -716,6 +784,12 @@ export class IssueWork {
     const key = this.store.issue()?.key;
     return key && this.railProject() ? this.code.environments(key) : null;
   });
+  /** The lines of the epic's branch row under 640: per repository its branch and state, and its name with two or more (the code room holds them while the section's chunk comes). */
+  protected rowLinesNarrow(row: CodeEpicRow | undefined): number {
+    const n = row?.repositories.length ?? 0;
+    return n * (n > 1 ? 3 : 2);
+  }
+
   /** The Code section's room is held while the issue's code is read, when the project uses a repository or is not yet known to (a project whose settings cannot be read draws no section). */
   protected readonly codeRoom = (key: string): boolean => {
     const project = this.code.project(projectOf(key));
@@ -918,14 +992,35 @@ export class IssueWork {
       });
     });
     // The issue's code, its project's code settings once per project, and where its code has landed and which release holds it (code-and-releases design, "The issue page", "Details, the Environment row", "The issue's release without environments"), the last two read each time the page opens.
+    // Read again when the issue's level changes: an epic's code carries its Code card's row (epic branch design), so a type change that makes it an epic shows the row.
+    const codeRead = computed(
+      () => {
+        const key = this.codeKey();
+        return key ? { key, level: this.store.issue()?.type.level } : null;
+      },
+      { equal: (a, b) => a?.key === b?.key && a?.level === b?.level },
+    );
     effect(() => {
-      const key = this.codeKey();
+      const key = codeRead()?.key;
       if (key)
         untracked(() => {
           void this.code.loadProject(projectOf(key));
           void this.code.loadIssue(key);
-          void this.code.loadEnvironments(key);
         });
+    });
+    // Where it is depends on whether it is Done too (the next release's fact set, release planning design): a move into or out of Done, here or arriving live, reads it again (flow fix review I1).
+    const whereRead = computed(
+      () => {
+        const read = codeRead();
+        return read ? { ...read, done: this.store.issue()?.resolvedAt != null } : null;
+      },
+      {
+        equal: (a, b) => a?.key === b?.key && a?.level === b?.level && a?.done === b?.done,
+      },
+    );
+    effect(() => {
+      const key = whereRead()?.key;
+      if (key) untracked(() => void this.code.loadEnvironments(key));
     });
     // The issue's files, once a live issue is ready (a deleted issue's answer 404 to everyone, so they are not asked for).
     const filesKey = computed(() =>
@@ -1565,6 +1660,46 @@ export class IssueWork {
     this.app.tick();
   }
 
+  /** "Link a new issue" under a request's locked text (team review I5): New issue in this project, each issue it creates linked as blocking this request, so the team's own work is one click away. A link that fails is said; the issue stays created. */
+  protected async newLinkedIssue(opener: HTMLElement): Promise<void> {
+    const project = this.store.project();
+    const request = this.store.issue()?.key;
+    if (!project || !request || !this.canUpdate() || this.dialogs.openDialogs.length) return;
+    let openNewIssue: (typeof import('./new-issue-dialog'))['openNewIssue'];
+    try {
+      ({ openNewIssue } = await import('./new-issue-dialog'));
+    } catch {
+      this.toasts.show(LOAD_FAILED);
+      return;
+    }
+    openNewIssue(this.dialogs, opener, {
+      project,
+      sprint: null,
+      preset: $localize`It will block ${request}:key:, the customer’s request.`,
+      submit: (body) => this.store.createIssue(body),
+      created: ({ key }) =>
+        void this.store
+          .addLink('blocked_by', key)
+          .then((linked) =>
+            this.toasts.show(
+              linked.ok
+                ? $localize`Created ${key}:key:, blocking this request.`
+                : $localize`Created ${key}:key:, but it could not be linked. Link it from Linked issues.`,
+            ),
+          ),
+      refused: (message) => this.toasts.show(message),
+    });
+  }
+
+  /** Internal note or Reply to customer: each keeps its own draft. Chosen by the person (`write`), the mode's editor opens with the caret in it, so the next letters are typed there and never act as the page's shortcuts (team review I4); View as customer only puts the note back. */
+  protected composeMode(mode: 'note' | 'reply', write = false): void {
+    this.composerStatus.set(null);
+    this.editor.setComposerMode(mode);
+    if (write && !this.editor.composerOpen()) this.openComposer();
+    else if (this.editor.composerOpen())
+      this.soon(() => this.activity()?.composerRow()?.focusForm());
+  }
+
   /** Sends the composer's text. Sent: the comment first in the list (under Changes, Everything is read first and remembered, plan decision 12), fading in, focus on "Write a comment", "Comment added." said. Refused: the text stays on screen and in its draft, and the refusal is said (plan Task 3.8's table); for the role or a gone issue the form turns read-only with Close only. */
   protected async sendComment(): Promise<void> {
     const key = this.key();
@@ -1594,6 +1729,10 @@ export class IssueWork {
     switch (outcome.reason) {
       case 'too_large':
         this.composerStatus.set(TOO_LARGE);
+        break;
+      case 'not_a_request':
+        this.composerStatus.set(NOT_A_REQUEST);
+        announcePolitely(this.injector, NOT_A_REQUEST);
         break;
       case 'id_conflict':
         this.composerStatus.set(ID_CONFLICT);
@@ -1675,6 +1814,9 @@ export class IssueWork {
       }
       case 'too_large':
         this.editStatus.set(TOO_LARGE);
+        break;
+      case 'reply_mentions':
+        this.editStatus.set(REPLY_MENTIONS);
         break;
       case 'not_saved':
         this.toasts.show(SAVE_MESSAGES.not_saved);

@@ -1,7 +1,7 @@
 import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { PersonRef } from '@wilco/contracts';
-import { CommentComposer } from './comment-composer';
+import { CommentComposer, type ReplyTo } from './comment-composer';
 import { DESCRIPTION_EDITOR } from './description-field';
 
 const ANNA: PersonRef = {
@@ -292,5 +292,111 @@ describe('CommentComposer', () => {
     host.composer().focusForm();
     const area = el.querySelector('textarea') as HTMLTextAreaElement;
     expect([document.activeElement, area.selectionStart]).toEqual([area, 4]);
+  });
+});
+
+@Component({
+  imports: [CommentComposer],
+  template: `<app-comment-composer
+    [person]="person"
+    [may]="'write'"
+    [projectName]="'Dispatch'"
+    [open]="open()"
+    [draft]="''"
+    [reply]="reply()"
+    [mode]="mode()"
+    [sending]="sending()"
+    (modeChange)="mode.set($event)"
+    (typed)="events.push('typed ' + mode() + ': ' + $event)"
+    (send)="events.push('send')"
+  />`,
+})
+class ReplyHost {
+  readonly person = ANNA;
+  readonly open = signal(true);
+  readonly sending = signal(false);
+  readonly mode = signal<'note' | 'reply'>('note');
+  readonly reply = signal<ReplyTo>({
+    first: 'Lena P.',
+    people: 'Lena P. and Marek D.',
+    company: 'Northwind Logistics',
+  });
+  readonly events: string[] = [];
+}
+
+describe('CommentComposer on a request (Customer Service plan, Task 7)', () => {
+  it('writes an internal note by default; Reply to customer names who gets it, sends by its button only, and mentions nobody', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: DESCRIPTION_EDITOR, useValue: () => new Promise(() => undefined) }],
+    });
+    const fixture = TestBed.createComponent(ReplyHost);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const text = (node: Element | null) => node?.textContent?.replace(/\s+/g, ' ').trim();
+    const pressed = () =>
+      [...el.querySelectorAll('.modes button')].map((b) => [
+        text(b),
+        b.getAttribute('aria-pressed'),
+      ]);
+    expect(pressed()).toEqual([
+      ['Internal note', 'true'],
+      ['Reply to customer', 'false'],
+    ]);
+    expect(el.querySelector('.to')).toBeNull();
+    expect(text(el.querySelector('app-editor-foot'))).toContain('Only the team sees this');
+    el.querySelectorAll<HTMLButtonElement>('.modes button')[1]!.click();
+    await fixture.whenStable();
+    expect(text(el.querySelector('.to'))).toBe(
+      'Lena P. and Marek D. get it by email: they opened the request or wrote on it. Everyone at Northwind Logistics sees it in the portal.',
+    );
+    fixture.componentInstance.reply.set({
+      first: 'Lena P.',
+      people: 'Lena P.',
+      one: true,
+      company: 'Northwind Logistics',
+    });
+    await fixture.whenStable();
+    expect(text(el.querySelector('.to'))).toBe(
+      'Lena P. gets it by email: they opened the request or wrote on it. Everyone at Northwind Logistics sees it in the portal.',
+    );
+    const send = [...el.querySelectorAll('app-editor-foot button')].at(-1)!;
+    expect([
+      text(send),
+      send.getAttribute('aria-keyshortcuts'),
+      send.getAttribute('data-variant') ?? send.className,
+    ]).toEqual(expect.arrayContaining(['Send to Lena P.', null]));
+    expect(text(el.querySelector('app-editor-foot'))).toContain('Mentions work in notes only.');
+    const form = el.querySelector('app-description-field textarea') as HTMLTextAreaElement;
+    form.value = 'It goes out on Thursday.';
+    form.dispatchEvent(new Event('input'));
+    form.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, ctrlKey: true, bubbles: true }),
+    );
+    await fixture.whenStable();
+    expect(fixture.componentInstance.events).not.toContain('send');
+  });
+
+  it('mounts a form of its own per mode, named by it, takes nothing the other mode wrote, and holds the modes while sending (review B1, minor 2)', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: DESCRIPTION_EDITOR, useValue: () => new Promise(() => undefined) }],
+    });
+    const fixture = TestBed.createComponent(ReplyHost);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const field = () => el.querySelector('app-description-field textarea') as HTMLTextAreaElement;
+    const note = field();
+    expect(note.getAttribute('aria-label')).toBe('Internal note');
+    note.value = 'A note for the team only';
+    note.dispatchEvent(new Event('input'));
+    el.querySelectorAll<HTMLButtonElement>('.modes button')[1]!.click();
+    await fixture.whenStable();
+    expect(field()).not.toBe(note);
+    expect([field().getAttribute('aria-label'), field().value]).toEqual(['Reply to customer', '']);
+    expect(fixture.componentInstance.events).toEqual(['typed note: A note for the team only']);
+    fixture.componentInstance.sending.set(true);
+    await fixture.whenStable();
+    expect(
+      [...el.querySelectorAll<HTMLButtonElement>('.modes button')].map((b) => b.disabled),
+    ).toEqual([true, true]);
   });
 });

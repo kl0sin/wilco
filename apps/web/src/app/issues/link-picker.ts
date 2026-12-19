@@ -45,7 +45,7 @@ let pickers = 0;
 /** The picker at the foot of the links card (links design "The picker"; presentational, plan decision 23: the page's `LinkSearch` gives it `results` and `searching`). From the top: the wording as five pills of one radio group (`.wl-choice`: the chosen segment's look without the group's ring), the find field (focus is the caret alone, as the command panel's), the results as a listbox on the card's subgrid, the note line (the one live region) and the key hints. With nothing typed it lists the recent issues. A result is marked from what the page holds: dropped when its project is not in `projects`, else refused, after the linkable ones, as this issue, already linked, in an archived project or one the person only reads; while `projects` is null only the first two marks are known and the server checks the rest on Enter. */
 @Component({
   selector: 'app-link-picker',
-  // A press on an option, delegated: the options are not focusable (the field keeps focus through aria-activedescendant), so a press never takes focus from it.
+  // A press on an option or a wording, delegated: the options are not focusable (the field keeps focus through aria-activedescendant), so a press never takes focus from it.
   host: { '(mousedown)': 'press($event)', '(click)': 'press($event)' },
   imports: [Icon, IssueKey, KeyCap, StatusGlyph],
   template: `
@@ -440,10 +440,9 @@ export class LinkPicker {
       case 'Escape':
         event.preventDefault();
         event.stopPropagation();
+        // The field itself too, through `clear`: text typed but not yet drawn leaves the binding at "" (flow fix review I3).
         if (this.text()) {
-          this.text.set('');
-          this.held.set(false);
-          this.said.set(null);
+          this.clear();
           this.query.emit('');
         } else {
           this.dismiss.emit();
@@ -452,7 +451,20 @@ export class LinkPicker {
   }
 
   protected press(event: MouseEvent): void {
-    const at = (event.target as Element).closest<HTMLElement>('[data-option]')?.dataset['option'];
+    const target = event.target as Element;
+    // A wording pressed with the pointer: the caret stays in the field, so the key typed next is found (flow scan 2026-12-18). Its label would focus its radio; the radio's own click (the arrow keys', and the label's when no point is named) is left to the group.
+    const wording = target.tagName === 'INPUT' ? null : target.closest('.wording label');
+    if (wording) {
+      if (event.type === 'mousedown') event.preventDefault();
+      else if (event.detail > 0) {
+        event.preventDefault();
+        const choice = wording.querySelector('input')?.value as LinkAs | undefined;
+        if (choice) this.wording.set(choice);
+        this.focusField();
+      }
+      return;
+    }
+    const at = target.closest<HTMLElement>('[data-option]')?.dataset['option'];
     if (at === undefined) return;
     event.preventDefault();
     const option = this.options()[Number(at)];

@@ -275,6 +275,7 @@ export function workProjects(
     lastChangeAt: null,
     recentActors: [],
     role: 'Member' as const,
+    customerService: false,
   });
   return [
     base(0, 'IDEA', 'Ideas', 'ideas'),

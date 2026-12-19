@@ -71,9 +71,9 @@ export const longDay = (iso: string, locale = 'en-US'): string =>
     new Date(`${iso}T00:00:00Z`),
   );
 
-/** The time in the zone at that moment ("7:00 AM"). */
+/** The time in the zone at that moment ("07:00"), on the 24-hour clock every other time in the app is written in (design review minor 9). */
 export const timeIn = (zone: string, at: Date, locale = 'en-US'): string =>
-  format(zone, { hour: 'numeric', minute: '2-digit' }, locale).format(at);
+  format(zone, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, locale).format(at);
 
 export function zoneOption(zone: string, at: Date, locale = 'en-US'): ZoneOption {
   const parts = zone.split('/');

@@ -136,6 +136,7 @@ export class MentionDirectory {
         [source]="source()"
         [readOnly]="readOnly()"
         [attach]="!!filesTarget()"
+        [slim]="slim()"
         (link)="openLink($event)"
         (attachPressed)="picker.click()"
         (sourceToggled)="toggleSource()"
@@ -215,6 +216,10 @@ export class DescriptionEditor {
   readonly leadLine = input<string | null>(null);
   /** Where a file put in this text goes (attachments design): the description (in the New issue dialog too, kept unsent till the issue is created), a comment being written (any file but a picture as a row under it) or a comment's edit; null where the text takes no file. */
   readonly files = input<FileTarget | null>(null);
+  /** The @ picker: off in a reply to a customer (Customer Service design: a reply mentions nobody), where @ stays text. */
+  readonly mentions = input(true);
+  /** The toolbar's few tools (`DescriptionToolbar.slim`): the portal's. */
+  readonly slim = input(false);
   readonly changed = output<string>();
   /** Ctrl/⌘+Enter. */
   readonly commit = output();
@@ -476,7 +481,11 @@ export class DescriptionEditor {
               }),
           mentionPicking({
             // Without the readers (their read failed) the picker would name readers as people who cannot open the project: @ stays text.
-            allowed: () => !!this.issue?.project() && !!this.issue.people().length && !refused(),
+            allowed: () =>
+              this.mentions() &&
+              !!this.issue?.project() &&
+              !!this.issue.people().length &&
+              !refused(),
             naming: (query) => stillNaming(query, this.issue?.people() ?? []),
             show: (query, range, at) => {
               const before = this.picking();

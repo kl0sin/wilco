@@ -90,28 +90,31 @@
               <span i18n>Every open issue</span>
             }
           </div>
-          <nav actions class="wl-segmented scope" aria-label="Board scope" i18n-aria-label>
-            <a
-              appButton="ghost"
-              size="sm"
-              routerLink="."
-              [queryParams]="{ scope: 'sprint' }"
-              [queryParamsHandling]="'merge'"
-              [attr.aria-current]="board.scope === 'sprint' ? 'page' : null"
-              i18n
-              >Sprint</a
-            >
-            <a
-              appButton="ghost"
-              size="sm"
-              routerLink="."
-              [queryParams]="{ scope: 'open' }"
-              [queryParamsHandling]="'merge'"
-              [attr.aria-current]="board.scope === 'open' ? 'page' : null"
-              i18n
-              >All open</a
-            >
-          </nav>
+          <!-- The scope switch only where the project runs sprints: a kanban project has nothing to switch to (flow scan 2026-12-18). -->
+          @if (board.runsSprints) {
+            <nav actions class="wl-segmented scope" aria-label="Board scope" i18n-aria-label>
+              <a
+                appButton="ghost"
+                size="sm"
+                routerLink="."
+                [queryParams]="{ scope: 'sprint' }"
+                [queryParamsHandling]="'merge'"
+                [attr.aria-current]="board.scope === 'sprint' ? 'page' : null"
+                i18n
+                >Sprint</a
+              >
+              <a
+                appButton="ghost"
+                size="sm"
+                routerLink="."
+                [queryParams]="{ scope: 'open' }"
+                [queryParamsHandling]="'merge'"
+                [attr.aria-current]="board.scope === 'open' ? 'page' : null"
+                i18n
+                >All open</a
+              >
+            </nav>
+          }
           @if (project && canMove()) {
             <app-new-issue-button
               actions
@@ -363,8 +366,8 @@
         </div>
       } @else {
         <div class="body board" [class.wl-fade-in]="waited()" [class.wl-arrive]="arriving()">
-          <!-- The strip is the board's one scroller: the drag scrolls it near its edges. -->
-          <div class="strip" role="region" aria-label="Board columns" i18n-aria-label>
+          <!-- The strip is the board's one scroller: the drag scrolls it near its edges, and past its end over the folded Done rail (data-reach). -->
+          <div class="strip" data-reach role="region" aria-label="Board columns" i18n-aria-label>
             <div class="columns">
               @for (column of columns(); track column.status.id) {
                 <app-board-column

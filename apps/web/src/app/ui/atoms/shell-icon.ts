@@ -39,6 +39,7 @@ const SHELL_GRID = [
   'book',
   'expand',
   'tray',
+  'inbox',
   'idea',
   'for-you',
   'branch',

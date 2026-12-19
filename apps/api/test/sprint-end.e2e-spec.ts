@@ -65,6 +65,15 @@ describe('a sprint whose last day has passed', () => {
     expect(list.lastEnded).toEqual({ number: 1, name: 'Sprint 1', endDate: await day(-7) });
     expect(await sprintOf(open)).toBe(second.id);
     expect(await sprintOf(done)).toBe(first.id);
+    // The ended sprint by name, and the done issue still in it: its read names it as ended while its open sprint stays none (decision 24); the moved one reads its new sprint and no ended one (flow scan 2026-12-18).
+    expect(list.ended).toEqual([{ number: 1, name: 'Sprint 1' }]);
+    const read = async (issue: Issue) => {
+      const body = (await client(f.app, f.anna).get(`/issues/${issue.key}`).expect(200))
+        .body as Issue;
+      return [body.sprint, body.endedSprint];
+    };
+    expect(await read(done)).toEqual([null, { number: 1, name: 'Sprint 1' }]);
+    expect(await read(open)).toEqual([{ number: 2, name: 'Sprint 2' }, null]);
     const [row] = (await eventRows(open.id)).filter((event) => event.field_key === 'sprint');
     expect(row).toMatchObject({
       kind: 'field_changed',

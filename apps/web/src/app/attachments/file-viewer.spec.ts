@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { fakeClock } from '../ui/atoms/testing';
 import { AttachmentsStore } from './attachments.store';
-import { FileViewer } from './file-viewer';
+import { FileViewer, VIEWER_FILES } from './file-viewer';
 import { DSP_221_FILES, PAD_AFTER_FIX, PAD_OFF_CENTRE, ROTATION } from './testing';
 
 // jsdom has no modal dialogs: showModal and close set `open` as a browser does.
@@ -21,6 +21,7 @@ async function render() {
     providers: [
       provideRouter([]),
       AttachmentsStore,
+      { provide: VIEWER_FILES, useExisting: AttachmentsStore },
       { provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } },
     ],
   });

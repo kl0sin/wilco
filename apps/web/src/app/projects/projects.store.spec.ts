@@ -49,6 +49,24 @@ describe('ProjectsStore', () => {
     await store.ensure();
     expect(server.calls.length).toBe(1);
   });
+  it('says a project’s Customer Service switched in its settings at once, without a read (review I6)', async () => {
+    const server = fakeServer({ 'GET /projects': { status: 200, body: [FLT] } });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
+      ],
+    });
+    await TestBed.inject(SessionStore).load();
+    const store = TestBed.inject(ProjectsStore);
+    await store.load();
+    store.markService('FLT', true);
+    expect(store.projects()?.[0]?.customerService).toBe(true);
+    store.markService('FLT', false);
+    expect(store.projects()?.[0]?.customerService).toBe(false);
+    expect(server.calls.length).toBe(1);
+  });
   it('shows nobody the projects of the person who signed out', async () => {
     let me: Me | null = ANNA;
     vi.spyOn(globalThis, 'fetch').mockImplementation(

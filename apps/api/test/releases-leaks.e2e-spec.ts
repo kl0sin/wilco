@@ -167,7 +167,7 @@ describe('environment and release leaks', () => {
       codeIssueEnvironmentsSchema.parse(
         (await as(f.piotr).get(`/issues/${hidden.key}/environments`).expect(200)).body,
       ).release,
-    ).toEqual({ name: '1.0', state: 'open', next: false, target: null });
+    ).toEqual({ name: '1.0', state: 'open', next: false, target: null, byFact: false });
     await as(f.piotr).post('/projects/HRB/releases', { name: '9.0' }).expect(403);
     await as(f.piotr)
       .patch('/projects/HRB/releases/1.0', { version: 1, description: 'Mine' })

@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import type { EpicRef, PersonRef, ProjectDetail, Sprint } from '@wilco/contracts';
+import type { EpicRef, PersonRef, ProjectDetail, ProjectPerson, Sprint } from '@wilco/contracts';
 import { FilterPill } from '../ui/molecules/filter-pill';
 import { FilterBar, type FilterChange } from './filter-bar';
 import { NO_FILTERS, type Filters } from './filters';
@@ -25,6 +25,7 @@ const GONE = '019aa0c0-0000-7000-8000-000000000009';
       [me]="me"
       [withStatus]="withStatus()"
       [sprints]="sprints()"
+      [endedSprints]="endedSprints()"
       [withSprint]="withSprint()"
       [epics]="epics()"
       [epicsComplete]="epicsComplete()"
@@ -37,10 +38,11 @@ const GONE = '019aa0c0-0000-7000-8000-000000000009';
 })
 class Host {
   readonly filters = signal<Filters>(NO_FILTERS);
-  readonly people = signal<readonly PersonRef[] | null>(null);
+  readonly people = signal<readonly ProjectPerson[] | null>(null);
   readonly labels = signal<readonly string[] | null>(null);
   readonly withStatus = signal(true);
   readonly sprints = signal<readonly Sprint[] | null>(null);
+  readonly endedSprints = signal<readonly { number: number; name: string }[]>([]);
   readonly withSprint = signal(true);
   readonly epics = signal<readonly EpicRef[] | null>(null);
   readonly epicsComplete = signal(true);
@@ -264,6 +266,25 @@ describe('FilterBar', () => {
     expect(pills().at(-1)).toBe('Sprint: Depot floor');
   });
 
+  it('names an ended sprint the address keeps as ended, not as not found, and offers it only as chosen (flow scan 2026-12-18)', async () => {
+    const { pills, host, settle, open } = await render({ sprint: ['9'] });
+    host.sprints.set(SPRINTS);
+    host.endedSprints.set([{ number: 9, name: 'Yard week' }]);
+    await settle();
+    expect(pills().at(-1)).toBe('Sprint: Yard week · ended');
+    await open(/^Sprint/);
+    expect(radios().map((item) => item.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Backlog',
+      'Route stability · active',
+      'Depot floor',
+      'Yard week · ended',
+    ]);
+    // A number that is no sprint at all stays not found.
+    host.filters.set({ ...NO_FILTERS, sprint: ['8'] });
+    await settle();
+    expect(pills().at(-1)).toBe('Sprint: Sprint 8 (not found)');
+  });
+
   it('clears the sprint filter from its pill', async () => {
     const { el, host } = await render({ sprint: ['14'], type: ['Bug'] });
     el.querySelector<HTMLButtonElement>('button[aria-label="Clear the sprint filter"]')?.click();
@@ -445,6 +466,46 @@ describe('FilterBar', () => {
     expect(host.changes).toEqual([
       { filters: { ...NO_FILTERS, assignee: [PIOTR.id] }, push: true },
     ]);
+  });
+
+  // Flow fixes 2026-12-18, item 5: "Unassigned" chosen read as "Me" (the active ring beside the viewer's face), while the list showed issues nobody is assigned to.
+  it('shows "Unassigned" or the chosen person’s name in the group pill, beside the "Me" toggle as it is', async () => {
+    const { el, host, settle } = await render({ assignee: ['none'] });
+    host.people.set([ANNA, PIOTR]);
+    await settle();
+    const group = () => el.querySelector<HTMLElement>('[role="group"][aria-label="Assignee"]')!;
+    // The words a sighted person reads, one text at a time.
+    const seen = () => {
+      const texts: string[] = [];
+      const walk = document.createTreeWalker(group(), NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) texts.push(walk.currentNode.textContent?.trim() ?? '');
+      return texts.filter(Boolean).join(' ');
+    };
+    const pressed = () =>
+      [...group().querySelectorAll('button[aria-pressed]')].map((each) =>
+        each.getAttribute('aria-pressed'),
+      );
+    expect([seen(), pressed()]).toEqual(['Assignee: Unassigned Me', ['false']]);
+    host.filters.set({ ...NO_FILTERS, assignee: ['me', 'none'] });
+    await settle();
+    expect([seen(), pressed()]).toEqual(['Assignee: Unassigned Me', ['true']]);
+    host.filters.set({ ...NO_FILTERS, assignee: ['me'] });
+    await settle();
+    expect(seen()).toBe('Assignee Me');
+    // A chosen person is named beside their face, as "Me" is.
+    host.filters.set({ ...NO_FILTERS, assignee: [PIOTR.id] });
+    await settle();
+    expect([seen(), pressed()]).toEqual(['Assignee Me Piotr', ['false', 'true']]);
+  });
+
+  // Flow fixes 2026-12-18, item 6: a disabled person who still holds issues here is offered, said with a plain word.
+  it('offers a disabled person who still holds issues as "Ewa N. (disabled)"', async () => {
+    const { host, settle, open } = await render();
+    const ewa = { id: '019aa0c0-0000-7000-8000-0000000000e7', name: 'Ewa N.', image: null };
+    host.people.set([ANNA, PIOTR, { ...ewa, disabled: true }]);
+    await settle();
+    await open(/^Assignee/);
+    expect(itemTexts()).toEqual(['Me', 'Unassigned', 'Piotr', 'Ewa N. (disabled)']);
   });
 
   it('keeps the text field’s draft when its own filter comes back, and takes a new one from the address', async () => {

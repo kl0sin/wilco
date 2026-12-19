@@ -87,6 +87,14 @@ import {
   settleSprints,
   stillMay,
 } from './sprint-settle.js';
+import { afterEnteredDone } from '../service/request-hooks.js';
+import { issueRequest } from '../service/request-reads.js';
+
+// A customer's request and its mark, or null for both on a team issue.
+const requestOf = async (db: Kysely<DB>, access: Access, issueId: string) => {
+  const found = await issueRequest(db, access, issueId);
+  return { request: found?.request ?? null, customer: found?.mark ?? null };
+};
 import { applyTransition, moveRefusals, reachableFrom } from './transition-step.js';
 
 // Also the board's: one body for an issue that is missing, hidden or of another project.
@@ -148,6 +156,7 @@ export type IssueFilter = {
   resolvedFrom?: string | undefined; // MCP's resolvedSince, an ISO time: done at or after it
   resolvedBefore?: string | undefined; // an ISO time: done before it
   ids?: readonly string[] | undefined; // only these issues (the board's changes outside a view)
+  customer?: true | undefined; // customers' requests only (Customer Service design), done ones too
 };
 // `rank`: open issues first, each group by rank, in one project: the issue list's order, so a filter removes rows and never reorders them. `updated`: most recently changed first (MCP). Each has its own cursor shape, so a cursor of the other order is 400 `invalid_cursor`.
 export type IssueOrder = 'rank' | 'updated';
@@ -167,6 +176,23 @@ export function assigneeIds(access: Access, words: readonly string[]): (string |
 }
 
 // With PlanningService and the sprint settle (sprint-settle.ts), the writers of `issue` and `issue_event`: every command checks permission, applies the change and writes its history in one transaction. The trial import (issue-import.ts) writes imported issues inside the same path.
+// On a customer's request the title and description are the customer's (Customer Service design): the team links a new issue for its own work.
+export const requestTextLocked = () =>
+  apiError(
+    409,
+    'request_text_locked',
+    "The customer wrote this request's title and description: they cannot be changed. Link a new issue for the team's own work.",
+  );
+
+// Whether the issue is a customer's request.
+export const isRequest = (db: Kysely<DB>, issueId: string): Promise<boolean> =>
+  db
+    .selectFrom('service_request')
+    .select('issue_id')
+    .where('issue_id', '=', issueId)
+    .executeTakeFirst()
+    .then((found) => found !== undefined);
+
 @Injectable()
 export class IssueService {
   constructor(
@@ -450,6 +476,13 @@ export class IssueService {
 
         const differs = <T>(sent: T | undefined, stored: T): sent is T =>
           sent !== undefined && sent !== stored;
+        // A customer's request keeps the words they wrote (Customer Service design, "What the customer sent is the issue's"): its title and description are refused when they would change, so a stored value sent back is never refused.
+        if (
+          (differs(input.title, current.title) ||
+            differs(input.description, current.description)) &&
+          (await isRequest(trx, current.id))
+        )
+          throw requestTextLocked();
         const labels = input.labels === undefined ? undefined : [...new Set(input.labels)];
         const labelsDiffer =
           labels !== undefined &&
@@ -673,7 +706,7 @@ export class IssueService {
         : from.category === 'done'
           ? sql`i.resolved_at`
           : sql`now()`;
-    const { rows } = await sql<{ moved: number }>`
+    const { rows } = await sql<{ id: string }>`
       with old as (
         select id, resolution from issue
         where project_id = ${projectId} and status_id = ${from.id} and deleted_at is null
@@ -693,9 +726,15 @@ export class IssueService {
         where row.n = 1 or moved.old_resolution is distinct from moved.new_resolution
         order by moved.id, row.n
       )
-      select count(*)::int as moved from moved
+      select id from moved
     `.execute(trx);
-    return rows[0]?.moved ?? 0;
+    // The requests among them that entered done are solved (Customer Service design, "Email").
+    if (to.category === 'done' && from.category !== 'done')
+      await afterEnteredDone(
+        trx,
+        rows.map((row) => row.id),
+      );
+    return rows.length;
   }
 
   // Moves the issue to a status the workflow reaches from its current one, with the resolution that status asks for, when `version` is still the stored one.
@@ -1077,7 +1116,7 @@ export class IssueService {
       order === 'updated' && cursor !== undefined ? decodeSearchCursor(cursor) : undefined;
     const { projectKey, statuses, category, assignees, types, priorities, labels } = filter;
     const { parentKey, epics, updatedSince, text, sprint, open, resolvedSince, ids } = filter;
-    const { textEverywhere, resolvedFrom, resolvedBefore } = filter;
+    const { textEverywhere, resolvedFrom, resolvedBefore, customer } = filter;
     if (order === 'rank' && projectKey === undefined)
       throw new Error('The rank order is per project.');
     if (sprint !== undefined && projectKey === undefined)
@@ -1118,6 +1157,7 @@ export class IssueService {
         query.where('issue.project_id', '=', project?.id ?? ''),
       )
       .$if(ids !== undefined, (query) => query.where(sql<SqlBool>`issue.id = any(${ids}::uuid[])`))
+      .$if(customer === true, (query) => query.where('issue.customer_company_id', 'is not', null))
       .$if(statuses !== undefined, (query) =>
         query.where(
           sql<SqlBool>`lower(status.name) in (select lower(v) from unnest(${statuses}::text[]) as v)`,
@@ -1355,8 +1395,8 @@ export class IssueService {
       .selectFrom('issue_event')
       .select(['request_id', time.as('time'), sql<string>`max(id)::text`.as('last_id')])
       .where('issue_id', '=', issueId)
-      // Changes only: comments are the stream's (GET /issues/:key/activity), and this answer's contract has no comment kind.
-      .where('kind', 'not in', ['commented', 'comment_edited', 'comment_deleted'])
+      // Changes only: comments are the stream's (GET /issues/:key/activity), and this answer's contract has no comment kind. A request's late notice is For you's, never a change.
+      .where('kind', 'not in', ['commented', 'comment_edited', 'comment_deleted', 'request_late'])
       // A link event only when the reader may see its other end, filtered here so pages stay full.
       .where(visibleLinkEvent(db, access, 'issue_event'))
       .where(visibleAttachmentEvent('issue_event'))
@@ -1665,7 +1705,8 @@ export class IssueService {
       .innerJoin('status', 'status.id', 'issue.status_id')
       .innerJoin('user as reporter', 'reporter.id', 'issue.reporter_id')
       .leftJoin('user as assignee', 'assignee.id', 'issue.assignee_id')
-      .leftJoin('sprint', (join) => join.onRef('sprint.id', '=', 'issue.sprint_id').on(openSprint))
+      // Any sprint it points at: the open one is its `sprint`, an ended one its `endedSprint` (decision 24; flow scan 2026-12-18).
+      .leftJoin('sprint', 'sprint.id', 'issue.sprint_id')
       .select([
         'issue.id',
         'issue.project_id',
@@ -1702,6 +1743,7 @@ export class IssueService {
         'assignee.image as assignee_image',
         'sprint.number as sprint_number',
         'sprint.name as sprint_name',
+        openSprint.as('sprint_open'),
       ])
       .$if(deleted, (query) =>
         query
@@ -1794,7 +1836,11 @@ export class IssueService {
             ? ((await childCounts(db, row.project_id, [row.id])).get(row.id) ?? NO_CHILDREN)
             : null,
         sprint:
-          row.sprint_number === null || row.sprint_name === null
+          row.sprint_number === null || row.sprint_name === null || !row.sprint_open
+            ? null
+            : { number: row.sprint_number, name: row.sprint_name },
+        endedSprint:
+          row.sprint_number === null || row.sprint_name === null || row.sprint_open
             ? null
             : { number: row.sprint_number, name: row.sprint_name },
         version: row.version,
@@ -1811,6 +1857,7 @@ export class IssueService {
         customValues,
         projectKind: row.project_kind as ProjectKind,
         delivers: await deliversFor(db, access, row.id),
+        ...(await requestOf(db, access, row.id)),
       },
       ...(deleted &&
       row.deleted_at &&
@@ -1952,7 +1999,7 @@ export function activityPageQuery(
     from issue_event e
     left join issue_comment c on c.id = e.comment_id
     where e.issue_id = ${issueId}::uuid
-      and e.kind not in ('comment_edited', 'comment_deleted')
+      and e.kind not in ('comment_edited', 'comment_deleted', 'request_late')
       and ${visibleLinkEvent(db, access, 'e')}
       and ${visibleAttachmentEvent('e')}
       ${shown}

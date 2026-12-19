@@ -8,6 +8,7 @@ import {
   transitionSchema,
 } from './projects.js';
 import { personRefSchema } from './access.js';
+import { issueRequestSchema, requestMarkSchema } from './requests.js';
 import { lowerMentionIds } from './mentions.js';
 
 // A project key, a dash and a number without leading zeros.
@@ -17,7 +18,16 @@ export const prioritySchema = z.enum(['highest', 'high', 'medium', 'low', 'lowes
 export type Priority = z.infer<typeof prioritySchema>;
 export const sizeSchema = z.enum(['XS', 'S', 'M', 'L', 'XL']);
 export type Size = z.infer<typeof sizeSchema>;
-export const viaSchema = z.enum(['web', 'api', 'mcp', 'email', 'form', 'automation', 'import']);
+export const viaSchema = z.enum([
+  'web',
+  'api',
+  'mcp',
+  'email',
+  'form',
+  'automation',
+  'import',
+  'portal',
+]);
 export type Via = z.infer<typeof viaSchema>;
 
 // Ids in a body are compared with the lower-case ids the database answers.
@@ -120,6 +130,8 @@ export const issueSchema = z.object({
   children: z.nullable(childCountsSchema), // an epic's counts; null for a standard issue
   // Optional only while the web's fixtures are older than this field; the API always sends it (decision 24).
   sprint: z.optional(z.nullable(sprintRefSchema)),
+  // The ended sprint the issue still points at, null otherwise: a done issue stays in the sprint it was finished in (P2A decision 38), and its Details name it with "· ended" (flow scan 2026-12-18); an open one there is in the backlog (decision 18). `sprint` keeps meaning the open sprint. Optional as `sprint` is: the API always sends it.
+  endedSprint: z.optional(z.nullable(sprintRefSchema)),
   version: z.int(),
   createdVia: viaSchema,
   createdAt: z.iso.datetime(),
@@ -130,6 +142,10 @@ export const issueSchema = z.object({
   projectKind: projectKindSchema, // so the issue page knows an idea without another read (Ideas design, "Changed contracts")
   // The idea this issue's own counting delivers link builds (Ideas design, "The delivers link", rule 4); null on a child of an attached epic, and for a reader who may not read the board.
   delivers: z.nullable(z.object({ key: z.string().check(z.regex(ISSUE_KEY)), title: z.string() })),
+  // A customer's request (Customer Service design): what they sent and its times; null on a team issue. Optional while the web's fixtures are older; the API always sends it.
+  request: z.optional(z.nullable(issueRequestSchema)),
+  // The request's mark, as list rows carry it; null on a team issue.
+  customer: z.optional(z.nullable(requestMarkSchema)),
 });
 export type Issue = z.infer<typeof issueSchema>;
 
@@ -147,6 +163,7 @@ export const issueListItemSchema = z.pick(issueSchema, {
   parent: true,
   sprint: true, // the open sprint the row is in, null in the backlog
   epicColor: true, // so an epic's own row draws its own tag
+  customer: true, // a request's mark: the list, the board's cards and the backlog's rows
 });
 export type IssueListItem = z.infer<typeof issueListItemSchema>;
 

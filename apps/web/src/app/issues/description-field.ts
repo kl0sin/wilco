@@ -18,7 +18,7 @@ import {
   type OutputRef,
   type Type,
 } from '@angular/core';
-import type { FileTarget } from '../attachments/attachments.store';
+import type { FileTarget } from '../attachments/file-target';
 import { linkProse } from '../ui/atoms/prose-styles';
 import { restoreEndings, toLF } from './line-endings';
 
@@ -178,6 +178,10 @@ export class DescriptionField {
   readonly leadLine = input<string | null>(null);
   /** Where a file pasted, dropped or attached in the text goes; null where the text takes none. */
   readonly files = input<FileTarget | null>(null);
+  /** The @ picker (`DescriptionEditor.mentions`). */
+  readonly mentions = input(true);
+  /** The toolbar's few tools (`DescriptionEditor.slim`): the portal's. */
+  readonly slim = input(false);
   /** Ctrl/⌘+Enter in the text. */
   readonly commit = output();
   /** Escape in the text (the link popover takes its own Escape first). */
@@ -257,6 +261,8 @@ export class DescriptionField {
         editor.setInput('locked', this.locked());
         editor.setInput('leadLine', this.leadLine());
         editor.setInput('files', this.files());
+        editor.setInput('mentions', this.mentions());
+        editor.setInput('slim', this.slim());
       },
       { injector: this.injector },
     );
