@@ -1,4 +1,6 @@
-// Admin: projects, roles, settings, people and the organisation. Saved changes are made only in a project of the guide's own, Yard checks (YRD, private, made by Anna K. with Ewa N. as a Member and Olek B. as a Viewer, each only if missing), and one invitation of an invented address (only if missing); Dispatch, Depot floor and the Ideas board are only read, and dialogs are shot and closed unsaved. The stack has no GitHub: the connected screens (Rules, the connection's health) are GitHub's answers routed in the browser, as e2e/flows/org-settings.spec.ts does, so nothing is connected and Organisation › GitHub stays unconnected for the next run.
+// Admin: projects, roles, settings, people and the organisation. Saved changes are made only in a project of the guide's own, Yard checks (YRD, private, made by Anna K. with Ewa N. as a Member and Olek B. as a Viewer, each only if missing), one invitation of an invented address (only if missing) and Dispatch's Customer Service (requests.mjs, only if missing); Dispatch, Depot floor and the Ideas board are otherwise only read, and dialogs are shot and closed unsaved. The stack has no GitHub: the connected screens (Rules, the connection's health) are GitHub's answers routed in the browser, as e2e/flows/org-settings.spec.ts does, so nothing is connected and Organisation › GitHub stays unconnected for the next run.
+import { requests, routePace } from './requests.mjs';
+
 const INVITED = 'kasia.m@example.org';
 const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
 /** One webhook delivery as GitHub reports it (invented ids; the GitHub organisation dispatch-team and its App wilco-dispatch). */
@@ -282,6 +284,38 @@ export default async function ({ BASE, as, open, area, mark, unmark, settle }) {
   await page.waitForTimeout(300);
   await area(page, 'archive-ask', [ask], 12, { alone: true });
   await page.keyboard.press('Escape');
+
+  // Run Customer Service: Dispatch's settings, then the portal as Northwind Logistics' people see it (View as customer), read only.
+  const companies = await requests({ BASE, as });
+  // A window tall enough for both of the tab's columns.
+  const service = await open('anna', { width: 1440, height: 2400 });
+  await routePace(service);
+  await service.goto('/projects/DSP/settings/service');
+  await settle(service);
+  await service.getByRole('heading', { name: 'Companies with access' }).waitFor();
+  // The portal's address as the guide writes it, not the test stack's.
+  await service
+    .locator('app-service-section .portal .mono')
+    .evaluate((address) => (address.textContent = 'https://wilco.example.com/support'));
+  await area(service, 'service-settings', [
+    service.getByRole('heading', { level: 1 }),
+    service.locator('app-service-section'),
+  ]);
+  await service.goto(`/support?preview=${companies['Northwind Logistics'].id}`);
+  await settle(service);
+  const viewing = service.getByRole('region', { name: 'Viewing as a customer' });
+  await viewing.waitFor();
+  await service.getByText('Route export leaves out the last stop').first().waitFor();
+  await area(
+    service,
+    'service-preview',
+    [viewing, service.locator('app-portal-dashboard-page')],
+    0,
+    {
+      bottom: 16,
+    },
+  );
+  await service.context().close();
 
   await page.context().close();
 }

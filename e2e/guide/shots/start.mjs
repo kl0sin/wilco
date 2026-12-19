@@ -1,11 +1,13 @@
-// Start: the shell with its parts marked, the phone's top line and menu, the account menu, For you, the follow line and the command menu. Nothing is changed.
+// Start: the shell with its parts marked, the phone's top line and menu, the account menu, For you, the follow line and the command menu. Nothing is changed but Dispatch's Customer Service (requests.mjs, only if missing), so the sidebar and the command menu show Customer requests.
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { requests } from './requests.mjs';
 
 const shot = (name) =>
   join(dirname(fileURLToPath(import.meta.url)), `../../../docs/guide/images/${name}.png`);
 
-export default async function ({ open, area, mark, settle }) {
+export default async function ({ BASE, as, open, area, mark, settle }) {
+  await requests({ BASE, as });
   const page = await open('piotr', { width: 1440, height: 800 });
   await page.goto('/projects/DSP/issues');
   await settle(page);
