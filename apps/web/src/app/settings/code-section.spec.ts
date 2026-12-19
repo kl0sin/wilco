@@ -346,6 +346,38 @@ describe('CodeSettingsSection', () => {
       );
     });
 
+    it('names the Owners first, then the Admins, never a disabled one', async () => {
+      const row = PEOPLE_FOR_MEMBERS[0]!;
+      const person = (
+        n: number,
+        name: string,
+        role: 'Owner' | 'Admin' | 'Member',
+        disabled = false,
+      ) => ({
+        ...row,
+        id: `b0b0b0b0-0000-4000-8000-0000000000${n}`,
+        name,
+        organisationRole: role,
+        disabledAt: disabled ? '2026-11-12T10:00:00.000Z' : null,
+      });
+      const { words } = await render(CODE_PROJECT_NONE, {
+        me: PIOTR,
+        settings: settingsAs('Member'),
+        more: {
+          'GET /users': ok([
+            person(10, 'Ewa N.', 'Owner', true),
+            person(11, 'Ada B.', 'Admin'),
+            person(12, 'Piotr', 'Member'),
+            person(13, 'Tom R.', 'Owner'),
+            person(14, 'Olek B.', 'Admin', true),
+          ]),
+        },
+      });
+      expect(words(1)).toBe(
+        'Not connected. Tom R. or Ada B. connects it. wilco never writes to GitHub.',
+      );
+    });
+
     it('names at most two, then “another organisation Admin”; with nobody read, “an organisation Owner or Admin”', async () => {
       const many = [
         ...PEOPLE_FOR_MEMBERS,
@@ -459,6 +491,48 @@ describe('CodeSettingsSection', () => {
       vi.restoreAllMocks();
       const env = await render({ ...BARE, environments: CODE_PROJECT.environments });
       expect(env.el.querySelector('.steps')).toBeNull();
+      env.el.remove();
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+      // Ticks GitHub no longer lets wilco read (a repository taken from the app): the page as built, the project's ticks are only hidden.
+      const hidden = await render({ ...BARE, hiddenTicks: true });
+      expect(hidden.el.querySelector('.steps')).toBeNull();
+      expect(hidden.text(hidden.el.querySelector('.card > .quiet'))).toBe(
+        'None yet. Tick the ones Fleet works in.',
+      );
+    });
+
+    it('a project set up with ticks only whose installation is lost: the page as built with the owner’s sentence, for everyone', async () => {
+      const lost = { ...CODE_PROJECT_CREATED, hiddenTicks: true };
+      const owner = await render(lost);
+      expect(owner.el.querySelector('.steps')).toBeNull();
+      expect(owner.text(owner.el.querySelector('.lead.not-connected'))).toBe(
+        'GitHub no longer lets wilco read dispatch-team. Nothing is heard until the app is installed again. Organisation › GitHub',
+      );
+      owner.el.remove();
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+      const member = await render(lost, { me: PIOTR, settings: settingsAs('Member') });
+      expect(member.el.querySelector('.steps')).toBeNull();
+      expect(member.text(member.el.querySelector('.lead.not-connected'))).toBe(
+        'GitHub no longer lets wilco read dispatch-team. Nothing is heard until the app is installed again.',
+      );
+    });
+
+    it('unticking every repository of a project with nothing else set up: the Save brings the steps back, with the focus on step 2’s title', async () => {
+      const { el, fixture, text } = await render(
+        { ...CODE_PROJECT, environments: [] },
+        { more: { 'PUT /projects/FLT/code/repositories': ok({ ...BARE, version: 8 }) } },
+      );
+      expect(el.querySelector('.steps')).toBeNull();
+      for (const box of el.querySelectorAll<HTMLInputElement>('.repos input')) box.click();
+      await fixture.whenStable();
+      [...el.querySelectorAll<HTMLButtonElement>('app-save-bar button')]
+        .find((b) => text(b) === 'Save')!
+        .click();
+      await fixture.whenStable();
+      expect(el.querySelector('.steps')).not.toBeNull();
+      expect(document.activeElement).toBe(el.querySelector('#settings-code-step-2'));
     });
 
     it('opened by Organisation › GitHub’s Next, the focus goes to step 2’s title; on the page as built, to the GitHub heading', async () => {

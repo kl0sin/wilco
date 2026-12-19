@@ -235,6 +235,7 @@ export const CODE_PROJECT: CodeProject = {
   },
   repositories: REPOSITORIES,
   branchPrefix: 'feature/',
+  hiddenTicks: false,
   environments: [
     {
       id: 'e0e0e0e0-0000-4000-8000-000000000001',
@@ -263,6 +264,7 @@ export const CODE_PROJECT_NONE: CodeProject = {
   },
   repositories: [],
   branchPrefix: 'feature/',
+  hiddenTicks: false,
   environments: [],
 };
 

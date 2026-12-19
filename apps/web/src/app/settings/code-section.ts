@@ -243,12 +243,14 @@ export class CodeSettingsSection implements HasDraft {
   protected readonly ticks = computed(
     () => this.code.project(this.key())?.repositories.some((repo) => repo.used) ?? false,
   );
-  /** The installation was lost: the App is there, not installed, and the project had set things up (its environments or rules are left). */
+  /** The installation was lost: the App is there, not installed, and the project had set things up (its ticks, hidden while GitHub does not let wilco read them, its environments or its rules). */
   protected readonly lost = computed(() => {
     const code = this.code.project(this.key());
     return (
       code?.connection.state === 'created' &&
-      (code.environments.length > 0 || (this.code.rules(this.key())?.rules.length ?? 0) > 0)
+      (code.hiddenTicks ||
+        code.environments.length > 0 ||
+        (this.code.rules(this.key())?.rules.length ?? 0) > 0)
     );
   });
   /** The Save that ended the steps, while GitHub is heard (suspended, nothing is): the save bar says what now happens. */
@@ -362,7 +364,7 @@ export class CodeSettingsSection implements HasDraft {
     if (key === this.key()) this.fresh.set(key);
   }
 
-  /** Nothing set up: a live project with no ticked repository, no environment and no rule. A rules read that failed is not nothing: the page says it could not read them. */
+  /** Nothing set up: a live project with no ticked repository (shown or hidden), no environment and no rule. A rules read that failed is not nothing: the page says it could not read them. */
   private bare(key: string): boolean {
     const code = this.code.project(key);
     const rules = this.code.rules(key);
@@ -371,6 +373,7 @@ export class CodeSettingsSection implements HasDraft {
       !!rules &&
       !this.store.project()?.archivedAt &&
       !code.repositories.some((repo) => repo.used) &&
+      !code.hiddenTicks &&
       !code.environments.length &&
       !rules.rules.length
     );
@@ -469,7 +472,15 @@ export class CodeSettingsSection implements HasDraft {
       this.draft.set(null);
       this.saved.set(true);
       this.firstSave.set(fromSteps && this.code.project(key)?.connection.state === 'installed');
-      afterNextRender(() => slide(this.host, stood), { injector: this.injector });
+      // Every tick taken away on a project with nothing else: the steps come back, and the focus goes where they start again.
+      const backToSteps = !fromSteps && this.steps();
+      afterNextRender(
+        () => {
+          slide(this.host, stood);
+          if (backToSteps) this.host.querySelector<HTMLElement>('#settings-code-step-2')?.focus();
+        },
+        { injector: this.injector },
+      );
       void this.store.load(key);
       return;
     }
