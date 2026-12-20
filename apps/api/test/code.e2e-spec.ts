@@ -472,6 +472,100 @@ describe('code linked to issues', () => {
       }
     });
 
+    it('does not call a branch that took main after its merge "not in main yet", and reads the merges into its own base', async () => {
+      // Merged, then main brought in: main's commit (pushed before elsewhere) and the merge of main.
+      const synced = await issue('Sort the depot list by name');
+      const branch = `feature/${synced.key.toLowerCase()}-sort`;
+      await send(
+        'push',
+        pushEvent(
+          DISPATCH_WEB,
+          branch,
+          [{ message: 'Sort the depot list', at: '2026-12-18T09:00:00Z' }],
+          { created: true, pushedAt: '2026-12-18T09:05:00Z' },
+        ),
+      ).expect(200);
+      await send(
+        'pull_request',
+        pullRequestEvent(
+          DISPATCH_WEB,
+          {
+            number: 262,
+            title: 'Sort the depot list',
+            head: branch,
+            merged: { at: '2026-12-18T12:00:00Z', by: 'piotr', sha: sha('merge:262') },
+          },
+          'closed',
+        ),
+      ).expect(200);
+      await send(
+        'push',
+        pushEvent(
+          DISPATCH_WEB,
+          branch,
+          [
+            { message: 'Tidy the stop list', at: '2026-12-18T15:00:00Z', distinct: false },
+            { message: `Merge branch 'main' into ${branch}`, at: '2026-12-19T09:00:00Z' },
+          ],
+          { pushedAt: '2026-12-19T09:00:30Z' },
+        ),
+      ).expect(200);
+      expect((await code(synced.key)).branches).toEqual([
+        expect.objectContaining({
+          name: branch,
+          pullRequest: { number: 262, state: 'merged', base: 'main' },
+          pushedSinceMerge: false,
+        }),
+      ]);
+
+      // Merged into a release branch, pushed, and only then its older pull request into main merged: the release branch has not taken that push.
+      const release = await issue('Print the depot labels');
+      const labels = `feature/${release.key.toLowerCase()}-labels`;
+      await send(
+        'push',
+        pushEvent(
+          DISPATCH_WEB,
+          labels,
+          [{ message: 'Print the labels', at: '2026-12-18T09:00:00Z' }],
+          { created: true, pushedAt: '2026-12-18T09:05:00Z' },
+        ),
+      ).expect(200);
+      const into = (number: number, base: string, openedAt: string, at: string) =>
+        send(
+          'pull_request',
+          pullRequestEvent(
+            DISPATCH_WEB,
+            {
+              number,
+              title: 'Print the labels',
+              head: labels,
+              base,
+              openedAt,
+              merged: { at, by: 'piotr', sha: sha(`merge:${number}`) },
+            },
+            'closed',
+          ),
+        ).expect(200);
+      await into(265, 'release/1.2', '2026-12-18T10:00:00Z', '2026-12-18T11:00:00Z');
+      await send(
+        'push',
+        pushEvent(
+          DISPATCH_WEB,
+          labels,
+          [{ message: 'Print the labels in landscape', at: '2026-12-18T13:00:00Z' }],
+          { pushedAt: '2026-12-18T13:05:00Z' },
+        ),
+      ).expect(200);
+      await into(264, 'main', '2026-12-18T09:30:00Z', '2026-12-18T16:00:00Z');
+      expect((await code(release.key)).branches).toEqual([
+        expect.objectContaining({
+          name: labels,
+          pullRequest: { number: 265, state: 'merged', base: 'release/1.2' },
+          pushedSinceMerge: true,
+        }),
+      ]);
+    });
+
     it('lists a rebase-merged commit of a branch without the key once, under that branch', async () => {
       const item = await issue('Depot list sorts by name');
       const maja = { name: 'Maja W.', username: 'maja-w' };
