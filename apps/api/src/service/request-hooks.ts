@@ -88,9 +88,6 @@ async function send(
 const minutes = (request: Live) =>
   workingMinutesBetween(request.created_at, request.now, request.clock);
 
-// A picture in a reply reaches the mail as its alt text; the rest is the Markdown as written.
-const mailText = (body: string) => body.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1');
-
 // The team replied to the customer: the request no longer waits, its first reply counted once in the request's own clock, and the people of the company on it told, with the reply.
 export async function afterTeamReply(
   trx: Kysely<DB>,
@@ -114,7 +111,8 @@ export async function afterTeamReply(
       number: request.number,
       title: request.title,
       by: reply.by,
-      reply: mailText(reply.body),
+      // The Markdown as written: the mail draws it, a picture as its words (`mail-markdown.ts`).
+      reply: reply.body,
       link,
     }),
   );

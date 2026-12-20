@@ -54,6 +54,38 @@ describe('mail texts', () => {
     ]);
   });
 
+  it("draws a reply's Markdown in the HTML, as the portal does, and reads it as plain words in the text (role scan 2026-12-20)", () => {
+    const mail = repliedMail({
+      org: ORG,
+      number: 10,
+      title: 'Driver app shows the wrong depot',
+      by: 'Tom R.',
+      reply: [
+        'We moved the **home depot** of vans. Pull down on *Today*, then check `van_depot`.',
+        '1. Open the app\n2. Tap Today',
+        'See [the status page](https://status.saltmarsh.example) or mail help@saltmarsh.example. \\[support\\] Thanks &amp; bye.',
+        '![the new header](/api/v1/attachments/019aa0c0-0000-7000-8000-000000000001)',
+      ].join('\n\n'),
+      link: 'http://localhost:3000/support/requests/10',
+    });
+    expect(mail.text.split('\n\n').slice(1, 5)).toEqual([
+      'We moved the home depot of vans. Pull down on Today, then check van_depot.',
+      '1. Open the app\n2. Tap Today',
+      'See the status page (https://status.saltmarsh.example) or mail help@saltmarsh.example. [support] Thanks & bye.',
+      'the new header',
+    ]);
+    expect(mail.html).toContain('<strong>home depot</strong>');
+    expect(mail.html).toContain('<em>Today</em>');
+    expect(mail.html).toContain('<code>van_depot</code>');
+    expect(mail.html).toMatch(/<ol>\s*<li>Open the app<\/li>\s*<li>Tap Today<\/li>\s*<\/ol>/);
+    expect(mail.html).toContain(
+      '<a href="https://status.saltmarsh.example">the status page</a> or mail <a href="mailto:help@saltmarsh.example">help@saltmarsh.example</a>.',
+    );
+    expect(mail.html).toContain('[support] Thanks &amp; bye.');
+    expect(mail.html).toContain('the new header');
+    expect(mail.html).not.toMatch(/\*\*|pre-wrap|\/api\/v1\/attachments/);
+  });
+
   it('words a solve, or a close, naming nobody', () => {
     const solved = solvedMail({
       org: ORG,
@@ -97,5 +129,34 @@ describe('mail texts', () => {
       solvedMail({ org: ORG, number: 1, title: 't', closed: false, link: LINK }),
     ])
       expect(each.html).not.toContain('<img');
+  });
+
+  it("keeps a reply's Markdown closed in the HTML: raw HTML as text, links only to web and mail addresses, no picture", () => {
+    const mail = repliedMail({
+      org: ORG,
+      number: 1,
+      title: 't',
+      by: 'Piotr',
+      reply: [
+        '[click](javascript:alert(1)) and [ours](/api/v1/attachments/x)',
+        '![remote](https://evil.example/p.png)',
+        '[quoted](https://ok.example "a\\" onmouseover=\\"alert(1)")',
+        '- <script>alert(1)</script>\n- <b>raw</b>',
+        '<div onclick="x">block</div>',
+        '- [ ] check the seal',
+      ].join('\n\n'),
+      link: LINK,
+    });
+    expect(mail.html).not.toMatch(
+      /<img|<script|<b>|<div|<input|javascript:|onmouseover="|onclick="|evil\.example/,
+    );
+    expect(mail.html).toContain('<li>[ ] check the seal</li>');
+    expect(mail.html).toContain('click and ours');
+    expect(mail.html).toContain('remote');
+    expect(mail.html).toContain('<a href="https://ok.example">quoted</a>');
+    expect(mail.html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(mail.html).toContain('&lt;b&gt;raw&lt;/b&gt;');
+    expect(mail.text).toContain('- <script>alert(1)</script>\n- <b>raw</b>');
+    expect(mail.text).toContain('- [ ] check the seal');
   });
 });
