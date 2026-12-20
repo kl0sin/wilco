@@ -153,4 +153,19 @@ describe('PortalStore', () => {
       ['d.png'],
     ]);
   });
+  it('says a file refused by its bytes is a kind the portal does not take, with no Try again: sending it again would be refused again (role scan review 2026-12-20)', async () => {
+    const { store } = setup({});
+    const tick = () => new Promise((done) => setTimeout(done));
+    store.upload(14, [new File(['plain words'], 'route-map.png')]);
+    await tick();
+    FakeXhr.made[0]!.answer(415, {
+      statusCode: 415,
+      code: 'kind_not_allowed',
+      message: 'This kind is not allowed.',
+    });
+    await tick();
+    expect(store.uploads().map(({ state, reason, again }) => [state, reason, again])).toEqual([
+      ['failed', 'This kind is not allowed.', false],
+    ]);
+  });
 });

@@ -174,12 +174,15 @@ export class PortalStore {
             this.filesSent.update((n) => n + 1);
             continue;
           }
+          // A kind refused by its bytes (a name the form let through) is refused again on every try: the form's words, no Try again.
           const [reason, again] =
             answer.status === 413
               ? [$localize`Too large to send.`, false]
-              : answer.error.code === 'request_solved'
-                ? [$localize`Not sent: the request is finished.`, false]
-                : [$localize`Could not be sent.`, true];
+              : answer.status === 415
+                ? [$localize`This kind is not allowed.`, false]
+                : answer.error.code === 'request_solved'
+                  ? [$localize`Not sent: the request is finished.`, false]
+                  : [$localize`Could not be sent.`, true];
           this.change(next.key, { state: 'failed', reason, again });
         }
       } finally {
