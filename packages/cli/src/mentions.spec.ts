@@ -63,6 +63,17 @@ describe('resolveMentions', () => {
     expect(find).not.toHaveBeenCalled();
   });
 
+  it('reads a name before ’s or a hyphen, and an @ in emphasis or quotes', async () => {
+    const { body, unresolved } = await resolveMentions(
+      '@Piotr’s branch, @piotr\'s too, **@Tom R.** and "@Piotr"',
+      finder(),
+    );
+    expect(body).toBe(
+      `${link(PIOTR)}’s branch, ${link(PIOTR)}'s too, **${link(TOM)}** and "${link(PIOTR)}"`,
+    );
+    expect(unresolved).toEqual([]);
+  });
+
   it('escapes brackets in the name it writes', async () => {
     const { body } = await resolveMentions('Ask @Ewa [ops] first', finder());
     expect(body).toBe(`Ask ${link(ODD, 'Ewa \\[ops\\]')} first`);

@@ -10,7 +10,7 @@ export type Unresolved = { said: string; people: Person[] };
 const MENTION = /\[@(?:[^\\[\]\n]|\\[\\[\]])+\]\(mention:user\/[0-9a-fA-F-]{36}\)/g;
 const SPAN = /(`+)[\s\S]*?\1/g;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
-const AT = /(?<=^|[\s(])@(?=[\p{L}\p{N}])/gu;
+const AT = /(?<=^|[\s(*_"“‘'])@(?=[\p{L}\p{N}])/gu;
 const EMAIL = /^[^\s@()<>[\]]+@[^\s@()<>[\]]+\.[A-Za-z]{2,}/;
 const WORD = /^[\p{L}\p{N}][\p{L}\p{N}'’-]*/u;
 const LETTER = /[\p{L}\p{N}]/u;
@@ -56,15 +56,19 @@ export async function resolveMentions(
     const rest = text.slice(index + 1);
     const email = EMAIL.exec(rest)?.[0];
     const word = email ?? WORD.exec(rest)![0];
-    const found = await lookup(word);
     // An email answers its person; a name, every name the words start with, then the longest.
-    const fits = email
-      ? found
-      : found.filter(
-          ({ name }) =>
-            rest.slice(0, name.length).toLowerCase() === name.toLowerCase() &&
-            !LETTER.test(rest.charAt(name.length)),
-        );
+    const fitting = async (query: string) =>
+      email
+        ? lookup(query)
+        : (await lookup(query)).filter(
+            ({ name }) =>
+              rest.slice(0, name.length).toLowerCase() === name.toLowerCase() &&
+              !LETTER.test(rest.charAt(name.length)),
+          );
+    let fits = await fitting(word);
+    // "@Piotr’s" or "@Jan-": the name before the apostrophe or hyphen, when the whole word is no one's (O'Brien is asked whole first).
+    const before = word.split(/['’-]/)[0]!;
+    if (!email && fits.length === 0 && before !== word) fits = await fitting(before);
     const longest = Math.max(0, ...fits.map(({ name }) => name.length));
     const people = fits.filter(({ name }) => name.length === longest);
     const [one] = people;
