@@ -62,10 +62,13 @@ function inline(tokens: readonly Token[] = []): string {
         case 'image':
           return words(token.text);
         case 'link': {
-          // A link keeps its address after its words, unless its words are the address.
+          // A link keeps its address after its words, unless its words are the address, with or without its scheme (a bare www. or mail address); a link without words is its address.
           const shown = inline(token.tokens);
           const address = token.href.replace(/^mailto:/i, '');
-          return WEB.test(token.href) && !address.endsWith(shown) ? `${shown} (${address})` : shown;
+          if (!WEB.test(token.href)) return shown;
+          if (shown === token.href || shown === token.href.replace(/^(?:https?:\/\/|mailto:)/i, ''))
+            return shown;
+          return shown ? `${shown} (${address})` : address;
         }
         default:
           return 'tokens' in token && token.tokens

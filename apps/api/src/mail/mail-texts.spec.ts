@@ -63,7 +63,7 @@ describe('mail texts', () => {
       reply: [
         'We moved the **home depot** of vans. Pull down on *Today*, then check `van_depot`.',
         '1. Open the app\n2. Tap Today',
-        'See [the status page](https://status.saltmarsh.example) or mail help@saltmarsh.example. \\[support\\] Thanks &amp; bye.',
+        'See [the status page](https://status.saltmarsh.example), [pricing](https://saltmarsh.example/pricing), www.saltmarsh.example or mail help@saltmarsh.example. \\[support\\] Thanks &amp; bye.',
         '![the new header](/api/v1/attachments/019aa0c0-0000-7000-8000-000000000001)',
       ].join('\n\n'),
       link: 'http://localhost:3000/support/requests/10',
@@ -71,7 +71,7 @@ describe('mail texts', () => {
     expect(mail.text.split('\n\n').slice(1, 5)).toEqual([
       'We moved the home depot of vans. Pull down on Today, then check van_depot.',
       '1. Open the app\n2. Tap Today',
-      'See the status page (https://status.saltmarsh.example) or mail help@saltmarsh.example. [support] Thanks & bye.',
+      'See the status page (https://status.saltmarsh.example), pricing (https://saltmarsh.example/pricing), www.saltmarsh.example or mail help@saltmarsh.example. [support] Thanks & bye.',
       'the new header',
     ]);
     expect(mail.html).toContain('<strong>home depot</strong>');
@@ -79,7 +79,7 @@ describe('mail texts', () => {
     expect(mail.html).toContain('<code>van_depot</code>');
     expect(mail.html).toMatch(/<ol>\s*<li>Open the app<\/li>\s*<li>Tap Today<\/li>\s*<\/ol>/);
     expect(mail.html).toContain(
-      '<a href="https://status.saltmarsh.example">the status page</a> or mail <a href="mailto:help@saltmarsh.example">help@saltmarsh.example</a>.',
+      '<a href="https://status.saltmarsh.example">the status page</a>, <a href="https://saltmarsh.example/pricing">pricing</a>, <a href="http://www.saltmarsh.example">www.saltmarsh.example</a> or mail <a href="mailto:help@saltmarsh.example">help@saltmarsh.example</a>.',
     );
     expect(mail.html).toContain('[support] Thanks &amp; bye.');
     expect(mail.html).toContain('the new header');
@@ -141,6 +141,7 @@ describe('mail texts', () => {
         '[click](javascript:alert(1)) and [ours](/api/v1/attachments/x)',
         '![remote](https://evil.example/p.png)',
         '[quoted](https://ok.example "a\\" onmouseover=\\"alert(1)")',
+        '[broken out](https://ok.example"onmouseover="alert(1))',
         '- <script>alert(1)</script>\n- <b>raw</b>',
         '<div onclick="x">block</div>',
         '- [ ] check the seal',
@@ -154,6 +155,9 @@ describe('mail texts', () => {
     expect(mail.html).toContain('click and ours');
     expect(mail.html).toContain('remote');
     expect(mail.html).toContain('<a href="https://ok.example">quoted</a>');
+    expect(mail.html).toContain(
+      '<a href="https://ok.example&quot;onmouseover=&quot;alert(1)">broken out</a>',
+    );
     expect(mail.html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     expect(mail.html).toContain('&lt;b&gt;raw&lt;/b&gt;');
     expect(mail.text).toContain('- <script>alert(1)</script>\n- <b>raw</b>');
