@@ -82,9 +82,36 @@ import { Component, input } from '@angular/core';
       gap: var(--board-gap);
       min-inline-size: 0;
       overflow: hidden;
+      container: board-skeleton / inline-size;
     }
+    /* The board's lanes (board-page.css): whole lanes of --lane-min or more sharing the row; k fit from 312k - 16 px. */
     .column {
-      flex: 0 0 var(--board-column);
+      --lane-fit: 1;
+      flex: 0 0
+        max(
+          var(--lane-min),
+          calc((100cqi - (var(--lane-fit) - 1) * var(--board-gap)) / var(--lane-fit))
+        );
+    }
+    @container board-skeleton (width >= 608px) {
+      .column {
+        --lane-fit: 2;
+      }
+    }
+    @container board-skeleton (width >= 920px) {
+      .column {
+        --lane-fit: 3;
+      }
+    }
+    @container board-skeleton (width >= 1232px) {
+      .column {
+        --lane-fit: 4;
+      }
+    }
+    @container board-skeleton (width >= 1544px) {
+      .column {
+        --lane-fit: 5;
+      }
     }
     .sk-card,
     .panel {

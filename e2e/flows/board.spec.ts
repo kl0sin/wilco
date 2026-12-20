@@ -1779,3 +1779,51 @@ test('the open Done column: a row’s text starts at its section’s edge, and t
     await archive(page, KEY);
   }
 });
+
+test('the strip shows whole lanes: none is cut at its edges at 1280, 1440 and 1920, with the Done column folded and open, nor at the right edge scrolled to its end (the owner, 2026-12-20)', async ({
+  page,
+}) => {
+  const KEY = keyFor('C');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, 'anna@example.com', 'Anna K.');
+  try {
+    // Six open lanes (the software template's): more than fit beside the Done column at any of these widths.
+    await seed(page, KEY, ['Driver app keeps the route when the depot Wi-Fi drops']);
+    await openBoard(page, KEY, '?scope=open', false);
+    await expect(page.locator('app-board-column')).toHaveCount(6);
+    // The lanes a sideways scroll of the strip leaves partly in its box, and on which edge.
+    const cut = () =>
+      page.locator('.strip').evaluate((strip) => {
+        const box = strip.getBoundingClientRect();
+        const right = box.left + strip.clientWidth;
+        return [...strip.querySelectorAll('app-board-column')].flatMap((lane) => {
+          const at = lane.getBoundingClientRect();
+          const name = lane.querySelector('h2')?.textContent?.trim();
+          if (at.left < right - 0.5 && at.right > right + 0.5) return [`${name} at the right`];
+          if (at.right > box.left + 0.5 && at.left < box.left - 0.5) return [`${name} at the left`];
+          return [];
+        });
+      });
+    const rail = page.getByRole('button', { name: 'Show the Done column' });
+    const fold = page.getByRole('button', { name: 'Fold the Done column' });
+    for (const width of [1280, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const open of [false, true]) {
+        if (open && (await rail.isVisible())) await rail.click();
+        if (!open && (await fold.isVisible())) await fold.click();
+        await expect(page.locator('app-board-done-panel')).toHaveCount(open ? 1 : 0);
+        await page.locator('.strip').evaluate((strip) => (strip.scrollLeft = 0));
+        await expect
+          .poll(cut, { message: `${width}, Done ${open ? 'open' : 'folded'}` })
+          .toEqual([]);
+        await page.locator('.strip').evaluate((strip) => (strip.scrollLeft = strip.scrollWidth));
+        expect(
+          (await cut()).filter((each) => each.endsWith('right')),
+          `${width}, Done ${open ? 'open' : 'folded'}, scrolled to the end`,
+        ).toEqual([]);
+      }
+    }
+  } finally {
+    await archive(page, KEY);
+  }
+});

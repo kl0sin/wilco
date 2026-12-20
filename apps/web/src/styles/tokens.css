@@ -447,14 +447,14 @@
   --reading-max: 1240px; /* a reading page's content, centred in the sheet */
   --side-panel: 380px; /* the fixed side panel of a reading page (Details, a preview) */
   --measure-reading: 72ch; /* prose on a reading page */
-  --lane-min: 296px; /* a board status lane never narrower */
+  --lane-min: 296px; /* a board status lane never narrower: the lanes fill the board's strip in whole lanes at this width or more (the owner, 2026-12-20) */
   --done-open: 320px; /* the board's Done column, open */
   --done-rail: 52px; /* the board's Done column, collapsed to a rail */
   --page-wide: 1152px; /* project list, people, tokens; border-box, includes gutters */
   --page-form: 1040px; /* new project, settings, request form */
   --aside-width: var(--side-panel); /* a reading page's side panel (design 2026-11-23: 380) */
   --rail-width: var(--side-panel); /* issue page details rail */
-  --board-column: 314px; /* a board column and its cards' fixed width (plan P2B decision 30, board-c frame 01) */
+  --board-column: 314px; /* the lane the Done column's fold and width reckon with (board-done-rail.ts), and the styleguide's sample card; the board's lanes themselves fill the strip (--lane-min; the owner, 2026-12-20, in place of plan P2B decision 30's fixed width) */
   --board-done-panel: var(--done-open); /* the board's Done column, open (design 2026-11-23: 320) */
   --board-gap: var(--space-16); /* between board columns, and between the strip and the panel */
   --auth-width: 440px; /* sign-in card */

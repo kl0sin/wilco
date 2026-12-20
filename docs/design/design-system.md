@@ -189,7 +189,8 @@ Layout:
 --aside-width: 300px;  /* new-project aside, settings aside */
 --rail-width: 340px;   /* issue page details rail */
 --rail-width-compact: 320px; /* the rail on a window under 1280 (wave C, issue-c frame 05) */
---board-column: 314px; /* a board column and its cards' fixed width (phase 2 part B, board-c frame 01) */
+--lane-min: 296px;     /* a board lane's least width: the lanes fill the strip in whole lanes at this width or more (the owner, 2026-12-20, in place of phase 2 part B's fixed 314) */
+--board-column: 314px; /* the lane the Done column's fold and width reckon with, and the styleguide's sample card (phase 2 part B, board-c frame 01) */
 --board-done-panel: 280px; /* the board's done panel */
 --board-gap: var(--space-16); /* between board columns, and between the strip and the panel */
 --auth-width: 440px;   /* sign-in card */

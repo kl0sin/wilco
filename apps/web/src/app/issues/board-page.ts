@@ -278,7 +278,7 @@ const UNDO = $localize`Undo`;
     '(window:resize)': 'previewResized()',
   },
   templateUrl: './board-page.html',
-  styleUrl: './board-page.css',
+  styleUrls: ['./board-page.css', './board-lanes.css'],
 })
 export class BoardPage {
   readonly key = toSignal(
