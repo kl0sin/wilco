@@ -26,6 +26,7 @@ import {
   search,
   sentence,
   str,
+  unseen,
   who,
 } from './command.js';
 import {
@@ -728,7 +729,11 @@ export const COMMANDS: Record<string, Command> = {
       )?.trim();
       if (!body) throw usage('The comment is empty: nothing was sent.');
       const { structured } = await (await ctx.wilco()).call('add_comment', { key, body });
-      return { data: structured, lines: [`Commented on ${key}.`] };
+      const note = unseen(structured);
+      return {
+        data: structured,
+        lines: [note ? `Added an internal note on ${key}. ${note}` : `Commented on ${key}.`],
+      };
     },
   },
 

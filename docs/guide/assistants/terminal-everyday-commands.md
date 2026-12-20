@@ -49,6 +49,8 @@ The short forms `wilco create`, `edit`, `move`, `start` and `comment` do the sam
 
 `issue create` also takes `--type`, `--assignee`, `--priority`, `--parent` (an epic's key), `--label` (more than once for more), `--size`, `--sprint` and `--field`. The description comes from `--body "…"`, from a file with `--body-file notes.md`, or from stdin with `--body-file -`. Without one, in a terminal, your editor opens (`$EDITOR`). `--assignee none` unassigns. `--field Name=` empties a field. A field with several options takes them with commas: `--field Areas="North, South"`.
 
+On a customer's request, a comment from the terminal is an internal note: the customer does not see it. `wilco` says so ("Added an internal note on DSP-47. Lena P. (the customer) does not see it."). Write a reply to the customer in the app.
+
 `issue start` assigns the issue to you and moves it to the first in-progress status. When a move is not allowed, `wilco` says where the issue can go.
 
 `issue delete` asks you to type the key back. Only a project's Admins can delete its issues, and they restore one under **Settings › Deleted issues**, as in [Delete and restore an issue](../issues/delete-and-restore-an-issue.md).

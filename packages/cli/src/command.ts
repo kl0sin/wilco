@@ -124,6 +124,12 @@ export const sentence = (text: string) => text.replace(/\.?$/, '.');
 
 export const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
+// A comment of the team on a customer's request is an internal note (Customer Service design: no tool writes to the customer). wilco answers `hiddenFrom`, the customer who does not see it; null on a team issue, and an older wilco says nothing.
+export const unseen = (structured: Record<string, unknown>): string | null =>
+  typeof structured['hiddenFrom'] === 'string'
+    ? `${structured['hiddenFrom']} (the customer) does not see it.`
+    : null;
+
 // The text of --body, of the file --body-file names (- for stdin), or of the editor when `edit` allows it and both ends are a terminal; undefined when none of them.
 export async function bodyOf(ctx: Context, edit: boolean): Promise<string | undefined> {
   const body = str(ctx, 'body');

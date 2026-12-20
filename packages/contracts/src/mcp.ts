@@ -530,12 +530,15 @@ export const addAttachmentInput = z.strictObject({
   id: z.optional(z.uuidv7().check(z.toLowerCase())),
 });
 // `comment`: the comment written with it (to: comment); `issueVersion`: the issue's version after its description took the file (to: description); `markdown`: how a comment or the description links it.
+// `hiddenFrom`: the customer who does not see the internal note a comment on their request is (its requester, else their company); null on a team issue or without a comment.
+const hiddenFrom = z.nullable(z.string());
 export const addAttachmentOutput = z.object({
   attachment: mcpAttachment,
   created: z.boolean(),
   comment: z.nullable(commentSchema),
   issueVersion: z.nullable(z.int()),
   markdown: z.string(),
+  hiddenFrom,
 });
 export const requestUploadInput = z.strictObject({
   key: issueKeyInput,
@@ -572,7 +575,7 @@ export const getCommentOutput = z.object({
 });
 export const writeCommentOutput = z.object({ comment: commentSchema });
 // add_comment: `created` false when a retry with the same id answers the comment the first call added.
-export const addCommentOutput = z.extend(writeCommentOutput, { created: z.boolean() });
+export const addCommentOutput = z.extend(writeCommentOutput, { created: z.boolean(), hiddenFrom });
 export const deleteCommentOutput = z.object({ id: z.string(), deleted: z.literal(true) });
 
 // The link tools (links design, "MCP and personal tokens"). `created` tells the 200 repeat from a new link, as REST tells them by status (plan decision 20).

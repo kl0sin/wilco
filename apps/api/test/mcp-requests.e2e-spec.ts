@@ -111,4 +111,46 @@ describe('requests over MCP', () => {
     const all = await callTool(mcp, 'search_issues', { project: 'DSP' });
     expect((all.structured as { issues: unknown[] }).issues).toHaveLength(2);
   });
+
+  it('says that a comment on a request is an internal note the customer does not see', async () => {
+    const writer = await mcpClient(
+      d.app,
+      (await tokenFor(d.app, d.anna, { scope: 'issues:write' })).secret,
+      'modern',
+    );
+    try {
+      const tools = (await writer.listTools()).tools;
+      expect(tools.find((tool) => tool.name === 'add_comment')?.description).toContain(
+        "On a customer's request it is an internal note: the customer does not see it.",
+      );
+      const noted = await callTool(writer, 'add_comment', { key, body: 'Ships in January.' });
+      const { comment, hiddenFrom } = noted.structured as {
+        comment: { id: string; visibility: string };
+        hiddenFrom: string | null;
+      };
+      expect(noted.text).toBe(
+        `Added an internal note on ${key} (comment ${comment.id}, version 1). Lena P. (the customer) does not see it; replies to the customer are written in the app.`,
+      );
+      expect([comment.visibility, hiddenFrom]).toEqual(['internal', 'Lena P.']);
+      const filed = await callTool(writer, 'add_attachment', {
+        key,
+        name: 'plan.txt',
+        content: 'Plan',
+        encoding: 'text',
+        to: 'comment',
+        comment: 'The plan.',
+      });
+      expect(filed.text).toMatch(
+        /^Added plan\.txt \(.+\) to DSP-\d+ in comment \S+\. It is an internal note: Lena P\. \(the customer\) does not see it\.$/,
+      );
+      expect((filed.structured as { hiddenFrom: string | null }).hiddenFrom).toBe('Lena P.');
+      // A team issue's comment is as it was.
+      const team = await seedIssue('DSP', 'Rotate the gate keys', d.anna.userId);
+      const plain = await callTool(writer, 'add_comment', { key: team.key, body: 'Done.' });
+      expect(plain.text).toMatch(/^Commented on DSP-\d+ \(comment \S+, version 1\)\.$/);
+      expect((plain.structured as { hiddenFrom: string | null }).hiddenFrom).toBeNull();
+    } finally {
+      await writer.close();
+    }
+  });
 });

@@ -167,7 +167,7 @@ A request is an ordinary issue, so it lands in Issues, the backlog and the board
 
 - A customer cannot authorise an assistant or the CLI, and has no API tokens.
 - Text written by a customer (a request's title and description, their comments) is marked as untrusted in MCP tool output, as the product design planned for outside text (section on MCP); the mark follows where the text came from.
-- The team's MCP tools see a request as an issue with `requester`, `customerCompany`, `waitingSince` and its due times, and each comment's `visibility`. Writing a reply to a customer through MCP is not offered in v1 (my call: a reply is a deliberate act in the app).
+- The team's MCP tools see a request as an issue with `requester`, `customerCompany`, `waitingSince` and its due times, and each comment's `visibility`. Writing a reply to a customer through MCP is not offered in v1 (my call: a reply is a deliberate act in the app). So a comment written through MCP or the CLI on a request is an internal note, and every place says it (role scan fix, 2026-12-20): `add_comment`'s description, its answer ("Added an internal note on DSP-47 (…). Lena P. (the customer) does not see it; replies to the customer are written in the app."), `add_attachment`'s answer for a comment, both structured answers' `hiddenFrom` (the requester, else the company; null on a team issue), and the CLI's printed line.
 
 ## The look
 

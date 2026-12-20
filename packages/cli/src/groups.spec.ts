@@ -374,6 +374,26 @@ describe('every tool has a command', () => {
   });
 });
 
+describe('attachment add to a comment on a customer’s request', () => {
+  it('says the comment is an internal note the customer does not see', async () => {
+    const wilco: Wilco = {
+      instructions: '',
+      close: async () => undefined,
+      call: async () => ({
+        structured: { attachment: file, created: true, comment, hiddenFrom: 'Lena P.' },
+        text: '',
+      }),
+    };
+    const { result } = await run(
+      ['attachment', 'add', 'DSP-47', small, '--to', 'comment', '--comment', 'Trace'],
+      { wilco: async () => wilco },
+    );
+    expect(result.lines).toEqual([
+      `Added ${file.name} to DSP-47 (id ${file.id}) in an internal note. Lena P. (the customer) does not see it.`,
+    ]);
+  });
+});
+
 describe('attachment add, for a file over 256 KB', () => {
   afterEach(() => vi.unstubAllGlobals());
 

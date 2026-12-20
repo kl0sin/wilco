@@ -1222,7 +1222,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
       'add_comment',
       {
         title: 'Comment on an issue',
-        description: `Add a comment to an issue, as Markdown, as you. ${RETRY_ID} ${MENTION_HOW}`,
+        description: `Add a comment to an issue, as Markdown, as you. ${INTERNAL_NOTE} ${RETRY_ID} ${MENTION_HOW}`,
         inputSchema: withJsonSchema(addCommentInput),
         outputSchema: withJsonSchema(addCommentOutput),
         annotations: { ...WRITE, idempotentHint: false },
@@ -1230,15 +1230,20 @@ export function registerTools(server: McpServer, context: ToolContext): void {
       ({ key, body, id }, ctx) =>
         run(
           async () => {
-            const { comment, created } = await comments.add(callAccess(context, ctx), key, {
+            const access = callAccess(context, ctx);
+            const { comment, created } = await comments.add(access, key, {
               body,
               ...(id === undefined ? {} : { id }),
             });
+            const hiddenFrom = hiddenFromOf(await issues.get(access, comment.issueKey));
+            const said = `${comment.issueKey} (comment ${comment.id}, version ${comment.version})`;
             return {
               text: created
-                ? `Commented on ${comment.issueKey} (comment ${comment.id}, version ${comment.version}).`
-                : `Comment ${comment.id} on ${comment.issueKey} already exists: your earlier call with this id added it.`,
-              structured: z.parse(addCommentOutput, { comment, created }),
+                ? hiddenFrom === null
+                  ? `Commented on ${said}.`
+                  : `Added an internal note on ${said}. ${hiddenFrom} (the customer) does not see it; replies to the customer are written in the app.`
+                : `Comment ${comment.id} on ${comment.issueKey} already exists: your earlier call with this id added it.${noteSaid(hiddenFrom)}`,
+              structured: z.parse(addCommentOutput, { comment, created, hiddenFrom }),
             };
           },
           logger,
@@ -1330,7 +1335,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
       'add_attachment',
       {
         title: 'Add a file to an issue',
-        description: `Put a file on an issue, as the app's "Attach a file" does, with its content in this call: base64 (encoding base64, the default) or, for a text, CSV or JSON file, the text itself (encoding text). At most ${MCP_INLINE_KB} KB; for a larger file, or a file on disk you can send with a shell, call request_upload instead. The name's ending must match the content (a PNG named .png). to: issue (the default: the files under the description), comment (a new comment whose text is comment; a picture shows in it, any other file under it) or description (added at the end of the description; a picture shows in it). ${RETRY_ID}`,
+        description: `Put a file on an issue, as the app's "Attach a file" does, with its content in this call: base64 (encoding base64, the default) or, for a text, CSV or JSON file, the text itself (encoding text). At most ${MCP_INLINE_KB} KB; for a larger file, or a file on disk you can send with a shell, call request_upload instead. The name's ending must match the content (a PNG named .png). to: issue (the default: the files under the description), comment (a new comment whose text is comment; a picture shows in it, any other file under it; on a customer's request an internal note the customer does not see) or description (added at the end of the description; a picture shows in it). ${RETRY_ID}`,
         inputSchema: withJsonSchema(addAttachmentInput),
         outputSchema: withJsonSchema(addAttachmentOutput),
         annotations: { ...WRITE, idempotentHint: false },
@@ -1419,14 +1424,16 @@ export function registerTools(server: McpServer, context: ToolContext): void {
               : issueVersion !== null
                 ? ` in its description (version ${issueVersion})`
                 : '';
+          const hiddenFrom = written === null ? null : hiddenFromOf(issue);
           return {
-            text: `${created ? 'Added' : 'Already added by your earlier call with this id:'} ${oneLine(attachment.name)} (${attachment.look}, ${byteWords(attachment.size)}, id ${attachment.id}) to ${issue.key}${where}.`,
+            text: `${created ? 'Added' : 'Already added by your earlier call with this id:'} ${oneLine(attachment.name)} (${attachment.look}, ${byteWords(attachment.size)}, id ${attachment.id}) to ${issue.key}${where}.${noteSaid(hiddenFrom)}`,
             structured: z.parse(addAttachmentOutput, {
               attachment,
               created,
               comment: written,
               issueVersion,
               markdown,
+              hiddenFrom,
             }),
           };
         }, logger),
@@ -1594,6 +1601,16 @@ const LIST_CUT = 2_000;
 // How a text names a person, said in every tool that writes one (For you design, "MCP"): only this form mentions; a bare @Name is text.
 const MENTION_HOW =
   'To mention a person, find them with find_users and write [@Name](mention:user/<their id>); a bare @Name is plain text. Only people who can read the project are told.';
+// A comment of the team on a customer's request is an internal note (Customer Service design, "Assistants and the CLI": no tool replies to the customer), said where it is written and in the answer, so an assistant never believes it answered the customer.
+const INTERNAL_NOTE =
+  "On a customer's request it is an internal note: the customer does not see it. Replies to the customer are written in the app.";
+/** Who does not see a comment on the issue: a request's requester, else their company; null on a team issue. */
+const hiddenFromOf = (issue: Issue): string | null =>
+  issue.request ? oneLine(issue.request.requester?.name ?? issue.request.company.name) : null;
+const noteSaid = (hiddenFrom: string | null) =>
+  hiddenFrom === null
+    ? ''
+    : ` It is an internal note: ${hiddenFrom} (the customer) does not see it.`;
 // The retry id is optional and never needed: an assistant that makes one up, or runs a shell to make one, wastes a step (live test, 2026-12-03).
 const RETRY_ID =
   'Leave id out. It is only for repeating a call that already sent an id and got no answer: the same id answers what that first call did.';

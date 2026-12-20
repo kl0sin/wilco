@@ -501,4 +501,14 @@ describe('comment', () => {
     const empty = context({}, { args: ['DSP-12'], readStdin: async () => '  \n' });
     await expect(COMMANDS['issue comment']!.run(empty)).rejects.toMatchObject({ exitCode: USAGE });
   });
+
+  it('says a comment on a customer’s request is an internal note the customer does not see', async () => {
+    const ctx = context(
+      { add_comment: () => ({ comment: {}, created: true, hiddenFrom: 'Lena P.' }) },
+      { args: ['DSP-47', 'Ships at the end of January.'] },
+    );
+    expect((await COMMANDS['issue comment']!.run(ctx)).lines).toEqual([
+      'Added an internal note on DSP-47. Lena P. (the customer) does not see it.',
+    ]);
+  });
 });

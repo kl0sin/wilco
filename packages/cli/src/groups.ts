@@ -16,6 +16,7 @@ import {
   projectKey,
   sentence,
   str,
+  unseen,
   yes,
 } from './command.js';
 import { CliError, usage } from './errors.js';
@@ -347,7 +348,15 @@ export const GROUP_COMMANDS: Record<string, Command> = {
           comment,
         });
         const file = structured['attachment'] as Attachment;
-        return { data: structured, lines: [`Added ${file.name} to ${key} (id ${file.id}).`] };
+        const note = unseen(structured);
+        return {
+          data: structured,
+          lines: [
+            note
+              ? `Added ${file.name} to ${key} (id ${file.id}) in an internal note. ${note}`
+              : `Added ${file.name} to ${key} (id ${file.id}).`,
+          ],
+        };
       }
       // Larger: a link that takes the file, sent here; then the comment or the description takes it.
       const { structured } = await wilco.call('request_upload', { key, name, size, to });
@@ -360,8 +369,13 @@ export const GROUP_COMMANDS: Record<string, Command> = {
       if (sent === null || sent === 'redirect' || !sent.ok)
         throw new CliError(`wilco did not take ${name}${answered(sent)}. Nothing was added.`);
       const markdown = structured['markdown'] as string;
-      if (to === 'comment')
-        await wilco.call('add_comment', { key, body: `${comment ?? ''}\n\n${markdown}` });
+      const note =
+        to === 'comment'
+          ? unseen(
+              (await wilco.call('add_comment', { key, body: `${comment ?? ''}\n\n${markdown}` }))
+                .structured,
+            )
+          : null;
       if (to === 'description') {
         // The whole description, every part get_issue answers, so nothing past the first part is lost.
         const read = await wilco.call('get_issue', { key });
@@ -381,7 +395,11 @@ export const GROUP_COMMANDS: Record<string, Command> = {
       }
       return {
         data: { id: structured['id'], name, markdown, to },
-        lines: [`Added ${name} to ${key} (id ${String(structured['id'])}).`],
+        lines: [
+          note
+            ? `Added ${name} to ${key} (id ${String(structured['id'])}) in an internal note. ${note}`
+            : `Added ${name} to ${key} (id ${String(structured['id'])}).`,
+        ],
       };
     },
   },
