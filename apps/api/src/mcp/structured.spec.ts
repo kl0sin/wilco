@@ -169,7 +169,7 @@ const ISSUE_RULES: Rule[] = [
   { line: /^Blocked by: (\S+) (.+) \((.+)\)$/, at: (s) => s['links'] },
   { line: /^Files:$/, at: (s) => s['attachments'] },
   { line: /^(\S+)  pdf  336 bytes  (.+)  (\S+)$/, at: (s) => s['attachments'] },
-  { line: /^Code: #(\d+) merged (\d{4}-\d{2}-\d{2})$/, at: (s) => s['code'] },
+  { line: /^Code: #(\d+) merged into (\S+) (\d{4}-\d{2}-\d{2})$/, at: (s) => s['code'] },
   { line: /^Branch name: (.+)$/, at: (s) => s['code'] },
   // The release line of N9, and where the issue is.
   { line: /^Release (.+), (open|shipped)\.$/, at: (s) => s['release'] },
