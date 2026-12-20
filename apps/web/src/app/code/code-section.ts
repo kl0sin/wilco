@@ -188,7 +188,7 @@ export class CodeSection {
   }
 
   protected branchWords(branch: CodeBranch): string {
-    const state = branchState(branch.pullRequest, branch.deleted);
+    const state = branchState(branch.pullRequest, branch.deleted, branch.pushedSinceMerge);
     return branch.lastCommitAt
       ? $localize`${state}:state: · last commit ${this.time(branch.lastCommitAt)}:time:`
       : state;

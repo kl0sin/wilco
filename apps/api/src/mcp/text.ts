@@ -344,7 +344,7 @@ export function requestLines(issue: Issue): string[] {
   ];
 }
 
-/** get_issue's code (code and releases design, "Privacy": the same code as the page): each pull request by its state, branches with none or with one the list does not have, direct commits by where they were pushed, then the branch name "Copy branch name" gives (alone while the project uses no repository). No count: the Code section's head is the only place one shows. */
+/** get_issue's code (code and releases design, "Privacy": the same code as the page): each pull request by its state, a merged one with the branch it went into ("#160 merged into feature/dsp-30-billing-export": not main), branches with none or with one the list does not have, or with the issue's commits pushed since its merge ("commits since #158 not in main yet", as the epic's branch says it), direct commits by where they were pushed, then the branch name "Copy branch name" gives (alone while the project uses no repository). No count: the Code section's head is the only place one shows. */
 export function codeLines(code: CodeIssue): string[] {
   const branchLine = `Branch name: ${oneLine(code.branchName)}`;
   // A project that uses no repository has no Code section on the page; "Copy branch name" is there all the same.
@@ -352,7 +352,8 @@ export function codeLines(code: CodeIssue): string[] {
   const parts = [
     ...code.pullRequests.map((pr) => {
       const head = `#${pr.number}`;
-      if (pr.state === 'merged') return `${head} merged ${pr.mergedAt?.slice(0, 10) ?? ''}`.trim();
+      if (pr.state === 'merged')
+        return `${head} merged into ${oneLine(pr.baseBranch)} ${pr.mergedAt?.slice(0, 10) ?? ''}`.trim();
       if (pr.state === 'closed') return `${head} closed, not merged`;
       const waiting =
         pr.waitingFor.length === 0
@@ -360,21 +361,26 @@ export function codeLines(code: CodeIssue): string[] {
           : `, waiting for ${pr.waitingFor.map((who) => oneLine(who.name)).join(' and ')}`;
       return `${head} ${pr.state} ${oneLine(pr.headBranch)} → ${oneLine(pr.baseBranch)}${waiting}`;
     }),
-    // A branch says its pull request when the issue's list does not have it (a branch without the key, whose pull request names another issue or none).
+    // A branch says its pull request when the issue's list does not have it (a branch without the key, whose pull request names another issue or none), and always when the issue's commits came to it after its merge.
     ...code.branches
       .filter(
-        ({ repository, pullRequest }) =>
+        ({ repository, pullRequest, pushedSinceMerge }) =>
           pullRequest === null ||
+          pushedSinceMerge ||
           !code.pullRequests.some(
             (pr) => pr.repository === repository && pr.number === pullRequest.number,
           ),
       )
       .map(
-        ({ name, pullRequest, deleted }) =>
+        ({ name, pullRequest, deleted, pushedSinceMerge }) =>
           `branch ${oneLine(name)}, ${
             pullRequest === null
               ? 'no pull request'
-              : `${pullRequest.state} in #${pullRequest.number}`
+              : pushedSinceMerge
+                ? `commits since #${pullRequest.number} not in ${oneLine(pullRequest.base)} yet`
+                : pullRequest.state === 'merged'
+                  ? `merged into ${oneLine(pullRequest.base)} in #${pullRequest.number}`
+                  : `${pullRequest.state} in #${pullRequest.number}`
           }${deleted ? ', branch deleted' : ''}`,
       ),
     ...code.direct.map(

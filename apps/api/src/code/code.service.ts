@@ -35,7 +35,14 @@ import { forbidden, apiError } from '../http/api-error.js';
 import { readerIssue } from '../for-you/seen.service.js';
 import { issueNotFound } from '../issues/issue.service.js';
 import { configCommandAnswering, type RecordChange } from '../projects/config-command.js';
-import { epicBranch, epicBranchChoices, epicRow, setEpicBranch } from './epic-branch.js';
+import {
+  epicBranch,
+  epicBranchChoices,
+  epicRow,
+  isMainMerge,
+  mergeThatTook,
+  setEpicBranch,
+} from './epic-branch.js';
 import { branchMatches } from './environments.service.js';
 import {
   appJwt,
@@ -753,6 +760,9 @@ type CommitRow = {
   author_name: string;
   authored_at: Date;
   url: string;
+  // When it reached the branch it is listed under, and whether that push was its first anywhere (null: heard before the mark).
+  pushed_at: Date;
+  first_push: boolean | null;
 };
 
 /** A project's main branches per repository, as patterns: the repository's default branch and the branches its environments read. A commit first pushed to one of them is a direct commit. */
@@ -826,7 +836,7 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
         eb
           .selectFrom('code_pull_request as p')
           .select(
-            sql<string>`json_build_object('number', p.number, 'state', p.state, 'draft', p.draft, 'merged', p.merged_at is not null)::text`.as(
+            sql<string>`json_build_object('number', p.number, 'state', p.state, 'draft', p.draft, 'merged', p.merged_at is not null, 'base', p.base_branch)::text`.as(
               'pr',
             ),
           )
@@ -856,6 +866,8 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
             'c.author_name',
             'c.authored_at',
             'c.url',
+            sql<Date>`coalesce(bc.pushed_at, bc.first_seen_at)`.as('pushed_at'),
+            'bc.first_push',
           ])
           .where(
             'bc.branch_id',
@@ -873,7 +885,12 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
         eb
           .selectFrom('code_branch_commit as bc')
           .innerJoin('code_branch as b', 'b.id', 'bc.branch_id')
-          .select(['b.id as branch_id', 'b.name as branch'])
+          .select([
+            'b.id as branch_id',
+            'b.name as branch',
+            sql<Date>`coalesce(bc.pushed_at, bc.first_seen_at)`.as('pushed_at'),
+            'bc.first_push',
+          ])
           .whereRef('bc.commit_id', '=', 'c.id')
           .orderBy('bc.first_seen_at')
           .orderBy('b.name')
@@ -892,6 +909,8 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
       'c.url',
       'seen.branch_id',
       'seen.branch',
+      'seen.pushed_at',
+      'seen.first_push',
     ])
     .where('c.id', 'in', links.select('commit_id').where('commit_id', 'is not', null))
     .where('c.repository_id', 'in', repositories)
@@ -962,6 +981,32 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
       .map((k) => k.row.id),
   );
 
+  // Whether the issue's work on a branch came after the branch's last merge into its pull request's base (`pushedSinceMerge`): a merge takes what reached the branch before it, as the epic's branch counts "in main" (`mergeThatTook`). A commit pushed elsewhere first (a merge brought it) or a merge of the base back into the branch is not the issue's new work.
+  const merges =
+    order.length === 0
+      ? []
+      : await db
+          .selectFrom('code_pull_request')
+          .select(['repository_id', 'head_branch', 'base_branch', 'number', 'merged_at'])
+          .where('merged_at', 'is not', null)
+          .where('repository_id', 'in', repositories)
+          .where('head_branch', 'in', [...new Set(order.map(({ branch }) => branch.name))])
+          .execute();
+  const sinceMerge = ({ branch, commits }: Fold, base: string): boolean => {
+    const pushed = commits
+      .filter((c) => c.first_push !== false && !isMainMerge(c.first_line, base))
+      .reduce<Date | null>((at, c) => (at === null || c.pushed_at > at ? c.pushed_at : at), null);
+    const took = merges
+      .filter(
+        (m) =>
+          m.repository_id === branch.repository_id &&
+          m.head_branch === branch.name &&
+          m.base_branch === base,
+      )
+      .map((m) => ({ number: m.number, mergedAt: m.merged_at! }));
+    return pushed !== null && mergeThatTook(took, pushed) === null;
+  };
+
   const names = await actorNames(
     db,
     repositories,
@@ -996,7 +1041,8 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
     waitingFor:
       p.state === 'open' ? (p.requested_reviewers as string[]).map((login) => actor(login)) : [],
   }));
-  answer.branches = order.map(({ branch, commits }): CodeBranch => {
+  answer.branches = order.map((fold): CodeBranch => {
+    const { branch, commits } = fold;
     const shown = commits.filter((c) => newest.has(c.id) && placed.get(c.id) === branch.id);
     const pr =
       branch.pull_request === null
@@ -1006,6 +1052,7 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
             state: string;
             draft: boolean;
             merged: boolean;
+            base: string;
           });
     return {
       repository: repositoryName.get(branch.repository_id)!,
@@ -1021,7 +1068,9 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
                 draft: pr.draft,
                 merged_at: pr.merged ? new Date(0) : null,
               }),
+              base: pr.base,
             },
+      pushedSinceMerge: pr !== null && pr.merged && sinceMerge(fold, pr.base),
       lastCommitAt: iso(commits[0]?.authored_at ?? null),
       commits: shown.map(commit),
     };

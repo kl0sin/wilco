@@ -240,14 +240,19 @@ export const codeCommitSchema = z.strictObject({
 });
 export type CodeCommit = z.infer<typeof codeCommitSchema>;
 
-/** A branch whose name names the issue, with its commits, or a branch that does not, with only its commits that name the issue; newest commit first. `pullRequest`: the newest pull request from it, or null ("no pull request"). */
+/** A branch whose name names the issue, with its commits, or a branch that does not, with only its commits that name the issue; newest commit first. `pullRequest`: the newest pull request from it, or null ("no pull request"), with the branch it goes into (`base`). `pushedSinceMerge`: that pull request is merged, and commits of the issue were first pushed to the branch after its last merge into `base` (a merge takes what reached the branch before it, as the epic's branch counts "in main"): they are not in `base` yet. */
 export const codeBranchSchema = z.strictObject({
   repository: z.string(),
   name: z.string(),
   deleted: z.boolean(),
   pullRequest: z.nullable(
-    z.strictObject({ number: z.int().check(z.positive()), state: codePullRequestStateSchema }),
+    z.strictObject({
+      number: z.int().check(z.positive()),
+      state: codePullRequestStateSchema,
+      base: z.string(),
+    }),
   ),
+  pushedSinceMerge: z.boolean(),
   lastCommitAt: z.nullable(dbDateTime),
   commits: z.array(codeCommitSchema),
 });

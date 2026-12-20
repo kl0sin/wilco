@@ -102,6 +102,7 @@ function branch(
     name,
     deleted,
     pullRequest: pull,
+    pushedSinceMerge: false,
     lastCommitAt: commits[0]?.at ?? null,
     commits,
   };
@@ -120,7 +121,7 @@ export const DSP_221_CODE: CodeIssue = {
         commit('0c4b8d9', 'Keep the stroke under the pen after rotation', ANNA, at(0, '09:31')),
         commit('e5f0a17', 'Re-measure the pad on rotation', ANNA, at(0, '09:12')),
       ],
-      { number: 133, state: 'open' },
+      { number: 133, state: 'open', base: 'main' },
     ),
     branch(
       'feature/dsp-221-signature-pad-off-centre',
@@ -134,7 +135,7 @@ export const DSP_221_CODE: CodeIssue = {
         ),
         commit('7c3d2a1', 'Read the pad size after the keyboard closes', ANNA, at(-2, '11:02')),
       ],
-      { number: 128, state: 'merged' },
+      { number: 128, state: 'merged', base: 'main' },
       true,
     ),
     branch(
@@ -187,7 +188,7 @@ export const DSP_228_CODE: CodeIssue = {
         commit('5aa01c3', 'Show the warning under the photo queue', TOM, at(0, '09:20'), API),
         commit('91be7d0', 'Read the free space on start', TOM, at(-4, '09:50'), API),
       ],
-      { number: 137, state: 'draft' },
+      { number: 137, state: 'draft', base: 'main' },
       false,
       API,
     ),

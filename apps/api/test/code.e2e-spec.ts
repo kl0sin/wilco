@@ -286,7 +286,8 @@ describe('code linked to issues', () => {
         repository: 'dispatch-team/dispatch-web',
         name: branch,
         deleted: false,
-        pullRequest: { number: 133, state: 'open' },
+        pullRequest: { number: 133, state: 'open', base: 'main' },
+        pushedSinceMerge: false,
         lastCommitAt: '2026-12-01T09:30:00.000Z',
       });
       expect(read.branches[0]!.commits.map((c) => c.firstLine)).toEqual([
@@ -302,7 +303,8 @@ describe('code linked to issues', () => {
           repository: 'dispatch-team/dispatch-web',
           name: branch,
           deleted: false,
-          pullRequest: { number: 133, state: 'open' },
+          pullRequest: { number: 133, state: 'open', base: 'main' },
+          pushedSinceMerge: false,
           lastCommitAt: '2026-12-01T09:30:00.000Z',
           commits: [
             expect.objectContaining({
@@ -356,7 +358,8 @@ describe('code linked to issues', () => {
           repository: 'dispatch-team/dispatch-web',
           name: 'stop-list-scroll',
           deleted: true,
-          pullRequest: { number: 170, state: 'closed' },
+          pullRequest: { number: 170, state: 'closed', base: 'main' },
+          pushedSinceMerge: false,
           lastCommitAt: '2026-12-01T09:00:00.000Z',
           commits: [
             expect.objectContaining({
@@ -381,6 +384,89 @@ describe('code linked to issues', () => {
         expect((await callTool(mcp, 'get_issue', { key: item.key })).text).toContain(
           'Code: branch stop-list-scroll, closed in #170, branch deleted; commits pushed to main in dispatch-team/dispatch-web',
         );
+      } finally {
+        await mcp.close();
+      }
+    });
+
+    it('says when an issue’s commits came to a branch after its last merge, and where each pull request went', async () => {
+      const early = await issue('Count the invoice runs');
+      const late = await issue('Send the invoice run summary');
+      const child = await issue('Export the invoice runs');
+      const shared = 'billing-export';
+      // Before the shared branch goes into main.
+      await send(
+        'push',
+        pushEvent(
+          DISPATCH_WEB,
+          shared,
+          [{ message: `Count the runs, ${early.key}`, at: '2026-12-18T09:00:00Z' }],
+          { pushedAt: '2026-12-18T09:05:00Z' },
+        ),
+      ).expect(200);
+      await send(
+        'pull_request',
+        pullRequestEvent(
+          DISPATCH_WEB,
+          {
+            number: 260,
+            title: `${child.key} Export the runs`,
+            head: `feature/${child.key.toLowerCase()}-export`,
+            base: shared,
+            merged: { at: '2026-12-18T10:00:00Z', by: 'piotr', sha: sha('merge:260') },
+          },
+          'closed',
+        ),
+      ).expect(200);
+      await send(
+        'pull_request',
+        pullRequestEvent(
+          DISPATCH_WEB,
+          {
+            number: 258,
+            title: 'Billing export',
+            head: shared,
+            merged: { at: '2026-12-19T12:37:00Z', by: 'piotr', sha: sha('merge:258') },
+          },
+          'closed',
+        ),
+      ).expect(200);
+      // After it: pushed straight to the shared branch, in main only with its next merge.
+      await send(
+        'push',
+        pushEvent(
+          DISPATCH_WEB,
+          shared,
+          [
+            {
+              message: `Send the summary, ${late.key}`,
+              at: '2026-12-20T02:37:00Z',
+              author: { name: 'Maja W.', username: 'maja-w' },
+            },
+          ],
+          { pushedAt: '2026-12-20T02:37:30Z' },
+        ),
+      ).expect(200);
+
+      const merged = { number: 258, state: 'merged', base: 'main' };
+      expect((await code(early.key)).branches).toEqual([
+        expect.objectContaining({ name: shared, pullRequest: merged, pushedSinceMerge: false }),
+      ]);
+      expect((await code(late.key)).branches).toEqual([
+        expect.objectContaining({ name: shared, pullRequest: merged, pushedSinceMerge: true }),
+      ]);
+      const token = await tokenFor(f.app, f.anna, { scope: 'issues:read' });
+      const mcp = await mcpClient(f.app, token.secret, 'modern');
+      try {
+        const line = async (key: string) =>
+          (await callTool(mcp, 'get_issue', { key })).text
+            .split('\n')
+            .find((one) => one.startsWith('Code: '));
+        expect(await line(early.key)).toBe(`Code: branch ${shared}, merged into main in #258`);
+        expect(await line(late.key)).toBe(
+          `Code: branch ${shared}, commits since #258 not in main yet`,
+        );
+        expect(await line(child.key)).toBe(`Code: #260 merged into ${shared} 2026-12-18`);
       } finally {
         await mcp.close();
       }
@@ -560,7 +646,10 @@ describe('code linked to issues', () => {
       ]);
       expect(after.map((c) => c.direct)).toEqual([[], []]);
       // The squash's pull request names no key: the branch's head branch links it.
-      expect(after[0]!.branches[0]!.pullRequest).toEqual({ number: 140, state: 'merged' });
+      expect(after[0]!.branches[0]).toMatchObject({
+        pullRequest: { number: 140, state: 'merged', base: 'main' },
+        pushedSinceMerge: false,
+      });
     });
 
     it('names a login-only merger by a commit author name with that login', async () => {

@@ -1871,7 +1871,7 @@ describe("an issue's code in the text (get_issue)", () => {
         }),
       ),
     ).toEqual([
-      'Code: #133 open feature/dsp-221-pad-rotation → main, waiting for Tom R. and Jan S.; #131 draft feature/dsp-221-pad-rotation → main; #128 merged 2026-12-01; #127 closed, not merged',
+      'Code: #133 open feature/dsp-221-pad-rotation → main, waiting for Tom R. and Jan S.; #131 draft feature/dsp-221-pad-rotation → main; #128 merged into main 2026-12-01; #127 closed, not merged',
       'Branch name: feature/dsp-221-signature-pad-draws-off-centre',
     ]);
   });
@@ -1882,6 +1882,7 @@ describe("an issue's code in the text (get_issue)", () => {
       name: 'hotfix/DSP-221',
       deleted: false,
       pullRequest: null,
+      pushedSinceMerge: false,
       lastCommitAt: null,
       commits: [],
     };
@@ -1902,7 +1903,8 @@ describe("an issue's code in the text (get_issue)", () => {
       repository: 'dispatch-team/dispatch-web',
       name: 'stop-list-scroll',
       deleted: true,
-      pullRequest: { number: 5, state: 'closed' as const },
+      pullRequest: { number: 5, state: 'closed' as const, base: 'main' },
+      pushedSinceMerge: false,
       lastCommitAt: null,
       commits: [],
     };
@@ -1915,6 +1917,52 @@ describe("an issue's code in the text (get_issue)", () => {
     // A pull request the issue's list has is said there, not again by its branch.
     expect(codeLines(code({ pullRequests: [pr(5, 'closed')], branches: [branch] }))[0]).toBe(
       'Code: #5 closed, not merged',
+    );
+  });
+
+  it('names where a merged pull request went, and says when the issue’s commits came to its branch after the merge', () => {
+    // A child's pull request into the epic's branch is not "merged" into main.
+    expect(
+      codeLines(
+        code({
+          pullRequests: [
+            pr(160, 'merged', {
+              baseBranch: 'feature/dsp-30-billing-export',
+              mergedAt: '2026-12-19T09:00:00.000Z',
+            }),
+          ],
+        }),
+      )[0],
+    ).toBe('Code: #160 merged into feature/dsp-30-billing-export 2026-12-19');
+    const shared = {
+      repository: 'dispatch-team/dispatch-web',
+      name: 'feature/dsp-30-billing-export',
+      deleted: false,
+      pullRequest: { number: 158, state: 'merged' as const, base: 'main' },
+      pushedSinceMerge: false,
+      lastCommitAt: null,
+      commits: [],
+    };
+    expect(codeLines(code({ branches: [shared] }))[0]).toBe(
+      'Code: branch feature/dsp-30-billing-export, merged into main in #158',
+    );
+    const since = { ...shared, pushedSinceMerge: true };
+    expect(codeLines(code({ branches: [since] }))[0]).toBe(
+      'Code: branch feature/dsp-30-billing-export, commits since #158 not in main yet',
+    );
+    expect(codeLines(code({ branches: [{ ...since, deleted: true }] }))[0]).toBe(
+      'Code: branch feature/dsp-30-billing-export, commits since #158 not in main yet, branch deleted',
+    );
+    // Its pull request in the issue's list says only the merge; the branch still says what came after it.
+    const own = pr(158, 'merged', {
+      headBranch: 'feature/dsp-30-billing-export',
+      mergedAt: '2026-12-19T12:37:00.000Z',
+    });
+    expect(codeLines(code({ pullRequests: [own], branches: [since] }))[0]).toBe(
+      'Code: #158 merged into main 2026-12-19; branch feature/dsp-30-billing-export, commits since #158 not in main yet',
+    );
+    expect(codeLines(code({ pullRequests: [own], branches: [shared] }))[0]).toBe(
+      'Code: #158 merged into main 2026-12-19',
     );
   });
 });

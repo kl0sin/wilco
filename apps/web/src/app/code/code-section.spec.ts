@@ -84,15 +84,30 @@ describe('code fixtures', () => {
 describe('branchState', () => {
   it('says the branch is deleted whatever became of its pull request, also without one', () => {
     expect([
-      branchState({ number: 5, state: 'merged' }, true),
-      branchState({ number: 5, state: 'closed' }, true),
+      branchState({ number: 5, state: 'merged', base: 'main' }, true),
+      branchState({ number: 5, state: 'closed', base: 'main' }, true),
       branchState(null, true),
-      branchState({ number: 5, state: 'closed' }, false),
+      branchState({ number: 5, state: 'closed', base: 'main' }, false),
     ]).toEqual([
       `merged in #${5}, branch deleted`,
       `closed in #${5}, not merged, branch deleted`,
       'no pull request, branch deleted',
       `closed in #${5}, not merged`,
+    ]);
+  });
+
+  it('says the issue’s commits pushed after the merge are not in its base yet, as the epic’s branch says it', () => {
+    const merged = { number: 158, state: 'merged' as const, base: 'main' };
+    expect([
+      branchState(merged, false, true),
+      branchState(merged, true, true),
+      branchState({ ...merged, base: 'feature/dsp-30-billing-export' }, false, true),
+      branchState(merged, false, false),
+    ]).toEqual([
+      `since #${158}, not in main yet`,
+      `since #${158}, not in main yet, branch deleted`,
+      `since #${158}, not in feature/dsp-30-billing-export yet`,
+      `merged in #${158}`,
     ]);
   });
 });
@@ -198,6 +213,18 @@ describe('CodeSection', () => {
     const direct = el.querySelector('.rows.direct');
     expect(text(direct)).toContain('Fix the hint under the pad (DSP-221, DPF-41)');
     expect(direct?.querySelector('a')).toBeNull();
+  });
+
+  it('says a branch merged before the issue’s commits came is not in main yet', async () => {
+    const [, merged] = DSP_221_CODE.branches;
+    const { el, text, click } = await render({
+      ...DSP_221_CODE,
+      branches: [{ ...merged!, deleted: false, pushedSinceMerge: true }],
+    });
+    await click(el.querySelector('button.toggle'));
+    expect(text(el.querySelector('.branch-state'))).toBe(
+      `since #${128}, not in main yet · last commit Tue 13:20`,
+    );
   });
 
   it('opens every fold with Show all commits, which then reads Fold all commits', async () => {
