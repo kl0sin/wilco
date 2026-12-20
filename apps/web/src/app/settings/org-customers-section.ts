@@ -37,7 +37,7 @@ export function companyMatches(company: CustomerCompany, typed: string): boolean
 /** The portal's address on this install, as customers type it. */
 export const portalAddress = (origin: string) => `${origin}/support`;
 
-/** Organisation › Customers (Customer Service prototype, screen 6; plan Task 5), for the organisation's Owners and Admins: the lead, the mail lines, "Find a company or a person" over the loaded list, "Add a company", the companies as a table (name and domain or "A person on their own", a few people, the projects as tiles, the last request; archived ones last, marked) and where customers sign in. No count anywhere. */
+/** Organisation › Customers (Customer Service prototype, screen 6; plan Task 5), for the organisation's Owners and Admins: the lead, the mail lines, "Find a company or a person" over the loaded list, "Add a company", the companies as a table (name and domain or "A person on their own", a few people, the projects as tiles, the last request; archived ones last, marked) and where customers sign in. No count anywhere. Anyone else at its address (a Member: the read answers 403) reads one quiet line, as Organisation › GitHub says it. */
 @Component({
   selector: 'app-org-customers-section',
   imports: [
@@ -73,6 +73,9 @@ export const portalAddress = (origin: string) => `${origin}/support`;
         </p>
       }
       @switch (retry.busy() ? 'failed' : store.state()) {
+        @case ('refused') {
+          <p class="refused" i18n>An organisation Owner or Admin manages customers.</p>
+        }
         @case ('failed') {
           <app-page-state
             look="framed"
@@ -208,6 +211,13 @@ export const portalAddress = (origin: string) => `${origin}/support`;
     .lead {
       margin: var(--space-4) 0 var(--space-16);
       color: var(--text2);
+    }
+    /* A Member's answer, as Organisation › GitHub gives it: one quiet line. */
+    .refused {
+      margin: 0;
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      color: var(--text3);
     }
     .mail {
       display: flex;
