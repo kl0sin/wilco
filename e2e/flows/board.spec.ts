@@ -1780,10 +1780,11 @@ test('the open Done column: a row’s text starts at its section’s edge, and t
   }
 });
 
-test('the strip shows whole lanes: none is cut at its edges at 1280, 1440 and 1920, with the Done column folded and open, nor at the right edge scrolled to its end (the owner, 2026-12-20)', async ({
+test('the strip shows whole lanes: none is cut at its edges at 1280, 1440 and 1920, with the Done column folded and open, nor at the right edge scrolled to its end; fewer lanes than fit fill the strip (the owner, 2026-12-20)', async ({
   page,
 }) => {
   const KEY = keyFor('C');
+  const FEW = keyFor('Y');
   await page.setViewportSize({ width: 1440, height: 900 });
   await signIn(page, 'anna@example.com', 'Anna K.');
   try {
@@ -1823,7 +1824,46 @@ test('the strip shows whole lanes: none is cut at its edges at 1280, 1440 and 19
         ).toEqual([]);
       }
     }
+
+    // Fewer lanes than the strip holds (the simple template's two) take its whole width: no empty slot after the last, none narrower than --lane-min (review I1).
+    await ok(
+      page.request.post('/api/v1/projects', {
+        data: { key: FEW, name: 'Yard', template: 'simple' },
+        headers: origin(page),
+      }),
+    );
+    await ok(
+      page.request.post(`/api/v1/projects/${FEW}/issues`, {
+        data: { title: 'Gate 3 camera misses plates in the rain' },
+        headers: origin(page),
+      }),
+    );
+    await openBoard(page, FEW, '?scope=open', false);
+    await expect(page.locator('app-board-column')).toHaveCount(2);
+    const room = () =>
+      page.locator('.strip').evaluate((strip) => {
+        const right = strip.getBoundingClientRect().left + strip.clientWidth;
+        const lanes = [...strip.querySelectorAll('app-board-column')].map((lane) =>
+          lane.getBoundingClientRect(),
+        );
+        return {
+          after: Math.round(right - lanes.at(-1)!.right),
+          narrowest: Math.round(Math.min(...lanes.map((lane) => lane.width))),
+        };
+      });
+    for (const width of [1440, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const open of [false, true]) {
+        if (open && (await rail.isVisible())) await rail.click();
+        if (!open && (await fold.isVisible())) await fold.click();
+        await expect(page.locator('app-board-done-panel')).toHaveCount(open ? 1 : 0);
+        const message = `two lanes at ${width}, Done ${open ? 'open' : 'folded'}`;
+        await expect.poll(async () => (await room()).after, { message }).toBeLessThanOrEqual(5);
+        expect((await room()).narrowest, message).toBeGreaterThanOrEqual(296);
+      }
+    }
   } finally {
     await archive(page, KEY);
+    await archive(page, FEW);
   }
 });
