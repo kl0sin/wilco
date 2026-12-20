@@ -568,7 +568,7 @@ Boards, backlog, sprints, reordering, comments, attachments, links, the rich edi
 - The instance is reachable from the internet.
 - "AI first" means the person's own assistant over MCP. No chat panel, no marking of changes made through an assistant.
 - The accepted, later and dropped ideas in `docs/ideas.md`.
-- Board layout: one column per status, Done and Closed in a side panel, cards of a fixed width.
+- Board layout: one column per status, Done and Closed in a side panel, cards of a fixed width (since 2026-12-20, by the owner's choice, the lanes fill the strip in whole lanes of 296 px or more instead).
 - The Beacon look.
 - Avatars come from the sign-in account, with a default for people who have none.
 - Issues have a priority field.
