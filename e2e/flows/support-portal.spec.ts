@@ -380,17 +380,32 @@ test('a file the portal cannot send is said as it is chosen and never sent, and 
     await expect.poll(size).toBe('28px');
     expect((await them.locator('app-message-entry').first().boundingBox())!.y).toBeLessThan(844);
     await checkAccessibility(them, 'a request with a long title at 390');
-    // And the requests' filter takes one line.
+    // And the requests' filter takes one line down to 360, whichever choice is pressed (its words are bolder), with every target at least 24 × 24.
     await them.goto('/support');
     const choices = them.getByRole('group', { name: 'Show' }).getByRole('button');
     await expect(choices).toHaveCount(4);
-    const tops = await choices.evaluateAll((buttons) =>
-      buttons.map((button) => button.getBoundingClientRect().top),
-    );
-    expect(new Set(tops).size).toBe(1);
-    expect(await them.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-      true,
-    );
+    for (const width of [390, 375, 360]) {
+      await them.setViewportSize({ width, height: 844 });
+      for (let pressed = 0; pressed < 4; pressed++) {
+        await choices.nth(pressed).click();
+        await expect(choices.nth(pressed)).toHaveAttribute('aria-pressed', 'true');
+        const boxes = await choices.evaluateAll((buttons) =>
+          buttons.map((button) => {
+            const { top, width, height } = button.getBoundingClientRect();
+            return { top, width, height };
+          }),
+        );
+        expect(new Set(boxes.map((box) => box.top)).size, `one line at ${width}`).toBe(1);
+        for (const box of boxes)
+          expect(Math.min(box.width, box.height), `a target at ${width}`).toBeGreaterThanOrEqual(
+            24,
+          );
+        expect(
+          await them.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+          `nothing sideways at ${width}`,
+        ).toBe(true);
+      }
+    }
   } finally {
     await customer.close();
   }
