@@ -9,6 +9,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { kindByName, sizeWords } from '@wilco/contracts';
 import { DescriptionField } from '../issues/description-field';
 import { dropDraft, keepDraft, readDraft } from '../session/drafts';
 import { ButtonDirective } from '../ui/atoms/button';
@@ -16,7 +17,11 @@ import { Icon } from '../ui/atoms/icon';
 import { PortalFiles, type PortalFileLine } from './message-entry';
 import { PortalGlyph } from './portal-glyph';
 
-/** Files chosen in a form, before they are sent: each with a key of its own, so two of one name are two lines. */
+// The team's words for a file it refuses (attachments.store.ts, which the portal never imports: it reaches the team's API).
+const NOT_ALLOWED = $localize`This kind is not allowed.`;
+const tooLarge = (max: number) => $localize`Too large: ${sizeWords(max)}:limit: at most.`;
+
+/** Files chosen in a form, before they are sent: each with a key of its own, so two of one name are two lines. Each is checked as it is chosen, as the team's app checks a file (the kind by its name, the size against `max`, the install's limit once the portal said it): one that would be refused says why in its row and is never sent, so a sent request shows only what was sent (role scan 2026-12-20). The server checks both again by the bytes. */
 export class ChosenFiles {
   private next = 0;
   readonly list = signal<readonly { key: string; file: File }[]>([]);
@@ -27,11 +32,13 @@ export class ChosenFiles {
       size: file.size,
       href: null,
       progress: null,
-      problem: null,
+      problem: this.problem(file),
       again: false,
       removable: true,
     })),
   );
+
+  constructor(private readonly max: () => number | null = () => null) {}
 
   add(files: FileList | null): void {
     const added = [...(files ?? [])].map((file) => ({ key: `chosen-${++this.next}`, file }));
@@ -42,8 +49,17 @@ export class ChosenFiles {
     this.list.update((list) => list.filter((each) => each.key !== key));
   }
 
+  /** The files to send: those that passed the check. */
   files(): File[] {
-    return this.list().map((each) => each.file);
+    return this.list()
+      .map((each) => each.file)
+      .filter((file) => !this.problem(file));
+  }
+
+  private problem(file: File): string | null {
+    if (!kindByName(file.name)) return NOT_ALLOWED;
+    const max = this.max();
+    return max !== null && file.size > max ? tooLarge(max) : null;
   }
 
   clear(): void {
@@ -152,10 +168,12 @@ export class ReplyBox {
   readonly refusal = input<string | null>(null);
   /** Who writes and where, for the draft kept in the tab; null keeps none. */
   readonly keep = input<readonly [person: string, place: string] | null>(null);
+  /** The largest file the install takes (the portal's `maxBytes`), null until it is known. */
+  readonly maxBytes = input<number | null>(null);
   readonly sent = output<{ text: string; files: File[] }>();
   protected readonly draft = signal('');
   protected readonly error = signal<string | null>(null);
-  protected readonly chosen = new ChosenFiles();
+  protected readonly chosen = new ChosenFiles(() => this.maxBytes());
   protected readonly filesLabel = $localize`Files to send`;
   private readonly field = viewChild.required<DescriptionField>('field');
 

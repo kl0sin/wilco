@@ -199,6 +199,42 @@ describe('New request', () => {
     // The sent form left the history: Back never shows an empty New request.
     expect(navigate.mock.calls.at(-1)?.[1]).toEqual({ replaceUrl: true });
   });
+  it('says a file it cannot send in its row as it is chosen, and sends only the others (role scan 2026-12-20)', async () => {
+    const { harness, host, text, button, type } = await open(`/support/new?product=${DEPOT.id}`, {
+      routes: {
+        'POST /portal/requests': { status: 201, body: { ...REQUEST_14, number: 16 } },
+        'GET /portal/requests/16': { status: 200, body: { ...REQUEST_14, number: 16 } },
+      },
+    });
+    expect(text()).toContain('Screenshots, photos or logs, up to 25 MB each.');
+    type('Title', 'Scanner beeps twice');
+    type('Describe it', 'At the Gdańsk depot.');
+    const big = new File(['c'], 'big-route-log.txt');
+    Object.defineProperty(big, 'size', { value: 26 * 1024 * 1024 });
+    const picker = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(picker, 'files', {
+      value: [new File(['a'], 'scan.jpg'), new File(['b'], 'setup-driver.exe'), big],
+      configurable: true,
+    });
+    picker.dispatchEvent(new Event('change'));
+    await harness.fixture.whenStable();
+    const row = (name: string) =>
+      text(
+        [...host.querySelectorAll('app-portal-files li')].find((li) => text(li).includes(name))!,
+      );
+    expect(row('setup-driver.exe')).toContain('This kind is not allowed.');
+    expect(row('big-route-log.txt')).toContain('Too large: 25 MB at most.');
+    expect(row('scan.jpg')).not.toMatch(/allowed|Too large/);
+    button('Send request')!.click();
+    for (let i = 0; i < 10 && !FakeXhr.made.length; i++) await tick();
+    FakeXhr.made[0]!.answer(201, { id: FILE, name: 'scan.jpg', kind: 'image', size: 1 });
+    await harness.fixture.whenStable();
+    for (let i = 0; i < 5; i++) await tick();
+    // Only the file it could send went; the sent request shows no row of the others.
+    expect(FakeXhr.made.map((xhr) => xhr.query())).toEqual([{ name: 'scan.jpg' }]);
+    expect(TestBed.inject(Router).url).toBe('/support/requests/16');
+    expect(text()).not.toMatch(/setup-driver|big-route-log|Could not be sent|Too large/);
+  });
   it('keeps what is typed when the customer leaves, gives it back, and drops it once sent (customer review I1)', async () => {
     const routes = {
       'POST /portal/requests': { status: 201, body: { ...REQUEST_14, number: 16 } },
@@ -413,6 +449,37 @@ describe('A request’s page', () => {
       { text: 'Thanks!' },
     ]);
     expect(calls.filter((call) => call.path === '/portal/requests/14').length).toBe(2);
+  });
+  it('says a file of a reply it cannot send as it is chosen, and sends only the others', async () => {
+    const { harness, host, text, button, type } = await open('/support/requests/14', {
+      routes: {
+        'POST /portal/requests/14/replies': {
+          status: 201,
+          body: { ...REQUEST_14.messages[2]!, id: '019aa0c0-0000-7000-8000-00000000f109' },
+        },
+      },
+    });
+    type('Add a message', 'The log is attached.');
+    const picker = host.querySelector<HTMLInputElement>('app-reply-box input[type="file"]')!;
+    Object.defineProperty(picker, 'files', {
+      value: [new File(['a'], 'route.log'), new File(['b'], 'setup-driver.exe')],
+      configurable: true,
+    });
+    picker.dispatchEvent(new Event('change'));
+    await harness.fixture.whenStable();
+    const row = [...host.querySelectorAll('app-reply-box app-portal-files li')].find((li) =>
+      text(li).includes('setup-driver.exe'),
+    );
+    expect(text(row!)).toContain('This kind is not allowed.');
+    button('Send')!.click();
+    for (let i = 0; i < 10 && !FakeXhr.made.length; i++) await tick();
+    FakeXhr.made[0]!.answer(201, { id: FILE, name: 'route.log', kind: 'text', size: 1 });
+    await harness.fixture.whenStable();
+    for (let i = 0; i < 5; i++) await tick();
+    expect(FakeXhr.made.map((xhr) => xhr.query())).toEqual([
+      { name: 'route.log', message: expect.any(String) },
+    ]);
+    expect(text()).not.toMatch(/setup-driver|Could not be sent/);
   });
   it('keeps a reply typed when the customer leaves, gives it back, and drops it once sent (customer review I1)', async () => {
     const routes = {

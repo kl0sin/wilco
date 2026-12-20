@@ -133,6 +133,7 @@ import { StateWords, finished, stopped } from './state-words';
                 [busy]="sending()"
                 [refusal]="refusal()"
                 [keep]="keep()"
+                [maxBytes]="store.maxBytes()"
                 (sent)="reply($event)"
               />
             }
@@ -202,6 +203,13 @@ import { StateWords, finished, stopped } from './state-words';
       --page-title-size: var(--fs-display-reading);
       --page-title-line: var(--lh-display-reading);
       display: block;
+    }
+    /* On a phone the section size, as every reading page takes there (app-page) and the prototype draws it: a long title leaves the conversation in the first screen. */
+    @media (width < 640px) {
+      :host {
+        --page-title-size: var(--fs-display-section);
+        --page-title-line: var(--lh-display-section);
+      }
     }
     .crumbs {
       display: flex;

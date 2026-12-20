@@ -114,7 +114,11 @@ describe('portal files', () => {
     await fetch(d.lena, held.id).expect(200);
   });
 
-  it('refuses a file over the limit, and serves an HTML file as a download', async () => {
+  it('refuses a file over the limit, which its me answer gives, and serves an HTML file as a download', async () => {
+    // The forms check a chosen file against the install's limit before anything is sent.
+    expect((await d.portal(d.lena).get('/me').expect(200)).body).toMatchObject({
+      maxBytes: 1024 * 1024,
+    });
     await send(d.lena, 1, 'big.txt', Buffer.alloc(1024 * 1024 + 10, 65)).expect(413);
     const { html } = await fixtures();
     const page = portalFileSchema.parse(

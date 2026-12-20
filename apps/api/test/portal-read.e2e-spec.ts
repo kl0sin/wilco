@@ -178,6 +178,7 @@ describe('portal reads', () => {
       company: { name: 'Northwind Logistics', alone: true, others: [], more: false },
       organisation: { name: expect.any(String) },
       preview: null,
+      maxBytes: expect.any(Number),
     });
     await portal(lena, '/requests?project=' + dsp).expect(200);
     await portal(lena, '/requests/2').expect(404);

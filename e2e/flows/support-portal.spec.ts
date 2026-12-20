@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import {
@@ -309,4 +310,88 @@ test('a customer sees the company’s products and requests, and the team views 
   await expect(view).toHaveURL(/\/support$/);
   await view.getByRole('button', { name: 'Back to wilco' }).click();
   await expect(view.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+});
+
+test('a file the portal cannot send is said as it is chosen and never sent, and on a phone the filter takes one line and a long title leaves the conversation in the first screen (role scan 2026-12-20)', async ({
+  page,
+  browser,
+}) => {
+  const key = `M${tail}`;
+  const product = `Yard check ${tail}`;
+  const kasia = { name: `Kasia W. ${run}`, email: `kasia.${run}@oakline.example` };
+  // 70 characters: five lines of the display face on a phone before the fix.
+  const title = 'Driver app shows the wrong depot after the morning update on every van';
+  await signInAnna(page);
+  const made = await page.request.post('/api/v1/projects', {
+    data: { key, name: 'Yard', template: 'software' },
+    headers: { origin: new URL(page.url()).origin },
+  });
+  expect(made.ok()).toBe(true);
+  await serviceOn(page, key, { publicName: product });
+  await addCustomer(page, {
+    company: `Oakline Freight ${tail}`,
+    name: kasia.name,
+    email: kasia.email,
+    projects: [key],
+  });
+  const customer = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  try {
+    const them = await customer.newPage();
+    await signInCustomer(them, kasia.email, kasia.name);
+    await them.getByRole('link', { name: 'New request' }).first().click();
+    await expect(them.getByText('Screenshots, photos or logs, up to 25 MB each.')).toBeVisible();
+    await them.getByRole('radio', { name: 'Something is broken' }).check();
+    await them.getByLabel('Title').fill(title);
+    await them.getByRole('textbox', { name: 'Describe it' }).click();
+    await them.keyboard.type('Since the update at 6:00 the header says Gdansk.');
+    await them.locator('.attach input[type="file"]').setInputFiles([
+      {
+        name: 'pad-after-fix.png',
+        mimeType: 'image/png',
+        buffer: readFileSync(PICTURE),
+      },
+      { name: 'setup-driver.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('MZ') },
+      {
+        name: 'big-route-log.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.alloc(26 * 1024 * 1024, 65),
+      },
+    ]);
+    const row = (name: string) => them.locator('app-portal-files li').filter({ hasText: name });
+    await expect(row('setup-driver.exe')).toContainText('This kind is not allowed.');
+    await expect(row('big-route-log.txt')).toContainText('Too large: 25 MB at most.');
+    await expect(row('pad-after-fix.png').locator('[role="alert"]')).toHaveCount(0);
+    await checkAccessibility(them, 'New request with files it cannot send');
+    await them.getByRole('button', { name: 'Send request' }).click();
+    await expect(them.getByRole('heading', { level: 1, name: title })).toBeVisible();
+    // The sent request shows only what was sent: the picture, no row of the others, no failure.
+    await expect(
+      them.locator('app-message-entry').getByRole('button', { name: /^Open pad-after-fix\.png/ }),
+    ).toBeVisible();
+    await expect(them.locator('body')).not.toContainText('setup-driver.exe');
+    await expect(them.locator('body')).not.toContainText('big-route-log.txt');
+    await expect(them.getByText('Could not be sent.')).toHaveCount(0);
+
+    // A long title stays the reading page's title at 1440, and takes the section size on a phone, so the conversation starts in the first screen.
+    const size = () =>
+      them.getByRole('heading', { level: 1 }).evaluate((h1) => getComputedStyle(h1).fontSize);
+    expect(await size()).toBe('44px');
+    await them.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(size).toBe('28px');
+    expect((await them.locator('app-message-entry').first().boundingBox())!.y).toBeLessThan(844);
+    await checkAccessibility(them, 'a request with a long title at 390');
+    // And the requests' filter takes one line.
+    await them.goto('/support');
+    const choices = them.getByRole('group', { name: 'Show' }).getByRole('button');
+    await expect(choices).toHaveCount(4);
+    const tops = await choices.evaluateAll((buttons) =>
+      buttons.map((button) => button.getBoundingClientRect().top),
+    );
+    expect(new Set(tops).size).toBe(1);
+    expect(await them.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  } finally {
+    await customer.close();
+  }
 });

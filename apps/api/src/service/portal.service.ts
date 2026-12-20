@@ -248,6 +248,7 @@ export class PortalService {
       company: toPortalCompany(company.name, people, person?.id ?? null),
       organisation: { name: organisation.name },
       preview: portal.preview ? { cut: portal.cut } : null,
+      maxBytes: this.maxBytes,
     };
   }
 

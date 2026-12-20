@@ -217,6 +217,12 @@ export function shown(rows: readonly PortalRequestRow[], show: ShowFilter): Port
     .filters {
       margin-block-end: var(--space-16);
     }
+    /* On a phone the four choices take one line from 390 px (role scan 2026-12-20): the small button's pad, 12, gives way to 8; narrower still, they wrap whole. */
+    @media (width < 640px) {
+      .filters button {
+        --button-pad: var(--space-8);
+      }
+    }
     .more {
       display: flex;
       justify-content: center;

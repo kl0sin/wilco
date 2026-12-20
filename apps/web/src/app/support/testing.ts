@@ -18,6 +18,7 @@ export const LENA_ME: PortalMe = {
   },
   organisation: { name: 'Harbor Systems' },
   preview: null,
+  maxBytes: 25 * 1024 * 1024,
 };
 /** Anna K.'s preview of Northwind as Lena P. sees it. */
 export const PREVIEW_ME: PortalMe = { ...LENA_ME, email: null, preview: { cut: false } };
@@ -28,6 +29,7 @@ export const IZA_ME: PortalMe = {
   company: { name: 'Iza K.', alone: true, others: [], more: false },
   organisation: { name: 'Harbor Systems' },
   preview: null,
+  maxBytes: 25 * 1024 * 1024,
 };
 
 const kind = (id: string, label: string, description: string) => ({ id, label, description });

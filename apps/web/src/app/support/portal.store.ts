@@ -51,6 +51,8 @@ export class PortalStore {
   /** A team member's preview: nothing can be sent. Unknown until the portal has answered, so no write is drawn before. */
   readonly preview = computed(() => this.answer()?.preview ?? null);
   readonly mayWrite = computed(() => this.answer() !== null && this.preview() === null);
+  /** The largest file the install takes, in bytes; null until the portal has answered. */
+  readonly maxBytes = computed(() => this.answer()?.maxBytes ?? null);
   /** Nobody else of the company can sign in: "Your requests", "Only you and <Org> see it". */
   readonly alone = computed(() => this.answer()?.company.alone ?? false);
   private readonly locale = inject(LOCALE_ID);
