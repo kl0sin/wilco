@@ -13,7 +13,13 @@ import { type Kysely, sql, type Transaction } from 'kysely';
 import { administersAll, allowed, type AppAbility, type CallerBinding } from '../access/ability.js';
 import type { Access } from '../access/access.js';
 import { bindingsWithIdeas } from '../access/still-active.js';
-import { drifted, readersOf, visibleProjectIds } from '../access/visible-projects.js';
+import {
+  drifted,
+  projectIdIs,
+  readableProject,
+  readersOf,
+  visibleProjectIds,
+} from '../access/visible-projects.js';
 import type { Caller, RequestOrigin } from '../access/caller.js';
 import { AuditLogService, byCaller, Denied } from '../audit/audit-log.service.js';
 import { addressKey, isOwnerEmail } from '../auth/domain-rule.js';
@@ -291,14 +297,19 @@ export class MembershipService {
     }
   }
 
-  // People who can read a project the caller can read (for a limited token: one of its projects, decision 28) whose name contains the query, or, when it holds an `@`, whose whole email equals it, in any case: part of an address finds nobody, and the email is never answered (decision 26 of milestone 5). `exact` (the assignee rule of MCP connect, delivery A1) matches an `@` query by email only, so a name that looks like someone's address never stands in for it, and any other query by the whole trimmed name, so it is not lost behind similar names. A read: nothing is written.
+  // People who can read a project the caller can read (for a limited token: one of its projects, decision 28) whose name contains the query, or, when it holds an `@`, whose whole email equals it, in any case: part of an address finds nobody, and the email is never answered (decision 26 of milestone 5). `exact` (the assignee rule of MCP connect, delivery A1) matches an `@` query by email only, so a name that looks like someone's address never stands in for it, and any other query by the whole trimmed name, so it is not lost behind similar names. `projectKey`: only the people who can read that project (404 for one the caller cannot read), whom a mention there tells. A read: nothing is written.
   async find(
     access: Access,
     query: string,
     limit: number,
     exact = false,
+    projectKey?: string,
   ): Promise<{ id: string; name: string }[]> {
-    const rows = await readersOf(this.db, visibleProjectIds(this.db, access))
+    const projects =
+      projectKey === undefined
+        ? visibleProjectIds(this.db, access)
+        : projectIdIs(this.db, (await readableProject(this.db, access, projectKey)).id);
+    const rows = await readersOf(this.db, projects)
       .where((eb) => {
         const email = eb(sql`lower(${eb.ref('user.email')})`, '=', sql`lower(${query})`);
         if (exact)

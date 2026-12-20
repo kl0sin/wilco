@@ -399,14 +399,20 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: 'Find people',
       description:
-        'People by part of their name, or by their whole email address, to assign issues. Answers names and ids, never email addresses. Use "me" for yourself instead.',
+        'People by part of their name, or by their whole email address, to assign issues or mention them. With project, only the people who can read that project, whom a mention there tells. Answers names and ids, never email addresses. Use "me" for yourself instead.',
       inputSchema: withJsonSchema(findUsersInput),
       outputSchema: withJsonSchema(findUsersOutput),
       annotations: READ,
     },
-    ({ query, limit }, ctx) =>
+    ({ query, limit, project }, ctx) =>
       run(async () => {
-        const users = await people.find(callAccess(context, ctx), query, limit ?? 10);
+        const users = await people.find(
+          callAccess(context, ctx),
+          query,
+          limit ?? 10,
+          false,
+          project,
+        );
         return { text: personLines(users, query), structured: { users } };
       }, logger),
   );

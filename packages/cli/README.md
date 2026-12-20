@@ -52,6 +52,12 @@ Moved DSP-12 from Reopened to Code review.
 
 The first version's commands stay as short forms: `wilco issues`, `wilco issue KEY`, `create`, `edit`, `move`, `start`, `comment KEY`, `projects`. Every command takes `--json` (wilco's structured answer; `--json=key,status.name` keeps those fields), `--url` (one of the addresses you are signed in to) and `--help`.
 
+## Comments and mentions
+
+- `issue comment` and `comment edit` turn `@Name` into a mention when the words after the @ are the whole name (`@Tom R.`, `@piotr`) or the email address of exactly one person who can read the project (`find_users` with the project). Code, an email address, a link and a mention already written are left alone.
+- An @ that names no one, or several people, stops the command: it says which on stderr, exits 2 and sends nothing. `--as-text` sends such an @ as plain text. For one of several people with the same name, write `[@Name](mention:user/ID)` with the id `wilco user find` prints.
+- On a customer's request a comment is an internal note: the customer does not see it, and the command says so ("Added an internal note on DSP-47. Lena P. (the customer) does not see it."). `--json` has it as `hiddenFrom`. Replies to a customer are written in the app.
+
 ## Signing in and the token
 
 - `wilco login` signs in through the browser: wilco's OAuth server (discovery, dynamic registration as "wilco CLI", PKCE S256) answers on a one-time listener at `http://127.0.0.1:<port>/callback`. There is no refresh token; when the sign-in ends, the command says "Run wilco login again."

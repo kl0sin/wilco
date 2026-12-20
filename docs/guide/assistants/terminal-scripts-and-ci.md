@@ -60,6 +60,8 @@ A description or a comment can come from a file with `--body-file notes.md`, or 
 git log -1 --format=%B | wilco issue comment DSP-12
 ```
 
+An `@` followed by a word is read as a mention: a text with an @ that names no one in the project, such as a decorator in a commit message, stops the command unless you add `--as-text`. An @ in code (between backticks) is left alone.
+
 Only these read stdin, and only when it is not a terminal: `--body-file -`, `wilco login` (the token), and `wilco issue comment KEY` or `wilco comment edit ID` without their text. No other command does, so a script never waits for input.
 
 ## Exit codes

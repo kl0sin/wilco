@@ -275,6 +275,7 @@ export const getIssueHistoryInput = z.strictObject({
 export const findUsersInput = z.strictObject({
   query: z.string().check(z.trim(), z.minLength(1), z.maxLength(100), storable()),
   limit: z.optional(z.int().check(z.minimum(1), z.maximum(20))),
+  project: z.optional(projectInput), // only the people who can read it: whom a mention there tells
 });
 // Custom values by the field's name as the project shows it, in any case (MCP fields and delete design): an option's label, a list of labels, a person as assignee takes one, a number, a date (YYYY-MM-DD), a text or true/false; null clears. At most 50, as PATCH takes them.
 const fieldsInput = z

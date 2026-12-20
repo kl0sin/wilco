@@ -41,6 +41,7 @@ import {
 } from './config.js';
 import { completion } from './completion.js';
 import { GROUP_COMMANDS } from './groups.js';
+import { AS_TEXT, withMentions } from './mentions.js';
 import { browserSignIn } from './oauth.js';
 import { CliError, REFUSED, usage } from './errors.js';
 import { dayOf, lastChange, localTimes, paragraphs, plainText, table, wrap } from './format.js';
@@ -710,10 +711,10 @@ export const COMMANDS: Record<string, Command> = {
   },
 
   'issue comment': {
-    usage: 'wilco issue comment KEY [TEXT] [--body-file FILE]',
+    usage: 'wilco issue comment KEY [TEXT] [--body-file FILE] [--as-text]',
     about: 'Comment on an issue (TEXT, a file, stdin or your editor)',
     args: ['KEY', 'TEXT?'],
-    options: { 'body-file': fieldsHelp['body-file'] },
+    options: { 'body-file': fieldsHelp['body-file'], 'as-text': AS_TEXT },
     async run(ctx) {
       const key = issueKey(ctx.args[0]);
       const file = str(ctx, 'body-file');
@@ -728,7 +729,11 @@ export const COMMANDS: Record<string, Command> = {
             : await ctx.readStdin())
       )?.trim();
       if (!body) throw usage('The comment is empty: nothing was sent.');
-      const { structured } = await (await ctx.wilco()).call('add_comment', { key, body });
+      const wilco = await ctx.wilco();
+      const { structured } = await wilco.call('add_comment', {
+        key,
+        body: await withMentions(wilco, key.split('-')[0]!, body, ctx.values['as-text'] === true),
+      });
       const note = unseen(structured);
       return {
         data: structured,

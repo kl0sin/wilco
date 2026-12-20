@@ -502,6 +502,67 @@ describe('comment', () => {
     await expect(COMMANDS['issue comment']!.run(empty)).rejects.toMatchObject({ exitCode: USAGE });
   });
 
+  it('turns @Name into a mention of the one person who can read the project, or sends nothing', async () => {
+    const piotr = { id: '0193b2c4-0000-7000-8000-000000000003', name: 'Piotr' };
+    const answers = {
+      find_users: (args: Record<string, unknown>) => ({
+        users: args['query'] === 'piotr' ? [piotr] : [],
+      }),
+      add_comment: () => ({ comment: {}, created: true, hiddenFrom: null }),
+    };
+    const ctx = context(answers, { args: ['DSP-7', '@Piotr, can you review?'] });
+    expect((await COMMANDS['issue comment']!.run(ctx)).lines).toEqual(['Commented on DSP-7.']);
+    expect(ctx.calls).toEqual([
+      ['find_users', { query: 'piotr', project: 'DSP', limit: 20 }],
+      [
+        'add_comment',
+        { key: 'DSP-7', body: `[@Piotr](mention:user/${piotr.id}), can you review?` },
+      ],
+    ]);
+    // No one by that name: it says so and sends nothing.
+    const unknown = context(answers, { args: ['DSP-7', 'Ask @Tomasz first'] });
+    await expect(COMMANDS['issue comment']!.run(unknown)).rejects.toMatchObject({
+      exitCode: USAGE,
+      message:
+        'No one who can read DSP is named @Tomasz: write their whole name or email after @.\nNothing was sent. Add --as-text to send the @ as plain text.',
+    });
+    expect(unknown.calls.map(([tool]) => tool)).toEqual(['find_users']);
+    // --as-text sends it as written.
+    const plain = context(answers, {
+      args: ['DSP-7', 'Ask @Tomasz first'],
+      values: { 'as-text': true },
+    });
+    await COMMANDS['issue comment']!.run(plain);
+    expect(plain.calls.at(-1)).toEqual([
+      'add_comment',
+      { key: 'DSP-7', body: 'Ask @Tomasz first' },
+    ]);
+  });
+
+  it('names the people an @ could be, and asks an older wilco without the project', async () => {
+    const twins = [
+      { id: '0193b2c4-0000-7000-8000-000000000003', name: 'Piotr' },
+      { id: '0193b2c4-0000-7000-8000-000000000004', name: 'Piotr' },
+    ];
+    const ctx = context(
+      {
+        find_users: (args) => {
+          if ('project' in args) throw new Error('Input validation error: project');
+          return { users: twins };
+        },
+      },
+      { args: ['DSP-7', '@Piotr?'] },
+    );
+    await expect(COMMANDS['issue comment']!.run(ctx)).rejects.toMatchObject({
+      exitCode: USAGE,
+      message: `@Piotr could be Piotr (${twins[0]!.id}) or Piotr (${twins[1]!.id}): write [@Piotr](mention:user/ID) with the one you mean.\nNothing was sent. Add --as-text to send the @ as plain text.`,
+    });
+    expect(ctx.calls).toEqual([
+      ['find_users', { query: 'piotr', project: 'DSP', limit: 20 }],
+      ['find_users', { query: 'piotr', limit: 20 }],
+    ]);
+  });
+
   it('says a comment on a customer’s request is an internal note the customer does not see', async () => {
     const ctx = context(
       { add_comment: () => ({ comment: {}, created: true, hiddenFrom: 'Lena P.' }) },

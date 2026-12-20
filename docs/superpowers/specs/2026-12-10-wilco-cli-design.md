@@ -49,8 +49,8 @@ Each tool and the command that calls it (`src/tools.ts`):
 | `transition_issue` | `issue move` (`move`) `KEY STATUS [--resolution --note]` |
 | `start_issue` | `issue start` (`start`) `KEY` |
 | `delete_issue` | `issue delete KEY [--yes]` |
-| `add_comment` | `issue comment` (`comment KEY`) `[TEXT] [--body-file]` |
-| `edit_comment`, `delete_comment` | `comment edit ID [TEXT]`, `comment delete ID [--yes]` |
+| `add_comment` | `issue comment` (`comment KEY`) `[TEXT] [--body-file] [--as-text]` |
+| `edit_comment`, `delete_comment` | `comment edit ID [TEXT] [--as-text]`, `comment delete ID [--yes]` |
 | `link_issues`, `unlink_issues` | `issue link KEY RELATION OTHER`, `issue unlink KEY OTHER` |
 | `set_parent` | `issue parent EPIC\|none KEY...` |
 | `move_issues_to_sprint` | `sprint move SPRINT KEY... [--top --bottom --before --after]` |
@@ -70,6 +70,8 @@ Each tool and the command that calls it (`src/tools.ts`):
 Without a tool: `login`, `logout`, `whoami`, `auth status`, `auth switch`, `open KEY` (prints `<url>/issues/KEY` or `/projects/KEY` and opens it on a terminal), `completion`. Not offered: restoring a deleted issue, which has no tool (an Admin restores it in the app's Settings › Deleted issues); adding it would be a server change.
 
 `--json` on every command prints the structured answer (for `issue list`, `{ issues }` merged; for `board`, every part joined), and `--json=FIELDS` those fields (decision 18). The description of `create` comes from `--body`, `--body-file FILE` (`-` for stdin), or `$VISUAL`/`$EDITOR` when both ends are a terminal; a comment's text from its argument, `--body-file`, piped stdin or the editor. Nothing reads stdin unless asked, so a script never hangs.
+
+Mentions in a comment (role scan fix, 2026-12-20): `issue comment` and `comment edit` turn a bare `@Name` into wilco's form `[@Name](mention:user/<id>)` when the words after the @ start with the whole name, in any case, or are the email address, of exactly one person who can read the issue's project (`find_users` with `project`, once per first word of a name; an older wilco without `project` is asked without it). Code (fenced, indented, spans), an @ inside a word or a link, a lone @ and a mention already written are left as they are. An @ that names no one, or several people of that name, stops the command with exit 2, a line for each on stderr and nothing sent; `--as-text` sends those as plain text. On a customer's request the command says the comment is an internal note (`hiddenFrom` of the answer).
 
 ## A session
 

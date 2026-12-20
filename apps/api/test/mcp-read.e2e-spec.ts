@@ -100,6 +100,28 @@ describe.each(ERAS)('the read tools (%s)', (era) => {
     expect(await names({ query: 'a' })).toEqual(['Anna K.', 'Jan S.', 'Marta B.']);
     expect(await names({ query: 'a', limit: 2 })).toEqual(['Anna K.', 'Jan S.']);
   });
+  it('finds only the people who can read a project, when given one', async () => {
+    await rows(
+      sql`insert into project (org_id, key, name, visibility, created_by) select o.id, 'PRV', 'Private', 'private', ${f.anna.userId}::uuid from organisation o`,
+    );
+    await rows(
+      sql`insert into role_binding (org_id, principal_type, principal_id, scope_type, scope_id, role) select o.id, 'user', ${f.piotr.userId}::uuid, 'project', p.id, 'Viewer' from organisation o, project p where p.key = 'PRV'`,
+    );
+    const names = async (args: Record<string, unknown>) =>
+      (
+        (await callTool(mcp, 'find_users', args)).structured as { users: { name: string }[] }
+      ).users.map(({ name }) => name);
+    // Jan S. reads Fleet, not the private project; its Owner and its Viewer do.
+    expect(await names({ query: 'jan', project: 'flt' })).toEqual(['Jan S.']);
+    expect(await names({ query: 'jan', project: 'PRV' })).toEqual([]);
+    expect(await names({ query: 'a', project: 'PRV' })).toEqual(['Anna K.']);
+    expect(await names({ query: 'piotr@example.com', project: 'PRV' })).toEqual(['Piotr']);
+    // A project the token cannot read is not found, as everywhere.
+    expect(await callTool(mcp, 'find_users', { query: 'a', project: 'SEC' })).toMatchObject({
+      isError: true,
+      structured: { error: { code: 'project_not_found' } },
+    });
+  });
   it('refuses input that does not fit, naming the field', async () => {
     const result = await callTool(mcp, 'find_users', { query: '', extra: 1 });
     expect(result.isError).toBe(true);

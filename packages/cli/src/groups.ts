@@ -20,6 +20,7 @@ import {
   yes,
 } from './command.js';
 import { CliError, usage } from './errors.js';
+import { AS_TEXT, withMentions } from './mentions.js';
 import { dayOf, lastChange, paragraphs, plainText, table, wrap } from './format.js';
 
 // Shapes read from the structured answers, as far as they are read.
@@ -235,10 +236,10 @@ export const GROUP_COMMANDS: Record<string, Command> = {
   },
 
   'comment edit': {
-    usage: 'wilco comment edit ID [TEXT] [--body-file FILE]',
+    usage: 'wilco comment edit ID [TEXT] [--body-file FILE] [--as-text]',
     about: 'Change the text of your comment',
     args: ['ID', 'TEXT?'],
-    options: { 'body-file': bodyFile },
+    options: { 'body-file': bodyFile, 'as-text': AS_TEXT },
     async run(ctx) {
       const id = ctx.args[0] ?? '';
       const body = await textOf(ctx, ctx.args[1]);
@@ -249,7 +250,12 @@ export const GROUP_COMMANDS: Record<string, Command> = {
       };
       const { structured } = await wilco.call('edit_comment', {
         id,
-        body,
+        body: await withMentions(
+          wilco,
+          before.issueKey.split('-')[0]!,
+          body,
+          ctx.values['as-text'] === true,
+        ),
         version: before.version,
       });
       return { data: structured, lines: [`Changed your comment on ${before.issueKey}.`] };
