@@ -250,12 +250,7 @@ export const GROUP_COMMANDS: Record<string, Command> = {
       };
       const { structured } = await wilco.call('edit_comment', {
         id,
-        body: await withMentions(
-          wilco,
-          before.issueKey.split('-')[0]!,
-          body,
-          ctx.values['as-text'] === true,
-        ),
+        body: await withMentions(ctx, wilco, before.issueKey.split('-')[0]!, body),
         version: before.version,
       });
       return { data: structured, lines: [`Changed your comment on ${before.issueKey}.`] };

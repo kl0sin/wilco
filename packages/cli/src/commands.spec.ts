@@ -502,15 +502,27 @@ describe('comment', () => {
     await expect(COMMANDS['issue comment']!.run(empty)).rejects.toMatchObject({ exitCode: USAGE });
   });
 
-  it('turns @Name into a mention of the one person who can read the project, or sends nothing', async () => {
-    const piotr = { id: '0193b2c4-0000-7000-8000-000000000003', name: 'Piotr' };
-    const answers = {
-      find_users: (args: Record<string, unknown>) => ({
-        users: args['query'] === 'piotr' ? [piotr] : [],
-      }),
-      add_comment: () => ({ comment: {}, created: true, hiddenFrom: null }),
-    };
-    const ctx = context(answers, { args: ['DSP-7', '@Piotr, can you review?'] });
+  const piotr = { id: '0193b2c4-0000-7000-8000-000000000003', name: 'Piotr' };
+  const mentions = {
+    find_users: (args: Record<string, unknown>) => ({
+      users: args['query'] === 'piotr' || args['query'] === 'piotr@example.com' ? [piotr] : [],
+    }),
+    add_comment: () => ({ comment: {}, created: true, hiddenFrom: null }),
+  };
+  const sent = (ctx: { calls: [string, Record<string, unknown>][] }) =>
+    ctx.calls.at(-1)?.[1]['body'];
+
+  it('at a terminal, turns @Name into a mention, or stops and sends nothing for an @ that names no one', async () => {
+    const said: string[] = [];
+    const typed = (text: string, values = {}) =>
+      context(mentions, {
+        args: ['DSP-7', text],
+        values,
+        interactive: true,
+        stdinIsTTY: true,
+        say: (line) => void said.push(line),
+      });
+    const ctx = typed('@Piotr, can you review?');
     expect((await COMMANDS['issue comment']!.run(ctx)).lines).toEqual(['Commented on DSP-7.']);
     expect(ctx.calls).toEqual([
       ['find_users', { query: 'piotr', project: 'DSP', limit: 20 }],
@@ -519,8 +531,7 @@ describe('comment', () => {
         { key: 'DSP-7', body: `[@Piotr](mention:user/${piotr.id}), can you review?` },
       ],
     ]);
-    // No one by that name: it says so and sends nothing.
-    const unknown = context(answers, { args: ['DSP-7', 'Ask @Tomasz first'] });
+    const unknown = typed('Ask @Tomasz first');
     await expect(COMMANDS['issue comment']!.run(unknown)).rejects.toMatchObject({
       exitCode: USAGE,
       message:
@@ -528,22 +539,42 @@ describe('comment', () => {
     });
     expect(unknown.calls.map(([tool]) => tool)).toEqual(['find_users']);
     // --as-text sends it as written.
-    const plain = context(answers, {
-      args: ['DSP-7', 'Ask @Tomasz first'],
-      values: { 'as-text': true },
-    });
+    const plain = typed('Ask @Tomasz first', { 'as-text': true });
     await COMMANDS['issue comment']!.run(plain);
-    expect(plain.calls.at(-1)).toEqual([
-      'add_comment',
-      { key: 'DSP-7', body: 'Ask @Tomasz first' },
+    expect(sent(plain)).toBe('Ask @Tomasz first');
+    expect(said).toEqual([]);
+  });
+
+  it('from a pipe, sends an @ that names no one as plain text and says so, and still mentions a match', async () => {
+    const said: string[] = [];
+    const piped = (text: string) =>
+      context(mentions, {
+        args: ['DSP-7'],
+        readStdin: async () => text,
+        say: (line) => void said.push(line),
+      });
+    const bump = piped('Bump @types/node from 22.0.0 to 24.0.0');
+    expect((await COMMANDS['issue comment']!.run(bump)).lines).toEqual(['Commented on DSP-7.']);
+    expect(sent(bump)).toBe('Bump @types/node from 22.0.0 to 24.0.0');
+    const here = piped('@here the build is green');
+    await COMMANDS['issue comment']!.run(here);
+    expect(sent(here)).toBe('@here the build is green');
+    expect(said).toEqual([
+      '@types names no one who can read DSP: sent as plain text.',
+      '@here names no one who can read DSP: sent as plain text.',
     ]);
+    said.length = 0;
+    const email = piped('Mail @piotr@example.com, or lena@northwind.example');
+    await COMMANDS['issue comment']!.run(email);
+    expect(sent(email)).toBe(`Mail [@Piotr](mention:user/${piotr.id}), or lena@northwind.example`);
+    const exact = piped('@Piotr can you review?');
+    await COMMANDS['issue comment']!.run(exact);
+    expect(sent(exact)).toBe(`[@Piotr](mention:user/${piotr.id}) can you review?`);
+    expect(said).toEqual([]);
   });
 
   it('names the people an @ could be, and asks an older wilco without the project', async () => {
-    const twins = [
-      { id: '0193b2c4-0000-7000-8000-000000000003', name: 'Piotr' },
-      { id: '0193b2c4-0000-7000-8000-000000000004', name: 'Piotr' },
-    ];
+    const twins = [piotr, { id: '0193b2c4-0000-7000-8000-000000000004', name: 'Piotr' }];
     const ctx = context(
       {
         find_users: (args) => {
@@ -551,7 +582,7 @@ describe('comment', () => {
           return { users: twins };
         },
       },
-      { args: ['DSP-7', '@Piotr?'] },
+      { args: ['DSP-7', '@Piotr?'], interactive: true, stdinIsTTY: true },
     );
     await expect(COMMANDS['issue comment']!.run(ctx)).rejects.toMatchObject({
       exitCode: USAGE,

@@ -1,5 +1,6 @@
 // A bare @Name in text from the terminal, as a mention wilco stores: `[@Tom R.](mention:user/<id>)` (For you design, "Mentions"; the label is the name with `\`, `[` and `]` escaped). It becomes one when the words after the @ start with the whole name, or are the email address, of exactly one person the finder knows (the people who can read the project). Code, an email address or a link that holds an @, a lone @ and a mention already written are left as they are.
 
+import type { Context } from './command.js';
 import { usage } from './errors.js';
 import type { Wilco } from './wilco.js';
 
@@ -88,12 +89,12 @@ export async function resolveMentions(
 
 const SEND_ANYWAY = 'Nothing was sent. Add --as-text to send the @ as plain text.';
 
-/** The text to send: each bare @Name as a mention of the one person who can read `project` it names. What names no one, or several people, stops the command with a usage error that says so, unless `asText` sends it as written. */
+/** The text to send: each bare @Name as a mention of the one person who can read `project` it names. An @ that names no one, or several people, stops the command with a usage error that says so when a person is at the terminal (both ends a terminal), unless --as-text; anywhere else (a pipe, a file, a script's argument) it goes as plain text with a line on stderr for each, so a commit message with `@types/node` or `@here` never stops a script. */
 export async function withMentions(
+  ctx: Context,
   wilco: Wilco,
   project: string,
   text: string,
-  asText: boolean,
 ): Promise<string> {
   // ponytail: 20 people per first word of a name, find_users' most; a larger team with many alike names gets "no one" for a name past them.
   const { body, unresolved } = await resolveMentions(text, async (query) => {
@@ -104,14 +105,24 @@ export async function withMentions(
       .catch(() => wilco.call('find_users', args));
     return found.structured['users'] as Person[];
   });
-  if (unresolved.length === 0 || asText) return body;
+  if (unresolved.length === 0 || ctx.values['as-text'] === true) return body;
   const or = new Intl.ListFormat('en', { type: 'disjunction' });
+  const could = (people: Person[]) => or.format(people.map(({ id, name }) => `${name} (${id})`));
+  if (!ctx.interactive) {
+    for (const { said, people } of unresolved)
+      ctx.say(
+        people.length === 0
+          ? `${said} names no one who can read ${project}: sent as plain text.`
+          : `${said} could be ${could(people)}: sent as plain text.`,
+      );
+    return body;
+  }
   throw usage(
     [
       ...unresolved.map(({ said, people }) =>
         people.length === 0
           ? `No one who can read ${project} is named ${said}: write their whole name or email after @.`
-          : `${said} could be ${or.format(people.map(({ id, name }) => `${name} (${id})`))}: write [@${people[0]!.name}](mention:user/ID) with the one you mean.`,
+          : `${said} could be ${could(people)}: write [@${people[0]!.name}](mention:user/ID) with the one you mean.`,
       ),
       SEND_ANYWAY,
     ].join('\n'),
@@ -121,5 +132,5 @@ export async function withMentions(
 // --as-text, on the commands that send a comment.
 export const AS_TEXT = {
   type: 'boolean' as const,
-  help: 'Send an @ that names no one, or several people, as plain text',
+  help: 'At a terminal, send an @ that names no one, or several people, as plain text',
 };

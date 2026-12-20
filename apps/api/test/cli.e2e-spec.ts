@@ -347,7 +347,7 @@ describe('the wilco CLI', () => {
     );
   });
 
-  it('turns @Name into a mention of a person who can read the project, and sends nothing for a name no one has', async () => {
+  it('turns @Name into a mention of a person who can read the project, and sends a name no one has as text', async () => {
     expect(await cli(['comment', 'FLT-1', '@anna k. can you look at the header?'])).toMatchObject({
       code: 0,
       stdout: 'Commented on FLT-1.\n',
@@ -360,13 +360,15 @@ describe('the wilco CLI', () => {
         }>`select count(*)::int as n from issue_mention where user_id = ${anna.userId}::uuid and comment_id is not null`,
       ),
     ).toEqual({ n: 1 });
-    const refused = await cli(['comment', 'FLT-1', 'Ask @Tomasz first']);
-    expect(refused).toMatchObject({ code: 2, stdout: '' });
-    expect(refused.stderr).toContain(
-      'No one who can read FLT is named @Tomasz: write their whole name or email after @.\nNothing was sent. Add --as-text to send the @ as plain text.',
-    );
+    // No person at a terminal here: an @ that names no one goes as plain text, said on stderr (a person at a terminal is stopped: commands.spec.ts).
+    expect(await cli(['comment', 'FLT-1', 'Bump @types/node to 24'])).toMatchObject({
+      code: 0,
+      stdout: 'Commented on FLT-1.\n',
+      stderr: '@types names no one who can read FLT: sent as plain text.\n',
+    });
     expect(await cli(['comment', 'FLT-1', 'Ask @Tomasz first', '--as-text'])).toMatchObject({
       code: 0,
+      stderr: '',
     });
   });
 

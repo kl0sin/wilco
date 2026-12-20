@@ -732,7 +732,7 @@ export const COMMANDS: Record<string, Command> = {
       const wilco = await ctx.wilco();
       const { structured } = await wilco.call('add_comment', {
         key,
-        body: await withMentions(wilco, key.split('-')[0]!, body, ctx.values['as-text'] === true),
+        body: await withMentions(ctx, wilco, key.split('-')[0]!, body),
       });
       const note = unseen(structured);
       return {

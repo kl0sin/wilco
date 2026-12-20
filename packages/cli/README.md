@@ -55,7 +55,7 @@ The first version's commands stay as short forms: `wilco issues`, `wilco issue K
 ## Comments and mentions
 
 - `issue comment` and `comment edit` turn `@Name` into a mention when the words after the @ are the whole name (`@Tom R.`, `@piotr`) or the email address of exactly one person who can read the project (`find_users` with the project). Code, an email address, a link and a mention already written are left alone.
-- An @ that names no one, or several people, stops the command: it says which on stderr, exits 2 and sends nothing. `--as-text` sends such an @ as plain text. For one of several people with the same name, write `[@Name](mention:user/ID)` with the id `wilco user find` prints.
+- An @ that names no one, or several people, stops the command when a person is at the terminal (both ends a terminal): it says which on stderr, exits 2 and sends nothing, and `--as-text` sends such an @ as plain text. Anywhere else (a pipe, `--body-file`, an argument in a script) it goes as plain text, with one line on stderr for each, and the command exits 0. For one of several people with the same name, write `[@Name](mention:user/ID)` with the id `wilco user find` prints.
 - On a customer's request a comment is an internal note: the customer does not see it, and the command says so ("Added an internal note on DSP-47. Lena P. (the customer) does not see it."). `--json` has it as `hiddenFrom`. Replies to a customer are written in the app.
 
 ## Signing in and the token
