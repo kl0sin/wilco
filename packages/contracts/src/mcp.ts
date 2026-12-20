@@ -531,7 +531,7 @@ export const addAttachmentInput = z.strictObject({
   id: z.optional(z.uuidv7().check(z.toLowerCase())),
 });
 // `comment`: the comment written with it (to: comment); `issueVersion`: the issue's version after its description took the file (to: description); `markdown`: how a comment or the description links it.
-// `hiddenFrom`: the customer who does not see the internal note a comment on their request is (its requester, else their company); null on a team issue or without a comment.
+// `hiddenFrom`: on a customer's request, the customer who does not see what was added (its requester, else their company): a comment there is an internal note, and the files under the description are the team's; null on a team issue.
 const hiddenFrom = z.nullable(z.string());
 export const addAttachmentOutput = z.object({
   attachment: mcpAttachment,

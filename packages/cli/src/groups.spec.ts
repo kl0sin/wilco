@@ -374,22 +374,32 @@ describe('every tool has a command', () => {
   });
 });
 
-describe('attachment add to a comment on a customer’s request', () => {
+describe('attachment add on a customer’s request', () => {
+  const wilco = (written: unknown): Wilco => ({
+    instructions: '',
+    close: async () => undefined,
+    call: async () => ({
+      structured: { attachment: file, created: true, comment: written, hiddenFrom: 'Lena P.' },
+      text: '',
+    }),
+  });
+
   it('says the comment is an internal note the customer does not see', async () => {
-    const wilco: Wilco = {
-      instructions: '',
-      close: async () => undefined,
-      call: async () => ({
-        structured: { attachment: file, created: true, comment, hiddenFrom: 'Lena P.' },
-        text: '',
-      }),
-    };
     const { result } = await run(
       ['attachment', 'add', 'DSP-47', small, '--to', 'comment', '--comment', 'Trace'],
-      { wilco: async () => wilco },
+      { wilco: async () => wilco(comment) },
     );
     expect(result.lines).toEqual([
       `Added ${file.name} to DSP-47 (id ${file.id}) in an internal note. Lena P. (the customer) does not see it.`,
+    ]);
+  });
+
+  it('says the customer does not see a file under the description', async () => {
+    const { result } = await run(['attachment', 'add', 'DSP-47', small], {
+      wilco: async () => wilco(null),
+    });
+    expect(result.lines).toEqual([
+      `Added ${file.name} to DSP-47 (id ${file.id}). Lena P. (the customer) does not see it.`,
     ]);
   });
 });

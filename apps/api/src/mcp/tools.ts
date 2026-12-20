@@ -1341,7 +1341,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
       'add_attachment',
       {
         title: 'Add a file to an issue',
-        description: `Put a file on an issue, as the app's "Attach a file" does, with its content in this call: base64 (encoding base64, the default) or, for a text, CSV or JSON file, the text itself (encoding text). At most ${MCP_INLINE_KB} KB; for a larger file, or a file on disk you can send with a shell, call request_upload instead. The name's ending must match the content (a PNG named .png). to: issue (the default: the files under the description), comment (a new comment whose text is comment; a picture shows in it, any other file under it; on a customer's request an internal note the customer does not see) or description (added at the end of the description; a picture shows in it). ${RETRY_ID}`,
+        description: `Put a file on an issue, as the app's "Attach a file" does, with its content in this call: base64 (encoding base64, the default) or, for a text, CSV or JSON file, the text itself (encoding text). At most ${MCP_INLINE_KB} KB; for a larger file, or a file on disk you can send with a shell, call request_upload instead. The name's ending must match the content (a PNG named .png). to: issue (the default: the files under the description), comment (a new comment whose text is comment; a picture shows in it, any other file under it; on a customer's request an internal note the customer does not see) or description (added at the end of the description; a picture shows in it). On a customer's request the customer sees none of these files: replies to the customer are written in the app. ${RETRY_ID}`,
         inputSchema: withJsonSchema(addAttachmentInput),
         outputSchema: withJsonSchema(addAttachmentOutput),
         annotations: { ...WRITE, idempotentHint: false },
@@ -1430,9 +1430,16 @@ export function registerTools(server: McpServer, context: ToolContext): void {
               : issueVersion !== null
                 ? ` in its description (version ${issueVersion})`
                 : '';
-          const hiddenFrom = written === null ? null : hiddenFromOf(issue);
+          // On a request the customer sees none of it: a comment is an internal note, and the files under the description are the team's.
+          const hiddenFrom = hiddenFromOf(issue);
+          const unseen =
+            written !== null
+              ? noteSaid(hiddenFrom)
+              : hiddenFrom === null
+                ? ''
+                : ` ${hiddenFrom} (the customer) does not see it.`;
           return {
-            text: `${created ? 'Added' : 'Already added by your earlier call with this id:'} ${oneLine(attachment.name)} (${attachment.look}, ${byteWords(attachment.size)}, id ${attachment.id}) to ${issue.key}${where}.${noteSaid(hiddenFrom)}`,
+            text: `${created ? 'Added' : 'Already added by your earlier call with this id:'} ${oneLine(attachment.name)} (${attachment.look}, ${byteWords(attachment.size)}, id ${attachment.id}) to ${issue.key}${where}.${unseen}`,
             structured: z.parse(addAttachmentOutput, {
               attachment,
               created,

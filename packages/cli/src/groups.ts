@@ -353,9 +353,11 @@ export const GROUP_COMMANDS: Record<string, Command> = {
         return {
           data: structured,
           lines: [
-            note
-              ? `Added ${file.name} to ${key} (id ${file.id}) in an internal note. ${note}`
-              : `Added ${file.name} to ${key} (id ${file.id}).`,
+            note === null
+              ? `Added ${file.name} to ${key} (id ${file.id}).`
+              : to === 'comment'
+                ? `Added ${file.name} to ${key} (id ${file.id}) in an internal note. ${note}`
+                : `Added ${file.name} to ${key} (id ${file.id}). ${note}`,
           ],
         };
       }

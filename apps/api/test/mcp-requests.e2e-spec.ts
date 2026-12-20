@@ -144,11 +144,30 @@ describe('requests over MCP', () => {
         /^Added plan\.txt \(.+\) to DSP-\d+ in comment \S+\. It is an internal note: Lena P\. \(the customer\) does not see it\.$/,
       );
       expect((filed.structured as { hiddenFrom: string | null }).hiddenFrom).toBe('Lena P.');
+      // A file under the description (the default) is the team's too: the portal shows Lena only a reply's own files.
+      const under = await callTool(writer, 'add_attachment', {
+        key,
+        name: 'route.txt',
+        content: 'Route',
+        encoding: 'text',
+      });
+      expect(under.text).toMatch(
+        /^Added route\.txt \(.+\) to DSP-\d+\. Lena P\. \(the customer\) does not see it\.$/,
+      );
+      expect((under.structured as { hiddenFrom: string | null }).hiddenFrom).toBe('Lena P.');
       // A team issue's comment is as it was.
       const team = await seedIssue('DSP', 'Rotate the gate keys', d.anna.userId);
       const plain = await callTool(writer, 'add_comment', { key: team.key, body: 'Done.' });
       expect(plain.text).toMatch(/^Commented on DSP-\d+ \(comment \S+, version 1\)\.$/);
       expect((plain.structured as { hiddenFrom: string | null }).hiddenFrom).toBeNull();
+      const teamFile = await callTool(writer, 'add_attachment', {
+        key: team.key,
+        name: 'keys.txt',
+        content: 'Keys',
+        encoding: 'text',
+      });
+      expect(teamFile.text).toMatch(/^Added keys\.txt \(.+\) to DSP-\d+\.$/);
+      expect((teamFile.structured as { hiddenFrom: string | null }).hiddenFrom).toBeNull();
     } finally {
       await writer.close();
     }
