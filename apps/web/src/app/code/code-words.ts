@@ -91,7 +91,7 @@ export function prWords(pr: CodePullRequest, now: Date, locale = 'en-US'): strin
   }
 }
 
-/** A branch fold's state words: "open in #N", "draft in #N", "merged in #N, branch deleted", "closed in #N, not merged, branch deleted", "no pull request, branch deleted" (", branch deleted" for any deleted branch; GitHub closes the pull request of a deleted branch). `since`: the issue's commits came to the branch after its merge, "since #158, not in main yet" (the epic's branch's words), never "merged". */
+/** A branch fold's state words: "open in #N", "draft in #N", "merged in #N, branch deleted", "closed in #N, not merged, branch deleted", "no pull request, branch deleted" (", branch deleted" for any deleted branch; GitHub closes the pull request of a deleted branch). `since`: the issue's commits came to the branch after its merge, "since #N, not in main yet" (the epic's branch's words), never "merged". */
 export function branchState(
   pr: CodeBranch['pullRequest'],
   deleted: boolean,
