@@ -9,7 +9,8 @@ import { countingLink } from '../issues/delivers.js';
 import { openSprint } from '../issues/list-rows.js';
 import { today, todayOf } from '../issues/sprint-settle.js';
 import { httpsImage } from '../people/https-image.js';
-import { type MarkColumns, markOf, requestLive } from '../service/request-reads.js';
+import { requestTold } from '../service/request-hooks.js';
+import { type MarkColumns, markOf, requestLive, wroteAfterDone } from '../service/request-reads.js';
 import type { DeskFact } from './desk.js';
 
 // The desk's facts (2026-12-21 For you home design, "The read the API needs"): one row per issue, for my work (assigned to the reader, open or done in the last seven days) and for every row the read already holds, read in the read's own transaction. Every project goes through visibleProjectIds and `archived_at is null`, every issue `deleted_at is null`, a blocker or a delivering item through the same set, all in this SQL; nothing is filtered after the rows are read. Each lookup by its key, lateral and limited, so each is an index probe.
@@ -233,6 +234,7 @@ export async function readDesk(
       req.first_reply_due_at as req_first_reply_due_at, req.first_reply_minutes as req_first_reply_minutes,
       req.solve_due_at as req_solve_due_at, req.solve_minutes as req_solve_minutes, req.clock as req_clock,
       issue.resolved_at as req_resolved_at, issue.resolution as req_resolution,
+      ${requestTold('req', 'issue')} as req_told, ${wroteAfterDone('req', 'issue')} as req_wrote_after_done,
       coalesce(${requestLive} and req.first_replied_at is not null and req.waiting_since is null
         and issue.resolved_at is null, false) as customer_turn,
       blk.key as blocker_key, blk.status as blocker_status,

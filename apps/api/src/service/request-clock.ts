@@ -30,12 +30,18 @@ export function requestClock(r: {
   return null;
 }
 
-// Done with a resolution (only won't-do statuses ask one) is Closed, done is Solved; otherwise the team replied when it spoke last, else the request is with the team.
+// Done (solved-when-shipped design, "Told, stored once"): with the team while the customer wrote after Done and waits (settled 1), else Closed with a resolution (only won't-do statuses ask one), Solved once its customer was told for this Done, else Fixed (its fix on its way). Otherwise the team replied when it spoke last, else the request is with the team.
 export function portalState(r: {
   category: StatusCategory;
   resolution: string | null;
   waitingSince: Date | null;
+  told: boolean;
+  wroteAfterDone: boolean;
 }): PortalState {
-  if (r.category === 'done') return r.resolution ? 'closed' : 'solved';
+  if (r.category === 'done') {
+    if (r.waitingSince !== null && r.wroteAfterDone) return 'with_team';
+    if (r.resolution) return 'closed';
+    return r.told ? 'solved' : 'fixed';
+  }
   return r.waitingSince === null ? 'team_replied' : 'with_team';
 }

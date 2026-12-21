@@ -6,7 +6,10 @@ import {
   historyPageSchema,
   issueSchema,
   type ProjectDetail,
+  portalRequestListSchema,
+  portalRequestSchema,
   projectDetailSchema,
+  queueSchema,
 } from '@wilco/contracts';
 import { sql } from 'kysely';
 import { LateWatch } from '../src/service/late-watch.js';
@@ -113,6 +116,36 @@ describe('requests told when their fix ships', () => {
         html: string;
       }>`select "to", text, html from mail_outbox where issue_id = ${issueId}::uuid and kind = 'solved' order by created_at, "to"`,
     );
+  const numberOf = async (item: Item) =>
+    (
+      await one(
+        sql<{
+          number: number;
+        }>`select number from service_request where issue_id = ${item.id}::uuid`,
+      )
+    ).number;
+  // The portal's request and its list, as `who` reads them.
+  const portalOf = async (who: Person, item: Item) => {
+    const number = await numberOf(item);
+    const request = portalRequestSchema.parse(
+      (await d.portal(who).get(`/requests/${number}`).expect(200)).body,
+    );
+    const list = portalRequestListSchema.parse(
+      (await d.portal(who).get('/requests').expect(200)).body,
+    );
+    return { request, row: list.items.find((row) => row.number === number) };
+  };
+  const queue = async (who: Person, key = 'DSP') =>
+    queueSchema.parse((await as(who).get(`/projects/${key}/requests`).expect(200)).body);
+  // Renames a project's next release and sets its target, so no other string contains them.
+  const nameNext = async (key: string, name: string, target: string) => {
+    const next = codeReleaseSchema.parse(
+      (await as(d.anna).get(`/projects/${key}/releases/next`).expect(200)).body,
+    );
+    await as(d.anna)
+      .patch(`/projects/${key}/releases/${next.name}`, { version: next.version, name, target })
+      .expect(200);
+  };
   const releaseId = async (key: string, name: string) =>
     (
       await one(
@@ -402,6 +435,10 @@ describe('requests told when their fix ships', () => {
     await land('main', request.key, 'gate-dev');
     await move(request.key, 'Done');
     expect(await mails(request.id)).toEqual([]);
+    // The portal names no environment.
+    const onDev = JSON.stringify(await portalOf(d.lena, request));
+    expect(onDev).toContain('"state":"fixed"');
+    expect(onDev).not.toMatch(/\bdev\b|staging|production|release\//);
     await land('release/staging', request.key, 'gate-staging');
     const cut = await ship('YRD');
     expect(cut.state).toBe('open');
@@ -416,5 +453,130 @@ describe('requests told when their fix ships', () => {
       actor_id: null,
       new_display: cut.name,
     });
+  });
+
+  // Task 2.4: every read says fixed, held and who waits after Done.
+  it('answers the portal with no release name, target, environment or key of its fix', async () => {
+    await nameNext('DSP', 'rc-east', '2026-12-24');
+    const { request, fix } = await held('Van WX 4411 misses its last stop');
+    const before = await portalOf(d.lena, request);
+    expect(before.request).toMatchObject({
+      state: 'fixed',
+      fixedAt: expect.any(String),
+      finishedAt: null,
+      closed: false,
+    });
+    expect(before.row?.state).toBe('fixed');
+    const text = JSON.stringify(before);
+    for (const leak of ['rc-east', '2026-12-24', fix.key]) expect(text).not.toContain(leak);
+
+    await move(fix.key, 'Done');
+    await ship('DSP');
+    const after = await portalOf(d.lena, request);
+    expect(after.request).toMatchObject({ state: 'solved', fixedAt: null, closed: false });
+    expect(after.request.finishedAt).toBe((await told(request.id)).told_at?.toISOString());
+    expect(after.row?.state).toBe('solved');
+    expect(JSON.stringify(after)).not.toContain('rc-east');
+  });
+
+  it('lets the customer write while held, keeps the request in Waiting for the team through the ship, and refuses after the tell', async () => {
+    const { request, fix } = await held('Gate 7 tablet shows yesterday’s routes');
+    const number = await numberOf(request);
+    await d
+      .portal(d.lena)
+      .post(`/requests/${number}/replies`, {
+        text: 'One van still misses its **last stop** on route 4, and the driver had to call the depot to check the address.',
+      })
+      .expect(201);
+    const quote = 'One van still misses its last stop on route 4, and the driver had to call the…';
+    const waitingRow = async () => {
+      const read = await queue(d.anna);
+      expect(read.fixed.map((row) => row.key)).not.toContain(request.key);
+      return read.waiting.find((row) => row.key === request.key);
+    };
+    expect(await waitingRow()).toMatchObject({
+      done: true,
+      waitingBy: 'Lena P.',
+      note: { kind: 'wrote', after: 'fixed', text: quote },
+    });
+    expect((await portalOf(d.lena, request)).request).toMatchObject({
+      state: 'with_team',
+      fixedAt: expect.any(String),
+      finishedAt: null,
+    });
+
+    await move(fix.key, 'Done');
+    await ship('DSP');
+    expect(await mails(request.id)).toHaveLength(1);
+    expect(await waitingRow()).toMatchObject({
+      done: true,
+      note: { kind: 'wrote', after: 'fixed', text: quote },
+    });
+    expect((await portalOf(d.lena, request)).request).toMatchObject({
+      state: 'with_team',
+      fixedAt: null,
+      finishedAt: expect.any(String),
+    });
+    await d
+      .portal(d.lena)
+      .post(`/requests/${number}/replies`, { text: 'Still there.' })
+      .expect(409)
+      .expect((response) =>
+        expect(response.body).toMatchObject({
+          code: 'request_solved',
+          message: 'This request is finished. Raise a new request.',
+        }),
+      );
+  });
+
+  it('lists a held request under Fixed, not out yet with what holds it, naming only what the reader sees', async () => {
+    await nameNext('DPF', 'rc-depot', '2026-12-30');
+    const request = await raise('Depot gate list is out of date');
+    const fix = await team('Gate list reads the depot roster', 'DPF');
+    await link(fix, request);
+    await plan('DPF', 'next', [fix.key]);
+    await move(request.key, 'Done');
+    const { resolved_at } = await told(request.id);
+    const rowFor = async (who: Person) => {
+      const read = await queue(who);
+      expect(read.waiting.map((row) => row.key)).not.toContain(request.key);
+      return read.fixed.find((row) => row.key === request.key);
+    };
+    expect(await rowFor(d.anna)).toMatchObject({
+      done: true,
+      note: { kind: 'fixed', by: [fix.key], hidden: false, doneAt: resolved_at?.toISOString() },
+      goesOut: {
+        releases: [{ name: 'rc-depot', target: '2026-12-30', project: 'Depot floor' }],
+        environment: null,
+      },
+    });
+    const jans = await rowFor(d.jan);
+    expect(jans).toMatchObject({
+      note: { kind: 'fixed', by: [], hidden: true },
+      goesOut: { releases: [{ hidden: true }], environment: null },
+    });
+    expect(JSON.stringify(jans)).not.toMatch(/rc-depot|Depot floor|DPF/);
+
+    // The request's page says the same, as if Done.
+    const requestOf = async (who: Person) =>
+      issueSchema.parse((await as(who).get(`/issues/${request.key}`).expect(200)).body).request;
+    expect(await requestOf(d.anna)).toMatchObject({
+      state: 'fixed',
+      done: true,
+      toldAt: null,
+      toldWith: null,
+      solvedWhen: 'ships',
+      fix: [
+        {
+          key: fix.key,
+          self: false,
+          release: { name: 'rc-depot', target: '2026-12-30', project: 'Depot floor' },
+          environment: null,
+        },
+      ],
+    });
+    const jansRequest = await requestOf(d.jan);
+    expect(jansRequest?.fix).toEqual([{ hidden: true }]);
+    expect(JSON.stringify(jansRequest)).not.toMatch(/rc-depot|Depot floor|DPF/);
   });
 });

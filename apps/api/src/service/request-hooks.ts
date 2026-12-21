@@ -10,13 +10,14 @@ import { workingMinutesBetween } from './working-time.js';
 
 // What a request's row does when its conversation moves (Customer Service design, "Keeping requests in sight", "Email"), each in the transaction of what moved it, so its mail stands or falls with it.
 
-// A customer's message: the request waits for the team again, since its oldest unanswered message.
+// A customer's message: the request waits for the team again, since its oldest unanswered message; one written after Done starts the wait anew, as a wait from before Done was answered by the Done (solved-when-shipped design, settled 1).
 export async function afterCustomerMessage(trx: Kysely<DB>, issueId: string): Promise<void> {
-  await trx
-    .updateTable('service_request')
-    .set({ waiting_since: sql<Date>`coalesce(waiting_since, now())` })
-    .where('issue_id', '=', issueId)
-    .execute();
+  await sql`
+    update service_request r
+    set waiting_since = case when r.waiting_since is null or r.waiting_since < i.resolved_at
+      then now() else r.waiting_since end
+    from issue i
+    where i.id = r.issue_id and r.issue_id = ${issueId}::uuid`.execute(trx);
 }
 
 type Live = {
@@ -60,9 +61,9 @@ export const emailedAbout = (request: {
     where c.issue_id = ${request.issue_id}::uuid and c.author_id = u.id
       and c.visibility = 'public' and c.deleted_at is null))`;
 
-// Whether a request's customer was told it is finished for its current Done (solved-when-shipped design, "Told, stored once"), over a `service_request` and its `issue`: a reopen and a new Done gives a newer `resolved_at`, so nothing clears the stamp; an Undo or a restore brings the earlier time back, and "told" with it.
+// Whether a request's customer was told it is finished for its current Done (solved-when-shipped design, "Told, stored once"), over a `service_request` and its `issue`: a reopen and a new Done gives a newer `resolved_at`, so nothing clears the stamp; an Undo or a restore brings the earlier time back, and "told" with it. False while the issue is not done (no `resolved_at`, M3's invariant).
 export const requestTold = (req = 'req', issue = 'issue'): RawBuilder<boolean> =>
-  sql<boolean>`coalesce(${sql.ref(`${req}.told_at`)} >= coalesce(${sql.ref(`${issue}.resolved_at`)}, '-infinity'::timestamptz), false)`;
+  sql<boolean>`coalesce(${sql.ref(`${req}.told_at`)} >= ${sql.ref(`${issue}.resolved_at`)}, false)`;
 
 type Addressed = {
   issue_id: string;

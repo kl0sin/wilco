@@ -1,16 +1,53 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Queue, QueueQuery, QueueRow } from '@wilco/contracts';
+import type { FixRelease, Queue, QueueQuery, QueueRow } from '@wilco/contracts';
 import { type Kysely, sql } from 'kysely';
 import type { Access } from '../access/access.js';
 import { projectNotFound, readableProject, visibleProjectIds } from '../access/visible-projects.js';
+import { type FixIssue, fixOf } from '../code/release-scope.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
+import { markdownText } from '../mail/mail-markdown.js';
 import { httpsImage } from '../people/https-image.js';
 import { paceOf } from './pace.js';
 import { projectClock } from './project-service.service.js';
 import { requestClock } from './request-clock.js';
-import { waitingByName } from './request-reads.js';
+import { requestTold } from './request-hooks.js';
+import { fixReleaseOf, readableAmong, waitingByName, wroteAfterDone } from './request-reads.js';
 import type { Clock } from './working-time.js';
+
+// The start of a customer's message in the queue's note: its words without Markdown, on one line, cut at a whole word to at most 80 characters with its ellipsis.
+const NOTE = 80;
+export function messageStart(markdown: string): string {
+  const flat = markdownText(markdown).replace(/\s+/g, ' ').trim();
+  if (flat.length <= NOTE) return flat;
+  const space = flat.lastIndexOf(' ', NOTE - 1);
+  return `${flat.slice(0, space > 0 ? space : NOTE - 1).replace(/[\s,;:.]+$/, '')}…`;
+}
+
+// What holds a request's fix, as the reader reads it: the releases (oldest target first, a hidden one once), else the furthest environment its fix reached.
+function goesOutOf(
+  fix: readonly FixIssue[],
+  ownProjectId: string,
+  readable: ReadonlySet<string>,
+): NonNullable<QueueRow['goesOut']> {
+  const onWay = fix.filter((issue) => issue.state === 'on_its_way');
+  const releases = new Map<string, NonNullable<FixIssue['release']>>();
+  for (const issue of onWay) if (issue.release) releases.set(issue.release.id, issue.release);
+  const sorted = [...releases.values()].sort(
+    (a, b) =>
+      (a.target ?? '9999').localeCompare(b.target ?? '9999') || a.name.localeCompare(b.name),
+  );
+  const shown = sorted.filter((release) => readable.has(release.projectId));
+  const named: FixRelease[] = shown.map((release) => fixReleaseOf(release, ownProjectId, readable));
+  return {
+    releases: shown.length < sorted.length ? [...named, { hidden: true }] : named,
+    environment:
+      releases.size === 0
+        ? (onWay.find((issue) => issue.environment !== null && readable.has(issue.projectId))
+            ?.environment ?? null)
+        : null,
+  };
+}
 
 type Row = {
   number: number;
@@ -37,6 +74,16 @@ type Row = {
   follows_number: number | null;
   follows_key: string | null;
   follows_solved_at: Date | null;
+  issue_id: string;
+  done: boolean;
+  resolution: string | null;
+  resolved_at: Date | null;
+  told: boolean;
+  told_at: Date | null;
+  wrote_after_done: boolean;
+  wrote_body: string | null;
+  wrote_at: Date | null;
+  solved_when: string;
 };
 
 // The Customer requests queue (Customer Service design, "The Customer requests queue"): read by whoever reads the project, not there while Customer Service is off.
@@ -58,7 +105,7 @@ export class QueueService {
       .where('project_id', '=', project.id)
       .executeTakeFirst();
     if (!service?.enabled) throw projectNotFound();
-    // The open live requests: not done, not deleted, their company live and still with access. Waiting first by one key, the due time shown (the reply's while it is unmet and has one, else the solve's while it is unmet) or, without one, since when it waited: the same time requestClock shows, so the order and the clocks never disagree.
+    // The live requests, not deleted, their company live and still with access: open ones; done ones whose customer wrote after Done; and held ones (done, not told, no won't-do resolution, the project telling when the fix ships), kept below only while their fix is on its way (solved-when-shipped design, "The queue"). Waiting first by one key, the due time shown (the reply's while it is unmet and has one, else the solve's while it is unmet) or, without one, since when it waited: the same time requestClock shows, so the order and the clocks never disagree.
     const { rows } = await sql<Row>`
       select i.number, i.title, c.id as company_id, c.name as company_name,
         coalesce(c.short_name, c.name) as company_mark,
@@ -71,9 +118,15 @@ export class QueueService {
         fr.number as follows_number,
         -- The earlier request by its key only for a reader of its project; solved while done without a won't-do resolution.
         case when f.project_id in ${visibleProjectIds(this.db, access)} then fp.key || '-' || f.number end as follows_key,
-        case when f.project_id in ${visibleProjectIds(this.db, access)} and f.resolution is null then f.resolved_at end as follows_solved_at
+        case when f.project_id in ${visibleProjectIds(this.db, access)} and f.resolution is null and ${requestTold('fr', 'f')} then fr.told_at end as follows_solved_at,
+        i.id as issue_id, st.category = 'done' as done, i.resolution, i.resolved_at,
+        ${requestTold('r', 'i')} as told, r.told_at, ${wroteAfterDone('r', 'i')} as wrote_after_done,
+        wrote.body as wrote_body, wrote.occurred_at as wrote_at,
+        coalesce(ps.solved_when, 'ships') as solved_when
       from service_request r
-      join issue i on i.id = r.issue_id and i.deleted_at is null and i.resolved_at is null
+      join issue i on i.id = r.issue_id and i.deleted_at is null
+      join status st on st.id = i.status_id
+      left join project_service ps on ps.project_id = i.project_id
       join customer_company c on c.id = r.company_id and c.archived_at is null
       join customer_company_project ca on ca.company_id = r.company_id and ca.project_id = i.project_id
       left join "user" rq on rq.id = i.requester_id
@@ -81,7 +134,18 @@ export class QueueService {
       left join service_request fr on fr.issue_id = r.follows_issue_id
       left join issue f on f.id = r.follows_issue_id and f.deleted_at is null
       left join project fp on fp.id = f.project_id
+      -- The customer's newest message after Done, for the note.
+      left join lateral (
+        select cm.body, e.occurred_at from issue_comment cm
+        join "user" u on u.id = cm.author_id and u.kind = 'customer'
+        join issue_event e on e.comment_id = cm.id and e.kind = 'commented'
+        where cm.issue_id = i.id and cm.visibility = 'public' and cm.deleted_at is null
+          and e.occurred_at > i.resolved_at
+        order by e.occurred_at desc, e.id desc limit 1
+      ) wrote on true
       where i.project_id = ${project.id}::uuid
+        and (i.resolved_at is null or ${wroteAfterDone('r', 'i')}
+          or (i.resolution is null and not ${requestTold('r', 'i')} and coalesce(ps.solved_when, 'ships') = 'ships'))
         ${query.company === undefined ? sql`` : sql`and r.company_id = ${query.company}::uuid`}
       order by
         r.waiting_since is null,
@@ -101,14 +165,61 @@ export class QueueService {
       .execute();
     const person = (id: string | null, name: string | null, image: string | null) =>
       id === null ? null : { id, name: name ?? '', image: httpsImage(image) };
-    const toRow = (row: Row): QueueRow => ({
+    // The held ones, kept while their fix is on its way; each fix's issues and releases named only to a reader of their project.
+    const candidates = rows.filter((row) => row.done && !row.wrote_after_done);
+    const fixes = await fixOf(
+      this.db,
+      candidates.map((row) => row.issue_id),
+    );
+    const held = candidates.filter((row) =>
+      (fixes.get(row.issue_id) ?? []).some((issue) => issue.state === 'on_its_way'),
+    );
+    const readable = await readableAmong(
+      this.db,
+      access,
+      held.flatMap((row) =>
+        (fixes.get(row.issue_id) ?? []).flatMap((issue) => [
+          issue.projectId,
+          ...(issue.release ? [issue.release.projectId] : []),
+        ]),
+      ),
+    );
+    const noteOf = (row: Row, inFixed: boolean): QueueRow['note'] => {
+      if (row.done && row.wrote_after_done && row.wrote_body !== null)
+        return {
+          kind: 'wrote',
+          after:
+            row.told && row.told_at !== null && row.wrote_at !== null && row.wrote_at > row.told_at
+              ? row.resolution === null
+                ? 'solved'
+                : 'closed'
+              : 'fixed',
+          text: messageStart(row.wrote_body),
+        };
+      if (row.follows_number !== null)
+        return {
+          kind: 'follows',
+          number: row.follows_number,
+          key: row.follows_key,
+          solvedAt: row.follows_solved_at?.toISOString() ?? null,
+        };
+      if (!inFixed || row.resolved_at === null) return null;
+      const blockers = (fixes.get(row.issue_id) ?? []).filter((issue) => !issue.self);
+      return {
+        kind: 'fixed',
+        by: blockers.filter((issue) => readable.has(issue.projectId)).map((issue) => issue.key),
+        hidden: blockers.some((issue) => !readable.has(issue.projectId)),
+        doneAt: row.resolved_at.toISOString(),
+      };
+    };
+    const toRow = (row: Row, inFixed = false): QueueRow => ({
       key: `${project.key}-${row.number}`,
       title: row.title,
       company: { id: row.company_id, name: row.company_name, mark: row.company_mark },
       requester: person(row.requester_id, row.requester_name, row.requester_image),
       assignee: person(row.assignee_id, row.assignee_name, row.assignee_image),
       clock: requestClock({
-        resolvedAt: null,
+        resolvedAt: row.resolved_at,
         createdAt: row.created_at,
         waitingSince: row.waiting_since,
         firstReplyDueAt: row.first_reply_due_at,
@@ -121,22 +232,21 @@ export class QueueService {
       waitingSince: row.waiting_since?.toISOString() ?? null,
       waitingBy: row.waiting_by,
       replied: row.replied,
-      done: false,
-      goesOut: null,
-      note:
-        row.follows_number === null
-          ? null
-          : {
-              kind: 'follows',
-              number: row.follows_number,
-              key: row.follows_key,
-              solvedAt: row.follows_solved_at?.toISOString() ?? null,
-            },
+      done: row.done,
+      note: noteOf(row, inFixed),
+      goesOut: inFixed ? goesOutOf(fixes.get(row.issue_id) ?? [], project.id, readable) : null,
     });
     return {
-      waiting: rows.filter((row) => row.waiting_since !== null).map(toRow),
-      fixed: [],
-      replied: rows.filter((row) => row.waiting_since === null).map(toRow),
+      waiting: rows
+        .filter((row) => (row.done ? row.wrote_after_done : row.waiting_since !== null))
+        .map((row) => toRow(row)),
+      // Oldest Done first: who has waited longest for the fix.
+      fixed: held
+        .sort((a, b) => a.resolved_at!.getTime() - b.resolved_at!.getTime())
+        .map((row) => toRow(row, true)),
+      replied: rows
+        .filter((row) => !row.done && row.waiting_since === null)
+        .map((row) => toRow(row)),
       pace: await paceOf(this.db, project.id, {
         firstReplyTarget: service.first_reply_target_minutes !== null,
         solveTarget: service.solve_target_minutes !== null,

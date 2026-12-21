@@ -11,7 +11,8 @@ import {
 import { type Kysely, type SelectQueryBuilder, sql, type SqlBool } from 'kysely';
 import type { DB } from '../db/db.types.js';
 import { httpsImage } from '../people/https-image.js';
-import { markOf, requestLive } from '../service/request-reads.js';
+import { requestTold } from '../service/request-hooks.js';
+import { markOf, requestLive, wroteAfterDone } from '../service/request-reads.js';
 import { today } from './sprint-settle.js';
 
 // The read rule (epics design, "Reads"): a row's epic is its parent while that parent is live and of epic level, and only for a row of standard level, so a row that drifted out of the rule reads as no epic, never a wrong one. `parent_type.id` is set exactly when the row has an epic. Its key is the row's own project's (a parent is in the same project). Joined by `listRows` and `load`, and the epic filter's `none` reads it.
@@ -89,6 +90,8 @@ export const listRows = (db: Kysely<DB>) =>
       'req.clock as req_clock',
       'issue.resolved_at as req_resolved_at',
       'issue.resolution as req_resolution',
+      requestTold('req', 'issue').as('req_told'),
+      wroteAfterDone('req', 'issue').as('req_wrote_after_done'),
     ])
     .select([
       'issue.id',

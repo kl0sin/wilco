@@ -21,7 +21,8 @@ import { KYSELY } from '../db/db.module.js';
 import { apiError } from '../http/api-error.js';
 import { receiveUpload } from '../issues/attachment.service.js';
 import { addCustomerComment, addCustomerFile, createRequestIssue } from '../issues/requests.js';
-import { afterCustomerMessage } from './request-hooks.js';
+import { afterCustomerMessage, requestTold } from './request-hooks.js';
+import { wroteAfterDone } from './request-reads.js';
 import type { DB } from '../db/db.types.js';
 import { decodeCursor, encodeCursor } from '../http/cursor.js';
 import { httpsImage } from '../people/https-image.js';
@@ -69,6 +70,9 @@ export async function liveRequest(
         'i.resolved_at',
         'i.requester_id',
         's.category',
+        'r.told_at',
+        requestTold('r', 'i').as('told'),
+        wroteAfterDone('r', 'i').as('wrote_after_done'),
         'u.name as raised_by',
         'u.image as raised_by_image',
         sql<string>`coalesce(ps.public_name, p.name)`.as('project_name'),
@@ -86,7 +90,7 @@ export async function liveRequest(
 }
 export type LiveRequest = NonNullable<Awaited<ReturnType<typeof liveRequest>>>;
 
-// A request the customer may still write on (a reply or a file): theirs, and not solved or closed (design: "Raise a new request" instead).
+// A request the customer may still write on (a reply or a file): theirs, and not finished: open, or Done while its fix is on its way and its customer not told (solved-when-shipped design, "The portal"); decided by the stamps, never the state word. Otherwise "Raise a new request".
 async function openRequest(
   db: Kysely<DB>,
   portal: PortalCaller,
@@ -95,8 +99,8 @@ async function openRequest(
 ): Promise<LiveRequest> {
   const request = await liveRequest(db, portal, number, lock);
   if (!request) throw refusePortal.notFound();
-  if (request.category === 'done')
-    throw apiError(409, 'request_solved', 'This request is solved. Raise a new request.');
+  if (request.category === 'done' && request.told)
+    throw apiError(409, 'request_solved', 'This request is finished. Raise a new request.');
   return request;
 }
 
@@ -315,6 +319,8 @@ export class PortalService {
       category: string;
       resolution: string | null;
       waiting_since: Date | null;
+      told: boolean;
+      wrote_after_done: boolean;
     }>`
       select * from (
         select r.number, i.title, i.project_id, coalesce(ps.public_name, p.name) as project_name,
@@ -322,7 +328,8 @@ export class PortalService {
           coalesce(author.name, requester.name) as last_by, coalesce(author.id, requester.id) as last_by_id,
           coalesce(author.kind <> 'customer', false) as last_by_team,
           coalesce(last.occurred_at, r.created_at) as last_at,
-          s.category, i.resolution, r.waiting_since
+          s.category, i.resolution, r.waiting_since,
+          ${requestTold('r', 'i')} as told, ${wroteAfterDone('r', 'i')} as wrote_after_done
         from service_request r
         join issue i on i.id = r.issue_id
         join status s on s.id = i.status_id

@@ -1,11 +1,18 @@
-import type { IssueRequest, RequestMark, StatusCategory } from '@wilco/contracts';
-import { type Kysely, type RawBuilder, sql } from 'kysely';
+import type {
+  FixRelease,
+  IssueRequest,
+  RequestMark,
+  SolvedWhen,
+  StatusCategory,
+} from '@wilco/contracts';
+import { type Kysely, type RawBuilder, sql, type SqlBool } from 'kysely';
 import type { Access } from '../access/access.js';
 import { visibleProjectIds } from '../access/visible-projects.js';
+import { type FixIssue, fixOf } from '../code/release-scope.js';
 import type { DB } from '../db/db.types.js';
 import { httpsImage } from '../people/https-image.js';
 import { portalState, requestClock } from './request-clock.js';
-import { emailedAbout } from './request-hooks.js';
+import { emailedAbout, requestTold } from './request-hooks.js';
 import { type Clock, dayMinutes, workingMinutesBetween } from './working-time.js';
 
 // A request as the team's reads show it (Customer Service design, "Keeping requests in sight"). The clock is computed here from the row's columns, never in SQL.
@@ -31,6 +38,67 @@ export function waitingByName(request: string): RawBuilder<string | null> {
       where i.id = ${r('issue_id')} and ${r('waiting_since')} <= ${r('created_at')})) end)`;
 }
 
+// Whether the customer waits on the team after Done (solved-when-shipped design, settled 1), over a `service_request` and its `issue`: the request waits and a public customer message came after its current Done. A wait from before Done is answered by the Done; an Undo of a mistaken Done keeps it. The portal's state, the queue and the portal's writes read this one condition.
+export const wroteAfterDone = (req = 'req', issue = 'issue'): RawBuilder<boolean> => {
+  const r = (column: string) => sql.ref(`${req}.${column}`);
+  return sql<boolean>`(${r('waiting_since')} is not null and exists (
+    select from issue_comment c
+    join "user" u on u.id = c.author_id and u.kind = 'customer'
+    join issue_event e on e.comment_id = c.id and e.kind = 'commented'
+    where c.issue_id = ${r('issue_id')} and c.visibility = 'public' and c.deleted_at is null
+      and e.occurred_at > ${sql.ref(`${issue}.resolved_at`)}))`;
+};
+
+// The projects among `ids` the reader may read.
+export async function readableAmong(
+  db: Kysely<DB>,
+  access: Access,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db
+    .selectFrom('project')
+    .select('id')
+    .where(sql<SqlBool>`id = any(${[...new Set(ids)]}::uuid[])`)
+    .where('id', 'in', visibleProjectIds(db, access))
+    .execute();
+  return new Set(rows.map((row) => row.id));
+}
+
+// A release holding a request's fix as the reader reads it: by name and target, with its project's name when it is not the request's own; only `hidden` when the reader cannot read its project (settled 4).
+export const fixReleaseOf = (
+  release: NonNullable<FixIssue['release']>,
+  ownProjectId: string,
+  readable: ReadonlySet<string>,
+): FixRelease =>
+  readable.has(release.projectId)
+    ? {
+        name: release.name,
+        target: release.target,
+        project: release.projectId === ownProjectId ? null : release.projectName,
+      }
+    : { hidden: true };
+
+// The issues of a request's fix on their way, as the reader reads them: an issue of a project the reader cannot read is one `hidden` entry, however many there are.
+export function fixWords(
+  fix: readonly FixIssue[],
+  ownProjectId: string,
+  readable: ReadonlySet<string>,
+): IssueRequest['fix'] {
+  const onWay = fix.filter((issue) => issue.state === 'on_its_way');
+  const shown = onWay
+    .filter((issue) => readable.has(issue.projectId))
+    .map((issue) => ({
+      key: issue.key,
+      self: issue.self,
+      release: issue.release && fixReleaseOf(issue.release, ownProjectId, readable),
+      environment: issue.environment,
+    }));
+  return onWay.some((issue) => !readable.has(issue.projectId))
+    ? [...shown, { hidden: true as const }]
+    : shown;
+}
+
 // The columns a list row carries for its mark.
 export type MarkColumns = {
   req_mark: string | null;
@@ -44,6 +112,8 @@ export type MarkColumns = {
   req_clock: unknown;
   req_resolved_at: Date | null;
   req_resolution: string | null;
+  req_told: boolean;
+  req_wrote_after_done: boolean;
   status_category: string;
 };
 
@@ -66,6 +136,8 @@ export function markOf(row: MarkColumns): RequestMark | null {
       category: row.status_category as StatusCategory,
       resolution: row.req_resolution,
       waitingSince: row.req_waiting_since,
+      told: row.req_told,
+      wroteAfterDone: row.req_wrote_after_done,
     }),
     clock: row.req_live
       ? clockOf({
@@ -103,6 +175,9 @@ export async function issueRequest(
     .leftJoin('project as earlier_project', 'earlier_project.id', 'earlier.project_id')
     .leftJoin('service_request as earlier_req', 'earlier_req.issue_id', 'req.follows_issue_id')
     .leftJoin('service_request_kind as kind', 'kind.id', 'req.kind_id')
+    .leftJoin('project_service as ps', 'ps.project_id', 'issue.project_id')
+    .leftJoin('code_release as told_release', 'told_release.id', 'req.told_release_id')
+    .leftJoin('project as told_project', 'told_project.id', 'told_release.project_id')
     .select([
       'req.number',
       'kind.label as kind',
@@ -117,7 +192,16 @@ export async function issueRequest(
       'req.clock',
       'issue.resolved_at',
       'issue.resolution',
+      'issue.project_id',
       'status.category',
+      'req.told_at',
+      requestTold('req', 'issue').as('told'),
+      wroteAfterDone('req', 'issue').as('wrote_after_done'),
+      sql<SolvedWhen>`coalesce(ps.solved_when, 'ships')`.as('solved_when'),
+      'told_release.name as told_release_name',
+      sql<string | null>`told_release.target_date::text`.as('told_release_target'),
+      'told_release.project_id as told_release_project_id',
+      'told_project.name as told_release_project_name',
       'company.id as company_id',
       'company.name as company_name',
       sql<string>`coalesce(company.short_name, company.name)`.as('company_mark'),
@@ -127,8 +211,8 @@ export async function issueRequest(
       'earlier_req.number as follows_number',
       sql<string | null>`earlier_project.key || '-' || earlier.number`.as('follows_key'),
       'earlier.title as follows_title',
-      // Solved: done without a won't-do resolution (`resolved_at` is set only in done).
-      sql<Date | null>`case when earlier.resolution is null then earlier.resolved_at end`.as(
+      // Solved: its customer told for its current Done, without a won't-do resolution.
+      sql<Date | null>`case when earlier.resolution is null and ${requestTold('earlier_req', 'earlier')} then earlier_req.told_at end`.as(
         'follows_solved_at',
       ),
       // The earlier request's key only when the reader may see its project, as a link's other end.
@@ -195,7 +279,18 @@ export async function issueRequest(
     category: row.category as StatusCategory,
     resolution: row.resolution,
     waitingSince: row.waiting_since,
+    told: row.told,
+    wroteAfterDone: row.wrote_after_done,
   });
+  // Its fix as if it were Done (the Move panel's question), and the release whose ship told it, each named only to a reader of its project.
+  const fix = (await fixOf(db, [issueId], true)).get(issueId) ?? [];
+  const readable = await readableAmong(db, access, [
+    ...fix.flatMap((issue) => [
+      issue.projectId,
+      ...(issue.release ? [issue.release.projectId] : []),
+    ]),
+    ...(row.told_release_project_id ? [row.told_release_project_id] : []),
+  ]);
   const targetMinutes = (due: Date | null) =>
     due === null ? null : workingMinutesBetween(row.created_at, due, clock);
   return {
@@ -245,10 +340,23 @@ export async function issueRequest(
       dayMinutes: dayMinutes(clock),
       live: row.live,
       done: row.category === 'done',
-      toldAt: null,
-      toldWith: null,
-      solvedWhen: 'ships',
-      fix: [],
+      toldAt: row.told ? (row.told_at?.toISOString() ?? null) : null,
+      toldWith:
+        row.told && row.told_release_name !== null && row.told_release_project_id !== null
+          ? fixReleaseOf(
+              {
+                id: '',
+                name: row.told_release_name,
+                target: row.told_release_target,
+                projectId: row.told_release_project_id,
+                projectName: row.told_release_project_name ?? '',
+              },
+              row.project_id,
+              readable,
+            )
+          : null,
+      solvedWhen: row.solved_when,
+      fix: fixWords(fix, row.project_id, readable),
     },
   };
 }
