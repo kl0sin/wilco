@@ -1,8 +1,24 @@
+import { subject } from '@casl/ability';
 import { Inject, Injectable } from '@nestjs/common';
 import type { FixRelease, Queue, QueueQuery, QueueRow } from '@wilco/contracts';
 import { type Kysely, sql } from 'kysely';
+import { allowed } from '../access/ability.js';
 import type { Access } from '../access/access.js';
-import { projectNotFound, readableProject, visibleProjectIds } from '../access/visible-projects.js';
+import { mayRead } from '../access/may-read.js';
+import { stillActive } from '../access/still-active.js';
+import {
+  lockVisibleProject,
+  projectNotFound,
+  readableProject,
+  visibleProjectIds,
+} from '../access/visible-projects.js';
+import { AuditLogService, byCaller, Denied } from '../audit/audit-log.service.js';
+import { apiError } from '../http/api-error.js';
+import { issueNotFound } from '../issues/issue.service.js';
+import { parseIssueKey } from '../issues/issue-key.js';
+import { writeSettledEvent } from '../issues/request-events.js';
+import { isLiveRequest } from '../issues/requests.js';
+import { settingsError } from '../projects/config-command.js';
 import { type FixIssue, fixOf } from '../code/release-scope.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
@@ -86,10 +102,126 @@ type Row = {
   solved_when: string;
 };
 
+const refuse = {
+  nothingWaits: () =>
+    apiError(409, 'nothing_waits', 'Nothing from the customer waits for an answer here.'),
+  // The planning refusal (undo.service.ts): something moved since, or there is nothing to take back.
+  movedMeanwhile: () => apiError(409, 'moved_meanwhile', 'The issue was moved meanwhile.'),
+  notARequest: () => apiError(422, 'not_a_request', 'Only a request has replies to the customer.'),
+};
+
 // The Customer requests queue (Customer Service design, "The Customer requests queue"): read by whoever reads the project, not there while Customer Service is off.
 @Injectable()
 export class QueueService {
-  constructor(@Inject(KYSELY) private readonly db: Kysely<DB>) {}
+  constructor(
+    @Inject(KYSELY) private readonly db: Kysely<DB>,
+    private readonly audit: AuditLogService,
+  ) {}
+
+  /** "Nothing to answer" (solved-when-shipped design): ends the wait of a done request whose customer wrote after Done, with no mail and no comment; the request reads solved, closed or fixed again for its customer. 409 `nothing_waits` when nothing waits. Whoever may reply to the customer. */
+  settle(access: Access, key: string): Promise<void> {
+    return this.mark(access, key, false);
+  }
+
+  /** Its Undo: puts back the wait the newest "Nothing to answer" cleared; 409 `moved_meanwhile` when the request moved or someone wrote to the customer or from them since, or nothing is left to take back. */
+  unsettle(access: Access, key: string): Promise<void> {
+    return this.mark(access, key, true);
+  }
+
+  private mark(access: Access, key: string, undo: boolean): Promise<void> {
+    const parsed = parseIssueKey(key);
+    if (!parsed) throw issueNotFound();
+    return this.audit.refusals(() =>
+      this.db.transaction().execute(async (trx) => {
+        const project = await lockVisibleProject(trx, access, parsed.projectKey, 'key share');
+        if (!project) throw issueNotFound();
+        await stillActive(trx, access, project.id);
+        mayRead(access, project, issueNotFound);
+        // The issue held as an issue command holds it: a move waits for this, or is seen by it.
+        const issue = await trx
+          .selectFrom('issue')
+          .select('id')
+          .where('project_id', '=', project.id)
+          .where('number', '=', parsed.number)
+          .where('deleted_at', 'is', null)
+          .forNoKeyUpdate()
+          .executeTakeFirst();
+        if (!issue) throw issueNotFound();
+        if (
+          !allowed(
+            access.ability,
+            'update',
+            subject('Issue', {
+              id: issue.id,
+              projectId: project.id,
+              projectVisibility: project.visibility,
+            }),
+          )
+        )
+          throw new Denied({
+            action: 'issue_updated',
+            outcome: 'denied',
+            ...byCaller(access.caller),
+            target: { type: 'issue', id: issue.id },
+            details: { key: `${parsed.projectKey}-${parsed.number}` },
+          });
+        if (!(await isLiveRequest(trx, issue.id))) throw refuse.notARequest();
+        if (project.archived_at !== null) throw settingsError.archived();
+        if (!undo) {
+          // The request held as a reply holds it; whether its customer waits after Done (settled 1), and since when, to the microsecond, so an Undo puts back exactly that.
+          const { rows } = await sql<{ waits: boolean; at: string | null }>`
+            select coalesce(s.category = 'done' and ${wroteAfterDone('r', 'i')}, false) as waits,
+              to_jsonb(r.waiting_since) #>> '{}' as at
+            from service_request r
+            join issue i on i.id = r.issue_id
+            join status s on s.id = i.status_id
+            where r.issue_id = ${issue.id}::uuid
+            for no key update of r`.execute(trx);
+          const request = rows[0];
+          if (!request?.waits || request.at === null) throw refuse.nothingWaits();
+          await trx
+            .updateTable('service_request')
+            .set({ waiting_since: null })
+            .where('issue_id', '=', issue.id)
+            .execute();
+          await writeSettledEvent(trx, {
+            issueId: issue.id,
+            projectId: project.id,
+            cleared: request.at,
+            undo: false,
+            caller: access.caller,
+          });
+          return;
+        }
+        await sql`select from service_request where issue_id = ${issue.id}::uuid for no key update`.execute(
+          trx,
+        );
+        // The newest mark, kept only while it is a "Nothing to answer" (not its Undo) and nothing moved since: no transition, no public message either way.
+        const { rows: last } = await sql<{ at: string; undone: boolean; moved: boolean }>`
+          select e.old_value #>> '{}' as at, coalesce((e.meta ->> 'undo')::boolean, false) as undone,
+            exists (
+              select from issue_event l
+              left join issue_comment c on c.id = l.comment_id
+              where l.issue_id = e.issue_id and l.occurred_at > e.occurred_at
+                and (l.kind = 'transitioned' or (l.kind = 'commented' and c.visibility = 'public'))
+            ) as moved
+          from issue_event e
+          where e.issue_id = ${issue.id}::uuid and e.kind = 'request_settled'
+          order by e.occurred_at desc, e.id desc limit 1`.execute(trx);
+        const mark = last[0];
+        if (!mark || mark.undone || mark.moved) throw refuse.movedMeanwhile();
+        await sql`update service_request set waiting_since = ${mark.at}::timestamptz
+          where issue_id = ${issue.id}::uuid`.execute(trx);
+        await writeSettledEvent(trx, {
+          issueId: issue.id,
+          projectId: project.id,
+          cleared: mark.at,
+          undo: true,
+          caller: access.caller,
+        });
+      }),
+    );
+  }
 
   async read(access: Access, key: string, query: QueueQuery): Promise<Queue> {
     const project = await readableProject(this.db, access, key);

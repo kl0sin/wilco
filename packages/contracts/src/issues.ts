@@ -240,6 +240,8 @@ export const historyChangeSchema = z.object({
   told: z.optional(
     z.object({ release: z.nullable(z.string()), people: z.array(z.string()), closed: z.boolean() }),
   ),
+  // Set on a `request_settled` change only: true when it took back an earlier "Nothing to answer".
+  undo: z.optional(z.boolean()),
 });
 export type HistoryChange = z.infer<typeof historyChangeSchema>;
 export const historyEntrySchema = z.object({

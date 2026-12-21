@@ -1251,6 +1251,8 @@ function changeWords(change: HistoryChange): string {
     const who = told.people.length === 0 ? 'Nobody' : andList(told.people.map(oneLine));
     return `${who} got ${what}${told.release === null ? '' : `, when ${oneLine(told.release)} shipped`}`;
   }
+  if (change.kind === 'request_settled')
+    return change.undo ? 'took back “nothing to answer”' : 'marked it: nothing to answer';
   // The wording and the other end's key, read at the reader's visibility (links design, "History and Activity").
   if (change.kind === 'link_added' || change.kind === 'link_removed') {
     // The delivers link is attached and detached (Ideas design, "MCP").

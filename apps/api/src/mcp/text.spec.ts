@@ -3084,4 +3084,37 @@ describe('a request told solved, in the text', () => {
     );
     expect(page(told(null, []))).toContain('Nobody got the email that it is solved');
   });
+
+  // A week to answer (solved-when-shipped design, "Nothing to answer"): the mark and its Undo, after the actor.
+  it('words a request_settled change and its Undo', () => {
+    const settled = (undo: boolean): HistoryChange => ({
+      kind: 'request_settled',
+      field: null,
+      oldId: null,
+      newId: null,
+      oldDisplay: null,
+      newDisplay: null,
+      undo,
+    });
+    const page = (change: HistoryChange) =>
+      historyLines({
+        items: [
+          {
+            requestId: id(9),
+            occurredAt: '2026-12-28T09:00:00.000Z',
+            actor: { id: id(21), name: 'Maja W.', image: null },
+            via: 'web',
+            clientName: null,
+            changes: [change],
+          },
+        ],
+        nextCursor: null,
+      });
+    expect(page(settled(false))).toBe(
+      '2026-12-28 09:00 UTC  Maja W., web: marked it: nothing to answer',
+    );
+    expect(page(settled(true))).toBe(
+      '2026-12-28 09:00 UTC  Maja W., web: took back “nothing to answer”',
+    );
+  });
 });

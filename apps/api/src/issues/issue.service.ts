@@ -1703,6 +1703,17 @@ export class IssueService {
               told: { release, people: meta.people ?? [], closed: meta.closed ?? false },
             };
           }
+          // "Nothing to answer", or its Undo: the words say it, no value.
+          if (row.kind === 'request_settled')
+            return {
+              kind: 'request_settled',
+              field: null,
+              oldId: null,
+              newId: null,
+              oldDisplay: null,
+              newDisplay: null,
+              undo: (row.meta as { undo?: unknown } | null)?.undo === true,
+            };
           const oldId = ids(row.field_key, row.old_value, row.kind);
           const newId = ids(row.field_key, row.new_value, row.kind);
           const person = isPerson(row.field_key);

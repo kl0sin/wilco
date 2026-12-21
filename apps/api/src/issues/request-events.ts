@@ -46,3 +46,21 @@ export async function writeToldEvent(
     })
     .execute();
 }
+
+// The team said a customer's message after Done needs no answer, or took that back (solved-when-shipped design, "Nothing to answer"): one `request_settled` event by whoever pressed it, the wait it cleared (or put back) as `old_value`, `meta { undo }`. Neither is a For you act.
+export async function writeSettledEvent(
+  trx: Kysely<DB>,
+  settled: { issueId: string; projectId: string; cleared: string; undo: boolean; caller: Caller },
+): Promise<void> {
+  await trx
+    .insertInto('issue_event')
+    .values({
+      ...actorColumns(settled.caller),
+      issue_id: settled.issueId,
+      project_id: settled.projectId,
+      kind: 'request_settled',
+      old_value: json(settled.cleared),
+      meta: JSON.stringify({ undo: settled.undo }),
+    })
+    .execute();
+}

@@ -118,3 +118,21 @@ export class RequestQueueController {
     return this.queue.read(access, key, query);
   }
 }
+
+// "Nothing to answer" on a request and its Undo (solved-when-shipped design, "Nothing to answer"): whoever may reply to the customer.
+@Controller('issues/:key/request')
+export class RequestSettleController {
+  constructor(private readonly queue: QueueService) {}
+
+  @Post('nothing-to-answer')
+  @HttpCode(204)
+  settle(@CurrentAccess() access: Access, @Param('key') key: string): Promise<void> {
+    return this.queue.settle(access, key);
+  }
+
+  @Delete('nothing-to-answer')
+  @HttpCode(204)
+  unsettle(@CurrentAccess() access: Access, @Param('key') key: string): Promise<void> {
+    return this.queue.unsettle(access, key);
+  }
+}
