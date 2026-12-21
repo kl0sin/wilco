@@ -545,7 +545,8 @@ describe('For you, the read', () => {
       made.push((await create({ title: `Pallet slot ${n}`, assigneeId: ewa.userId }, f.piotr)).key);
     const read = await forYou(f.app, ewa);
     expect(read.needs.map((item) => item.issue.key)).toEqual(made.slice(1).reverse());
-    expect(read.older).toEqual({ needs: true, follow: false });
+    // The same 101 issues are her open work: Next is cut too (2026-12-21 For you home design, "The cap").
+    expect(read.older).toEqual({ needs: true, follow: false, work: true });
     // A project's own rows are not capped.
     const flt = await forYou(f.app, ewa, '?project=FLT');
     expect(flt.needs).toHaveLength(101);

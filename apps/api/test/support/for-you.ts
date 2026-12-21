@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import {
   type ForYou,
   type ForYouItem,
+  type ForYouWorkGroup,
   forYouNewSchema,
   forYouSchema,
   type Issue,
@@ -42,6 +43,19 @@ export function rowOf(
   if (needs) return { part: 'needs', item: needs };
   const follow = answer.follow.find((item) => item.issue.key === key);
   return follow ? { part: 'follow', item: follow } : null;
+}
+
+/** The group of my work that holds `key`, or null. */
+export function workGroupOf(answer: ForYou, key: string): ForYouWorkGroup | null {
+  const groups = Object.entries(answer.work ?? {}) as [ForYouWorkGroup, ForYouItem[]][];
+  return groups.find(([, items]) => items.some((item) => item.issue.key === key))?.[0] ?? null;
+}
+
+/** The row of `key` in my work, or null. */
+export function workRowOf(answer: ForYou, key: string): ForYouItem | null {
+  for (const items of Object.values(answer.work ?? {}))
+    for (const item of items) if (item.issue.key === key) return item;
+  return null;
 }
 
 /** The part and the kinds of the acts of `key`'s row, or null. */

@@ -2,6 +2,7 @@ import { subject } from '@casl/ability';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   type ForYou,
+  type ForYouItem,
   type ForYouLook,
   type ForYouQuery,
   mentionsIn,
@@ -21,6 +22,8 @@ import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { countingLink } from '../issues/delivers.js';
 import { classified } from './classify.js';
+import { planOf, workItemOf, workOf } from './desk.js';
+import { readDesk } from './desk-read.js';
 import { type ActRow, FOR_YOU_CAP, fold, type MentionNames } from './for-you-rows.js';
 import { WAITING_SOURCES } from './waits.js';
 
@@ -115,12 +118,47 @@ export class ForYouService {
           where ${cap === null ? sql`a.part = 'needs'` : sql`w.n <= ${cap + 1}`}
           order by a.part, w.n, a.at, a.event_id`.execute(trx);
         for (const row of rows) this.checkRead(access, row);
-        return {
-          readAt: now.toISOString(),
-          look: look?.toISOString() ?? null,
-          ...fold(rows, cap, access.caller.userId, await this.mentionNames(trx, rows)),
-        };
+        const folded = fold(rows, cap, access.caller.userId, await this.mentionNames(trx, rows));
+        const answer = { readAt: now.toISOString(), look: look?.toISOString() ?? null, ...folded };
+        // The foot lines (`?project=`) read no work, no facts and no strip (2026-12-21 For you home design, "What does not change").
+        return project ? answer : this.desk(trx, access, answer, rows);
       });
+  }
+
+  /** The desk (2026-12-21 For you home design, "The read the API needs"): my work in its groups, and every row's facts, in the read's own snapshot. Until delivery 2, `needs` and `follow` keep today's rows, and an issue of my work may stand there as well. */
+  private async desk(
+    trx: Kysely<DB>,
+    access: Access,
+    answer: ForYou,
+    rows: readonly ActRow[],
+  ): Promise<ForYou> {
+    const { mine, facts } = await readDesk(
+      trx,
+      access,
+      rows.map((row) => row.row_id),
+    );
+    for (const fact of mine)
+      this.readable(access, fact.project.id, fact.project.visibility, fact.id);
+    const { work, olderWork } = workOf(mine.map((fact) => ({ fact, item: workItemOf(fact) })));
+    const withFacts = (item: ForYouItem): ForYouItem => {
+      const fact = facts.get(item.issue.key);
+      // The read's rows and the facts go through the same filters in one snapshot: a row with no facts is a drift.
+      if (!fact) throw drifted('issue', item.issue.key);
+      return {
+        ...item,
+        issue: { ...item.issue, request: fact.request },
+        since: fact.since.toISOString(),
+        plan: planOf(fact),
+        stands: null,
+      };
+    };
+    return {
+      ...answer,
+      needs: answer.needs.map(withFacts),
+      follow: answer.follow.map(withFacts),
+      work,
+      older: { ...answer.older, work: olderWork },
+    };
   }
 
   /** The current names of the people the quoted comments mention, per row project: only that project's readers now (as the issue draws a mention), so anyone else keeps the stored words. One read per project whose comments mention someone, in the read's own snapshot. */
@@ -174,18 +212,20 @@ export class ForYouService {
     access: Access,
     row: Pick<ActRow, 'project_id' | 'visibility' | 'on_project_id' | 'on_visibility' | 'row_id'>,
   ): void {
-    for (const [id, visibility] of [
-      [row.project_id, row.visibility],
-      [row.on_project_id, row.on_visibility],
-    ] as const)
-      if (
-        !allowed(
-          access.ability,
-          'read',
-          subject('Project', { id, visibility: visibility as Visibility }),
-        )
+    this.readable(access, row.project_id, row.visibility, row.row_id);
+    this.readable(access, row.on_project_id, row.on_visibility, row.row_id);
+  }
+
+  // checkRead for one project a row names: the row's own, a blocker's, a delivering item's.
+  private readable(access: Access, id: string, visibility: string, rowId: string): void {
+    if (
+      !allowed(
+        access.ability,
+        'read',
+        subject('Project', { id, visibility: visibility as Visibility }),
       )
-        throw drifted('issue', row.row_id);
+    )
+      throw drifted('issue', rowId);
   }
 
   /**

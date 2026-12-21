@@ -45,7 +45,7 @@ export const groupOf = (category: string): CodeReleaseGroup =>
 export function plannedOf(db: Kysely<DB>, projectId: string) {
   return db
     .selectFrom('code_release')
-    .select(['id', 'name'])
+    .select(['id', 'name', sql<string | null>`target_date::text`.as('target')])
     .where('project_id', '=', projectId)
     .where('cut_at', 'is', null)
     .orderBy('created_at')
@@ -127,20 +127,22 @@ export function cutSet(db: Kysely<DB>, projectId: string, cutFrom: string, ships
     );
 }
 
-/** The fact set of the next release: by Done the Done issues; by environments what is on `cutFrom` and not on `shipsTo`, but nothing while a release is open (it joins that one as `after`). With `issueId`, that issue alone when it is in the set. */
+/** The fact set of the next release: by Done the Done issues; by environments what is on `cutFrom` and not on `shipsTo`, but nothing while a release is open (it joins that one as `after`). With `issueIds`, only that issue or those issues when they are in the set (an empty list answers none). */
 export async function factSetOf(
   db: Kysely<DB>,
   projectId: string,
   mode: Mode,
-  issueId?: string,
+  issueIds?: string | readonly string[],
 ): Promise<{ id: string; reached_at: Date | null }[]> {
+  const ids = typeof issueIds === 'string' ? [issueIds] : issueIds;
+  if (ids?.length === 0) return [];
   if (mode.kind === 'done') {
     const set = doneSet(db, projectId);
-    return (issueId === undefined ? set : set.where('i.id', '=', issueId)).execute();
+    return (ids === undefined ? set : set.where('i.id', 'in', ids)).execute();
   }
   if (await openReleaseOf(db, projectId)) return [];
   const set = cutSet(db, projectId, mode.cutFrom.id, mode.shipsTo.id);
-  return (issueId === undefined ? set : set.where('i.id', '=', issueId)).execute();
+  return (ids === undefined ? set : set.where('i.id', 'in', ids)).execute();
 }
 
 /** A release's scope: its stored rows, then the fact set's issues that have none (the plan wins). */

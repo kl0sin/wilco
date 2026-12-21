@@ -3,6 +3,7 @@ import { personRefSchema } from './access.js';
 import { ideaHealthSchema } from './comments.js';
 import { ISSUE_KEY } from './issues.js';
 import { projectKeySchema, statusCategorySchema } from './projects.js';
+import { requestMarkSchema } from './requests.js';
 import { dbDateTime } from './sprints.js';
 
 // For you (design 2026-11-30-wilco-for-you, "The API and the contracts"): what needs a person and what moved on what they follow, worked out when they look. The API answers acts as data; the words are built in the web.
@@ -30,7 +31,8 @@ export const forYouActKindSchema = z.enum([
 export type ForYouActKind = z.infer<typeof forYouActKindSchema>;
 
 // Another issue an act names by key alone: never its title, status or project.
-const keyRef = z.strictObject({ key: z.string().check(z.regex(ISSUE_KEY)) });
+const issueKey = z.string().check(z.regex(ISSUE_KEY));
+const keyRef = z.strictObject({ key: issueKey });
 
 /** One act. `status`: the status moved to; `field`, `value` and `was`: a changed field, its new and its old frozen display (`custom`, the value the field's name, for a custom field; `assignee`, the value the new person's name or null when it was taken off them); `person`: the person an assignment names. */
 export const forYouActSchema = z.strictObject({
@@ -51,7 +53,47 @@ export const forYouActSchema = z.strictObject({
 });
 export type ForYouAct = z.infer<typeof forYouActSchema>;
 
-/** One row: the issue, its newest act, whether it was opened since, the acts oldest first (at most twelve; `more` when there were others) and the newest comment's words. `waits`: the newest mention of the person on it that still waits for their answer (`WAITING_SOURCES`, rule (c)), its time, its writer and its comment; null when none waits. */
+/** The groups of my work (2026-12-21 For you home design, "Which group an issue is in"): In progress, Next, Waiting on someone else, Blocked, Done lately. */
+export const forYouWorkGroupSchema = z.enum(['progress', 'next', 'waiting', 'blocked', 'done']);
+export type ForYouWorkGroup = z.infer<typeof forYouWorkGroupSchema>;
+
+/** What a row is held to: its open sprint's name (none in a project with sprints off) and its release's name. A request's due time is its `issue.request` clock. */
+export const forYouPlanSchema = z.strictObject({
+  sprint: z.nullable(z.string()),
+  release: z.nullable(z.string()),
+});
+export type ForYouPlan = z.infer<typeof forYouPlanSchema>;
+
+/** The fact line's data (design "Where it stands"), from exactly one fact of the issue's own group; only an issue that is mine has one. `blocked`: the newest readable open blocker; `review`: the newest open pull request asking reviewers (GitHub people by name or login); `customer`: the customer's turn; `built`: an idea's newest open delivering work, by its project's name; `no_pull_request`: in progress in a project that uses a repository; `moved_back`: sent back to a to-do status by someone else. `more`: another blocker or delivering item exists. */
+export const forYouStandsSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('blocked'),
+    blocker: z.strictObject({
+      key: issueKey,
+      status: z.string(),
+      assignee: z.nullable(personRefSchema),
+    }),
+    more: z.boolean(),
+  }),
+  z.strictObject({
+    kind: z.literal('review'),
+    number: z.int(),
+    reviewers: z.array(z.strictObject({ login: z.string(), name: z.string() })),
+  }),
+  z.strictObject({ kind: z.literal('customer'), company: z.string() }),
+  z.strictObject({
+    kind: z.literal('built'),
+    project: z.string(),
+    key: issueKey,
+    assignee: z.nullable(personRefSchema),
+    more: z.boolean(),
+  }),
+  z.strictObject({ kind: z.literal('no_pull_request') }),
+  z.strictObject({ kind: z.literal('moved_back'), by: personRefSchema, at: z.iso.datetime() }),
+]);
+export type ForYouStands = z.infer<typeof forYouStandsSchema>;
+
+/** One row: the issue, its newest act, whether it was opened since, the acts oldest first (at most twelve; `more` when there were others) and the newest comment's words. `waits`: the newest mention of the person on it that still waits for their answer (`WAITING_SOURCES`, rule (c)), its time, its writer and its comment; null when none waits. A read without `project` also answers `since` (when the issue reached its status), `plan`, `stands` (null on an issue that is not mine, or with no fact) and `issue.request` (the list rows' request mark, null on a team issue); a read with `project` leaves them out. A row of my work tells no act: its `at` is `since`, or on Done lately when it was done, and it is `opened`. */
 export const forYouItemSchema = z.strictObject({
   issue: z.strictObject({
     key: z.string().check(z.regex(ISSUE_KEY)),
@@ -61,6 +103,7 @@ export const forYouItemSchema = z.strictObject({
     status: z.strictObject({ name: z.string(), color: z.string(), category: statusCategorySchema }),
     projectKey: projectKeySchema,
     customer: z.optional(z.nullable(z.string())), // a request's company mark; optional while the web's fixtures are older
+    request: z.optional(z.nullable(requestMarkSchema)),
   }),
   at: z.iso.datetime(),
   opened: z.boolean(),
@@ -70,16 +113,34 @@ export const forYouItemSchema = z.strictObject({
   acts: z.array(forYouActSchema),
   more: z.boolean(),
   quote: z.nullable(z.strictObject({ commentId: z.uuid(), text: z.string() })),
+  since: z.optional(z.iso.datetime()),
+  plan: z.optional(forYouPlanSchema),
+  stands: z.optional(z.nullable(forYouStandsSchema)),
 });
 export type ForYouItem = z.infer<typeof forYouItemSchema>;
 
-/** `GET /me/for-you`. `look`: the time the new window starts from (the stored look, or `since`); null on a first look. With `project`, `follow` is empty and `needs` uncapped. */
+/** My work (design "Which group an issue is in"): the issues assigned to the person, open or done in the last seven days, in projects they read and not archived, each group in its order, at most a hundred rows each. Until delivery 2 an issue may stand here and in `needs` or `follow` at once. */
+export const forYouWorkSchema = z.strictObject({
+  progress: z.array(forYouItemSchema),
+  next: z.array(forYouItemSchema),
+  waiting: z.array(forYouItemSchema),
+  blocked: z.array(forYouItemSchema),
+  done: z.array(forYouItemSchema),
+});
+export type ForYouWork = z.infer<typeof forYouWorkSchema>;
+
+/** `GET /me/for-you`. `look`: the time the new window starts from (the stored look, or `since`); null on a first look. With `project`, `follow` is empty and `needs` uncapped, and `work` is left out. `older.work`: a group of my work was cut at a hundred rows. */
 export const forYouSchema = z.strictObject({
   readAt: z.iso.datetime(),
   look: z.nullable(z.iso.datetime()),
   needs: z.array(forYouItemSchema),
   follow: z.array(forYouItemSchema),
-  older: z.strictObject({ needs: z.boolean(), follow: z.boolean() }),
+  work: z.optional(forYouWorkSchema),
+  older: z.strictObject({
+    needs: z.boolean(),
+    follow: z.boolean(),
+    work: z.optional(z.boolean()),
+  }),
 });
 export type ForYou = z.infer<typeof forYouSchema>;
 
