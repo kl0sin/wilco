@@ -531,6 +531,16 @@ describe('what the commands print', () => {
     ]);
   });
 
+  it('a project with sprints off says so and lists no sprint', async () => {
+    const schema = ANSWERS['get_project_schema']?.({}) ?? {};
+    const { result } = await answering(
+      'get_project_schema',
+      () => ({ ...schema, usesSprints: false, sprints: [] }),
+      () => run(['project', 'view', 'DSP']),
+    );
+    expect(result.lines.slice(-3)).toEqual(['  Urgent    checkbox', '', 'Sprints: off']);
+  });
+
   it('the ideas in their groups', async () => {
     const { result } = await run(['idea', 'list']);
     expect(result.lines).toEqual([

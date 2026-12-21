@@ -40,6 +40,7 @@ import {
   settleSprints,
   sprintList,
   stillMay,
+  todayOf,
 } from './sprint-settle.js';
 import { applyTransition } from './transition-step.js';
 
@@ -80,7 +81,7 @@ export class BoardService {
   private async readIn(
     db: Kysely<DB>,
     access: Access,
-    project: { id: string; key: string },
+    project: { id: string; key: string; sprints: boolean },
     query: BoardQuery,
     withVisit: boolean,
   ): Promise<Board> {
@@ -88,10 +89,13 @@ export class BoardService {
     const { rows: clock } = await sql<{ now: Date }>`select now() as now`.execute(db);
     const now = clock[0]?.now;
     if (!now) throw new Error('The database answered no time.');
-    const { today, sprints, lastEnded } = await sprintList(db, project.id);
+    // A project with sprints off has the Kanban scope only, whatever its hidden sprints' dates say (sprints switch design): no switch, every open issue.
+    const { today, sprints, lastEnded } = project.sprints
+      ? await sprintList(db, project.id)
+      : { today: await todayOf(db), sprints: [], lastEnded: null };
     const active = sprints.find((sprint) => sprint.state === 'active') ?? null;
     const next = sprints.find((sprint) => sprint.state === 'planned') ?? null;
-    const scope = query.scope ?? (active ? 'sprint' : 'open');
+    const scope = project.sprints ? (query.scope ?? (active ? 'sprint' : 'open')) : 'open';
     const visit = withVisit
       ? await db
           .selectFrom('board_visit')

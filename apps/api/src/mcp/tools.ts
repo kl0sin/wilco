@@ -387,7 +387,8 @@ export function registerTools(server: McpServer, context: ToolContext): void {
         // Parsed through the contract, which keeps only its own keys at every level: no version, no tally.
         const detail = z.parse(getProjectSchemaOutput, {
           ...schema,
-          sprints: (await planning.sprints(access, schema.key)).sprints,
+          sprints: schema.sprints ? (await planning.sprints(access, schema.key)).sprints : [],
+          usesSprints: schema.sprints,
         });
         const rules = await context.rules.sentences(access, schema.key);
         return { text: schemaLines(detail, rules ?? undefined), structured: detail };
@@ -1733,7 +1734,7 @@ function byName<T extends { name: string }>(list: readonly T[], name: string): T
 const names = (list: readonly { name: string }[]) =>
   list.map(({ name }) => oneLine(name)).join(', ');
 
-// A sprint word of an assistant as the number the services take (decision 26): "backlog", "current" (the running sprint), "next" (the first planned one), or a name in any case. Settles first, through `sprints`.
+// A sprint word of an assistant as the number the services take (decision 26): "backlog", "current" (the running sprint), "next" (the first planned one), or a name in any case. Settles first, through `sprints`; a project with sprints off refuses every word.
 async function sprintNumberOf(
   planning: PlanningService,
   access: Access,
@@ -1741,8 +1742,9 @@ async function sprintNumberOf(
   word: string,
 ): Promise<'backlog' | number> {
   const wanted = word.trim().toLocaleLowerCase('en');
+  // A project with sprints off refuses any sprint word, the backlog too (sprints switch design): before anything is written.
+  const { sprints } = await planning.sprints(access, projectKey, 'refuse');
   if (wanted === 'backlog') return 'backlog';
-  const { sprints } = await planning.sprints(access, projectKey);
   if (wanted === 'current' || wanted === 'next') {
     const found = sprints.find((s) => s.state === (wanted === 'current' ? 'active' : 'planned'));
     if (found) return found.number;

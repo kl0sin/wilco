@@ -82,6 +82,7 @@ import { epicRef, listRows, openSprint, toListItem, withEpic } from './list-rows
 import {
   inBacklog,
   lockProject,
+  openIssue,
   orgZone,
   settleIn,
   settleSprints,
@@ -1232,8 +1233,11 @@ export class IssueService {
             })`,
         );
       })
-      .$if(sprint === 'backlog', (query) => query.where(inBacklog))
-      .$if(typeof sprint === 'number', (query) =>
+      // A project with sprints off (sprints switch design): its backlog is every open issue, and a sprint an address or a saved view keeps is ignored, never an empty list.
+      .$if(sprint === 'backlog', (query) =>
+        query.where(project?.sprints === false ? openIssue : inBacklog),
+      )
+      .$if(typeof sprint === 'number' && project?.sprints !== false, (query) =>
         query.where(
           // Uncorrelated, so it runs once and the list walks `issue_sprint_list` (a correlated one is asked per row of the project).
           sql<SqlBool>`issue.sprint_id = (select s.id from sprint s where s.project_id = ${project?.id ?? null}::uuid and s.number = ${sprint})`,
@@ -1726,6 +1730,7 @@ export class IssueService {
         'project.key as project_key',
         'project.visibility',
         'project.kind as project_kind',
+        'project.sprints as project_sprints',
         'type.id as type_id',
         'type.name as type_name',
         'type.icon as type_icon',
@@ -1835,14 +1840,19 @@ export class IssueService {
           row.type_level === 'epic' && !deleted
             ? ((await childCounts(db, row.project_id, [row.id])).get(row.id) ?? NO_CHILDREN)
             : null,
-        sprint:
-          row.sprint_number === null || row.sprint_name === null || !row.sprint_open
-            ? null
-            : { number: row.sprint_number, name: row.sprint_name },
-        endedSprint:
-          row.sprint_number === null || row.sprint_name === null || row.sprint_open
-            ? null
-            : { number: row.sprint_number, name: row.sprint_name },
+        // Left out in a project with sprints off (sprints switch design): kept, hidden, back when they are on.
+        ...(row.project_sprints
+          ? {
+              sprint:
+                row.sprint_number === null || row.sprint_name === null || !row.sprint_open
+                  ? null
+                  : { number: row.sprint_number, name: row.sprint_name },
+              endedSprint:
+                row.sprint_number === null || row.sprint_name === null || row.sprint_open
+                  ? null
+                  : { number: row.sprint_number, name: row.sprint_name },
+            }
+          : {}),
         version: row.version,
         createdVia: row.created_via as Via,
         createdAt: row.created_at.toISOString(),

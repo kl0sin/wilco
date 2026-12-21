@@ -32,11 +32,18 @@ describe.each(ERAS)('planning over MCP (%s)', (era) => {
       await createIssue(f, { title });
     await planSprint(f, { startDate: await day(0) });
     await planSprint(f);
-    // Harbour: Anna's, with one issue and no sprint.
+    // Harbour: Anna's, with one issue and no sprint (sprints on: Software team).
     await client(f.app, f.anna)
-      .post('/projects', { key: 'HRB', name: 'Harbour', template: 'simple' })
+      .post('/projects', { key: 'HRB', name: 'Harbour', template: 'software' })
       .expect(201);
     await client(f.app, f.anna).post('/projects/HRB/issues', { title: 'Berth plan' }).expect(201);
+    // Depot floor: Simple, so sprints off (sprints switch design).
+    await client(f.app, f.anna)
+      .post('/projects', { key: 'DPF', name: 'Depot floor', template: 'simple' })
+      .expect(201);
+    await client(f.app, f.anna)
+      .post('/projects/DPF/issues', { title: 'Pallet labels fade' })
+      .expect(201);
     mcp = await mcpClient(
       f.app,
       (await tokenFor(f.app, f.anna, { scope: 'issues:write' })).secret,
@@ -263,6 +270,59 @@ describe.each(ERAS)('planning over MCP (%s)', (era) => {
     } finally {
       await reader.close();
     }
+  });
+
+  describe('in a project with sprints off', () => {
+    const OFF = 'Depot floor does not use sprints. A project Admin turns them on in Settings.';
+    const dpfCount = async () =>
+      (
+        await one(
+          sql<{
+            n: number;
+          }>`select count(*)::int as n from issue i join project p on p.id = i.project_id where p.key = 'DPF'`,
+        )
+      ).n;
+
+    it('refuses move_issues_to_sprint, the backlog too', async () => {
+      const events = await eventCount();
+      for (const sprint of ['current', 'backlog']) {
+        const result = await callTool(mcp, 'move_issues_to_sprint', { keys: ['DPF-1'], sprint });
+        expect([result.isError, result.text]).toEqual([true, OFF]);
+      }
+      expect(await eventCount()).toBe(events);
+    });
+
+    it('refuses create_issue with a sprint before it creates anything', async () => {
+      const before = await dpfCount();
+      for (const sprint of ['next', 'backlog']) {
+        const result = await callTool(mcp, 'create_issue', {
+          project: 'DPF',
+          title: 'Forklift 2 battery',
+          sprint,
+        });
+        expect([result.isError, result.text]).toEqual([true, OFF]);
+      }
+      expect(await dpfCount()).toBe(before);
+    });
+
+    it('refuses a sprint in search_issues', async () => {
+      const result = await callTool(mcp, 'search_issues', { project: 'DPF', sprint: 'backlog' });
+      expect([result.isError, result.text]).toEqual([true, OFF]);
+    });
+
+    it('leaves the sprint out of an issue, and says Sprints: off in the project', async () => {
+      const issue = await callTool(mcp, 'get_issue', { key: 'DPF-1' });
+      expect(issue.text).not.toMatch(/^Sprint:/m);
+      expect((issue.structured as { issue: object }).issue).not.toHaveProperty('sprint');
+      const schema = await callTool(mcp, 'get_project_schema', { project: 'DPF' });
+      expect(schema.text.split('\n')).toContain('Sprints: off');
+      expect(getProjectSchemaOutput.parse(schema.structured)).toMatchObject({
+        usesSprints: false,
+        sprints: [],
+      });
+      const fleet = await callTool(mcp, 'get_project_schema', { project: 'FLT' });
+      expect(getProjectSchemaOutput.parse(fleet.structured).usesSprints).toBe(true);
+    });
   });
 
   // Last: it ends sprint 1.

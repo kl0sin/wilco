@@ -67,7 +67,13 @@ export const listRows = (db: Kysely<DB>) =>
   withEpic(db.selectFrom('issue').innerJoin('issue_type as type', 'type.id', 'issue.type_id'))
     .innerJoin('status', 'status.id', 'issue.status_id')
     .leftJoin('user as assignee', 'assignee.id', 'issue.assignee_id')
-    .leftJoin('sprint', (join) => join.onRef('sprint.id', '=', 'issue.sprint_id').on(openSprint))
+    // No sprint in a project with sprints off (sprints switch design).
+    .leftJoin('sprint', (join) =>
+      join
+        .onRef('sprint.id', '=', 'issue.sprint_id')
+        .on(openSprint)
+        .on(sql<SqlBool>`(select p.sprints from project p where p.id = sprint.project_id)`),
+    )
     // A customer's request carries its mark (Customer Service design, "Keeping requests in sight").
     .leftJoin('service_request as req', 'req.issue_id', 'issue.id')
     .leftJoin('customer_company as req_company', 'req_company.id', 'req.company_id')

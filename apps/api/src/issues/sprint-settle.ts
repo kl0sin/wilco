@@ -25,12 +25,14 @@ export async function todayOf(db: Kysely<DB>): Promise<string> {
 
 // The backlog (decision 18): live, unfinished, and in no sprint that is still open. Over `issue` unaliased.
 export const inBacklog = sql<SqlBool>`(issue.deleted_at is null and issue.resolved_at is null and (issue.sprint_id is null or exists (select from sprint s where s.id = issue.sprint_id and s.ended_at is not null)))`;
+// The backlog of a project with sprints off (sprints switch design): every live, unfinished issue, whatever sprint it was in.
+export const openIssue = sql<SqlBool>`(issue.deleted_at is null and issue.resolved_at is null)`;
 
-// The project row, `for no key update`: every planning command and every create in the project wait for the one before (decision 3). It answers the row as it is now, under the lock (decision 37): its visibility, its archive (M7) and whether an import runs (M4).
+// The project row, `for no key update`: every planning command and every create in the project wait for the one before (decision 3). It answers the row as it is now, under the lock (decision 37): its visibility, its archive (M7), whether an import runs (M4), and its name and sprints switch (sprints switch design).
 export const lockProject = (trx: Kysely<DB>, projectId: string) =>
   trx
     .selectFrom('project')
-    .select(['id', 'key', 'visibility', 'archived_at', 'importing_since'])
+    .select(['id', 'key', 'name', 'visibility', 'archived_at', 'importing_since', 'sprints'])
     .where('id', '=', projectId)
     .forNoKeyUpdate()
     .executeTakeFirstOrThrow();
@@ -181,9 +183,13 @@ const due = (db: Kysely<DB>, projectId: string) =>
     .selectFrom('sprint')
     .select(['id', 'number', 'name'])
     .where('project_id', '=', projectId)
-    // Nothing is settled in an archived project (decision 37): its sprints stay as they were archived.
+    // Nothing is settled in an archived project (decision 37): its sprints stay as they were archived. Nor in one with sprints off (sprints switch design): its hidden sprints come back as they were, and settle at the first read after.
     .where('project_id', 'in', (eb) =>
-      eb.selectFrom('project').select('id').where('archived_at', 'is', null),
+      eb
+        .selectFrom('project')
+        .select('id')
+        .where('archived_at', 'is', null)
+        .where('sprints', '=', true),
     )
     .where('ended_at', 'is', null)
     .where(sql<SqlBool>`end_date < ${today}`)

@@ -33,7 +33,9 @@ import {
   addDays,
   carryOver,
   daysBetween,
+  inBacklog,
   lockProject,
+  openIssue,
   settleIn,
   settleSprints,
   sprintList,
@@ -41,7 +43,16 @@ import {
   todayOf,
 } from './sprint-settle.js';
 
+// A project with sprints off takes no sprint (sprints switch design, goal 3): every sprint write, the MCP tools and the CLI meet this one refusal.
+export const sprintsOff = (projectName: string) =>
+  apiError(
+    409,
+    'sprints_off',
+    `${projectName} does not use sprints. A project Admin turns them on in Settings.`,
+  );
+
 const refuse = {
+  sprintsOff,
   sprintNotFound: () => apiError(404, 'sprint_not_found', 'Sprint not found'),
   sprintEnded: () => apiError(409, 'sprint_ended', 'This sprint has ended.'),
   sprintNotActive: () =>
@@ -90,8 +101,17 @@ export class PlanningService {
     private readonly audit: AuditLogService,
   ) {}
 
-  async sprints(access: Access, projectKey: string): Promise<SprintList> {
+  // A project with sprints off answers none (`hide`, the REST read: off hides, never deletes), or its refusal (`refuse`, an assistant naming a sprint).
+  async sprints(
+    access: Access,
+    projectKey: string,
+    off: 'hide' | 'refuse' = 'hide',
+  ): Promise<SprintList> {
     const project = await readableProject(this.db, access, projectKey);
+    if (!project.sprints) {
+      if (off === 'refuse') throw refuse.sprintsOff(project.name);
+      return { today: await todayOf(this.db), sprints: [], lastEnded: null, ended: [] };
+    }
     await settleSprints(this.db, this.audit, project.id);
     return sprintList(this.db, project.id);
   }
@@ -135,6 +155,9 @@ export class PlanningService {
 
     return this.audit.refusals(() =>
       this.inPlan(access, project.id, 'read', async (trx, locked) => {
+        // Under the lock, so a switch in flight is seen. A project with sprints off takes no sprint; its backlog (null) is its one list, a place that never takes an issue out of a hidden sprint (sprints switch design).
+        if (typeof input.sprint === 'number' && !locked.sprints)
+          throw refuse.sprintsOff(locked.name);
         const found = await trx
           .selectFrom('issue')
           .leftJoin('sprint', 'sprint.id', 'issue.sprint_id')
@@ -203,9 +226,18 @@ export class PlanningService {
 
         const target =
           input.sprint === undefined ? undefined : await openSprint(trx, project.id, input.sprint);
-        const between = await neighbours(trx, project, ids, input.at, anchor, target);
-        // An issue of an ended sprint is already in the backlog (decision 18): sending it there changes nothing.
+        const between = await neighbours(
+          trx,
+          project,
+          ids,
+          input.at,
+          anchor,
+          target,
+          locked.sprints ? inBacklog : openIssue,
+        );
+        // An issue of an ended sprint is already in the backlog (decision 18): sending it there changes nothing. Nor does anything in a project with sprints off.
         const movesSprint = (row: Moving): boolean =>
+          locked.sprints &&
           target !== undefined &&
           (target === null
             ? row.sprint_id !== null && !row.sprint_ended
@@ -293,7 +325,10 @@ export class PlanningService {
               ? target === null || target === undefined
                 ? null
                 : { number: target.number, name: target.name }
-              : row.sprint_number !== null && row.sprint_name !== null && !row.sprint_ended
+              : locked.sprints &&
+                  row.sprint_number !== null &&
+                  row.sprint_name !== null &&
+                  !row.sprint_ended
                 ? { number: row.sprint_number, name: row.sprint_name }
                 : null,
             parent: refOf(parentAfter(row)),
@@ -545,7 +580,7 @@ export class PlanningService {
     access: Access,
     projectId: string,
     action: 'plan' | 'read',
-    work: (trx: Kysely<DB>, locked: { visibility: string }) => Promise<T>,
+    work: (trx: Kysely<DB>, locked: Locked) => Promise<T>,
   ): Promise<T> {
     return this.db.transaction().execute(async (trx) => {
       const locked = await lockProject(trx, projectId);
@@ -554,6 +589,8 @@ export class PlanningService {
       stillMay(access, locked, action);
       // After the ability, as M7 orders it: an archived project takes no planning, and nothing in it is settled (decision 37).
       if (locked.archived_at !== null) throw settingsError.archived();
+      // Then the sprints switch: a sprint command in a project with sprints off is refused (sprints switch design). A place checks it itself, as reordering alone still works.
+      if (action === 'plan' && !locked.sprints) throw refuse.sprintsOff(locked.name);
       await settleIn(trx, this.audit, projectId);
       return work(trx, locked);
     });
@@ -575,6 +612,8 @@ export class PlanningService {
     throw forbidden();
   }
 }
+
+type Locked = Awaited<ReturnType<typeof lockProject>>;
 
 // The sprint a body names by number (decision 23): unknown is a field error, ended is 409.
 async function openSprint(

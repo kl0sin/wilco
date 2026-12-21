@@ -198,14 +198,16 @@ export function schemaLines(
       )
       .join(', ')}`,
     `Sprints: ${
-      sprints.length === 0
-        ? 'none planned.'
-        : sprints
-            .map(
-              (s) =>
-                `${oneLine(s.name)} (${s.state}, ${s.startDate} to ${s.endDate}${s.goal === '' ? '' : `, goal ${quoted(s.goal)}`})`,
-            )
-            .join(', ')
+      !project.usesSprints
+        ? 'off'
+        : sprints.length === 0
+          ? 'none planned.'
+          : sprints
+              .map(
+                (s) =>
+                  `${oneLine(s.name)} (${s.state}, ${s.startDate} to ${s.endDate}${s.goal === '' ? '' : `, goal ${quoted(s.goal)}`})`,
+              )
+              .join(', ')
     }`,
     ...moves,
     ...(rules === undefined
@@ -865,8 +867,12 @@ function issueBlock(
     `Reporter: ${person(issue.reporter)}`,
     `Priority: ${issue.priority}`,
     `Size: ${issue.size ?? '-'}`,
-    // A done issue in no open sprint is not in the backlog (decision 38).
-    `Sprint: ${issue.sprint ? oneLine(issue.sprint.name) : issue.resolvedAt !== null ? 'none' : 'backlog'}`,
+    // A done issue in no open sprint is not in the backlog (decision 38). No line in a project with sprints off, whose issues carry no sprint (sprints switch design).
+    ...(issue.sprint === undefined
+      ? []
+      : [
+          `Sprint: ${issue.sprint ? oneLine(issue.sprint.name) : issue.resolvedAt !== null ? 'none' : 'backlog'}`,
+        ]),
     // Epics design, "MCP and personal tokens": a standard issue's epic; an epic's live issues by category (counts are fine for an assistant). Its colour is not said: the structured part carries no colour (MCP connect, delivery A1), and every fact the text says has its field there (live test 2).
     ...(issue.type.level === 'epic'
       ? issue.children === null

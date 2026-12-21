@@ -382,7 +382,11 @@ export const listProjectsOutput = z.object({
 // The caller's role is the web's hint; an assistant learns its rights from the tools it is offered. The configuration version is for the settings screens only.
 export const getProjectSchemaOutput = z.extend(
   z.omit(projectDetailSchema, { role: true, configVersion: true }),
-  { sprints: z.array(z.omit(sprintSchema, { version: true, tally: true })) },
+  {
+    sprints: z.array(z.omit(sprintSchema, { version: true, tally: true })),
+    // The project's sprints switch (sprints switch design): `sprints` above is its open sprints, none when off.
+    usesSprints: z.boolean(),
+  },
 );
 export const searchIssuesOutput = z.object({
   issues: z.array(mcpIssueRow),

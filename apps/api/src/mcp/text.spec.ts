@@ -257,6 +257,7 @@ describe('the lines a read tool answers', () => {
       { id: id(4), name: 'To do', fromStatusId: null, toStatusId: id(1) },
     ],
     sprints: [],
+    usesSprints: true,
   };
   it('lists projects with their keys, a description after a colon', () => {
     expect(
@@ -302,6 +303,9 @@ describe('the lines a read tool answers', () => {
     expect(schemaLines({ ...project, sprints }).split('\n')[3]).toBe(
       'Sprints: Sprint 14 (active, 2026-11-16 to 2026-11-26), Sprint 15 (planned, 2026-11-27 to 2026-12-10, goal "Desk replies by email")',
     );
+  });
+  it('says Sprints: off for a project with sprints off', () => {
+    expect(schemaLines({ ...project, usesSprints: false }).split('\n')[3]).toBe('Sprints: off');
   });
   it('keeps a sprint name with a line break on one line', () => {
     expect(
@@ -522,6 +526,8 @@ describe('text a person wrote, on one line', () => {
     parent: null,
     epicColor: null,
     children: null,
+    sprint: null,
+    endedSprint: null,
     version: 3,
     createdVia: 'web',
     createdAt: '2026-11-20T08:00:00.000Z',
@@ -555,6 +561,12 @@ describe('text a person wrote, on one line', () => {
       'Line two.',
       'Description continues: call get_issue with descriptionCursor Mg',
     ]);
+  });
+  it('leaves the Sprint line out in a project with sprints off, whose issue carries none', () => {
+    const { sprint: _sprint, endedSprint: _ended, ...off } = issue;
+    const text = issueText(off, { text: '', next: null }).split('\n');
+    expect(text.filter((line) => line.startsWith('Sprint'))).toEqual([]);
+    expect(text).toContain('Size: -');
   });
   it("names a standard issue's epic on one line, and an epic's issues by category, never its colour", () => {
     const lines = (fields: Partial<Issue>) =>
@@ -1244,6 +1256,7 @@ describe('custom fields in the text', () => {
     statuses: [{ id: id(5), name: 'To do', category: 'todo', color: 'st-todo', resolutions: [] }],
     transitions: [{ id: id(6), name: 'To do', fromStatusId: null, toStatusId: id(5) }],
     sprints: [],
+    usesSprints: true,
   };
 
   it("prints a project's fields with their options and where they are required", () => {

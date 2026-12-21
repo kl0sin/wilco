@@ -964,13 +964,16 @@ export const GROUP_COMMANDS: Record<string, Command> = {
                 .join(': '),
             ]),
           ),
-          ...section(
-            'Sprints',
-            sprints.map((each) => [
-              `  ${each.name}`,
-              `${each.state === 'active' ? 'running' : 'planned'}, ${dayOf(each.startDate, ctx.now)} to ${dayOf(each.endDate, ctx.now)}`,
-            ]),
-          ),
+          // A project with sprints off says so (sprints switch design); an older server sends no flag.
+          ...(structured['usesSprints'] === false
+            ? ['', 'Sprints: off']
+            : section(
+                'Sprints',
+                sprints.map((each) => [
+                  `  ${each.name}`,
+                  `${each.state === 'active' ? 'running' : 'planned'}, ${dayOf(each.startDate, ctx.now)} to ${dayOf(each.endDate, ctx.now)}`,
+                ]),
+              )),
         ],
       };
     },

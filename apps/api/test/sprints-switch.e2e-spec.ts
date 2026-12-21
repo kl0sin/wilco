@@ -1,11 +1,14 @@
 import {
+  boardSchema,
   configChangePageSchema,
+  issueListSchema,
   type ProjectDetail,
   projectDetailSchema,
   projectSettingsSchema,
   sprintListSchema,
 } from '@wilco/contracts';
-import { auditRows } from './support/db.js';
+import { sql } from 'kysely';
+import { auditRows, one as oneRow, rows } from './support/db.js';
 import { createIssue, day, type Fleet, place, planSprint, startFleet } from './support/fleet.js';
 import { client, type Person } from './support/http.js';
 
@@ -124,5 +127,157 @@ describe('the sprints switch', () => {
 
     expect(await sprintsOf()).toEqual(before);
     expect(await inSprint()).toEqual([one.key, two.key]);
+  });
+
+  const OFF = 'Depot floor does not use sprints. A project Admin turns them on in Settings.';
+  const make = async (key: string, title: string): Promise<string> =>
+    (
+      (await as(f.anna).post(`/projects/${key}/issues`, { title }).expect(201)).body as {
+        key: string;
+      }
+    ).key;
+
+  it('an off project refuses sprint writes, and still reorders', async () => {
+    await make('DPF', 'Pallet labels fade');
+    const second = await make('DPF', 'Forklift 2 battery');
+    const refusals = [
+      as(f.anna).post('/projects/DPF/sprints', { startDate: await day(0) }),
+      as(f.anna).patch('/projects/DPF/sprints/1', { version: 1, name: 'Night shift' }),
+      as(f.anna).post('/projects/DPF/sprints/1/end'),
+      as(f.anna).post('/projects/DPF/order', { keys: ['DPF-1'], sprint: 1 }),
+    ];
+    for (const refused of refusals)
+      expect((await refused.expect(409)).body).toMatchObject({ code: 'sprints_off', message: OFF });
+    expect(
+      await oneRow(
+        sql<{
+          n: number;
+        }>`select count(*)::int as n from sprint s join project p on p.id = s.project_id where p.key = 'DPF'`,
+      ),
+    ).toEqual({ n: 0 });
+    // Reordering is no sprint write: the backlog (null) is the project's one list.
+    const placed = await as(f.anna)
+      .post('/projects/DPF/order', { keys: [second], sprint: null, at: 'top' })
+      .expect(200);
+    expect(placed.body.issues).toEqual([{ key: second, sprint: null, parent: null }]);
+    // The sprints read hides them.
+    expect((await sprintsOf('DPF')).sprints).toEqual([]);
+  });
+
+  describe('a project that ran sprints, switched off', () => {
+    let yard: ProjectDetail;
+    const keys: Record<'planned' | 'loose' | 'done', string> = { planned: '', loose: '', done: '' };
+    let move: string;
+
+    beforeAll(async () => {
+      await as(f.anna)
+        .post('/projects', { key: 'YRD', name: 'Yard check', template: 'software' })
+        .expect(201);
+      yard = await read('YRD');
+      keys.planned = await make('YRD', 'Gate 3 camera');
+      keys.loose = await make('YRD', 'Fence by bay 7');
+      keys.done = await make('YRD', 'Sweep lot B');
+      // It ran a sprint, and planned the next with an issue in it.
+      await as(f.anna)
+        .post('/projects/YRD/sprints', { startDate: await day(0) })
+        .expect(201);
+      await as(f.anna).post('/projects/YRD/sprints/1/end').expect(200);
+      await as(f.anna)
+        .post('/projects/YRD/sprints', { startDate: await day(2) })
+        .expect(201);
+      move = (
+        await as(f.anna)
+          .post('/projects/YRD/order', { keys: [keys.planned], sprint: 2 })
+          .expect(200)
+      ).body.move as string;
+      const done = yard.statuses.find((status) => status.category === 'done');
+      await as(f.anna)
+        .post(`/issues/${keys.done}/transition`, { version: 1, toStatusId: done?.id })
+        .expect(200);
+      await turn(false, (await read('YRD')).configVersion, f.anna, 'YRD').expect(200);
+      // While hidden, the planned sprint's first day passes: by its dates it runs.
+      await rows(
+        sql`update sprint set start_date = ${await day(-1)}::date where project_id = ${yard.id}::uuid and number = 2`,
+      );
+    });
+
+    it("the board has no sprint scope and shows every open issue, the planned sprint's too", async () => {
+      for (const query of ['', '?scope=sprint']) {
+        const board = boardSchema.parse(
+          (await as(f.anna).get(`/projects/YRD/board${query}`).expect(200)).body,
+        );
+        expect(board).toMatchObject({
+          scope: 'open',
+          sprint: null,
+          nextSprint: null,
+          runsSprints: false,
+        });
+        expect(board.cards.map((card) => card.key).sort()).toEqual(
+          [keys.planned, keys.loose].sort(),
+        );
+      }
+    });
+
+    it('a sprint filter is ignored, and the backlog is every open issue', async () => {
+      const list = async (query: string) =>
+        issueListSchema.parse(
+          (await as(f.anna).get(`/projects/YRD/issues${query}`).expect(200)).body,
+        ).items;
+      const ignored = await list('?sprint=2');
+      expect(ignored.map((issue) => issue.key).sort()).toEqual(
+        [keys.planned, keys.loose, keys.done].sort(),
+      );
+      expect(ignored.map((issue) => issue.sprint)).toEqual([null, null, null]);
+      expect((await list('?sprint=backlog')).map((issue) => issue.key).sort()).toEqual(
+        [keys.planned, keys.loose].sort(),
+      );
+      // The issue itself leaves its sprint out.
+      const issue = (await as(f.anna).get(`/issues/${keys.planned}`).expect(200)).body as object;
+      expect(issue).not.toHaveProperty('sprint');
+      expect(issue).not.toHaveProperty('endedSprint');
+    });
+
+    it('an Undo that would put an issue back in a sprint is refused', async () => {
+      const { body } = await as(f.anna)
+        .post('/projects/YRD/undo', { key: keys.planned, move })
+        .expect(409);
+      expect(body).toMatchObject({
+        code: 'sprints_off',
+        message: 'Yard check does not use sprints. A project Admin turns them on in Settings.',
+      });
+    });
+
+    it('placing an issue of a hidden sprint in the one list keeps its sprint', async () => {
+      const { body } = await as(f.anna)
+        .post('/projects/YRD/order', { keys: [keys.planned], sprint: null, at: 'bottom' })
+        .expect(200);
+      expect(body.issues).toEqual([{ key: keys.planned, sprint: null, parent: null }]);
+      expect(
+        await oneRow(
+          sql<{
+            number: number | null;
+          }>`select s.number from issue i left join sprint s on s.id = i.sprint_id where i.project_id = ${yard.id}::uuid and i.title = 'Gate 3 camera'`,
+        ),
+      ).toEqual({ number: 2 });
+      const backlog = issueListSchema.parse(
+        (await as(f.anna).get('/projects/YRD/issues?sprint=backlog').expect(200)).body,
+      );
+      expect(backlog.items.map((issue) => issue.key)).toEqual([keys.loose, keys.planned]);
+    });
+
+    it('a hidden sprint whose last day passed is not ended while off', async () => {
+      await rows(
+        sql`update sprint set start_date = ${await day(-3)}::date, end_date = ${await day(-1)}::date where project_id = ${yard.id}::uuid and number = 2`,
+      );
+      await as(f.anna).get('/projects/YRD/board').expect(200);
+      await as(f.anna).get('/projects/YRD/issues?sprint=backlog').expect(200);
+      expect(
+        await oneRow(
+          sql<{
+            ended: boolean;
+          }>`select ended_at is not null as ended from sprint where project_id = ${yard.id}::uuid and number = 2`,
+        ),
+      ).toEqual({ ended: false });
+    });
   });
 });

@@ -19,6 +19,7 @@ import { actorColumns, json } from './history-rows.js';
 import { IssueService, issueNotFound } from './issue.service.js';
 import { parseIssueKey } from './issue-key.js';
 import { type Place, placeBlock, placeOf, rankRow } from './rank.js';
+import { sprintsOff } from './planning.service.js';
 import { lockProject, settleIn, stillMay } from './sprint-settle.js';
 import { applyTransition } from './transition-step.js';
 
@@ -288,6 +289,8 @@ export class UndoService {
         }
 
         if (sprint) {
+          // A project with sprints off takes no sprint, an Undo's included (sprints switch design).
+          if (!locked.sprints) throw sprintsOff(locked.name);
           const back = sprint.old_value as string | null;
           const was = await sprintOf(back);
           // Open at the move (named on its row) and ended since: the list it left is gone.
