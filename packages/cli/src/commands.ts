@@ -814,7 +814,7 @@ export const COMMANDS: Record<string, Command> = {
 
   'for-you': {
     usage: 'wilco for-you',
-    about: 'What needs you, and what moved on what you follow',
+    about: 'What needs you, your work, and what is coming',
     async run(ctx) {
       const { structured, text } = await (await ctx.wilco()).call('get_for_you');
       return {

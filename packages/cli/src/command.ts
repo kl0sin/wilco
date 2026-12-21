@@ -83,7 +83,16 @@ export type Board = {
 };
 
 // The headings of get_for_you's text.
-export const FOR_YOU_HEADINGS = new Set(['Needs you:', 'On what you follow:']);
+export const FOR_YOU_HEADINGS = new Set([
+  'Needs you:',
+  'Coming:',
+  'In progress:',
+  'Next:',
+  'Waiting on someone else:',
+  'Blocked:',
+  'Done lately:',
+  'Moved on what you follow:',
+]);
 export const ISSUE_KEY = /^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]*$/;
 export const PROJECT_KEY = /^[A-Z][A-Z0-9]{1,9}$/;
 export const PRIORITIES = ['highest', 'high', 'medium', 'low', 'lowest'];

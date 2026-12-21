@@ -492,6 +492,34 @@ describe('asking first', () => {
 });
 
 describe('what the commands print', () => {
+  it('For you’s headings in bold, Coming and Moved on what you follow among them', async () => {
+    const headings = [
+      'Needs you:',
+      'Coming:',
+      'In progress:',
+      'Next:',
+      'Waiting on someone else:',
+      'Blocked:',
+      'Done lately:',
+      'Moved on what you follow:',
+    ];
+    const text = headings
+      .flatMap((heading) => [heading, 'DSP-9 Gate: To do since Mon 21 Dec.', ''])
+      .join('\n');
+    const wilco: Wilco = {
+      instructions: '',
+      close: async () => undefined,
+      call: async () => ({ structured: {}, text }),
+    };
+    const { result } = await run(['for-you'], {
+      wilco: async () => wilco,
+      style: { ...PLAIN, bold: (line) => `**${line}**` },
+    });
+    expect(result.lines.filter((line) => line.startsWith('**'))).toEqual(
+      headings.map((heading) => `**${heading}**`),
+    );
+  });
+
   it('a release, its issues and notes', async () => {
     const { result } = await run(['release', 'view', 'DSP', 'next']);
     expect(result.lines).toEqual([
