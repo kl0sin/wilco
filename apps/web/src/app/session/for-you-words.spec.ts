@@ -572,25 +572,25 @@ describe('For you words: the desk (2026-12-21 design)', () => {
       'Blocked by DSP-7, In progress with Jan S. and other issues',
     );
     const reviewer = (name: string) => ({ login: name.toLowerCase(), name });
-    expect(standsLine({ kind: 'review', number: 163, reviewers: [reviewer('Jan S.')] }, null)).toBe(
-      '#163 waits for Jan S.’s review',
+    expect(standsLine({ kind: 'review', number: 1163, reviewers: [reviewer('Jan S.')] }, null)).toBe(
+      '#1163 waits for Jan S.’s review',
     );
     expect(
       standsLine(
-        { kind: 'review', number: 163, reviewers: [reviewer('Jan S.'), reviewer('Tom R.')] },
+        { kind: 'review', number: 1163, reviewers: [reviewer('Jan S.'), reviewer('Tom R.')] },
         null,
       ),
-    ).toBe('#163 waits for Jan S.’s and Tom R.’s review');
+    ).toBe('#1163 waits for Jan S.’s and Tom R.’s review');
     expect(
       standsLine(
         {
           kind: 'review',
-          number: 163,
+          number: 1163,
           reviewers: [reviewer('Jan S.'), reviewer('Tom R.'), reviewer('tom-r')],
         },
         null,
       ),
-    ).toBe('#163 waits for Jan S.’s review and others’');
+    ).toBe('#1163 waits for Jan S.’s review and others’');
     expect(standsLine({ kind: 'customer', company: 'Northwind' }, null)).toBe('Northwind’s turn');
     const built = { kind: 'built' as const, project: 'Dispatch', key: 'DSP-25', more: false };
     expect(standsLine({ ...built, assignee: PIOTR }, null)).toBe('In Dispatch: Piotr has DSP-25');
