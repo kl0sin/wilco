@@ -193,8 +193,8 @@ export class ShipRelease {
   private readonly injector = inject(Injector);
   private asking = false;
 
-  /** True once shipped or cut. */
-  async ask(project: string, returnTo?: HTMLElement): Promise<boolean> {
+  /** True once shipped or cut. `customerService`: the project takes customer requests, which join a release by code or plan, not by Done alone (solved-when-shipped design). */
+  async ask(project: string, returnTo?: HTMLElement, customerService = false): Promise<boolean> {
     if (this.asking) return false;
     this.asking = true;
     try {
@@ -205,10 +205,12 @@ export class ShipRelease {
       await this.code.loadRelease(project, name);
       const release = this.code.release(project, name);
       if (!release) return this.fail();
-      const ask = this.words(release, list.later[0] ?? null, [
-        ...list.later.map((one) => one.name),
-        ...list.releases.map((one) => one.name),
-      ]);
+      const ask = this.words(
+        release,
+        list.later[0] ?? null,
+        [...list.later.map((one) => one.name), ...list.releases.map((one) => one.name)],
+        customerService,
+      );
       let done = false;
       ask.run = async (choice) => {
         done = await this.ship(project, release, choice);
@@ -238,6 +240,7 @@ export class ShipRelease {
     release: CodeRelease,
     after: { name: string; target: string | null } | null,
     taken: readonly string[],
+    customerService: boolean,
   ): ShipAsk {
     const name = release.name;
     const env = release.cutFrom;
@@ -264,7 +267,9 @@ export class ShipRelease {
         : $localize`${created}:release: is planned for them, with no target yet.`,
       outNote: env
         ? $localize`They join a release again when their code reaches ${env.name}:environment:, or when someone plans them.`
-        : $localize`They join a release again when they are Done, or when someone plans them.`,
+        : customerService
+          ? $localize`They join a release again when they are Done (a customer’s request when code names it), or when someone plans them.`
+          : $localize`They join a release again when they are Done, or when someone plans them.`,
       run: () => Promise.resolve(),
     };
   }

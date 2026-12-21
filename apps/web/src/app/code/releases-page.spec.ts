@@ -34,7 +34,11 @@ import {
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 
-async function render(routes: Record<string, Reply | readonly Reply[]>, role = 'Member') {
+async function render(
+  routes: Record<string, Reply | readonly Reply[]>,
+  role = 'Member',
+  customerService = false,
+) {
   const server = fakeServer(routes);
   vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
   const show = vi.fn();
@@ -54,7 +58,9 @@ async function render(routes: Record<string, Reply | readonly Reply[]>, role = '
         provide: ProjectsStore,
         useValue: {
           ensure: () => Promise.resolve(),
-          projects: signal([{ key: 'DSP', name: 'Dispatch', role, archivedAt: null }]),
+          projects: signal([
+            { key: 'DSP', name: 'Dispatch', role, archivedAt: null, customerService },
+          ]),
         },
       },
     ],
@@ -198,6 +204,64 @@ describe('ReleasesPage', () => {
       expect(document.activeElement).toBe(el.querySelector('form.plan input[name="name"]')),
     );
     expect(el.querySelector('app-empty-state')).toBeNull();
+  });
+
+  it('with Customer Service on, the new project’s lead and Ship’s take-out note say how a customer’s request joins (solved-when-shipped design)', async () => {
+    const fresh = {
+      ...RELEASES_EMPTY,
+      mode: 'done',
+      cutFrom: null,
+      shipsTo: null,
+      open: null,
+      earlier: [],
+      releases: [],
+    } satisfies CodeReleases;
+    const lead = async (customerService: boolean) => {
+      const { el, text, harness } = await render(
+        { 'GET /projects/DSP/releases': ok(fresh) },
+        'Member',
+        customerService,
+      );
+      const words = text(el.querySelector('app-empty-state .wl-lead'));
+      harness.fixture.destroy();
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+      return words;
+    };
+    expect(await lead(true)).toBe(
+      'Issues join 2.5 when they are Done. A customer’s request joins when code names it or someone plans it. Ship it when it is ready.',
+    );
+    expect(await lead(false)).toBe('Issues join 2.5 when they are Done. Ship it when it is ready.');
+
+    const outNote = async (customerService: boolean) => {
+      const { el, harness } = await render(
+        {
+          'GET /projects/DSP/releases': ok(RELEASES_BY_DONE),
+          'GET /projects/DSP/releases/2.5': ok(RELEASE_25_BY_DONE),
+        },
+        'Member',
+        customerService,
+      );
+      el.querySelector<HTMLButtonElement>('.next button.go')!.click();
+      await harness.fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve));
+      const radio = document.querySelector<HTMLInputElement>(
+        '[role="dialog"] input[type="radio"][value="out"]',
+      )!;
+      const words = radio.closest('label')!.querySelector('small')!.textContent!.trim();
+      [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')][0]!.click();
+      await harness.fixture.whenStable();
+      harness.fixture.destroy();
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+      return words;
+    };
+    expect(await outNote(true)).toBe(
+      'They join a release again when they are Done (a customer’s request when code names it), or when someone plans them.',
+    );
+    expect(await outNote(false)).toBe(
+      'They join a release again when they are Done, or when someone plans them.',
+    );
   });
 
   it('a Viewer of a new project reads the stage with the way to the release, and no planning', async () => {

@@ -150,7 +150,13 @@ export class ReleasePage {
   constructor() {
     inject(CommandRegistry).provide(
       computed(() => {
-        const ship = shipCommand(this.key(), this.list(), this.mayWrite(), this.shipper);
+        const ship = shipCommand(
+          this.key(),
+          this.list(),
+          this.mayWrite(),
+          this.shipper,
+          this.customerService(),
+        );
         return { verbs: ship ? [ship] : [] };
       }),
       inject(DestroyRef),
@@ -232,7 +238,7 @@ export class ReleasePage {
 
   /** The dialog's own action shows busy, and one dialog opens at a time (`ShipRelease`): this button stays as it is. */
   protected ship(button: HTMLElement): void {
-    void this.shipper.ask(this.key(), button);
+    void this.shipper.ask(this.key(), button, this.customerService());
   }
 
   /** Enter keeps the name or target typed; a rename follows the release to its new address (the old one answers 404). */

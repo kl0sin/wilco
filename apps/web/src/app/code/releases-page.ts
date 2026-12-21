@@ -103,12 +103,18 @@ export class ReleasesPage {
   });
   protected readonly nextHeading = (name: string) => $localize`${name}:name: is next`;
   protected readonly nextLead = (name: string) =>
-    $localize`Issues join ${name}:name: when they are Done. Ship it when it is ready.`;
+    this.customerService()
+      ? $localize`Issues join ${name}:name: when they are Done. A customer’s request joins when code names it or someone plans it. Ship it when it is ready.`
+      : $localize`Issues join ${name}:name: when they are Done. Ship it when it is ready.`;
   protected readonly saving = signal(false);
   protected readonly nameError = signal<string | null>(null);
   private readonly projects = inject(ProjectsStore);
   protected readonly projectName = computed(
     () => this.projects.projects()?.find((one) => one.key === this.key())?.name ?? this.key(),
+  );
+  /** Customer Service on: a customer's request joins by code or plan, not by Done alone (solved-when-shipped design). */
+  private readonly customerService = computed(
+    () => !!this.projects.projects()?.find((one) => one.key === this.key())?.customerService,
   );
   /** A project Member or Admin plans and ships; a Viewer reads. */
   protected readonly mayPlan = computed(() =>
@@ -134,7 +140,13 @@ export class ReleasesPage {
   constructor() {
     inject(CommandRegistry).provide(
       computed(() => {
-        const ship = shipCommand(this.key(), this.data(), this.mayPlan(), this.shipper);
+        const ship = shipCommand(
+          this.key(),
+          this.data(),
+          this.mayPlan(),
+          this.shipper,
+          this.customerService(),
+        );
         return { verbs: ship ? [ship] : [] };
       }),
       inject(DestroyRef),
@@ -196,7 +208,7 @@ export class ReleasesPage {
 
   /** The dialog's own action shows busy, and one dialog opens at a time (`ShipRelease`): this button stays as it is. */
   protected shipNext(button: HTMLElement): void {
-    void this.shipper.ask(this.key(), button);
+    void this.shipper.ask(this.key(), button, this.customerService());
   }
 
   /** Opens the plan form in Later releases; focus goes to its name, since the way that opened it is gone (the pane's button, or the new project's stage). */
