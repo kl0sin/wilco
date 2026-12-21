@@ -20,12 +20,13 @@ import {
   pushEvent,
   seedConnection,
   sendWebhook,
+  sha,
 } from './support/github.js';
 import { client, type Person } from './support/http.js';
 import { deliveryIssue, putIdea, startBoard, startDelivery } from './support/ideas.js';
 import { bulkRank, setDone } from './support/links.js';
 
-// For you as the person's desk, delivery 1 (2026-12-21 For you home design, "Which group an issue is in", "Where it stands", "The strip"; plan delivery 1, Tasks 1.2 to 1.4): `GET /me/for-you` answers my work and what is coming in the read's own snapshot, from facts wilco holds. Fleet (FLT) runs Sprint 1 and has a request desk; Dispatch (DSP) uses dispatch-web, not dispatch-api; Depot floor (DPF) has its sprints and its requests switched off in place by the Review Focus cases; Yard check (YRD) is private to Anna K.; the Ideas board (IDEA). Northwind (Lena P.) has access to FLT, DSP and DPF.
+// For you as the person's desk, delivery 1 (2026-12-21 For you home design, "Which group an issue is in", "Where it stands", "The strip"; plan delivery 1, Tasks 1.2 to 1.4): `GET /me/for-you` answers my work and what is coming in the read's own snapshot, from facts wilco holds. Fleet (FLT) runs Sprint 1 and has a request desk; Dispatch (DSP) uses dispatch-web, not dispatch-api; Depot floor (DPF) has its sprints and its requests switched off in place by the Review Focus cases, and later releases by environments and uses dispatch-api; Yard check (YRD) is private to Anna K.; the Ideas board (IDEA). Northwind (Lena P.) has access to FLT, DSP and DPF.
 describe('For you, the desk', () => {
   let f: Fleet;
   let tom: Person;
@@ -392,6 +393,38 @@ describe('For you, the desk', () => {
       await setDone(again.id, false);
       expect(workGroupOf(await forYou(f.app, tom), again.key)).toBe('next');
     });
+
+    it('puts in the next release by fact, in a project released by environments, what is on the one before the last and not on the last', async () => {
+      // Depot floor releases by environments from here on: dev, staging, production, made in another order, so their positions decide.
+      const environment = async (name: string, position: number) =>
+        (
+          await one(sql<{ id: string }>`
+            insert into code_environment (project_id, name, position, repository_id, branch)
+            values ((select id from project where key = 'DPF'), ${name}, ${position},
+              (select id from code_repository where github_id = ${DISPATCH_API.id}), ${name})
+            returning id`)
+        ).id;
+      const production = await environment('production', 2);
+      const dev = await environment('dev', 0);
+      const staging = await environment('staging', 1);
+      const reach = (issue: Issue, on: string[]) =>
+        rows(sql`insert into issue_environment (issue_id, environment_id, reached_at, sha, how)
+          select ${issue.id}::uuid, e, now(), ${sha(issue.key)}, 'key_in_message'
+          from unnest(${on}::uuid[]) e`);
+      const staged = await mine('Depot floor scanners', 'DPF');
+      await reach(staged, [dev, staging]);
+      const building = await mine('Depot floor scales', 'DPF');
+      await reach(building, [dev]);
+      const shipped = await mine('Depot floor printers', 'DPF');
+      await reach(shipped, [dev, staging, production]);
+      // Done, but by environments Done alone puts nothing in a release.
+      const done = await mine('Depot floor lockers', 'DPF');
+      await close(done.key);
+      const read = await forYou(f.app, tom);
+      expect(
+        [staged, building, shipped, done].map((i) => workRowOf(read, i.key)?.plan?.release),
+      ).toEqual(['1.0', null, null, null]);
+    });
   });
   describe('For you, where it stands', () => {
     const standsOn = async (key: string, who: Person = tom) =>
@@ -445,6 +478,47 @@ describe('For you, the desk', () => {
           { login: 'jan-s', name: 'Jan S.' },
           { login: 'tom-r', name: 'tom-r' },
         ],
+      });
+    });
+
+    it('names a login two projects share from each project’s own commits', async () => {
+      // Depot floor uses dispatch-api from here on; one GitHub login commits as Maja W. on dispatch-web (Dispatch's) and as Olek B. on dispatch-api, later.
+      const { version } = codeProjectSchema.parse(
+        (await as(f.anna).get('/projects/DPF/code').expect(200)).body,
+      );
+      const api = await one(
+        sql<{ id: string }>`select id from code_repository where github_id = ${DISPATCH_API.id}`,
+      );
+      await as(f.anna)
+        .put('/projects/DPF/code/repositories', { version, repositoryIds: [api.id] })
+        .expect(200);
+      const web = await mine('Route sheet for the night shift', 'DSP');
+      const floor = await mine('Depot floor night shift', 'DPF');
+      for (const [repo, issue, name, at] of [
+        [DISPATCH_WEB, web, 'Maja W.', '2026-12-03T09:00:00Z'],
+        [DISPATCH_API, floor, 'Olek B.', '2026-12-04T09:00:00Z'],
+      ] as const) {
+        await sendWebhook(
+          f.app,
+          'push',
+          pushEvent(repo, 'main', [
+            { message: `${issue.key} Night shift`, at, author: { name, username: 'depot-crew' } },
+          ]),
+        ).expect(200);
+        await moveTo(f.app, f.anna, issue.key, 'Code review');
+      }
+      await pull(180, web, ['depot-crew']);
+      await pull(181, floor, ['depot-crew'], DISPATCH_API);
+      const read = await forYou(f.app, tom);
+      expect(workRowOf(read, web.key)?.stands).toEqual({
+        kind: 'review',
+        number: 180,
+        reviewers: [{ login: 'depot-crew', name: 'Maja W.' }],
+      });
+      expect(workRowOf(read, floor.key)?.stands).toEqual({
+        kind: 'review',
+        number: 181,
+        reviewers: [{ login: 'depot-crew', name: 'Olek B.' }],
       });
     });
 
