@@ -127,7 +127,7 @@ const COMING: ForYouComing = {
   ],
 };
 
-/** For you's desk (2026-12-21 For you home design, "The desk"), on Anna K.'s Monday: the whole sheet, beside the docked pane at 1920 (860 px: the plan under the title) and on a phone (390 px: stacked, the strip under Needs you); then the sidebar's row with and without the mark, folded to icons and as the slim top line's button, drawn with the shell's own classes (shell.css). Invented data only. */
+/** For you's desk (2026-12-21 For you home design, "The desk"), on Anna K.'s Monday: the whole sheet, beside the docked pane at 1920 (860 px: the plan under the title), at 760 px (a tablet: the narrowest columns) and on a phone (390 px: stacked, the strip under Needs you); then the sidebar's row with and without the mark, folded to icons and as the slim top line's button, drawn with the shell's own classes (shell.css). Invented data only. */
 @Component({
   selector: 'app-for-you-parts',
   imports: [ForYouDesk, ChangedMark, Icon, RouterLink],
@@ -146,6 +146,11 @@ const COMING: ForYouComing = {
 
     <h3 i18n>Beside the docked pane: the plan under the title</h3>
     <div class="frame beside">
+      <app-for-you-desk [read]="desk" [me]="me" [placeOf]="placeOf" />
+    </div>
+
+    <h3 i18n>At 760 px, a tablet: the plan under the title, Where it stands kept wide</h3>
+    <div class="frame fold">
       <app-for-you-desk [read]="desk" [me]="me" [placeOf]="placeOf" />
     </div>
 
@@ -193,11 +198,15 @@ const COMING: ForYouComing = {
     }
     .frame {
       --sample-beside: 860px;
+      --sample-fold: 760px;
       --sample-phone: 390px;
       margin-block-end: var(--space-24);
     }
     .beside {
       max-inline-size: var(--sample-beside);
+    }
+    .fold {
+      max-inline-size: var(--sample-fold);
     }
     .phone {
       max-inline-size: var(--sample-phone);

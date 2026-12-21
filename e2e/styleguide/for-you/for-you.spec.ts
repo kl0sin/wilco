@@ -169,7 +169,7 @@ for (const width of [1440, 390]) {
         page,
       }) => {
         test.skip(width < 1000, 'the stacked row puts Where it stands under the title');
-        for (const name of ['whole', 'beside']) {
+        for (const name of ['whole', 'beside', 'fold']) {
           const steps = await parts(page)
             .locator(`.frame.${name} app-for-you-desk`)
             .evaluate((desk) => {
@@ -211,6 +211,19 @@ for (const width of [1440, 390]) {
         );
         expect(splits.length).toBeGreaterThan(0);
         for (const split of splits) expect(split).toBeLessThanOrEqual(4);
+      });
+
+      test('Where it stands keeps 200 px or more while the columns stand: the whole sheet, beside the pane and at 760', async ({
+        page,
+      }) => {
+        for (const name of ['whole', 'beside', 'fold']) {
+          const desk = parts(page).locator(`.frame.${name} app-for-you-desk`);
+          if ((await desk.locator('.wl-card').evaluate((card) => card.clientWidth)) < 720) continue;
+          const where = await desk
+            .locator('thead th.where')
+            .evaluate((th) => th.getBoundingClientRect().width);
+          expect(where, name).toBeGreaterThanOrEqual(200);
+        }
       });
 
       test('the desk stacks under 720 px of card and moves the plan under the title under 1000', async ({

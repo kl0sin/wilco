@@ -195,8 +195,18 @@ const anyComing = (coming: ForYouComing | undefined) =>
     .strip td {
       padding: var(--space-16) var(--space-20) var(--space-8);
     }
+    /* Narrower than C's sheet, Status and Issue give way so Where it stands keeps about 200 px. */
+    @container desk (width < 1100px) {
+      table {
+        --col-status: 9rem;
+        --col-issue: 28%;
+      }
+    }
     /* The plan's column folds to nothing rather than going: the group headings span five columns, and a missing one would come back empty after Last move. */
     @container desk (width < 1000px) {
+      table {
+        --col-status: 8rem;
+      }
       thead .plan {
         inline-size: 0;
         padding-inline: 0;
