@@ -94,6 +94,10 @@ td:last-child {
   flex: none;
   margin-block-start: var(--space-2);
 }
+/* The words, not the face, give the cell its baseline: Where it stands starts on the title's line. */
+.said > .words {
+  align-self: baseline;
+}
 .why b {
   font-weight: var(--fw-semibold);
   color: var(--text);

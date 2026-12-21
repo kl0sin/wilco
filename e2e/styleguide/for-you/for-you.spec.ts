@@ -165,6 +165,38 @@ for (const width of [1440, 390]) {
         expect(at.glyph).toBeLessThan(at.name.bottom);
       });
 
+      test('Where it stands starts on the title’s baseline, on a row that tells an act and on a row with a fact only', async ({
+        page,
+      }) => {
+        test.skip(width < 1000, 'the stacked row puts Where it stands under the title');
+        for (const name of ['whole', 'beside']) {
+          const steps = await parts(page)
+            .locator(`.frame.${name} app-for-you-desk`)
+            .evaluate((desk) => {
+              // A probe with no box of its own sits on its line's baseline.
+              const baseline = (el: Element) => {
+                const probe = document.createElement('span');
+                probe.style.display = 'inline-block';
+                el.prepend(probe);
+                const at = probe.getBoundingClientRect().bottom;
+                probe.remove();
+                return at;
+              };
+              return [...desk.querySelectorAll('tr[data-for-you]')].flatMap((tr) => {
+                const act = tr.querySelector('.said:not(.gone) .reason');
+                const where = act ?? tr.querySelector('.fact');
+                if (!where) return [];
+                const step = baseline(where) - baseline(tr.querySelector('.title')!);
+                return [{ key: (tr as HTMLElement).dataset['forYou'], act: !!act, step }];
+              });
+            });
+          expect(steps.some((row) => row.act)).toBe(true);
+          expect(steps.some((row) => !row.act)).toBe(true);
+          for (const row of steps)
+            expect(Math.abs(row.step), `${name} ${row.key}`).toBeLessThan(0.5);
+        }
+      });
+
       test('the desk stacks under 720 px of card and moves the plan under the title under 1000', async ({
         page,
       }) => {
