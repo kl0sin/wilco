@@ -204,6 +204,8 @@ describe('planning under concurrent writes', () => {
       await as.post('/projects', { key: 'ARC', name: 'Archive', template: 'simple' }).expect(201)
     ).body.id as string;
     for (const title of ['Old berth', 'Old tide']) await as.post('/projects/ARC/issues', { title });
+    // A Simple project starts without sprints (0044); this one runs them, so its due sprint is read.
+    await rows(sql`update project set sprints = true where id = ${arc}::uuid`);
     const due = await pastSprint(f, {
       number: 1,
       start: await day(-14),
