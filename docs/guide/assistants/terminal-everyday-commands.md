@@ -25,7 +25,7 @@ Commands come in groups, as `gh` has them: `wilco issue list`, `wilco release vi
 | Changed or done since a day | `--updated-since 2026-12-01`, `--resolved-since 2026-12-01`  |
 | More than 25                | `--limit 100`                                                |
 
-`wilco for-you` says what needs you, as **For you** in the app does. `wilco board DSP` shows the board of the running sprint; `--all` shows every open issue.
+`wilco for-you` says what needs you, your work across projects and what is coming, as **For you** in the app does. `wilco board DSP` shows the board of the running sprint; `--all` shows every open issue.
 
 ## Read an issue
 

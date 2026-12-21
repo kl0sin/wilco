@@ -28,7 +28,7 @@ Every tool works as you, in the projects the connection allows, and never does m
 | `get_issue`          | One issue: its fields, where it can move, its links, its description and its files. On an idea, also its health and delivery; on a request, its customer and due times. |
 | `get_attachment`     | One file of an issue, as a picture or text, and a download link that works for 10 minutes. |
 | `get_issue_history`  | What changed on an issue: who, how, when and what. 50 a page.                                                                 |
-| `get_for_you`        | What needs you and what moved on what you follow, as **For you** says it. Reading it marks nothing as read.                   |
+| `get_for_you`        | What needs you, your work across projects and what is coming, as **For you** says it. It marks nothing as read. |
 | `list_comments`      | The comments on an issue, newest first, 10 a page.                                                                            |
 | `get_comment`        | One comment, whole.                                                                                                          |
 | `list_ideas`         | The ideas of the organisation's Ideas or of a project's own, grouped and sorted as your view, with filters.                  |
