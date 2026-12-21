@@ -71,6 +71,20 @@ const WAITING: IssueRequest = {
   firstReplyTargetMinutes: null,
   solveDueAt: null,
 };
+/** Request 12 follows request 10 (solved six days ago) and its customer wrote again after the first reply; request 13 follows it, in a project the reader cannot see. */
+const FOLLOW_UP: IssueRequest = {
+  ...REPLIED,
+  number: 12,
+  follows: {
+    number: 10,
+    key: 'FLT-441',
+    title: 'Wrong depot on van WX 4420',
+    solvedAt: at(-6 * 24 * 60),
+  },
+  followedBy: [{ number: 13, key: null, title: null }],
+  waitingSince: at(-25),
+  waitingBy: 'Marek D.',
+};
 const SOLVED: IssueRequest = {
   ...REPLIED,
   state: 'solved',
@@ -123,7 +137,8 @@ const STREAM: ActivityItem[] = [
   providers: [{ provide: NOW, useValue: () => SAMPLE_NOW }],
   template: `
     <h3 i18n>
-      The line under the title: due soon, late, replied, waiting without targets, and solved
+      The line under the title: due soon, late, replied, waiting without targets, solved, and a
+      follow-up whose customer wrote again
     </h3>
     <div class="lines">
       @for (request of lines; track $index) {
@@ -194,7 +209,7 @@ export class RequestParts {
   protected readonly project = FLEET;
   protected readonly request = REQUEST;
   protected readonly description = DESCRIPTION;
-  protected readonly lines = [REQUEST, LATE, REPLIED, WAITING, SOLVED];
+  protected readonly lines = [REQUEST, LATE, REPLIED, WAITING, SOLVED, FOLLOW_UP];
   protected readonly stream = STREAM;
   protected readonly issue = fleetIssue({
     reporter: LENA,
