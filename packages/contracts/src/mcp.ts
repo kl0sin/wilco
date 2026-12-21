@@ -40,7 +40,7 @@ import {
   versionSchema,
 } from './issues.js';
 import { ideaShareSchema, statusUpdateSchema } from './ideas.js';
-import { requestMarkSchema } from './requests.js';
+import { portalStateSchema, requestMarkSchema } from './requests.js';
 import { issueLinkSchema } from './links.js';
 import {
   PROJECT_KEY,
@@ -447,6 +447,10 @@ export const getIssueOutput = z.object({
         waitingBy: z.nullable(z.string()),
         follows: z.nullable(z.object({ number: z.int(), key: z.nullable(mcpKey) })),
         followedBy: z.array(z.object({ number: z.int(), key: z.nullable(mcpKey) })),
+        // Where it stands for its customer (solved-when-shipped design): `fixed` while its fix is on its way; when its customer was told for its current Done, and the release whose ship told them (null when told at Done or when the token's person cannot read that release's project).
+        state: portalStateSchema,
+        toldAt: z.nullable(z.string()),
+        toldWith: z.nullable(z.string()),
         // The request's own lines of the text (who raised it, due times, the wait, follow-ups), for a client that prints only this part.
         said: z.array(z.string()),
       }),
@@ -463,6 +467,8 @@ export const findUsersOutput = z.object({
 export const writeIssueOutput = z.object({
   issue: mcpIssue,
   descriptionNextCursor: z.nullable(z.string()),
+  // transition_issue into a done status on a customer's request: who hears it is solved, and when.
+  hears: z.optional(z.string()),
 });
 // create_issue: `created` false when a retry with the same id answers the issue the first call made.
 export const createIssueOutput = z.extend(writeIssueOutput, { created: z.boolean() });

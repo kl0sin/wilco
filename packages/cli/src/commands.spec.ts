@@ -439,6 +439,25 @@ describe('create', () => {
 });
 
 describe('move', () => {
+  it('says who hears after the move, as the tool answers it', async () => {
+    const ctx = context(
+      {
+        get_issue: () => ({
+          issue: { version: 4, status: { name: 'In progress' }, transitions: [] },
+        }),
+        transition_issue: () => ({
+          issue: { version: 5, status: { name: 'Done' } },
+          hears: 'Lena P. hears request 14 is solved when 1.1 ships.',
+        }),
+      },
+      { args: ['DSP-42', 'Done'] },
+    );
+    expect((await COMMANDS['issue move']!.run(ctx)).lines).toEqual([
+      'Moved DSP-42 from In progress to Done.',
+      'Lena P. hears request 14 is solved when 1.1 ships.',
+    ]);
+  });
+
   it('to the status the issue is in is no failure', async () => {
     const ctx = context(
       {

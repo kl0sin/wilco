@@ -247,4 +247,95 @@ describe('requests over MCP', () => {
       await jan.close();
     }
   });
+
+  it('says who hears when a move puts a request in done, and never names a release the token cannot read', async () => {
+    const dsp = await d.service('DSP');
+    const raiseOne = async (title: string) => {
+      const { number } = (
+        await d
+          .portal(d.lena)
+          .post('/requests', {
+            project: d.dsp.id,
+            kind: dsp.kinds[0]!.id,
+            title,
+            message: `${title}.`,
+          })
+          .expect(201)
+      ).body as { number: number };
+      return (
+        await one(
+          sql<{
+            key: string;
+          }>`select p.key || '-' || i.number as key from service_request r join issue i on i.id = r.issue_id join project p on p.id = i.project_id where r.number = ${number} and r.company_id = ${d.northwind}::uuid`,
+        )
+      ).key;
+    };
+    const held = await raiseOne('Van WX 4420 shows the wrong depot');
+    const blocker = await seedIssue('DPF', 'Depot roster reads the new codes', d.anna.userId);
+    await client(d.app, d.anna)
+      .post(`/issues/${blocker.key}/links`, { as: 'blocks', other: held })
+      .expect(201);
+    const releases = (await client(d.app, d.anna).get('/projects/DPF/releases').expect(200))
+      .body as { next: { name: string } };
+    await client(d.app, d.anna)
+      .put('/projects/DPF/release-issues', { release: releases.next.name, keys: [blocker.key] })
+      .expect(200);
+    const doneOf = async (who: Client, key: string) => {
+      const read = (await callTool(who, 'get_issue', { key })).structured as {
+        issue: { version: number };
+      };
+      return callTool(who, 'transition_issue', { key, version: read.issue.version, to: 'Done' });
+    };
+    const jan = await mcpClient(
+      d.app,
+      (await tokenFor(d.app, d.jan, { scope: 'issues:write' })).secret,
+      'modern',
+    );
+    try {
+      // Jan cannot read Depot floor: the blocker and its release are only "work in another project".
+      const moved = await doneOf(jan, held);
+      expect(moved.isError).toBe(false);
+      const hidden = 'Lena P. hears when work in another project ships.';
+      expect(moved.text).toContain(hidden);
+      expect(moved.structured).toMatchObject({ hears: hidden });
+      for (const leak of [blocker.key, releases.next.name, 'Depot floor'])
+        expect(moved.text).not.toContain(leak);
+      const janRead = await callTool(jan, 'get_issue', { key: held });
+      expect(janRead.structured?.request).toMatchObject({
+        state: 'fixed',
+        toldAt: null,
+        toldWith: null,
+      });
+      expect(janRead.text).toContain(`Fixed, not out yet: ${hidden}`);
+      expect(janRead.text).not.toContain(blocker.key);
+      expect(JSON.stringify(janRead.structured)).not.toContain(releases.next.name);
+      // Anna reads Depot floor: its name and the release's.
+      expect((await callTool(mcp, 'get_issue', { key: held })).text).toContain(
+        `Fixed, not out yet: Lena P. hears it is solved when Depot floor ${releases.next.name} ships.`,
+      );
+
+      // Nothing holds it: the mail goes with the move.
+      const plain = await raiseOne('Gate 5 printer jams');
+      const told = await doneOf(jan, plain);
+      const plainRead = await callTool(jan, 'get_issue', { key: plain });
+      const plainNumber = (plainRead.structured!.request as { number: number }).number;
+      expect(told.text).toContain(`Lena P. gets an email that request ${plainNumber} is solved.`);
+      expect(plainRead.structured?.request).toMatchObject({
+        state: 'solved',
+        toldAt: expect.any(String),
+        toldWith: null,
+      });
+      expect(plainRead.text).toMatch(
+        /Solved: Lena P\. was told \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\./,
+      );
+
+      // A team issue says nobody hears.
+      const teamIssue = await seedIssue('DSP', 'Rotate the gate keys', d.anna.userId);
+      const teamMove = await doneOf(jan, teamIssue.key);
+      expect(teamMove.text).not.toContain('hears');
+      expect(teamMove.structured).not.toHaveProperty('hears');
+    } finally {
+      await jan.close();
+    }
+  });
 });

@@ -46,6 +46,7 @@ import {
   parentLines,
   placedLines,
   projectLines,
+  hearSentence,
   requestSaid,
   schemaLines,
   sliceText,
@@ -2906,5 +2907,179 @@ describe("a customer's request in the text (get_issue)", () => {
         request: { ...replied, waitingSince: '2026-12-21T07:50:00.000Z', waitingBy: 'Lena P.' },
       }).join('\n'),
     ).not.toContain('Waits');
+  });
+});
+
+describe('a request told solved, in the text', () => {
+  const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const lena = { id: id(11), name: 'Lena P.', image: null };
+  const kasia = { id: id(13), name: 'Kasia W.', image: null };
+  const request: NonNullable<Issue['request']> = {
+    number: 14,
+    kind: 'Something is broken',
+    state: 'fixed',
+    requester: lena,
+    company: { id: id(12), name: 'Northwind Logistics', mark: 'Northwind' },
+    emailed: [lena],
+    seenBy: [lena],
+    sentAt: '2026-12-17T08:40:00.000Z',
+    follows: null,
+    followedBy: [],
+    clock: null,
+    waitingSince: null,
+    waitingBy: null,
+    firstReplyDueAt: null,
+    firstRepliedAt: '2026-12-17T10:05:00.000Z',
+    firstReplyMinutes: 85,
+    firstReplyTargetMinutes: 240,
+    solveDueAt: null,
+    solveMinutes: 2000,
+    solveTargetMinutes: 7200,
+    dayMinutes: 1440,
+    live: true,
+    done: true,
+    toldAt: null,
+    toldWith: null,
+    solvedWhen: 'ships',
+    fix: [
+      {
+        key: 'DSP-55',
+        self: false,
+        release: { name: '1.1', target: '2026-12-24', project: null },
+        environment: null,
+      },
+    ],
+  };
+  const issue = (r: Partial<NonNullable<Issue['request']>>): Issue => ({
+    id: id(1),
+    key: 'DSP-42',
+    projectKey: 'DSP',
+    title: 'Route export leaves out the last stop',
+    description: '',
+    type: { id: id(2), name: 'Bug', icon: 'bug', level: 'standard' },
+    status: { id: id(3), name: 'Done', category: 'done', color: 'st-done', resolutions: [] },
+    resolution: null,
+    assignee: null,
+    reporter: lena,
+    priority: 'medium',
+    labels: [],
+    size: null,
+    parentId: null,
+    parent: null,
+    epicColor: null,
+    children: null,
+    version: 5,
+    createdVia: 'portal',
+    createdAt: '2026-12-17T08:40:00.000Z',
+    updatedAt: '2026-12-22T14:40:00.000Z',
+    resolvedAt: '2026-12-22T14:40:00.000Z',
+    transitions: [],
+    customValues: {},
+    projectKind: 'delivery',
+    delivers: null,
+    request: { ...request, ...r },
+  });
+
+  it('says a held request first, and a solved one with when and its release', () => {
+    expect(requestSaid(issue({}))[0]).toBe(
+      'Fixed, not out yet: Lena P. hears it is solved when 1.1 ships.',
+    );
+    expect(
+      requestSaid(
+        issue({
+          state: 'solved',
+          toldAt: '2026-12-24T15:00:00.000Z',
+          toldWith: { name: '1.1', target: '2026-12-24', project: null },
+          fix: [],
+        }),
+      )[0],
+    ).toBe('Solved: Lena P. was told 2026-12-24 15:00 UTC, with 1.1.');
+    // Told at Done, two people, a release of another readable project, and a hidden one.
+    expect(
+      requestSaid(
+        issue({ state: 'solved', toldAt: '2026-12-22T14:40:00.000Z', emailed: [lena, kasia] }),
+      )[0],
+    ).toBe('Solved: Lena P. and Kasia W. were told 2026-12-22 14:40 UTC.');
+    expect(
+      requestSaid(
+        issue({
+          fix: [
+            {
+              key: 'DPF-7',
+              self: false,
+              release: { name: '2.0', target: null, project: 'Depot floor' },
+              environment: null,
+            },
+          ],
+        }),
+      )[0],
+    ).toBe('Fixed, not out yet: Lena P. hears it is solved when Depot floor 2.0 ships.');
+    const hidden = requestSaid(issue({ fix: [{ hidden: true }] }));
+    expect(hidden[0]).toBe('Fixed, not out yet: Lena P. hears when work in another project ships.');
+    expect(hidden.join('\n')).not.toMatch(/DPF|2\.0|Depot/);
+    // Nothing of it before Done.
+    expect(
+      requestSaid({ ...issue({ state: 'with_team', done: false }), resolvedAt: null }).join('\n'),
+    ).not.toMatch(/Fixed|Solved/);
+  });
+
+  it('says who hears after a move into done, and nothing on an open request', () => {
+    expect(hearSentence(issue({}).request!)).toBe(
+      'Lena P. hears request 14 is solved when 1.1 ships.',
+    );
+    expect(
+      hearSentence(issue({ state: 'solved', toldAt: '2026-12-22T14:40:00.000Z' }).request!),
+    ).toBe('Lena P. gets an email that request 14 is solved.');
+    expect(
+      hearSentence(
+        issue({ state: 'closed', toldAt: '2026-12-22T14:40:00.000Z', emailed: [lena, kasia] })
+          .request!,
+      ),
+    ).toBe('Lena P. and Kasia W. get an email that request 14 is closed.');
+    expect(hearSentence(issue({ fix: [{ hidden: true }] }).request!)).toBe(
+      'Lena P. hears when work in another project ships.',
+    );
+    expect(
+      hearSentence(
+        issue({ state: 'solved', toldAt: '2026-12-22T14:40:00.000Z', emailed: [] }).request!,
+      ),
+    ).toBe('No one at Northwind Logistics gets the email.');
+    expect(hearSentence(issue({ state: 'with_team', done: false }).request!)).toBeNull();
+  });
+
+  it('words a request_told change', () => {
+    const told = (release: string | null, people: string[], closed = false): HistoryChange => ({
+      kind: 'request_told',
+      field: null,
+      oldId: null,
+      newId: null,
+      oldDisplay: null,
+      newDisplay: release,
+      told: { release, people, closed },
+    });
+    const page = (change: HistoryChange) =>
+      historyLines({
+        items: [
+          {
+            requestId: id(9),
+            occurredAt: '2026-12-24T15:00:00.000Z',
+            actor: { id: id(20), name: 'Anna K.', image: null },
+            via: 'web',
+            clientName: null,
+            changes: [change],
+          },
+        ],
+        nextCursor: null,
+      });
+    expect(page(told('1.1', ['Lena P.']))).toBe(
+      '2026-12-24 15:00 UTC  Anna K., web: Lena P. got the email that it is solved, when 1.1 shipped',
+    );
+    expect(page(told(null, ['Lena P.', 'Kasia W.']))).toContain(
+      'Lena P. and Kasia W. got the email that it is solved',
+    );
+    expect(page(told(null, ['Lena P.'], true))).toContain(
+      'Lena P. got the email that it is closed',
+    );
+    expect(page(told(null, []))).toContain('Nobody got the email that it is solved');
   });
 });

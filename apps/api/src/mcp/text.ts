@@ -30,6 +30,8 @@ import {
   type Issue,
   type IssueLink,
   type IssueList,
+  type IssueRequest,
+  type FixRelease,
   type LinkAs,
   type ProjectField,
   type PlacedIssues,
@@ -340,10 +342,82 @@ const andList = (items: readonly string[]) =>
 const requestRef = (r: { number: number; key: string | null }) =>
   r.key === null ? `request ${r.number}` : `request ${r.number} (${r.key})`;
 
-/** A request's own lines, as `get_issue`'s structured `said` carries them: who raised it and for which company, its due times, whose message it waits on once the team replied (solved-when-shipped design, "What MCP and the CLI show"), and the requests it follows and that follow it. */
+/** Who gets a request's mail, by the mail's own rule, with the verb for one or more ("Lena P. hears", "Lena P. and Kasia W. hear"); none while the request is not live. */
+const mailedNames = (request: IssueRequest) =>
+  request.live ? request.emailed.map((person) => oneLine(person.name)) : [];
+const nobodyMailed = (request: IssueRequest) =>
+  `No one at ${oneLine(request.company.name)} gets the email.`;
+const verb = (names: readonly string[], one: string, many: string) =>
+  `${andList(names)} ${names.length === 1 ? one : many}`;
+
+/** A release holding a request's fix by name, another project's after that project's name; null when the reader cannot read it. */
+export const releaseName = (release: FixRelease | null): string | null =>
+  release === null || 'hidden' in release
+    ? null
+    : oneLine(release.project === null ? release.name : `${release.project} ${release.name}`);
+
+/** What a held request waits for, as the reader reads its fix (solved-when-shipped design, settled 4): "1.1 ships", "Depot floor 2.0 ships", "1.1 and work in another project ship", "its fix ships" with no release; null when only work the reader cannot read holds it. */
+function shipsWords(fix: IssueRequest['fix']): string | null {
+  const names = new Set<string>();
+  let hidden = false;
+  for (const issue of fix) {
+    if ('hidden' in issue) hidden = true;
+    else if (issue.release !== null) {
+      const name = releaseName(issue.release);
+      if (name === null) hidden = true;
+      else names.add(name);
+    }
+  }
+  if (names.size === 0) return hidden ? null : 'its fix ships';
+  const all = [...names, ...(hidden ? ['work in another project'] : [])];
+  return `${andList(all)} ${all.length === 1 ? 'ships' : 'ship'}`;
+}
+
+/** Where a done request stands for its customer, `requestSaid`'s first line: "Fixed, not out yet: Lena P. hears it is solved when 1.1 ships.", "Solved: Lena P. was told 2026-12-24 15:00 UTC, with 1.1.". */
+function toldLine(request: IssueRequest): string | null {
+  const names = mailedNames(request);
+  if (request.state === 'fixed') {
+    if (names.length === 0) return `Fixed, not out yet: ${nobodyMailed(request)}`;
+    const ships = shipsWords(request.fix);
+    return ships === null
+      ? `Fixed, not out yet: ${verb(names, 'hears', 'hear')} when work in another project ships.`
+      : `Fixed, not out yet: ${verb(names, 'hears', 'hear')} it is solved when ${ships}.`;
+  }
+  if ((request.state === 'solved' || request.state === 'closed') && request.toldAt !== null) {
+    const head = request.state === 'solved' ? 'Solved' : 'Closed';
+    const release = releaseName(request.toldWith);
+    const with_ = release === null ? '' : `, with ${release}`;
+    return names.length === 0
+      ? `${head} ${when(request.toldAt)}${with_}: ${nobodyMailed(request)}`
+      : `${head}: ${verb(names, 'was', 'were')} told ${when(request.toldAt)}${with_}.`;
+  }
+  return null;
+}
+
+/** `transition_issue`'s added sentence on a request it put in done (solved-when-shipped design, "What MCP and the CLI show"): who hears it is solved, and when; null on an open request. */
+export function hearSentence(request: IssueRequest): string | null {
+  if (!request.done) return null;
+  const names = mailedNames(request);
+  const which = `request ${request.number}`;
+  if (request.state === 'fixed') {
+    if (names.length === 0) return nobodyMailed(request);
+    const ships = shipsWords(request.fix);
+    return ships === null
+      ? `${verb(names, 'hears', 'hear')} when work in another project ships.`
+      : `${verb(names, 'hears', 'hear')} ${which} is solved when ${ships}.`;
+  }
+  if (request.state === 'solved' || request.state === 'closed')
+    return names.length === 0
+      ? nobodyMailed(request)
+      : `${verb(names, 'gets', 'get')} an email that ${which} is ${request.state}.`;
+  return null;
+}
+
+/** A request's own lines, as `get_issue`'s structured `said` carries them: where a done one stands for its customer, who raised it and for which company, its due times, whose message it waits on once the team replied (solved-when-shipped design, "What MCP and the CLI show"), and the requests it follows and that follow it. */
 export function requestSaid(issue: Issue): string[] {
   const request = issue.request;
   if (!request) return [];
+  const told = request.done ? toldLine(request) : null;
   const by = request.requester === null ? '' : `, raised by ${oneLine(request.requester.name)}`;
   const due = [
     ...(request.firstReplyDueAt !== null && request.firstReplyMinutes === null
@@ -361,6 +435,7 @@ export function requestSaid(issue: Issue): string[] {
         : `Waits for the team since ${oneLine(request.waitingBy)}’s message of ${when(request.waitingSince)}.`
       : null;
   return [
+    ...(told === null ? [] : [told]),
     `Request ${request.number} of ${oneLine(request.company.name)}${by} through support.`,
     ...(due.length === 0 ? [] : [`Due: ${due.join(', ')}.`]),
     ...(waits === null ? [] : [waits]),
@@ -1169,6 +1244,13 @@ function changeWords(change: HistoryChange): string {
   if (change.kind === 'deleted') return 'deleted this issue';
   if (change.kind === 'restored') return 'restored this issue';
   if (change.kind === 'transitioned') return `moved this from ${from} to ${to}`;
+  // Solved-when-shipped design, "What MCP and the CLI show": who got the mail, and the release whose ship told them, as the reader may read it.
+  if (change.kind === 'request_told') {
+    const told = change.told ?? { release: null, people: [], closed: false };
+    const what = `the email that it is ${told.closed ? 'closed' : 'solved'}`;
+    const who = told.people.length === 0 ? 'Nobody' : andList(told.people.map(oneLine));
+    return `${who} got ${what}${told.release === null ? '' : `, when ${oneLine(told.release)} shipped`}`;
+  }
   // The wording and the other end's key, read at the reader's visibility (links design, "History and Activity").
   if (change.kind === 'link_added' || change.kind === 'link_removed') {
     // The delivers link is attached and detached (Ideas design, "MCP").

@@ -138,6 +138,7 @@ import {
   commentHead,
   commentLines,
   forYouLines,
+  hearSentence,
   byteWords,
   type CustomContext,
   customWords,
@@ -157,6 +158,7 @@ import {
   personLines,
   placedLines,
   projectLines,
+  releaseName,
   schemaLines,
   SLICE,
   sliceText,
@@ -280,6 +282,9 @@ export function shown(
                       ? null
                       : { number: issue.request.follows.number, key: issue.request.follows.key },
                   followedBy: issue.request.followedBy.map(({ number, key }) => ({ number, key })),
+                  state: issue.request.state,
+                  toldAt: issue.request.toldAt,
+                  toldWith: releaseName(issue.request.toldWith),
                   said: requestSaid(issue),
                 }
               : null,
@@ -1027,9 +1032,15 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           const issue = await issues.get(access, key);
           const target = await moveTarget(projects, access, issue, to, resolution);
           const moved = await issues.transition(access, key, { ...fields, ...target });
+          // Into done on a customer's request: who hears it is solved, and when (solved-when-shipped design).
+          const hears =
+            moved.status.category === 'done' && moved.request ? hearSentence(moved.request) : null;
           return {
-            text: `Moved ${moved.key} from ${oneLine(issue.status.name)} to ${oneLine(moved.status.name)} (version ${moved.version}).`,
-            structured: shown(moved, undefined, await customOf(context, access, moved)).structured,
+            text: `Moved ${moved.key} from ${oneLine(issue.status.name)} to ${oneLine(moved.status.name)} (version ${moved.version}).${hears === null ? '' : ` ${hears}`}`,
+            structured: {
+              ...shown(moved, undefined, await customOf(context, access, moved)).structured,
+              ...(hears === null ? {} : { hears }),
+            },
           };
         }, logger),
     );

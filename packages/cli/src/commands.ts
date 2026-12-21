@@ -684,12 +684,15 @@ export const COMMANDS: Record<string, Command> = {
           throw error;
         });
       const after = moved.structured['issue'] as Issue;
+      // On a customer's request moved into done: who hears it is solved, and when.
+      const { hears } = moved.structured as { hears?: unknown };
       return {
         data: moved.structured,
         lines: [
           after.version === before.version
             ? `${key} is already in ${after.status.name}.`
             : `Moved ${key} from ${before.status.name} to ${after.status.name}.`,
+          ...(typeof hears === 'string' ? [hears] : []),
         ],
       };
     },
