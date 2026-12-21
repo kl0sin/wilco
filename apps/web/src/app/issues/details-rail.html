@@ -292,7 +292,10 @@
                   let-option
                   let-inTrigger="inTrigger"
                 >
-                  <span [class.line]="inTrigger"
+                  <!-- None on a request whose fix is in a release says where, in whole words: it wraps rather than ends in an ellipsis. -->
+                  <span
+                    [class.line]="inTrigger && option.value !== null"
+                    [class.said]="inTrigger && option.value === null"
                     >{{ inTrigger ? option.label : option.name }}
                     @if (!inTrigger && option.hint) {
                       &ngsp;<span class="quiet">{{ option.hint }}</span>

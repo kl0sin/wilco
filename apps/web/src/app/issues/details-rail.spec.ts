@@ -1168,14 +1168,14 @@ describe('DetailsRail, on an idea', () => {
       });
       await fixture.whenStable();
       const el = fixture.nativeElement as HTMLElement;
-      const said = tidy(
-        seen(
-          [...el.querySelectorAll('dt')].find((dt) => dt.textContent?.trim() === 'Release')!
-            .nextElementSibling,
-        ),
-      );
+      const dd = [...el.querySelectorAll('dt')].find(
+        (dt) => dt.textContent?.trim() === 'Release',
+      )!.nextElementSibling!;
+      const said = tidy(seen(dd));
+      // Whole words: the trigger's one-line label (an ellipsis when narrow) is not used for it.
+      const clipped = dd.querySelector('.line') !== null;
       fixture.destroy();
-      return said;
+      return clipped ? `${said} (clipped)` : said;
     };
     // The picker's trigger for a person who plans, the words for one who reads.
     expect(await row([inRelease], true)).toBe('None · its fix, DSP-255, is in 2.5');
