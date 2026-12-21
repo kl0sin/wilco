@@ -597,6 +597,10 @@ describe('requests told when their fix ships', () => {
       finishedAt: null,
     });
 
+    // Done three days before the ship tells it: the week counts from the tell, not from Done (design call 7).
+    await rows(
+      sql`update issue set resolved_at = resolved_at - interval '3 days' where id = ${request.id}::uuid`,
+    );
     await move(fix.key, 'Done');
     await ship('DSP');
     expect(await mails(request.id)).toHaveLength(1);
@@ -604,6 +608,12 @@ describe('requests told when their fix ships', () => {
       done: true,
       note: { kind: 'wrote', after: 'fixed', text: quote },
     });
+    const { told_at } = await told(request.id);
+    expect((await portalOf(d.lena, request)).request.writeUntil).toBe(weekAfter(told_at!));
+    expect(
+      issueSchema.parse((await as(d.anna).get(`/issues/${request.key}`).expect(200)).body).request
+        ?.writeUntil,
+    ).toBe(weekAfter(told_at!));
     expect((await portalOf(d.lena, request)).request).toMatchObject({
       state: 'with_team',
       fixedAt: null,
