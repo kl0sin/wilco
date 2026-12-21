@@ -1,4 +1,11 @@
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import {
+  expect,
+  test,
+  type Browser,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
 import { stampNow } from '../stamp.js';
@@ -763,15 +770,7 @@ for (const [width, colorScheme] of [
     // And when it closes, every row is where it was and as high as it was.
     expect(await boxes(you)).toEqual(closed);
 
-    // A row low on the page stays under the hand within 3 px when the pane opens on it and when it closes (Review Focus 3), on a window low enough for the page to scroll.
-    await you.setViewportSize({ width, height: 600 });
-    await you.getByRole('button', { name: 'Show all your next work' }).click();
-    // Show all puts focus on Next's fifth row (scrolling to it) once drawn; the row low on the page is taken after that.
-    await expect(links.nth(7)).toBeFocused();
-    const low = links.last();
-    await low.evaluate((link) => link.scrollIntoView({ block: 'center' }));
-    expect(await you.evaluate(() => window.scrollY)).toBeGreaterThan(0);
-    const top = () => low.evaluate((link) => link.getBoundingClientRect().top);
+    // A row low on the page stays under the hand within 3 px when the pane opens on it and when it closes (Review Focus 3): on a window low enough for the page to scroll, at the page's very end, and on a window the whole page fits in, where the page has room at its end while the pane is open and none after.
     const settled = () =>
       you.evaluate(
         () =>
@@ -779,19 +778,40 @@ for (const [width, colorScheme] of [
             requestAnimationFrame(() => requestAnimationFrame(() => done())),
           ),
       );
-    const before = await top();
-    expect(before).toBeLessThan(600);
-    await low.click();
-    await expect(pane(you).locator('h2.title')).toBeVisible();
-    await expect(you.locator('.desk.reserve')).toHaveCount(1);
+    const holds = async (row: Locator, where: string) => {
+      const top = () => row.evaluate((link) => link.getBoundingClientRect().top);
+      const tall = () => you.evaluate(() => document.documentElement.scrollHeight);
+      const [before, height] = [await top(), await tall()];
+      expect(before).toBeLessThan(await you.evaluate(() => window.innerHeight));
+      await row.click();
+      await expect(pane(you).locator('h2.title')).toBeVisible();
+      await expect(you.locator('.desk.reserve')).toHaveCount(1);
+      await settled();
+      expect(Math.abs((await top()) - before), `${where}, opened`).toBeLessThanOrEqual(3);
+      await you.keyboard.press('Escape');
+      await expect.poll(() => peekOf(you)).toBeNull();
+      await expect(you.locator('.desk.reserve')).toHaveCount(0);
+      await settled();
+      expect(Math.abs((await top()) - before), `${where}, closed`).toBeLessThanOrEqual(3);
+      expect(await tall(), `${where}: no room left at the end`).toBe(height);
+      await expect(row).toBeFocused();
+    };
+    await you.setViewportSize({ width, height: 600 });
+    await you.getByRole('button', { name: 'Show all your next work' }).click();
+    // Show all puts focus on Next's fifth row (scrolling to it) once drawn; the row low on the page is taken after that.
+    await expect(links.nth(7)).toBeFocused();
+    const low = links.last();
+    await low.evaluate((link) => link.scrollIntoView({ block: 'center' }));
+    expect(await you.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await holds(low, 'low on a page that scrolls');
+    await you.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await settled();
-    expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(3);
-    await you.keyboard.press('Escape');
-    await expect.poll(() => peekOf(you)).toBeNull();
-    await expect(you.locator('.desk.reserve')).toHaveCount(0);
+    await holds(low, 'at the end of the page');
+    const whole = await you.evaluate(() => document.documentElement.scrollHeight);
+    await you.setViewportSize({ width, height: whole + 200 });
     await settled();
-    expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(3);
-    await expect(low).toBeFocused();
+    expect(await you.evaluate(() => window.scrollY)).toBe(0);
+    await holds(low, 'on a page the window holds whole');
 
     await archive(page, KEY);
   });

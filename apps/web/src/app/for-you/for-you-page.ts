@@ -457,6 +457,8 @@ export class ForYouPage {
   private shownPeek: string | null = null;
   /** R pressed before the pane drew its comment row (its Activity comes after the header, later on a busy machine): the key and where focus stood, so the row's first drawing answers it, unless the pane walked on or focus moved meanwhile. */
   private pendingReply: { key: string; from: Element | null } | null = null;
+  /** Room at the page's end for the scroll hold, in px, while the pane is open. */
+  private room = 0;
 
   constructor() {
     void this.load();
@@ -675,18 +677,33 @@ export class ForYouPage {
     this.showAll.set(true);
   }
 
-  /** The scroll hold (2026-12-21 For you home design, "The pane open"): `link`'s top now, before the pane re-lays the page, and after the render the page scrolls by how far it moved; focus stays where it is. */
+  /** The scroll hold (2026-12-21 For you home design, "The pane open"): `link`'s top now, before the pane re-lays the page, and after the render the page scrolls by how far it moved; focus stays where it is. Where the page's end would stop the scroll short (a page the window holds whole), the page keeps room at its end while the scroll stands on it, and none once the pane closes where it was. */
   private holdAt(link: HTMLElement | null): void {
-    if (!link?.isConnected) return;
+    if (!link?.isConnected) {
+      if (!this.peek()) this.roomAtEnd(0);
+      return;
+    }
     const before = link.getBoundingClientRect().top;
     afterNextRender(
       () => {
         if (!link.isConnected) return;
         const moved = link.getBoundingClientRect().top - before;
+        const page = document.documentElement;
+        // Room enough for any scroll first: the page's height is then its content's plus the room, never the window's.
+        const ample = this.room + page.clientHeight + Math.abs(moved);
+        this.roomAtEnd(ample);
         if (moved !== 0) window.scrollBy(0, moved);
+        // Then only the room the scroll stands on; at the page's top, none.
+        const need = window.scrollY + page.clientHeight - (page.scrollHeight - ample);
+        this.roomAtEnd(window.scrollY > 0 && need > 1 ? Math.ceil(need) : 0);
       },
       { injector: this.injector },
     );
+  }
+
+  private roomAtEnd(px: number): void {
+    this.room = Math.max(0, px);
+    this.host.style.paddingBlockEnd = this.room ? `${this.room}px` : '';
   }
 
   /** A row opened during the visit, with the line of the person's act on it when there is one. */
