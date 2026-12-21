@@ -25,7 +25,7 @@ export type DeskFact = {
   project: { id: string; key: string; name: string; visibility: Visibility };
   type: { name: string; icon: string };
   status: { name: string; color: string; category: StatusCategory };
-  /** Its status is the first (lowest position, not retired) of its project's. */
+  /** An idea: its status is the first (lowest position, not retired) of its project's. Always false for an issue. */
   firstStage: boolean;
   priority: string;
   mine: boolean;

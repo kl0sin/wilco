@@ -214,7 +214,8 @@ export async function readDesk(
       p.id as project_id, p.key as project_key, p.name as project_name, p.visibility, p.kind as project_kind,
       t.name as type_name, t.icon as type_icon,
       st.name as status_name, st.color as status_color, st.category as status_category,
-      not exists (
+      -- Only an idea asks whether it stands at its project's first stage.
+      p.kind = 'ideas' and not exists (
         select from status s2
         where s2.project_id = issue.project_id and s2.retired_at is null and s2.position < st.position
       ) as first_stage,
