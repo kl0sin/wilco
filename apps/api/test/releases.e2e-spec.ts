@@ -1516,10 +1516,21 @@ describe('a customer’s request in a release by Done', () => {
         repositoryIds: [ids.get(DISPATCH_WEB.id)],
       })
       .expect(200);
+    // One environment, none to ship to: still by Done, and a commit that reached it names its issue.
+    await as(f.anna)
+      .post('/projects/DSP/environments', {
+        version: codeProjectSchema.parse(
+          (await as(f.anna).get('/projects/DSP/code').expect(200)).body,
+        ).version,
+        name: 'production',
+        repositoryId: ids.get(DISPATCH_WEB.id),
+        branch: 'production',
+      })
+      .expect(201);
   });
   afterAll(() => f?.app.close());
 
-  it('keeps a Done request out of the next release until a merged pull request or a commit on the default branch names it; a plan puts it in', async () => {
+  it('keeps a Done request out of the next release until a merged pull request or a commit on the default branch or an environment names it; a plan puts it in', async () => {
     const { companyId } = await seedCustomer({
       company: 'Northwind Logistics',
       email: 'lena@northwind.example',
@@ -1549,6 +1560,7 @@ describe('a customer’s request in a release by Done', () => {
     const branchOnly = await request('Gate 3 scanner offline');
     const merged = await request('Route export leaves out the last stop');
     const onMain = await request('Dock door 4 stuck');
+    const onProduction = await request('Driver app logs out every hour');
     const planned = await request('Wrong depot on van WX 4420');
     const team = await seedIssue('DSP', 'Rotate the dock keys', f.anna.userId);
     await done(team.id);
@@ -1570,12 +1582,13 @@ describe('a customer’s request in a release by Done', () => {
       ),
     ).expect(200);
     await push('main', onMain.key, 'dock-door');
+    await push('production', onProduction.key, 'logout');
     const next = (await release('next')).name;
     await as(f.piotr)
       .put('/projects/DSP/release-issues', { release: next, keys: [planned.key] })
       .expect(200);
 
-    const taken = [team.key, merged.key, onMain.key, planned.key].sort();
+    const taken = [team.key, merged.key, onMain.key, onProduction.key, planned.key].sort();
     expect(keys((await release('next')).issues).sort()).toEqual(taken);
     const draft = codeReleaseDraftSchema.parse(
       (await as(f.anna).get('/projects/DSP/releases/next/draft').expect(200)).body,
@@ -1602,6 +1615,7 @@ describe('a customer’s request in a release by Done', () => {
     const how = (key: string) => shipped.issues.find((i) => i.key === key)?.how.added;
     expect(how(merged.key)).toBe('cut');
     expect(how(onMain.key)).toBe('cut');
+    expect(how(onProduction.key)).toBe('cut');
     expect(how(planned.key)).toBe('planned');
     expect(keys((await release('next')).issues)).toEqual([]);
     expect(await releaseOf(question.key)).toBeNull();

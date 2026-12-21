@@ -214,7 +214,7 @@ describe('requests over MCP', () => {
         /^Waits for the team since Lena P\.’s message of \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\.$/,
       );
       const followed = `Followed by request ${there.number} (${thereKey}) and request ${here.number} (${hereKey}).`;
-      expect((anna.structured?.request as { said: string[] }).said).toEqual([
+      expect((anna.structured!.request as { said: string[] }).said).toEqual([
         'Request 1 of Northwind Logistics, raised by Lena P. through support.',
         waits,
         followed,
