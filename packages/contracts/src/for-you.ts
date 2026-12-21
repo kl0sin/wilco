@@ -3,7 +3,7 @@ import { personRefSchema } from './access.js';
 import { ideaHealthSchema } from './comments.js';
 import { ISSUE_KEY } from './issues.js';
 import { projectKeySchema, statusCategorySchema } from './projects.js';
-import { requestMarkSchema } from './requests.js';
+import { requestClockSchema, requestMarkSchema } from './requests.js';
 import { dbDateTime } from './sprints.js';
 
 // For you (design 2026-11-30-wilco-for-you, "The API and the contracts"): what needs a person and what moved on what they follow, worked out when they look. The API answers acts as data; the words are built in the web.
@@ -129,13 +129,54 @@ export const forYouWorkSchema = z.strictObject({
 });
 export type ForYouWork = z.infer<typeof forYouWorkSchema>;
 
-/** `GET /me/for-you`. `look`: the time the new window starts from (the stored look, or `since`); null on a first look. With `project`, `follow` is empty and `needs` uncapped, and `work` is left out. `older.work`: a group of my work was cut at a hundred rows. */
+const comingProject = z.strictObject({ key: projectKeySchema, name: z.string() });
+
+/** A running sprint holding my open work (design "The strip"): started, not ended, its last day not passed, its project with sprints on. `today`: the organisation's day, for its working days left. */
+export const comingSprintSchema = z.strictObject({
+  project: comingProject,
+  name: z.string(),
+  startDate: z.iso.date(),
+  endDate: z.iso.date(),
+  today: z.iso.date(),
+});
+export type ComingSprint = z.infer<typeof comingSprintSchema>;
+
+/** A release not shipped, with a target, holding my open work by the Release row's rule. `beforeSprint`: the running sprint of its project that ends after the target; `mine`: at most three of my open keys in it, `more` when there are others. */
+export const comingReleaseSchema = z.strictObject({
+  project: comingProject,
+  name: z.string(),
+  target: z.iso.date(),
+  beforeSprint: z.nullable(z.string()),
+  mine: z.array(keyRef).check(z.maxLength(3)),
+  more: z.boolean(),
+});
+export type ComingRelease = z.infer<typeof comingReleaseSchema>;
+
+/** A live, open request assigned to me whose first reply or solve is due. */
+export const comingRequestSchema = z.strictObject({
+  key: issueKey,
+  title: z.string(),
+  company: z.string(),
+  clock: requestClockSchema,
+});
+export type ComingRequest = z.infer<typeof comingRequestSchema>;
+
+/** What is coming for my open work: sprints by their last day, releases by their target, at most three requests by their due time, late ones first. Bounded by the projects that hold my work; no count anywhere. */
+export const forYouComingSchema = z.strictObject({
+  sprints: z.array(comingSprintSchema),
+  releases: z.array(comingReleaseSchema),
+  requests: z.array(comingRequestSchema).check(z.maxLength(3)),
+});
+export type ForYouComing = z.infer<typeof forYouComingSchema>;
+
+/** `GET /me/for-you`. `look`: the time the new window starts from (the stored look, or `since`); null on a first look. With `project`, `follow` is empty and `needs` uncapped, and `work` and `coming` are left out. `older.work`: a group of my work was cut at a hundred rows. */
 export const forYouSchema = z.strictObject({
   readAt: z.iso.datetime(),
   look: z.nullable(z.iso.datetime()),
   needs: z.array(forYouItemSchema),
   follow: z.array(forYouItemSchema),
   work: z.optional(forYouWorkSchema),
+  coming: z.optional(forYouComingSchema),
   older: z.strictObject({
     needs: z.boolean(),
     follow: z.boolean(),

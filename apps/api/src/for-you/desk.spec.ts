@@ -2,6 +2,7 @@ import { forYouItemSchema } from '@wilco/contracts';
 import { describe, expect, it } from 'vitest';
 import * as z from 'zod/mini';
 import {
+  comingOf,
   type DeskEntry,
   type DeskFact,
   deskOrder,
@@ -290,5 +291,127 @@ describe('standsOf', () => {
     });
     expect(standsOf(fact({ movedBack: back, blocker: BLOCKER }), NONE)?.kind).toBe('blocked');
     expect(standsOf(fact({ movedBack: back, status: IN_PROGRESS }), NONE)).toBeNull();
+  });
+});
+
+describe('comingOf', () => {
+  const TODAY = '2026-12-21';
+  const FLEET = {
+    id: '019aa0c0-0000-7000-8000-000000000b02',
+    key: 'FLT',
+    name: 'Fleet',
+    visibility: 'organisation' as const,
+  };
+  const sprint = (id: string, endDate: string, startDate = '2026-12-14') => ({
+    id,
+    name: `Sprint ${id}`,
+    startDate,
+    endDate,
+  });
+  const release = (id: string, target: string | null, shipped = false) => ({
+    id,
+    name: id,
+    target,
+    shipped,
+  });
+  const due = (at: string, target: 'reply' | 'solve' = 'reply') => ({
+    company: 'Northwind',
+    state: 'with_team' as const,
+    clock: { kind: 'due' as const, target, at, soonAt: at },
+  });
+
+  it('keeps the running sprints holding my open work, soonest last day first, and leaves out one not begun', () => {
+    const coming = comingOf(
+      [
+        fact({ sprint: sprint('2', '2026-12-27') }),
+        fact({ sprint: sprint('2', '2026-12-27') }),
+        fact({ project: FLEET, sprint: sprint('1', '2026-12-23') }),
+        fact({ sprint: sprint('3', '2027-01-08', '2026-12-28') }),
+      ],
+      TODAY,
+    );
+    expect(coming.sprints).toEqual([
+      {
+        project: { key: 'FLT', name: 'Fleet' },
+        name: 'Sprint 1',
+        startDate: '2026-12-14',
+        endDate: '2026-12-23',
+        today: TODAY,
+      },
+      {
+        project: { key: 'DSP', name: 'Dispatch' },
+        name: 'Sprint 2',
+        startDate: '2026-12-14',
+        endDate: '2026-12-27',
+        today: TODAY,
+      },
+    ]);
+  });
+
+  it('keeps releases not shipped that have a target, says before which sprint, and names at most three of mine', () => {
+    const run = sprint('2', '2026-12-27');
+    const held = (number: number, priority = 'medium') =>
+      fact({ number, priority, sprint: run, release: release('1.1', '2026-12-24') });
+    const coming = comingOf(
+      [
+        held(10),
+        held(20, 'high'),
+        held(19),
+        held(30, 'low'),
+        fact({ release: release('1.2', '2026-12-27') }),
+        fact({ release: release('1.3', null) }),
+        fact({ release: release('1.0', '2026-12-01', true) }),
+      ],
+      TODAY,
+    );
+    expect(coming.releases).toEqual([
+      {
+        project: { key: 'DSP', name: 'Dispatch' },
+        name: '1.1',
+        target: '2026-12-24',
+        beforeSprint: 'Sprint 2',
+        mine: [{ key: 'DSP-20' }, { key: 'DSP-10' }, { key: 'DSP-19' }],
+        more: true,
+      },
+      {
+        project: { key: 'DSP', name: 'Dispatch' },
+        name: '1.2',
+        target: '2026-12-27',
+        // A target on the sprint's last day is not before it ends.
+        beforeSprint: null,
+        mine: [expect.objectContaining({ key: expect.any(String) })],
+        more: false,
+      },
+    ]);
+  });
+
+  it('keeps three requests due, late ones first, and none only waiting', () => {
+    const coming = comingOf(
+      [
+        fact({ number: 1, request: due('2026-12-22T14:00:00.000Z', 'solve') }),
+        fact({ number: 2, request: due('2026-12-21T08:00:00.000Z') }),
+        fact({ number: 3, request: due('2026-12-21T13:00:00.000Z') }),
+        fact({ number: 4, request: due('2026-12-23T09:00:00.000Z') }),
+        fact({
+          number: 5,
+          request: {
+            company: 'Northwind',
+            state: 'with_team',
+            clock: { kind: 'waiting', since: '2026-12-20T09:00:00.000Z' },
+          },
+        }),
+      ],
+      TODAY,
+    );
+    expect(coming.requests.map((r) => [r.key, r.company, r.clock.kind])).toEqual([
+      ['DSP-2', 'Northwind', 'due'],
+      ['DSP-3', 'Northwind', 'due'],
+      ['DSP-1', 'Northwind', 'due'],
+    ]);
+    expect(coming.requests[0]?.title).toBe('Issue 2');
+  });
+
+  it('is empty with no open work', () => {
+    expect(comingOf([], TODAY)).toEqual({ sprints: [], releases: [], requests: [] });
   });
 });

@@ -22,7 +22,7 @@ import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { countingLink } from '../issues/delivers.js';
 import { classified } from './classify.js';
-import { type DeskFact, planOf, standsOf, workItemOf, workOf } from './desk.js';
+import { comingOf, type DeskFact, planOf, standsOf, workItemOf, workOf } from './desk.js';
 import { readDesk } from './desk-read.js';
 import { type ActRow, FOR_YOU_CAP, fold, type MentionNames } from './for-you-rows.js';
 import { WAITING_SOURCES } from './waits.js';
@@ -125,14 +125,14 @@ export class ForYouService {
       });
   }
 
-  /** The desk (2026-12-21 For you home design, "The read the API needs"): my work in its groups, and every row's facts, in the read's own snapshot. Until delivery 2, `needs` and `follow` keep today's rows, and an issue of my work may stand there as well. */
+  /** The desk (2026-12-21 For you home design, "The read the API needs"): my work in its groups, what is coming for my open work, and every row's facts, in the read's own snapshot. Until delivery 2, `needs` and `follow` keep today's rows, and an issue of my work may stand there as well. */
   private async desk(
     trx: Kysely<DB>,
     access: Access,
     answer: ForYou,
     rows: readonly ActRow[],
   ): Promise<ForYou> {
-    const { mine, facts, names } = await readDesk(
+    const { mine, facts, names, today } = await readDesk(
       trx,
       access,
       rows.map((row) => row.row_id),
@@ -166,6 +166,10 @@ export class ForYouService {
       needs: answer.needs.map(withFacts),
       follow: answer.follow.map(withFacts),
       work,
+      coming: comingOf(
+        mine.filter((fact) => fact.resolvedAt === null),
+        today,
+      ),
       older: { ...answer.older, work: olderWork },
     };
   }

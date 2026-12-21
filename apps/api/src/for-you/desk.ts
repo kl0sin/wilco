@@ -1,4 +1,7 @@
 import type {
+  ComingRelease,
+  ComingSprint,
+  ForYouComing,
   ForYouItem,
   ForYouStands,
   ForYouWork,
@@ -66,6 +69,10 @@ export function placeOf(fact: DeskFact): ForYouWorkGroup {
 }
 
 const PRIORITIES = ['highest', 'high', 'medium', 'low', 'lowest'];
+const priorityRank = (priority: string) => {
+  const at = PRIORITIES.indexOf(priority);
+  return at < 0 ? PRIORITIES.length : at;
+};
 const DAY = 24 * 60 * 60 * 1000;
 // The end of a day in UTC: a sprint's last day and a release's target hold until it is over.
 const endOf = (day: string) => Date.parse(`${day}T00:00:00Z`) + DAY;
@@ -92,10 +99,7 @@ export function deskOrder(group: ForYouWorkGroup, rows: readonly DeskEntry[]): D
     );
   if (group !== 'next')
     return sorted.sort((a, b) => newestFirst(a, b) || a.fact.number - b.fact.number);
-  const rank = (entry: DeskEntry) => {
-    const at = PRIORITIES.indexOf(entry.fact.priority);
-    return at < 0 ? PRIORITIES.length : at;
-  };
+  const rank = (entry: DeskEntry) => priorityRank(entry.fact.priority);
   return sorted.sort((a, b) => {
     const [x, y] = [heldTo(a.fact), heldTo(b.fact)];
     if (x !== y) return x === null ? 1 : y === null ? -1 : x - y;
@@ -197,5 +201,65 @@ export function workItemOf(fact: DeskFact): ForYouItem {
     since: fact.since.toISOString(),
     plan: planOf(fact),
     stands: null,
+  };
+}
+
+/** What is coming (design "The strip"), from my open work alone (`open`: mine, not done) and the organisation's `today`: the running sprints that hold it, by their last day; the releases not shipped with a target that hold it, by their target, with before which running sprint of their project they are due and at most three of my keys in them; at most three requests due, by their due time (late ones first). */
+export function comingOf(open: readonly DeskFact[], today: string): ForYouComing {
+  const byProject = (a: DeskFact, b: DeskFact) => a.project.key.localeCompare(b.project.key);
+  const sprints = new Map<string, DeskFact>();
+  const releases = new Map<string, DeskFact[]>();
+  for (const fact of open) {
+    if (fact.sprint && fact.sprint.startDate <= today && !sprints.has(fact.sprint.id))
+      sprints.set(fact.sprint.id, fact);
+    if (fact.release && fact.release.target !== null && !fact.release.shipped)
+      releases.set(fact.release.id, [...(releases.get(fact.release.id) ?? []), fact]);
+  }
+  const running = [...sprints.values()].sort(
+    (a, b) => a.sprint!.endDate.localeCompare(b.sprint!.endDate) || byProject(a, b),
+  );
+  const rank = (fact: DeskFact) => priorityRank(fact.priority);
+  const comingReleases: ComingRelease[] = [...releases.values()]
+    .map((held) => held.sort((a, b) => rank(a) - rank(b) || a.number - b.number))
+    .sort(([a], [b]) => a!.release!.target!.localeCompare(b!.release!.target!) || byProject(a!, b!))
+    .map((held) => {
+      const { project, release } = held[0]!;
+      const target = release!.target!;
+      return {
+        project: { key: project.key, name: project.name },
+        name: release!.name,
+        target,
+        beforeSprint:
+          running.find((f) => f.project.id === project.id && f.sprint!.endDate > target)?.sprint!
+            .name ?? null,
+        mine: held.slice(0, 3).map(({ key }) => ({ key })),
+        more: held.length > 3,
+      };
+    });
+  const requests = open
+    .flatMap((fact) =>
+      fact.request?.clock?.kind === 'due'
+        ? [
+            {
+              key: fact.key,
+              title: fact.title,
+              company: fact.request.company,
+              clock: fact.request.clock,
+            },
+          ]
+        : [],
+    )
+    .sort((a, b) => Date.parse(a.clock.at) - Date.parse(b.clock.at))
+    .slice(0, 3);
+  return {
+    sprints: running.map(({ project, sprint }): ComingSprint => ({
+      project: { key: project.key, name: project.name },
+      name: sprint!.name,
+      startDate: sprint!.startDate,
+      endDate: sprint!.endDate,
+      today,
+    })),
+    releases: comingReleases,
+    requests,
   };
 }

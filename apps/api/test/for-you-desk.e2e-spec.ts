@@ -568,4 +568,153 @@ describe('For you, the desk', () => {
       );
     });
   });
+  describe('For you, what is coming', () => {
+    let maja: Person;
+    /** Plans a release in `key` (its next free name) with `target`, and answers its name. */
+    const planRelease = async (key: string, target: string | null) => {
+      const made = (await as(f.anna).post(`/projects/${key}/releases`, {}).expect(201)).body as {
+        name: string;
+        version: number;
+      };
+      if (target !== null)
+        await as(f.anna)
+          .patch(`/projects/${key}/releases/${made.name}`, { version: made.version, target })
+          .expect(200);
+      return made.name;
+    };
+    const putIn = (key: string, release: string, issues: Issue[]) =>
+      as(f.anna)
+        .put(`/projects/${key}/release-issues`, { release, keys: issues.map((i) => i.key) })
+        .expect(200);
+
+    beforeAll(async () => {
+      maja = await signInAs(f.app, 'maja@example.com', 'Maja W.');
+    });
+
+    it('answers the strip from my open work: the running sprint, the release with its target and my keys, the request due', async () => {
+      const today = await day();
+      const sprinted = await mine('Yard tablet charging', 'FLT', maja);
+      await inSprint(sprinted);
+      await pastSprint(f, { number: 2, start: await day(12), end: await day(20) });
+      const later = await mine('Yard tablet cases', 'FLT', maja);
+      await inSprint(later, 'FLT', 2);
+      const name = await planRelease('FLT', await day(5));
+      const held = [
+        await mine('Tablet sign-in', 'FLT', maja, { priority: 'low' }),
+        await mine('Tablet sign-out', 'FLT', maja),
+        await mine('Tablet lock screen', 'FLT', maja, { priority: 'high' }),
+        await mine('Tablet battery saver', 'FLT', maja),
+      ];
+      await putIn('FLT', name, held);
+      const soon = await mine('Northwind’s tablet order', 'FLT', maja);
+      await request(soon, replyDue('2 hours'));
+      const late = await mine('Northwind’s tablet returns', 'FLT', maja);
+      await request(late, replyDue('-1 hour'));
+      const solving = await mine('Northwind’s tablet invoice', 'FLT', maja);
+      await request(solving, sql`solve_due_at = now() + interval '1 day'`);
+      const fourth = await mine('Northwind’s tablet stands', 'FLT', maja);
+      await request(fourth, sql`solve_due_at = now() + interval '2 days'`);
+      const waiting = await mine('Northwind’s tablet colours', 'FLT', maja);
+      await request(waiting);
+      const { coming } = await forYou(f.app, maja);
+      expect(coming?.sprints).toEqual([
+        {
+          project: { key: 'FLT', name: 'Fleet' },
+          name: 'Sprint 1',
+          startDate: await day(-3),
+          endDate: await day(10),
+          today,
+        },
+      ]);
+      expect(coming?.releases).toEqual([
+        {
+          project: { key: 'FLT', name: 'Fleet' },
+          name,
+          target: await day(5),
+          beforeSprint: 'Sprint 1',
+          mine: [held[2]!, held[1]!, held[3]!].map(({ key }) => ({ key })),
+          more: true,
+        },
+      ]);
+      expect(coming?.requests.map((r) => [r.key, r.company, r.clock.kind])).toEqual([
+        [late.key, 'Northwind', 'due'],
+        [soon.key, 'Northwind', 'due'],
+        [solving.key, 'Northwind', 'due'],
+      ]);
+      expect(coming?.requests[2]).toMatchObject({
+        title: 'Northwind’s tablet invoice',
+        clock: { target: 'solve' },
+      });
+    });
+
+    it('leaves out of the strip a release without a target, a shipped release, and a done issue’s sprint and release', async () => {
+      const ewa = await signInAs(f.app, 'ewa.depot@example.com', 'Ewa N.');
+      const untimed = await planRelease('DSP', null);
+      const plain = await mine('Route sheet footer', 'DSP', ewa);
+      await putIn('DSP', untimed, [plain]);
+      const shippedName = await planRelease('DSP', await day(4));
+      const shipped = await mine('Route sheet header', 'DSP', ewa);
+      await putIn('DSP', shippedName, [shipped]);
+      await rows(sql`update code_release set cut_at = now(), shipped_at = now()
+        where name = ${shippedName} and project_id = (select id from project where key = 'DSP')`);
+      await pastSprint(f, {
+        number: 1,
+        start: await day(-2),
+        end: await day(5),
+        project: await projectId('DSP'),
+      });
+      const finished = await mine('Route sheet logo', 'DSP', ewa);
+      await inSprint(finished, 'DSP');
+      const timed = await planRelease('DSP', await day(6));
+      await putIn('DSP', timed, [finished]);
+      await close(finished.key);
+      const read = await forYou(f.app, ewa);
+      expect(workGroupOf(read, finished.key)).toBe('done');
+      expect(read.coming).toEqual({ sprints: [], releases: [], requests: [] });
+    });
+
+    it('gives a reader of Ideas only their ideas and no sprint or release', async () => {
+      const olek = await signInAs(f.app, 'olek@example.com', 'Olek B.');
+      await as(f.anna).put(`/projects/IDEA/members/${olek.userId}`, { role: 'Member' }).expect(200);
+      const idea = await putIdea(f, 'Customers track their pallets', olek);
+      await change(f.app, f.anna, idea.key, { assigneeId: olek.userId });
+      await moveTo(f.app, f.anna, idea.key, 'Being built');
+      const work = await mine('Pallet tracking page', 'DSP', jan);
+      await inSprint(work, 'DSP');
+      await as(f.anna)
+        .post(`/issues/${idea.key}/links`, { as: 'delivered_by', other: work.key })
+        .expect(201);
+      const read = await forYou(f.app, olek);
+      expect(
+        Object.values(read.work ?? {}).flatMap((items) => items.map((i) => i.issue.key)),
+      ).toEqual([idea.key]);
+      expect(workGroupOf(read, idea.key)).toBe('waiting');
+      expect(read.coming).toEqual({ sprints: [], releases: [], requests: [] });
+    });
+
+    it('leaves the sprint of a project with sprints off out of the strip', async () => {
+      await rows(sql`update project set sprints = true where key = 'DPF'`);
+      const sprinted = await mine('Depot floor lights', 'DPF', maja);
+      await inSprint(sprinted, 'DPF');
+      const dpf = (read: Awaited<ReturnType<typeof forYou>>) =>
+        read.coming?.sprints.filter((s) => s.project.key === 'DPF');
+      expect(dpf(await forYou(f.app, maja))).toEqual([
+        expect.objectContaining({ name: 'Sprint 1' }),
+      ]);
+      await rows(sql`update project set sprints = false where key = 'DPF'`);
+      expect(dpf(await forYou(f.app, maja))).toEqual([]);
+    });
+
+    it('leaves a request that is no longer live out of the strip', async () => {
+      const ewa = await signInAs(f.app, 'ewa.yard@example.com', 'Ewa N.');
+      await rows(sql`update project_service set enabled = true
+        where project_id = (select id from project where key = 'DPF')`);
+      const due = await mine('Depot dock for Northwind', 'DPF', ewa);
+      await request(due, replyDue('1 hour'));
+      expect((await forYou(f.app, ewa)).coming?.requests.map((r) => r.key)).toEqual([due.key]);
+      await rows(sql`update project_service set enabled = false
+        where project_id = (select id from project where key = 'DPF')`);
+      expect((await forYou(f.app, ewa)).coming?.requests).toEqual([]);
+    });
+  });
 });

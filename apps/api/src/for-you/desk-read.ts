@@ -7,6 +7,7 @@ import { factSetOf, modeOfProject, plannedOf } from '../code/release-scope.js';
 import type { DB } from '../db/db.types.js';
 import { countingLink } from '../issues/delivers.js';
 import { openSprint } from '../issues/list-rows.js';
+import { todayOf } from '../issues/sprint-settle.js';
 import { httpsImage } from '../people/https-image.js';
 import { type MarkColumns, markOf, requestLive } from '../service/request-reads.js';
 import type { DeskFact } from './desk.js';
@@ -162,7 +163,7 @@ function factOf(row: FactRow): DeskFact {
   };
 }
 
-/** My work's facts (`mine`), the facts of every issue read (my work and `rowIds`, the read's rows) by key, and the GitHub people the review facts name, by project id then login. */
+/** My work's facts (`mine`), the facts of every issue read (my work and `rowIds`, the read's rows) by key, the GitHub people the review facts name (by project id, then login) and the organisation's day. */
 export async function readDesk(
   trx: Kysely<DB>,
   access: Access,
@@ -171,6 +172,7 @@ export async function readDesk(
   mine: readonly DeskFact[];
   facts: ReadonlyMap<string, DeskFact>;
   names: ReadonlyMap<string, ReadonlyMap<string, string>>;
+  today: string;
 }> {
   const me = sql`${access.caller.userId}::uuid`;
   // Mine and open: the blockers, pull requests and delivering work are read only for these.
@@ -330,6 +332,8 @@ export async function readDesk(
   return {
     mine: facts.filter(({ row }) => row.work).map(({ fact }) => fact),
     facts: new Map(facts.map(({ fact }) => [fact.key, fact])),
+    // The organisation's day, for the strip's sprints.
+    today: await todayOf(trx),
     names: await reviewerNames(
       trx,
       facts.map(({ fact }) => fact),
