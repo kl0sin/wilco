@@ -46,6 +46,7 @@ import {
   parentLines,
   placedLines,
   projectLines,
+  requestSaid,
   schemaLines,
   sliceText,
   SLICE,
@@ -2764,5 +2765,141 @@ describe('serverInstructions', () => {
     expect(serverInstructions('Jan S.', false, [])).toContain(
       'It reaches no project Jan S. can see now.',
     );
+  });
+});
+
+describe("a customer's request in the text (get_issue)", () => {
+  const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const lena = { id: id(11), name: 'Lena P.', image: null };
+  const request: NonNullable<Issue['request']> = {
+    number: 14,
+    kind: 'Something is broken',
+    state: 'with_team',
+    requester: lena,
+    company: { id: id(12), name: 'Northwind Logistics', mark: 'Northwind' },
+    emailed: [lena],
+    seenBy: [lena],
+    sentAt: '2026-12-17T08:40:00.000Z',
+    follows: null,
+    followedBy: [],
+    clock: null,
+    waitingSince: null,
+    waitingBy: null,
+    firstReplyDueAt: '2026-12-17T12:40:00.000Z',
+    firstRepliedAt: null,
+    firstReplyMinutes: null,
+    firstReplyTargetMinutes: 240,
+    solveDueAt: '2026-12-24T08:40:00.000Z',
+    solveMinutes: null,
+    solveTargetMinutes: 7200,
+    dayMinutes: 1440,
+    live: true,
+  };
+  const issue: Issue = {
+    id: id(1),
+    key: 'DSP-42',
+    projectKey: 'DSP',
+    title: 'Route export leaves out the last stop',
+    description: '',
+    type: { id: id(2), name: 'Bug', icon: 'bug', level: 'standard' },
+    status: {
+      id: id(3),
+      name: 'In progress',
+      category: 'in_progress',
+      color: 'st-progress',
+      resolutions: [],
+    },
+    resolution: null,
+    assignee: null,
+    reporter: lena,
+    priority: 'medium',
+    labels: [],
+    size: null,
+    parentId: null,
+    parent: null,
+    epicColor: null,
+    children: null,
+    version: 2,
+    createdVia: 'portal',
+    createdAt: '2026-12-17T08:40:00.000Z',
+    updatedAt: '2026-12-21T07:50:00.000Z',
+    resolvedAt: null,
+    transitions: [],
+    customValues: {},
+    projectKind: 'delivery',
+    delivers: null,
+    request,
+  };
+
+  it('says since whose message a request waits, and what it follows and what follows it', () => {
+    const replied = {
+      ...request,
+      firstRepliedAt: '2026-12-17T10:05:00.000Z',
+      firstReplyMinutes: 85,
+      waitingSince: '2026-12-21T07:50:00.000Z',
+      waitingBy: 'Lena P.',
+      follows: { number: 10, key: 'DSP-54', title: 'Wrong depot on van WX 4420', solvedAt: null },
+      followedBy: [
+        { number: 12, key: 'DSP-57', title: 'Wrong depot is back on van WX 4420' },
+        { number: 13, key: null, title: null },
+      ],
+    };
+    expect(requestSaid({ ...issue, request: replied })).toEqual([
+      'Request 14 of Northwind Logistics, raised by Lena P. through support.',
+      'Due: solve due 2026-12-24 08:40 UTC.',
+      'Waits for the team since Lena P.’s message of 2026-12-21 07:50 UTC.',
+      'Follows request 10 (DSP-54).',
+      'Followed by request 12 (DSP-57) and request 13.',
+    ]);
+    // The text says the same, then the warning and the lock.
+    const text = issueText({ ...issue, request: replied }, { text: '', next: null }).split('\n');
+    expect(text).toContain('Waits for the team since Lena P.’s message of 2026-12-21 07:50 UTC.');
+    expect(text).toContain('Followed by request 12 (DSP-57) and request 13.');
+    // A message whose author cannot be named, a follow-up in a project the reader cannot see, three followers.
+    expect(
+      requestSaid({
+        ...issue,
+        request: {
+          ...replied,
+          waitingBy: null,
+          follows: { number: 10, key: null, title: null, solvedAt: null },
+          followedBy: [
+            { number: 12, key: 'DSP-57', title: 'x' },
+            { number: 13, key: null, title: null },
+            { number: 15, key: 'DSP-61', title: 'y' },
+          ],
+        },
+      }).slice(2),
+    ).toEqual([
+      'Waits for the team since 2026-12-21 07:50 UTC.',
+      'Follows request 10.',
+      'Followed by request 12 (DSP-57), request 13 and request 15 (DSP-61).',
+    ]);
+  });
+
+  it('says no wait before the first reply, once the team spoke last, or once the request is Done', () => {
+    // Before the first reply the due line says it.
+    expect(
+      requestSaid({
+        ...issue,
+        request: { ...request, waitingSince: '2026-12-17T08:40:00.000Z', waitingBy: 'Lena P.' },
+      }),
+    ).toEqual([
+      'Request 14 of Northwind Logistics, raised by Lena P. through support.',
+      'Due: first reply due 2026-12-17 12:40 UTC, solve due 2026-12-24 08:40 UTC.',
+    ]);
+    const replied = {
+      ...request,
+      firstRepliedAt: '2026-12-17T10:05:00.000Z',
+      firstReplyMinutes: 85,
+    };
+    expect(requestSaid({ ...issue, request: replied }).join('\n')).not.toContain('Waits');
+    expect(
+      requestSaid({
+        ...issue,
+        resolvedAt: '2026-12-22T14:40:00.000Z',
+        request: { ...replied, waitingSince: '2026-12-21T07:50:00.000Z', waitingBy: 'Lena P.' },
+      }).join('\n'),
+    ).not.toContain('Waits');
   });
 });

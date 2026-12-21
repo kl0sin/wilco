@@ -443,6 +443,12 @@ export const getIssueOutput = z.object({
         waitingSince: z.nullable(z.string()),
         firstReplyDueAt: z.nullable(z.string()),
         solveDueAt: z.nullable(z.string()),
+        // Whose message it waits on since waitingSince; the request it follows and those that follow it, each by its key only when the token's person reads that project.
+        waitingBy: z.nullable(z.string()),
+        follows: z.nullable(z.object({ number: z.int(), key: z.nullable(mcpKey) })),
+        followedBy: z.array(z.object({ number: z.int(), key: z.nullable(mcpKey) })),
+        // The request's own lines of the text (who raised it, due times, the wait, follow-ups), for a client that prints only this part.
+        said: z.array(z.string()),
       }),
     ),
   ),

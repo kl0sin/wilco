@@ -172,4 +172,79 @@ describe('requests over MCP', () => {
       await writer.close();
     }
   });
+  it('names the follow-ups both ways and whose message it waits on in get_issue, by key only to a reader of that project', async () => {
+    const raiseIn = async (project: { id: string; key: string }, title: string, follows: number) =>
+      (
+        await d
+          .portal(d.lena)
+          .post('/requests', {
+            project: project.id,
+            kind: (await d.service(project.key)).kinds[0]!.id,
+            title,
+            message: `${title}.`,
+            follows,
+          })
+          .expect(201)
+      ).body as { number: number };
+    const keyOf = async (number: number) =>
+      (
+        await one(
+          sql<{
+            key: string;
+          }>`select p.key || '-' || i.number as key from service_request r join issue i on i.id = r.issue_id join project p on p.id = i.project_id where r.number = ${number} and r.company_id = ${d.northwind}::uuid`,
+        )
+      ).key;
+    const there = await raiseIn(d.dpf, 'Gate 3 scanner at Depot floor', 1);
+    const here = await raiseIn(d.dsp, 'Gate 3 scanner offline again', 1);
+    const thereKey = await keyOf(there.number);
+    const hereKey = await keyOf(here.number);
+    await d.portal(d.lena).post('/requests/1/replies', { text: 'Still offline.' }).expect(201);
+    const jan = await mcpClient(d.app, (await tokenFor(d.app, d.jan)).secret, 'modern');
+    try {
+      const anna = await callTool(mcp, 'get_issue', { key });
+      expect(anna.structured?.request).toMatchObject({
+        waitingBy: 'Lena P.',
+        follows: null,
+        followedBy: [
+          { number: there.number, key: thereKey },
+          { number: here.number, key: hereKey },
+        ],
+      });
+      const waits = expect.stringMatching(
+        /^Waits for the team since Lena P\.’s message of \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\.$/,
+      );
+      const followed = `Followed by request ${there.number} (${thereKey}) and request ${here.number} (${hereKey}).`;
+      expect((anna.structured?.request as { said: string[] }).said).toEqual([
+        'Request 1 of Northwind Logistics, raised by Lena P. through support.',
+        waits,
+        followed,
+      ]);
+      expect(anna.text).toContain(followed);
+      const janRead = await callTool(jan, 'get_issue', { key });
+      expect(janRead.structured?.request).toMatchObject({
+        followedBy: [
+          { number: there.number, key: null },
+          { number: here.number, key: hereKey },
+        ],
+      });
+      expect(janRead.text).toContain(
+        `Followed by request ${there.number} and request ${here.number} (${hereKey}).`,
+      );
+      expect(janRead.text).not.toContain(thereKey);
+      // A Dispatch request that follows a Depot floor one: Jan reads its number alone.
+      const across = await raiseIn(d.dsp, 'Gate 3 scanner, the Depot floor one', there.number);
+      const acrossKey = await keyOf(across.number);
+      const janAcross = await callTool(jan, 'get_issue', { key: acrossKey });
+      expect(janAcross.structured?.request).toMatchObject({
+        follows: { number: there.number, key: null },
+      });
+      expect(janAcross.text).toContain(`Follows request ${there.number}.`);
+      expect(janAcross.text).not.toContain(thereKey);
+      expect((await callTool(mcp, 'get_issue', { key: acrossKey })).text).toContain(
+        `Follows request ${there.number} (${thereKey}).`,
+      );
+    } finally {
+      await jan.close();
+    }
+  });
 });

@@ -569,6 +569,24 @@ describe('what the commands print', () => {
     expect(result.lines.slice(-3)).toEqual(['  Urgent    checkbox', '', 'Sprints: off']);
   });
 
+  it('a request’s own lines under the table, before the description', async () => {
+    const said = [
+      'Request 14 of Northwind Logistics, raised by Lena P. through support.',
+      'Waits for the team since Lena P.’s message of 2026-12-21 07:50 UTC.',
+      'Followed by request 12 (DSP-57) and request 13.',
+    ];
+    const { result } = await answering(
+      'get_issue',
+      () => ({ issue, descriptionNextCursor: null, attachments: [], request: { said } }),
+      () => run(['issue', 'view', 'DSP-12']),
+    );
+    const at = result.lines.indexOf(said[0]!);
+    expect(result.lines[at - 1]).toBe('');
+    expect(result.lines.slice(at, at + 5)).toEqual([...said, '', 'First line.']);
+    // A team issue has none.
+    expect((await run(['issue', 'view', 'DSP-12'])).result.lines).not.toContain(said[0]);
+  });
+
   it('the ideas in their groups', async () => {
     const { result } = await run(['idea', 'list']);
     expect(result.lines).toEqual([

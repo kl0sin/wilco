@@ -149,6 +149,7 @@ import {
   issueText,
   REQUEST_LOCKED,
   REQUEST_NOTE,
+  requestSaid,
   linkSentence,
   namedMentions,
   oneLine,
@@ -273,6 +274,13 @@ export function shown(
                   waitingSince: issue.request.waitingSince,
                   firstReplyDueAt: issue.request.firstReplyDueAt,
                   solveDueAt: issue.request.solveDueAt,
+                  waitingBy: issue.request.waitingBy,
+                  follows:
+                    issue.request.follows === null
+                      ? null
+                      : { number: issue.request.follows.number, key: issue.request.follows.key },
+                  followedBy: issue.request.followedBy.map(({ number, key }) => ({ number, key })),
+                  said: requestSaid(issue),
                 }
               : null,
           }),

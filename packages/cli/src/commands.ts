@@ -468,6 +468,9 @@ export const COMMANDS: Record<string, Command> = {
         ['Can move to', issue.transitions.map((t) => t.name).join(', ') || null],
       ];
       const description = plainText(issue.description);
+      // A customer's request: its own lines (who raised it, due times, whose message it waits on, follow-ups), as get_issue says them.
+      const said =
+        (read.structured['request'] as { said?: string[] } | null | undefined)?.said ?? [];
       const latest = (every ? comments : comments.slice(0, 3)).reverse();
       return {
         data: every ? { comments, ...read.structured } : read.structured,
@@ -480,6 +483,7 @@ export const COMMANDS: Record<string, Command> = {
             rows.flatMap(([label, value]) => (value === null ? [] : [[label, value]])),
             ctx.width,
           ),
+          ...(said.length === 0 ? [] : ['', ...said.flatMap((line) => wrap(line, ctx.width))]),
           ...(description === '' ? [] : ['', ...paragraphs(description, ctx.width)]),
           ...(read.structured['descriptionNextCursor']
             ? ['', `The description goes on in the app: ${pageOf(url, key)}`]
