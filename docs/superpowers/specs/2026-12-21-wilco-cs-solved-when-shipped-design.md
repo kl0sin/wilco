@@ -45,7 +45,6 @@ After this change a request is solved for the team at Done, as today, but its cu
 - A second "solved" mail for the same Done (a migration, a repeated pass, an Undo).
 - Team data on the portal: a release's name, target or state, an environment, an issue key of the fix, a blocker's title. The portal mappers stay allowlists (CS design, "Allowlisted output").
 - A count anywhere: customers waiting are names, never "3 customers".
-- A pronoun in product copy about a customer or a team member. wilco does not know people's pronouns: copy says the name ("Lena P. can write until Thu 31 Dec"), where the prototype wrote "she" and "her".
 - Orange outside "Ship 1.1" and the portal's Send, as today.
 
 ## The owner's decisions
@@ -127,7 +126,9 @@ One SQL function in `code/release-scope.ts` answers, for a set of requests, the 
 ### Told, stored once
 
 - `service_request.told_at`: when the customer was told the request is finished (solved or closed). `service_request.told_release_id`: the release whose ship told it, null when it was told at Done or by the pass.
-- A request is **told for its current Done** when `told_at` is not null and `told_at >= issue.resolved_at`. A reopen and a new Done gives a newer `resolved_at`, so the old stamp no longer counts and nothing has to clear it on leaving done (call 3). An Undo that brings back the earlier `resolved_at` brings back "told" with it, and sends no second mail.
+- A request is **told for its current Done** when `told_at` is not null and `told_at >= issue.resolved_at`. A reopen and a new Done gives a newer `resolved_at`, so the old stamp no longer counts and nothing has to clear it on leaving done (call 3). An Undo that brings back the earlier `resolved_at` brings back "told" with it, and sends no second mail. Both stamps come from the database's clock: `resolved_at` is `now()` (or a restored value) at both writers (`issues/transition-step.ts` `enteredAt`, `issues/issue.service.ts` `resolvedAt`), and `told_at` is `now()`, so a tell in the same transaction as the Done is equal to it and counts. The telling function never writes an app-side date.
+- `service_request.hold_ended_at`: when the minute pass first found a held request's fix no longer on its way without a ship (below); cleared when it is held again or told.
+- A project with no `project_service` row reads as the default, "When its fix ships".
 - **The state in words**, for the portal and the marks (`portalState`):
   - not in the done category: `team_replied` or `with_team`, as today;
   - in the done category with the customer's message waiting (`waiting_since` set): `with_team`;
@@ -141,7 +142,7 @@ It is called in three places, and nowhere else:
 
 1. **Entering done** (`afterEnteredDone`, both sites): the solve counting stays as it is (`solved_at`, `solve_minutes` stop at Done, once; the pace counts the first); the unconditional mail is replaced by the call.
 2. **A ship**, in the ship's transaction, with the release: by Done in `ReleasesService.ship()` after the release is marked shipped; by environments in `arrivals.ts` `ship()` after `shipped_at` is set. The candidates are the requests whose fix has an issue in that release, in any project.
-3. **A pass every minute**, beside the late pass in `LateWatch`: every request in the done category, not told for its current Done, in a project not archived. It tells, without a release, whatever ended a hold without a ship: a take-out (`code_release_exclusion`), Ship's "Take out of any release", a `blocks` link removed, a blocker deleted or moved to another project, a request moved to another project, the setting switched to "When it is Done", a project unarchived. So "We email you then" holds within a minute for every one of them, and a writer added later needs no hook of its own (call 4).
+3. **A pass every minute**, beside the late pass in `LateWatch`: every request in the done category, not told for its current Done, in a project not archived. It tells, without a release, whatever ended a hold without a ship: a take-out (`code_release_exclusion`), Ship's "Take out of any release", a `blocks` link removed, a blocker deleted or moved to another project, a request moved to another project, the setting switched to "When it is Done", a project unarchived. Such an end is told only once it has lasted **10 minutes**: the pass stamps `hold_ended_at` the first time it finds the fix no longer on its way, tells when that stamp is 10 minutes old and the fix is still not on its way, and clears it when the fix is on its way again. So an Undo of a take-out, a link put back or a blocker restored within that time tells nobody, and a mail that cannot be taken back never follows a slip (call 21). "We email you then" holds within about 10 minutes for every one of these, and a writer added later needs no hook of its own (call 4).
 
 ### The setting
 
@@ -150,19 +151,19 @@ Project › Settings › Customer Service gains the section **"Tell the customer
 - **When its fix ships** (default): "While the request or an issue that blocks it is in a release not shipped yet, the portal says “Fixed, on its way”. The email goes when that release ships. With nothing in a release, at Done."
 - **When it is Done**: "The email goes when the request is Done, whatever its fix."
 
-Under them, the help line: "Choose “When it is Done” if Dispatch does not ship releases in wilco: with “When its fix ships”, a release nobody ships keeps its customers waiting." While the draft holds "When it is Done" and the stored value is "When its fix ships", one more line: "Requests fixed and not out yet hear it is solved once you save." Project Admins change it; Members read it.
+Under them, the help line: "Choose “When it is Done” if Dispatch does not ship releases in wilco: with “When its fix ships”, a release nobody ships keeps its customers waiting." While the draft holds "When it is Done" and the stored value is "When its fix ships", one more line: "Requests fixed and not out yet hear it is solved within 10 minutes of saving." Project Admins change it; Members read it.
 
 ### The portal (Lena P.)
 
 The portal never names a release, a target, an environment or an issue of the fix.
 
-- **Fixed, on its way.** The state pill "Fixed, on its way", its glyph a ring in the done colour with its tick (the prototype's `pGlyph('fixed')`), never orange. On the dashboard it is under Open. Above the reply box, at the foot of the conversation: "The team fixed it on Tue 22 Dec. It reaches you with the next update. We email you then." (the day is `resolved_at`). The reply box stays, with today's line ("Maja W. replied. Write here if you need anything else.").
+- **Fixed, on its way.** The state pill "Fixed, on its way", its glyph a ring in the done colour with its tick (the prototype's `pGlyph('fixed')`), never orange. On the dashboard it is under Open. Above the reply box, at the foot of the conversation: "The team fixed it on Tue 22 Dec. It reaches you with the next update. We email you then." (the day is `resolved_at`). The reply box stays, with today's line ("Maja W. replied. Write here if you need anything else."). While the customer's message there waits for the team the pill reads "With the team" (the state rule above), and the fixed sentence stays above the box all the same: it follows the hold, not the pill.
 - **Solved, within the week.** "Solved Thu 24 Dec. The fix came with that day’s update." when a ship told it, "Solved Thu 24 Dec." when it was told at Done (days as the portal says them today). Then the reply box with "Still something wrong? Tell us here until Thu 31 Dec. The team gets it back." A closed request: "Closed Thu 24 Dec." and "Questions about it? Tell us here until Thu 31 Dec." (call 6).
 - **Written after "solved", not yet answered.** The pill reads "With the team"; the box's line "The team has your message. You can write here until Thu 31 Dec." It is under Open on the dashboard.
 - **After the week.** Today's foot: "Solved Thu 24 Dec." and "Need more help with this? Raise a new request", which opens New request naming this one. No box.
 - View as customer shows the same, without the box, as today.
 
-The portal API: `PortalRequest` gains `fixedAt` (while fixed), `withUpdate` (true when a ship told it) and `writeUntil` (`told_at` + 7 days, while that is ahead); `finishedAt` becomes `told_at`; `PortalState` gains `fixed`. `openRequest` (replies and files) lets a customer write while the request is not done, while it is fixed, or until `writeUntil`; otherwise 409 `request_solved` with "This request is finished. Raise a new request."
+The portal API: `PortalRequest` gains `fixedAt` (`resolved_at`, while held, whatever the state word), `withUpdate` (true when a ship told it) and `writeUntil` (`told_at` + 7 days, while that is ahead); `finishedAt` becomes `told_at`; `PortalState` gains `fixed`. `openRequest` (replies and files) decides by the stamps, never by the state word: a customer may write while the request is not in the done category, while it is held (done and not told for its current Done), or until `told_at` + 7 days; otherwise 409 `request_solved` with "This request is finished. Raise a new request."
 
 ### The mail
 
@@ -227,6 +228,7 @@ The same visibility rules as the pages and the token's project scope; a request 
 - `get_release`: "Customers waiting for it:" (or "Customers it reached:"), one line per request ("DSP-42, request 14 of Northwind Logistics: Lena P. hears it is solved at the ship."), and the hidden line.
 - `ship_release`: its description says that shipping emails the customers whose fix it holds; its answer names them ("Told that their request is solved: Lena P. (request 14 of Northwind Logistics, DSP-42).").
 - The CLI prints these through the same tools (`wilco issue view`, `wilco issue move`, `wilco release view`, `wilco release ship`), and `--json` carries the structured fields.
+- `get_issue_history` (and `wilco issue history`) shows the two new rows in the Activity's words: "Lena P. got the email that it is solved, when Anna K. shipped 1.1." (`request_told`, with its release when it has one) and "Maja W. marked it: nothing to answer" (`request_settled`).
 - Not offered (non-goals): "Nothing to answer", the setting, a reply to the customer.
 
 ### The data
@@ -234,7 +236,7 @@ The same visibility rules as the pages and the token's project scope; a request 
 One migration, the next free number:
 
 - `project_service.solved_when text not null default 'ships'`, checked `in ('ships', 'done')`: every existing project gets "When its fix ships" (decision 1).
-- `service_request.told_at timestamptz`, `service_request.told_release_id uuid references code_release(id)`.
+- `service_request.told_at timestamptz`, `service_request.told_release_id uuid references code_release(id)`, `service_request.hold_ended_at timestamptz`.
 - Backfill: every request whose issue is in the done category gets `told_at = issue.resolved_at`, `told_release_id` null. Requests already solved or closed keep their state, are not held, and get no second mail at the next Ship. Those solved less than 7 days ago get the rest of their week (call 10).
 - `issue_event`'s kind check gains `request_told` and `request_settled`.
 - The application role's grants for the new columns, as 0040 wrote them; `db.types.ts` regenerated.
@@ -252,6 +254,7 @@ Contracts: `portalStateSchema` gains `fixed`; `PortalRequest` gains `fixedAt`, `
 - **An archived project**: its requests are neither told nor mailed while it is archived; once unarchived, the pass tells those whose fix has shipped. A blocker in an archived project holds while its release cannot ship.
 - **The company archived or without access**: not live, so no mail; the stamp is written.
 - **Reopened within the week**: an open request, written on as any; Done again, held or told anew, and a second "solved" mail (entering again tells again).
+- **A blocker reopened after it shipped** (the prototype's step 4: the fix did not hold for van WX 4411): it keeps its row in the shipped release (an issue is in one release only), so it is out and holds nothing, and the request moved to Done again would be told at once. The follow-up work goes in a new issue that blocks the request, which holds it until its own release ships; the Move panel says "gets an email now" when nothing holds, so the team sees it before the move.
 - **Moved between two done statuses** (Done to a won't-do status): enters nothing, sends nothing, as today; the portal then says Closed.
 - **The week ends with the customer's message unanswered**: the request stays under "Waiting for the team" until the team acts; the box is gone; a team reply sends the "replied" mail and does not reopen the box.
 - **A deleted request** leaves every list; restored, it comes back with its `resolved_at` and its stamp.
@@ -294,11 +297,13 @@ Defaults taken where neither the owner nor the brief decided, each with its reas
 18. **"Fixed, not out yet" lists the oldest Done first**: who has waited longest for the fix.
 19. **The names in "hears" are the mail's own rule** (`emailedAbout`), not only the requester, as support F8 asked ("Lena P. and Kasia W. get an email").
 20. **The end of the week changes nothing on the team's side**; only the customer's box goes.
+21. **A hold that ends without a ship is told after 10 minutes, not at once.** A take-out has an Undo, a link can be put back and a deleted blocker restored, but a mail cannot be taken back: the delay keeps a slip from telling a customer "solved" for a fix that has not shipped. Ship and Done still tell in their own transaction.
+22. **Product copy names people, never "she" or "her".** wilco does not know a customer's or a team member's pronouns, so the prototype's approved words change where they used one: "Until then the portal says “Fixed, on its way”", "since Lena P.’s message at 08:15", "Lena P. wrote after it was solved and can write until Thu 31 Dec".
 
 ### Where this differs from the prototype the owner saw
 
 - The setting's heading is "Tell the customer it is solved" (the brief), not "When customers hear “solved”".
-- Product copy names people instead of "she" and "her" ("Until then the portal says …", "since Lena P.’s message").
+- Product copy names people instead of "she" and "her" (call 22).
 - "Nothing to answer" is on every waiting done request's row (one row drew it), and not on open requests.
 - "Customers it reached" says when each heard, not what they wrote later.
 - The settings page has no "What this changes" card.
@@ -315,7 +320,7 @@ What gets built unless the owner says otherwise: each recommendation. Most impor
 ## Verification
 
 - **API unit**: the fix rule (`code/release-scope.spec.ts`: on its way, out, holds nothing, both modes, two releases, a blocker in another project); `portalState` with told and waiting; the mail texts.
-- **API end-to-end** (the request specs and `releases` specs, a new `requests-told.e2e-spec.ts`): held at Done with no mail; one mail at a ship, in its transaction, with the release; at the second of two ships; told by the pass after a take-out, an unlink, a blocker deleted, the setting switched, an unarchive; nothing told in an archived project; Undo and restore send nothing again; the migration's backfill; a write on day 6 taken and on day 8 refused; a closed request's week; "Nothing to answer" and its Undo; the fact set without requests unless code names them; the portal answers carry no release name, target, environment or fix key (the portal leak spec); hidden requests never named on the release page, the Ship read or MCP.
+- **API end-to-end** (the request specs and `releases` specs, a new `requests-told.e2e-spec.ts`): held at Done with no mail; one mail at a ship, in its transaction, with the release; at the second of two ships; told by the pass 10 minutes after a take-out, an unlink, a blocker deleted, the setting switched, an unarchive, and not told when the take-out is undone within them; a held request's customer writing and the 409 after the week; nothing told in an archived project; Undo and restore send nothing again; the migration's backfill; a write on day 6 taken and on day 8 refused; a closed request's week; "Nothing to answer" and its Undo; the fact set without requests unless code names them; the portal answers carry no release name, target, environment or fix key (the portal leak spec); hidden requests never named on the release page, the Ship read or MCP.
 - **MCP and CLI**: `mcp/tools.spec.ts` and `text.spec.ts` for each new line; `packages/cli` specs for the printed answers.
 - **Web unit specs**: the portal's states and foot lines, the queue's groups and notes, the hear line and Move panel words, the release card and Ship dialog, the setting.
 - **Browser flows** (the portal, the queue, the request page, releases, settings flows), 1440 and 390, light and dark: held, shipped, written after, answered; the Ship dialog; the setting with its help line.
@@ -323,14 +328,14 @@ What gets built unless the owner says otherwise: each recommendation. Most impor
 
 ## Build order
 
-Four deliveries, each one build, one review and one fix, each mergeable alone and leaving the product whole. 1 is independent; 2 comes before 3 and 4.
+Four deliveries, each one build, one review and one fix, each mergeable alone and leaving the product whole. They land in order 1, 2, then 3 and 4 in either order: 2 needs 1's fact set change (without it every Done request by Done would hold itself until Ship), and 3 and 4 need 2's migration and states.
 
 | Delivery | What the owner sees after it | Size (estimate) |
 | --- | --- | --- |
 | 1. The wait and follow-ups (no migration): `waitingBy` and the queue's waiting chip, the request page's waiting part; Follows and Followed by on the request page and in the queue note; requests out of the by-Done fact set and the release page's quiet line; `get_issue`'s waiting and follow lines; the code-and-releases and release planning designs' pointer lines | Maja sees who waits since when and what follows what; answered questions leave the next release | about 700 lines, about 3 h |
-| 2. Solved when the fix ships: the migration, the fix rule, the telling function at Done, at both ships and in the pass; the portal's `fixed` state, glyph, words and `finishedAt`; the mail's "The fix is in today’s update."; the setting with its help line; the team's "Fixed, not out yet" words; the Move panel's line; the request page's hear line; `get_issue`'s state and `transition_issue`'s answer; the guide pages `docs/guide/issues/answer-a-customer.md` and `docs/guide/admin/run-customer-service.md`; the CS design's pointer lines | Lena sees "Fixed, on its way" and gets one mail at the ship | about 1,600 lines, about 5 h |
-| 3. The release knows its customers: the queue's "Fixed, not out yet" group with "Goes out"; "Customers waiting for it" and "Customers it reached"; the Ship dialog's part; Details' Release row; `get_release` and `ship_release`; the guide's release page | Anna sees who waits for 1.1 and who Ship tells | about 1,100 lines, about 4 h |
-| 4. A week to answer: the portal's write window (replies and files), its foot and box words, the mail's last line; the done rows in "Waiting for the team" with their notes; the hear line's three buttons; "Nothing to answer" with its Undo and history row; For you's words; `get_issue`'s after-solved line; the guide | Lena can answer a solved request for a week; Maja replies, reopens or says nothing to answer | about 1,000 lines, about 4 h |
+| 2. Solved when the fix ships: the migration, the fix rule, the telling function at Done, at both ships and in the pass with its 10 minutes; the portal's `fixed` state, glyph, words and `finishedAt`, and writing while held; the mail's "The fix is in today’s update."; the setting with its help line; the team's "Fixed, not out yet" words; the queue's "Fixed, not out yet" group with "Goes out", and a held request whose customer wrote under "Waiting for the team" ("Wrote while its fix is on its way"); the Move panel's line; the request page's hear line; `get_issue`'s state and `transition_issue`'s answer; the guide pages `docs/guide/issues/answer-a-customer.md` and `docs/guide/admin/run-customer-service.md`; the CS design's pointer lines | Lena sees "Fixed, on its way" and gets one mail at the ship; Maja sees every held request in the queue | about 1,900 lines, about 6 h |
+| 3. The release knows its customers: "Customers waiting for it" and "Customers it reached"; the Ship dialog's part; Details' Release row; `get_release` and `ship_release`; the guide's release page | Anna sees who waits for 1.1 and who Ship tells | about 900 lines, about 3 h |
+| 4. A week to answer: the portal's write window after "solved" (replies and files), its foot and box words, the mail's last line; the done rows in "Waiting for the team" with "Wrote after it was solved"; the hear line's three buttons; "Nothing to answer" with its Undo and history row; For you's words; `get_issue`'s after-solved line and `get_issue_history`'s rows; the guide | Lena can answer a solved request for a week; Maja replies, reopens or says nothing to answer | about 900 lines, about 3.5 h |
 
 ## Left to the builder
 
