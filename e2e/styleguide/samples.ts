@@ -42,7 +42,7 @@ export const CATEGORIES = {
     'Ideas: filters',
     'Ideas: view',
   ],
-  'for-you': ['For you: the row'],
+  'for-you': ['For you: the desk', 'For you: the strip'],
   code: ['Code'],
   connect: ['Connect your assistant'],
   help: ['Help'],

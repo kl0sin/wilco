@@ -163,7 +163,7 @@ export const FY_FOLLOW: ForYouItem[] = [
 ];
 
 /** A row of my work: no act told, opened, its time the day it reached its status. */
-const fyWork = (
+export const fyWork = (
   key: string,
   title: string,
   since: string,

@@ -75,7 +75,7 @@ test('every file a part reaches through its imports runs that part’s categorie
 });
 
 test('a web component runs its category and the flows about its screen', () => {
-  const choice = choose(['apps/web/src/app/for-you/for-you-row.ts']);
+  const choice = choose(['apps/web/src/app/for-you/desk-row.ts']);
   assert.deepEqual(choice.look, ['for-you']);
   assert.deepEqual(choice.flows, [
     'flows/following.spec.ts',

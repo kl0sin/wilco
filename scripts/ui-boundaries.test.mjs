@@ -80,7 +80,9 @@ const STYLEGUIDE_SHOWS = [
   'ideas/view-menus.ts',
   'ideas/columns-panel.ts',
   'ideas/testing.ts',
-  'for-you/for-you-row.ts',
+  'for-you/desk-row.ts',
+  'for-you/coming-strip.ts',
+  'for-you/for-you-desk.ts',
   'for-you/testing.ts',
   'code/code-section.ts',
   'code/where-card.ts',
@@ -431,8 +433,8 @@ test('refuses each import the table forbids', () => {
       "import { P } from '../issues/issue-preview';",
       'a feature never imports another feature',
     ],
-    // Only For you's page defers the pane: its row never imports the frame.
-    'for-you/for-you-row.ts': [
+    // Only For you's page defers the pane: its desk row never imports the frame.
+    'for-you/desk-row.ts': [
       "import { P } from '../issues/issue-preview';",
       'a feature never imports another feature',
     ],
