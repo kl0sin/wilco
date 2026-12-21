@@ -9,7 +9,7 @@ also: backlog, rank, ranking, prioritise, reorder, order, grooming, refinement, 
 
 Every project has one order of its issues, set by hand. The backlog, the sprints and the board's columns all show that one order. Priority says how important an issue is; the order says what is worked on next. Changing one never changes the other.
 
-Open **Backlog** in the project's sidebar. The issues that are in no sprint are on the left, the sprints on the right.
+Open **Backlog** in the project's sidebar. The issues that are in no sprint are on the left, the sprints on the right. In a project with sprints off, the backlog is one list of every open issue across the page: see [Create a project](../admin/create-a-project.md#sprints-on-or-off).
 
 ![The Backlog of Dispatch, Grouped by epic: the filters, the Depot handover group with its share done, its rows, and the Sprints pane beside it.](../images/backlog-grouped.png)
 
