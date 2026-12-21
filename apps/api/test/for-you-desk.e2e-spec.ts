@@ -193,6 +193,15 @@ describe('For you, the desk', () => {
       expect(workGroupOf(await forYou(f.app, tom), theirs.key)).toBeNull();
     });
 
+    it('keeps a done customer’s request out of the next release while no code names it, as its Details say (solved-when-shipped design)', async () => {
+      const asked = await mine('Can the depot gate stay open on Sundays?');
+      await request(asked);
+      await close(asked.key);
+      const read = await forYou(f.app, tom);
+      expect(workGroupOf(read, asked.key)).toBe('done');
+      expect(workRowOf(read, asked.key)?.plan).toEqual({ sprint: null, release: null });
+    });
+
     it('puts an issue blocked by a readable open issue under Blocked, even when a pull request waits on its review', async () => {
       const blocked = await mine('Lock routes once they are billed', 'DSP');
       const blocker = await mine('Billing export', 'DSP', jan);
