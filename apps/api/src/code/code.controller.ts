@@ -265,7 +265,7 @@ export class CodeController {
       setup_on_update: false,
       public: false,
       default_permissions: { contents: 'read', pull_requests: 'read', metadata: 'read' },
-      default_events: ['push', 'pull_request'],
+      default_events: ['push', 'pull_request', 'pull_request_review'],
     };
     const nonce = randomBytes(16).toString('base64');
     res.setHeader(

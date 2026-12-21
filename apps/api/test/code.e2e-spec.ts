@@ -24,6 +24,7 @@ import {
   installationEvent,
   installationRepositoriesEvent,
   pullRequestEvent,
+  pullRequestReviewEvent,
   pushEvent,
   type Repo,
   seedConnection,
@@ -159,6 +160,161 @@ describe('code linked to issues', () => {
         sql<{ at: Date | null }>`select last_heard_at as at from code_connection`,
       );
       expect(heard.at).not.toBeNull();
+    });
+
+    describe('a review given', () => {
+      const waiting = async (key: string) =>
+        (await code(key)).pullRequests.map((p) => p.waitingFor.map((w) => w.login));
+      const opened = async (title: string, number: number, reviewers: string[]) => {
+        const item = await issue(title);
+        const pr = {
+          number,
+          title: `${title}. Fixes ${item.key.toLowerCase()}.`,
+          head: `review-${number}`,
+          reviewers,
+          openedAt: '2026-12-02T08:00:00Z',
+          updatedAt: '2026-12-02T08:00:00Z',
+        };
+        await send('pull_request', pullRequestEvent(DISPATCH_WEB, pr)).expect(200);
+        return { item, pr };
+      };
+
+      it("ends the submitter's wait and keeps the others waiting, whatever list the event carries", async () => {
+        const { item, pr } = await opened('Review ends the wait', 801, ['tom-r', 'maja-w']);
+        expect(await waiting(item.key)).toEqual([['tom-r', 'maja-w']]);
+        // GitHub's own shape: the review's pull request already lists the others only.
+        await send(
+          'pull_request_review',
+          pullRequestReviewEvent(
+            DISPATCH_WEB,
+            {
+              ...pr,
+              title: 'Another title',
+              reviewers: ['maja-w'],
+              updatedAt: '2026-12-02T09:00:00Z',
+            },
+            'tom-r',
+          ),
+        ).expect(200);
+        expect(await waiting(item.key)).toEqual([['maja-w']]);
+        // Only the list moved: not the title, the state or the links.
+        const read = (await code(item.key)).pullRequests[0]!;
+        expect([read.title, read.state]).toEqual([pr.title, 'open']);
+
+        // A list that still names the submitter, or none at all: the submitter is removed from what is stored.
+        const again = await opened('Review that still lists its reviewer', 802, [
+          'tom-r',
+          'maja-w',
+        ]);
+        await send(
+          'pull_request_review',
+          pullRequestReviewEvent(
+            DISPATCH_WEB,
+            { ...again.pr, reviewers: ['Tom-R', 'maja-w'], updatedAt: '2026-12-02T09:00:00Z' },
+            'tom-r',
+          ),
+        ).expect(200);
+        expect(await waiting(again.item.key)).toEqual([['maja-w']]);
+        const bare = await opened('Review whose event lists nobody', 803, ['tom-r', 'maja-w']);
+        const noList = pullRequestReviewEvent(
+          DISPATCH_WEB,
+          { ...bare.pr, updatedAt: '2026-12-02T09:00:00Z' },
+          'maja-w',
+        ) as { pull_request: Record<string, unknown> };
+        delete noList.pull_request.requested_reviewers;
+        await send('pull_request_review', noList).expect(200);
+        expect(await waiting(bare.item.key)).toEqual([['tom-r']]);
+      });
+
+      it('moves nothing for an edited or dismissed review, a late one, a closed pull request or one wilco never heard', async () => {
+        const { item, pr } = await opened('Review that changes nothing', 804, ['tom-r']);
+        for (const action of ['edited', 'dismissed'])
+          await send(
+            'pull_request_review',
+            pullRequestReviewEvent(
+              DISPATCH_WEB,
+              { ...pr, reviewers: [], updatedAt: '2026-12-02T09:00:00Z' },
+              'tom-r',
+              action,
+            ),
+          ).expect(200);
+        expect(await waiting(item.key)).toEqual([['tom-r']]);
+
+        // Asked again at 10:00; a review of 09:00 reaching wilco after that does not end the new request.
+        await send(
+          'pull_request',
+          pullRequestEvent(
+            DISPATCH_WEB,
+            { ...pr, reviewers: ['tom-r'], updatedAt: '2026-12-02T10:00:00Z' },
+            'review_requested',
+          ),
+        ).expect(200);
+        await send(
+          'pull_request_review',
+          pullRequestReviewEvent(
+            DISPATCH_WEB,
+            { ...pr, reviewers: [], updatedAt: '2026-12-02T09:00:00Z' },
+            'tom-r',
+          ),
+        ).expect(200);
+        expect(await waiting(item.key)).toEqual([['tom-r']]);
+
+        // Closed: the row is left as it is.
+        const closed = await opened('Review of a closed pull request', 805, ['tom-r']);
+        await send(
+          'pull_request',
+          pullRequestEvent(
+            DISPATCH_WEB,
+            { ...closed.pr, closedAt: '2026-12-02T09:00:00Z', reviewers: ['tom-r'] },
+            'closed',
+          ),
+        ).expect(200);
+        await send(
+          'pull_request_review',
+          pullRequestReviewEvent(
+            DISPATCH_WEB,
+            {
+              ...closed.pr,
+              closedAt: '2026-12-02T09:00:00Z',
+              reviewers: [],
+              updatedAt: '2026-12-02T09:30:00Z',
+            },
+            'tom-r',
+          ),
+        ).expect(200);
+        const stored = await one(
+          sql<{
+            r: string[];
+          }>`select requested_reviewers as r from code_pull_request where number = 805`,
+        );
+        expect(stored.r).toEqual(['tom-r']);
+
+        // A pull request wilco never heard: answered, and nothing is written.
+        const count = async () =>
+          (await one(sql<{ n: number }>`select count(*)::int as n from code_pull_request`)).n;
+        const before = await count();
+        await send(
+          'pull_request_review',
+          pullRequestReviewEvent(
+            DISPATCH_WEB,
+            { number: 899, title: 'Never heard', head: 'never-heard', reviewers: [] },
+            'tom-r',
+          ),
+        ).expect(200);
+        expect(await count()).toBe(before);
+      });
+
+      it('checks the signature as for every other event', async () => {
+        const { pr } = await opened('Review with a wrong signature', 806, ['tom-r']);
+        const [before, audit] = [await deliveries(), (await auditRows()).length];
+        const answer = await send(
+          'pull_request_review',
+          pullRequestReviewEvent(DISPATCH_WEB, { ...pr, reviewers: [] }, 'tom-r'),
+          { secret: 'another-secret-another-secret' },
+        );
+        expect(answer.status).toBe(401);
+        expect([await deliveries(), (await auditRows()).length]).toEqual([before, audit]);
+      });
     });
 
     // Sends the headers and `sent` bytes of a body of `length`, and keeps the request open: its answer, if one comes before `client.destroy()`.
@@ -1235,7 +1391,7 @@ describe('code linked to issues', () => {
         redirect_url: 'http://localhost:3000/api/v1/code/github/manifest-return',
         setup_url: 'http://localhost:3000/api/v1/code/github/setup',
         public: false,
-        default_events: ['push', 'pull_request'],
+        default_events: ['push', 'pull_request', 'pull_request_review'],
       });
       const own = await as(f.anna).get('/code/github/connect?account=').expect(200);
       expect(own.text).toContain(`action="${stubUrl}/settings/apps/new?state=`);
