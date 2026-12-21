@@ -1,5 +1,5 @@
 import type { IssueRequest, RequestMark, StatusCategory } from '@wilco/contracts';
-import { type Kysely, sql } from 'kysely';
+import { type Kysely, type RawBuilder, sql } from 'kysely';
 import type { Access } from '../access/access.js';
 import { visibleProjectIds } from '../access/visible-projects.js';
 import type { DB } from '../db/db.types.js';
@@ -16,6 +16,20 @@ export const requestLive = sql<boolean>`(req.issue_id is not null and exists (
   join customer_company cc2 on cc2.id = req.company_id and cc2.archived_at is null
   join customer_company_project ca on ca.company_id = req.company_id and ca.project_id = ps.project_id
   where ps.project_id = issue.project_id and ps.enabled))`;
+
+// Whose message a request waits on, over a `service_request` aliased `request`: the author of its oldest customer message since `waiting_since` (public, not deleted; its time is its `commented` event's), else its requester while the wait is the request itself; null while it does not wait, or when neither is left (the message deleted). A customer who left the company keeps their name.
+export function waitingByName(request: string): RawBuilder<string | null> {
+  const r = (column: string) => sql.ref(`${request}.${column}`);
+  return sql<string | null>`(case when ${r('waiting_since')} is null then null else coalesce(
+    (select u.name from issue_comment c
+      join "user" u on u.id = c.author_id and u.kind = 'customer'
+      join issue_event e on e.comment_id = c.id and e.kind = 'commented'
+      where c.issue_id = ${r('issue_id')} and c.visibility = 'public' and c.deleted_at is null
+        and e.occurred_at >= ${r('waiting_since')}
+      order by e.occurred_at, c.id limit 1),
+    (select u.name from issue i join "user" u on u.id = i.requester_id
+      where i.id = ${r('issue_id')} and ${r('waiting_since')} <= ${r('created_at')})) end)`;
+}
 
 // The columns a list row carries for its mark.
 export type MarkColumns = {
@@ -92,6 +106,7 @@ export async function issueRequest(
     .select([
       'req.number',
       'kind.label as kind',
+      waitingByName('req').as('waiting_by'),
       'req.created_at',
       'req.waiting_since',
       'req.first_reply_due_at',
@@ -111,6 +126,11 @@ export async function issueRequest(
       'requester.image as requester_image',
       'earlier_req.number as follows_number',
       sql<string | null>`earlier_project.key || '-' || earlier.number`.as('follows_key'),
+      'earlier.title as follows_title',
+      // Solved: done without a won't-do resolution (`resolved_at` is set only in done).
+      sql<Date | null>`case when earlier.resolution is null then earlier.resolved_at end`.as(
+        'follows_solved_at',
+      ),
       // The earlier request's key only when the reader may see its project, as a link's other end.
       (eb) => eb('earlier.project_id', 'in', visibleProjectIds(db, access)).as('follows_visible'),
       requestLive.as('live'),
@@ -127,7 +147,7 @@ export async function issueRequest(
       .then((found) =>
         found.rows.map((person) => ({ ...person, image: httpsImage(person.image) })),
       );
-  const [emailed, seenBy] = await Promise.all([
+  const [emailed, seenBy, followedBy] = await Promise.all([
     people(
       emailedAbout({
         company_id: row.company_id,
@@ -143,6 +163,21 @@ export async function issueRequest(
           SEEN_BY_CAP,
         )
       : Promise.resolve([]),
+    // The requests that follow it, by number, deleted ones left out; each by its key and title only for a reader of that project.
+    db
+      .selectFrom('service_request as later_req')
+      .innerJoin('issue as later', 'later.id', 'later_req.issue_id')
+      .innerJoin('project as later_project', 'later_project.id', 'later.project_id')
+      .select([
+        'later_req.number',
+        sql<string>`later_project.key || '-' || later.number`.as('key'),
+        'later.title',
+        (eb) => eb('later.project_id', 'in', visibleProjectIds(db, access)).as('visible'),
+      ])
+      .where('later_req.follows_issue_id', '=', issueId)
+      .where('later.deleted_at', 'is', null)
+      .orderBy('later_req.number')
+      .execute(),
   ]);
   const clock = row.clock as Clock;
   const times = {
@@ -184,9 +219,22 @@ export async function issueRequest(
       follows:
         row.follows_number === null
           ? null
-          : { number: row.follows_number, key: row.follows_visible ? row.follows_key : null },
+          : row.follows_visible
+            ? {
+                number: row.follows_number,
+                key: row.follows_key,
+                title: row.follows_title,
+                solvedAt: row.follows_solved_at?.toISOString() ?? null,
+              }
+            : { number: row.follows_number, key: null, title: null, solvedAt: null },
+      followedBy: followedBy.map((later) =>
+        later.visible
+          ? { number: later.number, key: later.key, title: later.title }
+          : { number: later.number, key: null, title: null },
+      ),
       clock: shown,
       waitingSince: row.waiting_since?.toISOString() ?? null,
+      waitingBy: row.waiting_by,
       firstReplyDueAt: row.first_reply_due_at?.toISOString() ?? null,
       firstRepliedAt: row.first_replied_at?.toISOString() ?? null,
       firstReplyMinutes: row.first_reply_minutes,

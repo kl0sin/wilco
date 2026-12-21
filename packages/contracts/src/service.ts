@@ -114,6 +114,21 @@ export const queueRowSchema = z.object({
   assignee: z.nullable(personRefSchema),
   clock: z.nullable(requestClockSchema),
   lastActivityAt: z.iso.datetime(),
+  // Since when and on whose message it waits (null while it does not), and whether the team replied once.
+  waitingSince: z.nullable(z.iso.datetime()),
+  waitingBy: z.nullable(z.string()),
+  replied: z.boolean(),
+  // The one quiet line under the title: the request it follows (its key only for a reader of that project, `solvedAt` while that one is solved).
+  note: z.nullable(
+    z.discriminatedUnion('kind', [
+      z.object({
+        kind: z.literal('follows'),
+        number: z.int(),
+        key: z.nullable(z.string()),
+        solvedAt: z.nullable(z.iso.datetime()),
+      }),
+    ]),
+  ),
 });
 export type QueueRow = z.infer<typeof queueRowSchema>;
 export const queueSchema = z.object({

@@ -127,6 +127,101 @@ describe('the Customer requests queue', () => {
     expect(read.waiting[2]?.clock).toMatchObject({ kind: 'waiting' });
   });
 
+  it('says since when and whose message a request waits once the first reply is in, and notes the request it follows', async () => {
+    const first = await raise('Route export leaves out the last stop');
+    const rowOf = async (key: string, who = d.anna) => {
+      const read = await queue('', who);
+      const row = [...read.waiting, ...read.replied].find((one) => one.key === key);
+      if (!row) throw new Error(`${key} is not in the queue.`);
+      return row;
+    };
+    // Before the first reply it waits on the request itself.
+    expect(await rowOf(first.key)).toMatchObject({ replied: false, waitingBy: 'Lena P.' });
+    await reply(first.key);
+    expect(await rowOf(first.key)).toMatchObject({
+      replied: true,
+      waitingSince: null,
+      waitingBy: null,
+      note: null,
+    });
+    const { number } = await one(
+      sql<{
+        number: number;
+      }>`select number from service_request where issue_id = ${first.id}::uuid`,
+    );
+    await d.portal(d.marek).post(`/requests/${number}/replies`, { text: 'Van 7 too.' }).expect(201);
+    const { waiting_since } = await one(
+      sql<{
+        waiting_since: Date;
+      }>`select waiting_since from service_request where issue_id = ${first.id}::uuid`,
+    );
+    expect(await rowOf(first.key)).toMatchObject({
+      replied: true,
+      waitingSince: waiting_since.toISOString(),
+      waitingBy: 'Marek D.',
+    });
+
+    // A follow-up notes the earlier request by its key, solved once that one is.
+    const kinds = (await d.service('DSP')).kinds;
+    const follow = async (project: string, kind: string, title: string, follows: number) => {
+      const sent = await d
+        .portal(d.lena)
+        .post('/requests', { project, kind, title, message: `${title}.`, follows })
+        .expect(201);
+      return (
+        await one(
+          sql<{
+            key: string;
+          }>`select p.key || '-' || i.number as key from service_request r join issue i on i.id = r.issue_id join project p on p.id = i.project_id
+            where r.company_id = ${d.northwind}::uuid and r.number = ${(sent.body as { number: number }).number}`,
+        )
+      ).key;
+    };
+    const again = await follow(d.dsp.id, kinds[0]!.id, 'The last stop is missing again', number);
+    expect((await rowOf(again)).note).toEqual({
+      kind: 'follows',
+      number,
+      key: first.key,
+      solvedAt: null,
+    });
+    const done = d.dsp.statuses.find((status) => status.name === 'Done')!;
+    const { version } = issueSchema.parse(
+      (await client(d.app, d.anna).get(`/issues/${first.key}`)).body,
+    );
+    await client(d.app, d.anna)
+      .post(`/issues/${first.key}/transition`, { version, toStatusId: done.id })
+      .expect(200);
+    const { resolved_at } = await one(
+      sql<{ resolved_at: Date }>`select resolved_at from issue where id = ${first.id}::uuid`,
+    );
+    expect((await rowOf(again)).note).toEqual({
+      kind: 'follows',
+      number,
+      key: first.key,
+      solvedAt: resolved_at.toISOString(),
+    });
+
+    // Jan reads Dispatch, not Depot floor: a follow-up of a Depot floor request names it by number alone.
+    const earlier = await d
+      .portal(d.lena)
+      .post('/requests', {
+        project: d.dpf.id,
+        kind: (await d.service('DPF')).kinds[0]!.id,
+        title: 'Bay 7 scale',
+        message: 'Zero.',
+      })
+      .expect(201);
+    const earlierNumber = (earlier.body as { number: number }).number;
+    const across = await follow(d.dsp.id, kinds[0]!.id, 'Bay 7 scale again', earlierNumber);
+    expect((await rowOf(across, d.jan)).note).toEqual({
+      kind: 'follows',
+      number: earlierNumber,
+      key: null,
+      solvedAt: null,
+    });
+    expect((await rowOf(across)).note).toMatchObject({ key: 'DPF-1' });
+  });
+
   it('is not there while Customer Service is off', async () => {
     await client(d.app, d.anna)
       .post('/projects/DSP/service/off', { version: (await d.service('DSP')).version })

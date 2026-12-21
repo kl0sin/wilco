@@ -2,13 +2,14 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Queue, QueueQuery, QueueRow } from '@wilco/contracts';
 import { type Kysely, sql } from 'kysely';
 import type { Access } from '../access/access.js';
-import { projectNotFound, readableProject } from '../access/visible-projects.js';
+import { projectNotFound, readableProject, visibleProjectIds } from '../access/visible-projects.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { httpsImage } from '../people/https-image.js';
 import { paceOf } from './pace.js';
 import { projectClock } from './project-service.service.js';
 import { requestClock } from './request-clock.js';
+import { waitingByName } from './request-reads.js';
 import type { Clock } from './working-time.js';
 
 type Row = {
@@ -31,6 +32,11 @@ type Row = {
   solve_minutes: number | null;
   clock: unknown;
   last_at: Date;
+  replied: boolean;
+  waiting_by: string | null;
+  follows_number: number | null;
+  follows_key: string | null;
+  follows_solved_at: Date | null;
 };
 
 // The Customer requests queue (Customer Service design, "The Customer requests queue"): read by whoever reads the project, not there while Customer Service is off.
@@ -60,13 +66,21 @@ export class QueueService {
         a.id as assignee_id, a.name as assignee_name, a.image as assignee_image,
         r.created_at, r.waiting_since, r.first_reply_due_at, r.first_reply_minutes, r.solve_due_at, r.solve_minutes, r.clock,
         coalesce((select max(e.occurred_at) from issue_event e
-          where e.issue_id = i.id and e.field_key is distinct from 'rank' and e.kind <> 'request_late'), r.created_at) as last_at
+          where e.issue_id = i.id and e.field_key is distinct from 'rank' and e.kind <> 'request_late'), r.created_at) as last_at,
+        r.first_replied_at is not null as replied, ${waitingByName('r')} as waiting_by,
+        fr.number as follows_number,
+        -- The earlier request by its key only for a reader of its project; solved while done without a won't-do resolution.
+        case when f.project_id in ${visibleProjectIds(this.db, access)} then fp.key || '-' || f.number end as follows_key,
+        case when f.project_id in ${visibleProjectIds(this.db, access)} and f.resolution is null then f.resolved_at end as follows_solved_at
       from service_request r
       join issue i on i.id = r.issue_id and i.deleted_at is null and i.resolved_at is null
       join customer_company c on c.id = r.company_id and c.archived_at is null
       join customer_company_project ca on ca.company_id = r.company_id and ca.project_id = i.project_id
       left join "user" rq on rq.id = i.requester_id
       left join "user" a on a.id = i.assignee_id
+      left join service_request fr on fr.issue_id = r.follows_issue_id
+      left join issue f on f.id = r.follows_issue_id and f.deleted_at is null
+      left join project fp on fp.id = f.project_id
       where i.project_id = ${project.id}::uuid
         ${query.company === undefined ? sql`` : sql`and r.company_id = ${query.company}::uuid`}
       order by
@@ -104,6 +118,18 @@ export class QueueService {
         clock: row.clock as Clock,
       }),
       lastActivityAt: row.last_at.toISOString(),
+      waitingSince: row.waiting_since?.toISOString() ?? null,
+      waitingBy: row.waiting_by,
+      replied: row.replied,
+      note:
+        row.follows_number === null
+          ? null
+          : {
+              kind: 'follows',
+              number: row.follows_number,
+              key: row.follows_key,
+              solvedAt: row.follows_solved_at?.toISOString() ?? null,
+            },
     });
     return {
       waiting: rows.filter((row) => row.waiting_since !== null).map(toRow),

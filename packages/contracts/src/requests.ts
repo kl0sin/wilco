@@ -45,9 +45,22 @@ export const issueRequestSchema = z.object({
   // Who reads it in the portal while it is live: the company's active people, at most four by name (more: "and the rest of" the company); empty once it is not live.
   seenBy: z.array(personRefSchema).check(z.maxLength(4)),
   sentAt: at,
-  follows: z.nullable(z.object({ number: z.int(), key: z.nullable(z.string()) })),
+  // The request it follows, and those that follow it (by number), each by its key and title only for a reader of that project; `solvedAt` while the earlier one is solved.
+  follows: z.nullable(
+    z.object({
+      number: z.int(),
+      key: z.nullable(z.string()),
+      title: z.nullable(z.string()),
+      solvedAt: z.nullable(at),
+    }),
+  ),
+  followedBy: z.array(
+    z.object({ number: z.int(), key: z.nullable(z.string()), title: z.nullable(z.string()) }),
+  ),
   clock: z.nullable(requestClockSchema),
   waitingSince: z.nullable(at),
+  // Whose message the request waits on since `waitingSince`: the author of the oldest unanswered customer message, the requester when it is the request itself; null when neither can be read.
+  waitingBy: z.nullable(z.string()),
   firstReplyDueAt: z.nullable(at),
   firstRepliedAt: z.nullable(at),
   firstReplyMinutes: z.nullable(z.int()),

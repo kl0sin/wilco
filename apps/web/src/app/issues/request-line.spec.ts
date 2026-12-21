@@ -15,6 +15,7 @@ const REQUEST: IssueRequest = {
   seenBy: [{ id: id(1), name: 'Lena P.', image: null }],
   sentAt: '2026-12-17T09:20:00.000Z',
   follows: null,
+  followedBy: [],
   clock: {
     kind: 'due',
     target: 'reply',
@@ -22,6 +23,7 @@ const REQUEST: IssueRequest = {
     soonAt: '2026-12-17T09:40:00.000Z',
   },
   waitingSince: '2026-12-17T09:20:00.000Z',
+  waitingBy: 'Lena P.',
   firstReplyDueAt: '2026-12-17T10:40:00.000Z',
   firstRepliedAt: null,
   firstReplyMinutes: null,

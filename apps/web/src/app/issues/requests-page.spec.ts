@@ -17,6 +17,10 @@ const row = (key: string, title: string, more: Partial<QueueRow> = {}): QueueRow
   assignee: null,
   clock: { kind: 'waiting', since: '2026-12-16T15:00:00.000Z' },
   lastActivityAt: '2026-12-16T15:00:00.000Z',
+  waitingSince: '2026-12-16T15:00:00.000Z',
+  waitingBy: 'Lena P.',
+  replied: false,
+  note: null,
   ...more,
 });
 const QUEUE: Queue = {
