@@ -507,7 +507,7 @@ describe('A request’s page', () => {
     ['closed', '2026-12-15T09:00:00.000Z', 'Closed yesterday.'],
     ['solved', '2026-12-14T09:00:00.000Z', 'Solved on Mon 14 Dec.'],
   ] as const)(
-    'a %s request (%s) has no box, but Raise a new request that follows it',
+    'after the week, a %s request (%s) has no box, but Raise a new request that follows it',
     async (state, finishedAt, said) => {
       const { host, text, button } = await open('/support/requests/14', {
         routes: {
@@ -595,6 +595,88 @@ describe('A request’s page', () => {
       }),
     );
     expect(text(host.querySelector('.foot .said'))).toBe('Closed today.');
+  });
+  // A week to answer (solved-when-shipped design, "The portal (Lena P.)"): the box stays while writeUntil is set, with the week's words.
+  const week = (fields: Partial<PortalRequest>) => ({
+    routes: {
+      'GET /portal/requests/14': {
+        status: 200,
+        body: {
+          ...REQUEST_14,
+          state: 'solved',
+          finishedAt: '2026-12-14T15:00:00.000Z',
+          writeUntil: '2026-12-21T15:00:00.000Z',
+          ...fields,
+        },
+      },
+    },
+  });
+  it('a solved request keeps its box for the week, says the update and the last day', async () => {
+    const { host, text } = await open('/support/requests/14', week({ withUpdate: true }));
+    expect(text(host.querySelector('app-state-words'))).toBe('Solved');
+    expect(text(host.querySelector('.week'))).toBe(
+      'Solved on Mon 14 Dec. The fix came with that day’s update.',
+    );
+    expect(host.querySelector('textarea')).not.toBeNull();
+    expect(text(host.querySelector('app-reply-box'))).toContain(
+      'Still something wrong? Tell us here until Mon 21 Dec. The team gets it back.',
+    );
+    expect(text()).not.toContain('Raise a new request');
+  });
+  it.each([
+    [false, 'Solved today.'],
+    [true, 'Solved today. The fix came with today’s update.'],
+  ])('told today (by a ship: %s) says %s', async (withUpdate, said) => {
+    const { host, text } = await open(
+      '/support/requests/14',
+      week({ finishedAt: '2026-12-16T09:00:00.000Z', withUpdate }),
+    );
+    expect(text(host.querySelector('.week'))).toBe(said);
+  });
+  it('a closed one asks for questions until its last day', async () => {
+    const { host, text } = await open(
+      '/support/requests/14',
+      week({
+        state: 'closed',
+        closed: true,
+        finishedAt: '2026-12-15T09:00:00.000Z',
+        writeUntil: '2026-12-22T09:00:00.000Z',
+      }),
+    );
+    expect(text(host.querySelector('.week'))).toBe('Closed yesterday.');
+    expect(text(host.querySelector('app-reply-box'))).toContain(
+      'Questions about it? Tell us here until Tue 22 Dec.',
+    );
+    expect(text()).not.toContain('The team gets it back');
+  });
+  it('after writing, the pill is With the team and the box says the team has the message', async () => {
+    const { host, text } = await open(
+      '/support/requests/14',
+      week({ state: 'with_team', withUpdate: true }),
+    );
+    expect(text(host.querySelector('app-state-words'))).toBe('With the team');
+    expect(host.querySelector('.week')).toBeNull();
+    expect(text(host.querySelector('app-reply-box'))).toContain(
+      'The team has your message. You can write here until Mon 21 Dec.',
+    );
+  });
+  it('the preview shows the same words without the box', async () => {
+    sessionStorage.setItem(
+      'wilco.portal-preview',
+      JSON.stringify({ company: '019aa0c0-0000-7000-8000-00000000c001', person: null }),
+    );
+    const { host, text } = await open('/support/requests/14', {
+      me: PREVIEW_ME,
+      ...week({ withUpdate: true }),
+    });
+    expect(host.querySelector('textarea')).toBeNull();
+    expect(text(host.querySelector('.week'))).toBe(
+      'Solved on Mon 14 Dec. The fix came with that day’s update.',
+    );
+    expect(text(host.querySelector('.foot'))).toBe(
+      'Still something wrong? Tell us here until Mon 21 Dec. The team gets it back.',
+    );
+    expect(text()).not.toContain('Raise a new request');
   });
   it('in a preview: no box and no Raise a new request', async () => {
     sessionStorage.setItem(

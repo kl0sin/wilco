@@ -27,6 +27,7 @@ import { ProjectTile } from '../ui/atoms/project-tile';
 import { PROSE_STYLES } from '../ui/atoms/prose-styles';
 import { calendarDays, lastChange } from '../ui/format/last-change';
 import { NOW } from '../ui/format/now';
+import { dayWords, VIEWER_ZONE } from '../ui/format/request-time';
 import { PageState } from '../ui/molecules/page-state';
 import {
   MessageEntry,
@@ -135,11 +136,13 @@ import { StateWords, stopped } from './state-words';
                   </svg>
                   <span>{{ fixed }}</span>
                 </p>
+              } @else if (weekWords(); as week) {
+                <p class="on-way week">{{ week }}</p>
               }
               @if (store.mayWrite()) {
                 <app-reply-box
                   class="foot"
-                  [class.under]="fixedWords() !== null"
+                  [class.under]="fixedWords() !== null || weekWords() !== null"
                   [say]="say()"
                   [busy]="sending()"
                   [refusal]="refusal()"
@@ -147,6 +150,9 @@ import { StateWords, stopped } from './state-words';
                   [maxBytes]="store.maxBytes()"
                   (sent)="reply($event)"
                 />
+              } @else if (until() !== null) {
+                <!-- View as customer: the week's words, without the box (design "The portal (Lena P.)"). -->
+                <p class="foot more" [class.under]="weekWords() !== null">{{ say() }}</p>
               }
             }
           </section>
@@ -308,6 +314,9 @@ import { StateWords, stopped } from './state-words';
     .on-way:last-child {
       padding-block-end: var(--space-28);
     }
+    .foot.more {
+      margin: 0;
+    }
     .on-way svg {
       flex: none;
       block-size: 1lh;
@@ -429,8 +438,17 @@ export class PortalRequestPage implements ViewerFiles {
   );
   readonly path = (id: string) => this.client.fileUrl(id);
   readonly download = (id: string) => this.client.fileUrl(id, 'download');
-  /** Finished for its customer: told it is solved or closed (the stamp, not the state word, which says With the team while a message after Done waits). */
-  protected readonly done = computed(() => !!this.request()?.finishedAt);
+  /** Finished for its customer and its week to answer over: told it is solved or closed (the stamp, not the state word, which says With the team while a message after Done waits) more than a week ago. */
+  protected readonly done = computed(
+    () => !!this.request()?.finishedAt && this.request()?.writeUntil === null,
+  );
+  /** The last day the customer can still write on a finished request, "Thu 31 Dec"; null outside the week (solved-when-shipped design, decision 3). */
+  protected readonly until = computed(() => {
+    const request = this.request();
+    return request?.finishedAt && request.writeUntil
+      ? dayWords(request.writeUntil, VIEWER_ZONE, this.locale)
+      : null;
+  });
   protected readonly product = computed(
     () => this.store.projects().find((each) => each.id === this.request()?.project.id) ?? null,
   );
@@ -493,11 +511,36 @@ export class PortalRequestPage implements ViewerFiles {
           : $localize`The team fixed it on ${lastChange(at, now, this.locale)}:day:.`;
     return `${fixed} ${$localize`It reaches you with the next update. We email you then.`}`;
   });
-  /** Where the request stands, over the box: who of the team replied, or that the team has the last message, "your" only when the reader wrote it (customer review M5). */
+  /** Within the week, over the box: "Solved on Mon 14 Dec. The fix came with that day’s update." ("… today’s update" when told today), the update only when a ship told it; none once the customer wrote again, as the prototype's step 4 draws it. */
+  protected readonly weekWords = computed(() => {
+    const request = this.request();
+    if (this.until() === null || !request?.finishedAt || request.state === 'with_team') return null;
+    if (!request.withUpdate) return this.finishedWords();
+    const days = calendarDays(new Date(request.finishedAt), this.now());
+    const update =
+      days <= 0
+        ? $localize`The fix came with today’s update.`
+        : days === 1
+          ? $localize`The fix came with yesterday’s update.`
+          : $localize`The fix came with that day’s update.`;
+    return `${this.finishedWords()} ${update}`;
+  });
+  /** Where the request stands, over the box: who of the team replied, or that the team has the last message, "your" only when the reader wrote it (customer review M5); within the week after it was finished, until when the customer can write. */
   protected readonly say = computed(() => {
     const messages = this.request()?.messages ?? [];
     const lastTeam = [...messages].reverse().find((message) => message.by.team);
     const state = this.request()?.state;
+    const until = this.until();
+    if (until !== null) {
+      const last = messages.at(-1);
+      if (state === 'with_team')
+        return !last || last.by.you || last.by.team
+          ? $localize`The team has your message. You can write here until ${until}:day:.`
+          : $localize`The team has ${last.by.name}:name:’s message. You can write here until ${until}:day:.`;
+      return this.request()?.closed
+        ? $localize`Questions about it? Tell us here until ${until}:day:.`
+        : $localize`Still something wrong? Tell us here until ${until}:day:. The team gets it back.`;
+    }
     if ((state === 'team_replied' || state === 'fixed') && lastTeam)
       return $localize`${lastTeam.by.name}:name: replied. Write here if you need anything else.`;
     const last = messages.at(-1);

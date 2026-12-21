@@ -1,4 +1,6 @@
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import {
@@ -18,6 +20,39 @@ const SHEET = new URL('../fixtures/attachments/handover-sheet-riverside.pdf', im
 const run = stampNow().toString(36);
 const tail = run.slice(-6).toUpperCase();
 const KEY = `P${tail}`;
+const root = fileURLToPath(new URL('../..', import.meta.url));
+
+/** Moves a request's Done and its tell 8 days back, through the owner role, so its week to answer is over: the one thing the API never writes. Its messages keep their times (history rows cannot change), so the wait from before Done, which the Done answered, is cleared with it: otherwise the last message would read as written after Done. */
+function weekOver(key: string): void {
+  const issue = `(select i.id from issue i join project p on p.id = i.project_id where p.key || '-' || i.number = '${key}')`;
+  execFileSync(
+    'docker',
+    [
+      'compose',
+      // The shared db container's project, and the run's own database (scripts/e2e.sh names both).
+      '-p',
+      'wilco',
+      'exec',
+      '-T',
+      'db',
+      'psql',
+      '-q',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-U',
+      'wilco_migrator',
+      '-d',
+      process.env['WILCO_E2E_DB'] ??
+        (process.env['WILCO_E2E_SLOT']
+          ? `wilco_e2e_${process.env['WILCO_E2E_SLOT']}`
+          : 'wilco_e2e'),
+      '-c',
+      `update issue set resolved_at = resolved_at - interval '8 days' where id = ${issue};
+       update service_request set told_at = told_at - interval '8 days', waiting_since = null where issue_id = ${issue};`,
+    ],
+    { cwd: root, stdio: 'pipe' },
+  );
+}
 const PUBLIC = `Route planner ${tail}`;
 const COMPANY = `Northwind Logistics ${tail}`;
 const LENA = { name: `Lena P. ${run}`, email: `lena.${run}@northwind.example` };
@@ -219,10 +254,21 @@ test('a customer sees the company’s products and requests, and the team views 
     await expect(lena.locator('app-message-entry').getByText('Thanks, that is it.')).toBeVisible();
     await expect(box).toHaveText('');
 
-    // Anna finishes it: no box, and a way to follow it up.
+    // Anna finishes it: for a week the box stays, saying until when (solved-when-shipped design, decision 3).
     await finishIssue(page, `${KEY}-1`);
     await lena.reload();
     await expect(lena.getByText('Solved today.')).toBeVisible();
+    await expect(lena.getByLabel('Add a message')).toBeVisible();
+    await expect(
+      lena.getByText(
+        /^Still something wrong\? Tell us here until \w{3} \d{1,2} \w{3}\. The team gets it back\.$/,
+      ),
+    ).toBeVisible();
+    await expect(lena.getByRole('link', { name: 'Raise a new request' })).toHaveCount(0);
+    // After the week: no box, and a way to follow it up.
+    weekOver(`${KEY}-1`);
+    await lena.reload();
+    await expect(lena.getByText(/^Solved on /)).toBeVisible();
     await expect(lena.getByLabel('Add a message')).toHaveCount(0);
     await lena.getByRole('link', { name: 'Raise a new request' }).click();
     await expect(
@@ -294,7 +340,7 @@ test('a customer sees the company’s products and requests, and the team views 
   await view.getByRole('link', { name: /Route export leaves out the last stop/ }).click();
   await expect(view).toHaveURL(/\/support\/requests\/1$/);
   await view.reload();
-  await expect(view.getByText('Solved today.')).toBeVisible();
+  await expect(view.getByText(/^Solved on /)).toBeVisible();
   // Her picture, as the company sees it.
   await pictureOpens(view, 'pad-after-fix.png');
   await expect(view.getByRole('link', { name: 'Raise a new request' })).toHaveCount(0);
