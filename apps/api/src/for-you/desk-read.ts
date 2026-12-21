@@ -201,6 +201,14 @@ export async function readDesk(
       select i.id from issue i
       where i.assignee_id = ${me} and i.resolved_at > now() - interval '7 days' and i.deleted_at is null
         and i.project_id in (select id from vis)
+    ),
+    -- Each issue by its key, then the projects hashed once against all of them (as the read's mine_rows).
+    rows as materialized (
+      select i.id, i.number, i.title, i.priority, i.resolved_at, i.resolution, i.project_id, i.type_id,
+        i.status_id, i.sprint_id, i.assignee_id, i.created_at
+      from ids cross join lateral (
+        select * from issue i where i.id = ids.id and i.deleted_at is null limit 1
+      ) i
     )
     select issue.id, issue.number, issue.title, issue.priority, issue.resolved_at,
       p.id as project_id, p.key as project_key, p.name as project_name, p.visibility, p.kind as project_kind,
@@ -244,11 +252,9 @@ export async function readDesk(
           and cp.repository_id in (select u.repository_id from used u where u.project_id = issue.project_id)
       ) as has_pull_request,
       ${today}::text as today
-    from ids
-    cross join lateral (
-      select * from issue i where i.id = ids.id and i.deleted_at is null limit 1
-    ) issue
-    join project p on p.id = issue.project_id and p.id in (select id from vis)
+    from rows issue
+    join vis on vis.id = issue.project_id
+    join project p on p.id = issue.project_id
     join issue_type t on t.id = issue.type_id
     join status st on st.id = issue.status_id
     -- Its open sprint, none in a project with sprints off (sprints switch design).
@@ -275,19 +281,19 @@ export async function readDesk(
       from code_release_issue ri join code_release r on r.id = ri.release_id
       where ri.issue_id = issue.id limit 1
     ) rel on true
-    -- The newest live blocks link from a live, open, readable issue (the rule of visibleLinkEvent).
+    -- The newest live blocks link from a live, open, readable issue (the rule of visibleLinkEvent). Here and in the delivering work the readable set is one array, built once, not a semi-join per row.
     left join lateral (
       select bp.key || '-' || b.number as key, bs.name as status, b.assignee_id,
         bu.name as assignee_name, bu.image as assignee_image, bp.id as project_id, bp.visibility,
         exists (
           select from issue_link bl2
           join issue b2 on b2.id = bl2.from_issue_id and b2.deleted_at is null and b2.resolved_at is null
-            and b2.project_id in (select id from vis)
+            and b2.project_id = any(array(select id from vis))
           where bl2.to_issue_id = issue.id and bl2.kind = 'blocks' and bl2.removed_at is null and bl2.id <> bl.id
         ) as more
       from issue_link bl
       join issue b on b.id = bl.from_issue_id and b.deleted_at is null and b.resolved_at is null
-      join project bp on bp.id = b.project_id and bp.id in (select id from vis)
+      join project bp on bp.id = b.project_id and bp.id = any(array(select id from vis))
       join status bs on bs.id = b.status_id
       left join "user" bu on bu.id = b.assignee_id
       where ${mineOpen} and bl.to_issue_id = issue.id and bl.kind = 'blocks' and bl.removed_at is null
@@ -310,12 +316,12 @@ export async function readDesk(
         exists (
           select from issue_link l
           join issue w2 on w2.id = l.from_issue_id and w2.deleted_at is null and w2.resolved_at is null
-            and w2.project_id in (select id from vis)
+            and w2.project_id = any(array(select id from vis))
           where l.to_issue_id = issue.id and ${countingLink} and w2.id <> w.id
         ) as more
       from issue_link l
       join issue w on w.id = l.from_issue_id and w.deleted_at is null and w.resolved_at is null
-      join project wp on wp.id = w.project_id and wp.id in (select id from vis)
+      join project wp on wp.id = w.project_id and wp.id = any(array(select id from vis))
       join issue_type wt on wt.id = w.type_id
       left join "user" wu on wu.id = w.assignee_id
       where ${mineOpen} and p.kind = 'ideas' and l.to_issue_id = issue.id and ${countingLink}
