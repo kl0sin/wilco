@@ -312,6 +312,32 @@ describe('requests told when their fix ships', () => {
     await setting('DPF', 'ships');
   });
 
+  it('tells nobody when the link is put back or the blocker restored within the 10 minutes', async () => {
+    const relinked = await held('Dock door sensor stuck');
+    const restored = await held('Route sheet prints twice');
+    await watch.holds();
+    await as(d.anna).delete(`/issues/${relinked.fix.key}/links/${relinked.linkId}`).expect(204);
+    await as(d.anna).delete(`/issues/${restored.fix.key}`).expect(204);
+    const now = new Date();
+    await watch.holds(now);
+    for (const item of [relinked, restored])
+      expect(await told(item.request.id)).toMatchObject({
+        told_at: null,
+        hold_ended_at: expect.any(Date),
+      });
+
+    // Put back within the 10 minutes: held again, and nobody hears, then or later.
+    await link(relinked.fix, relinked.request);
+    await as(d.anna).post(`/issues/${restored.fix.key}/restore`).expect(200);
+    await watch.holds(minutesFrom(now, 9));
+    await watch.holds(minutesFrom(now, 11));
+    await watch.holds(minutesFrom(now, 30));
+    for (const item of [relinked, restored]) {
+      expect(await mails(item.request.id)).toEqual([]);
+      expect(await told(item.request.id)).toMatchObject({ told_at: null, hold_ended_at: null });
+    }
+  });
+
   it('tells nobody in an archived project until it is unarchived', async () => {
     const { request, fix } = await held('Loading bay signage missing', 'DPF');
     await plan('DPF', null, [fix.key]);
