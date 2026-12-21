@@ -310,7 +310,7 @@ import { StateWords, stopped } from './state-words';
     }
     .on-way svg {
       flex: none;
-      margin-block-start: 5px;
+      block-size: 1lh;
       fill: none;
       stroke: var(--st-done);
       stroke-width: 1.5;
