@@ -18,6 +18,7 @@ import {
   TEST_MIGRATION_URL,
   untilWaiting,
 } from './support/db.js';
+import { seedCustomer, seedRequest } from './support/customers.js';
 import { type Fleet, startFleet } from './support/fleet.js';
 import {
   DISPATCH_WEB,
@@ -1472,5 +1473,138 @@ describe('release planning', () => {
         at: T(19),
       });
     });
+  });
+});
+
+// Solved when the fix ships, delivery 1 (design 2026-12-21, "Releases: a request joins by code or by plan"): a Done customer's request joins the next release by Done only when code names it (a merged pull request, or a commit on the default branch or on an environment); a plan puts it in as any issue; the team's own Done work joins as before.
+describe('a customer’s request in a release by Done', () => {
+  let f: Fleet;
+  const as = (who: Person) => client(f.app, who);
+  const release = async (name: string): Promise<CodeRelease> =>
+    codeReleaseSchema.parse(
+      (await as(f.anna).get(`/projects/DSP/releases/${name}`).expect(200)).body,
+    );
+  const keys = (list: readonly { key: string }[]) => list.map((i) => i.key);
+  const done = (id: string) =>
+    rows(
+      sql`update issue set status_id = (select s.id from status s where s.project_id = issue.project_id and s.name = 'Done'), resolved_at = now() where id = ${id}::uuid`,
+    );
+  const push = (branch: string, key: string, seed: string) =>
+    sendWebhook(
+      f.app,
+      'push',
+      pushEvent(DISPATCH_WEB, branch, [{ sha: sha(seed), message: `${key} ${seed}` }]),
+    ).expect(200);
+
+  beforeAll(async () => {
+    f = await startFleet();
+    await as(f.anna)
+      .post('/projects', {
+        key: 'DSP',
+        name: 'Dispatch',
+        template: 'software',
+        visibility: 'organisation',
+      })
+      .expect(201);
+    const ids = await seedConnection(f.app, f.anna, [DISPATCH_WEB]);
+    const { version } = codeProjectSchema.parse(
+      (await as(f.anna).get('/projects/DSP/code').expect(200)).body,
+    );
+    await as(f.anna)
+      .put('/projects/DSP/code/repositories', {
+        version,
+        repositoryIds: [ids.get(DISPATCH_WEB.id)],
+      })
+      .expect(200);
+  });
+  afterAll(() => f?.app.close());
+
+  it('keeps a Done request out of the next release until a merged pull request or a commit on the default branch names it; a plan puts it in', async () => {
+    const { companyId } = await seedCustomer({
+      company: 'Northwind Logistics',
+      email: 'lena@northwind.example',
+      name: 'Lena P.',
+      projectKeys: ['DSP'],
+    });
+    const { userId } = await one(
+      sql<{
+        userId: string;
+      }>`select id as "userId" from "user" where email = 'lena@northwind.example'`,
+    );
+    let number = 0;
+    const request = async (title: string) => {
+      const made = await seedIssue('DSP', title, f.anna.userId);
+      await seedRequest({
+        issueId: made.id,
+        userId,
+        companyId,
+        number: ++number,
+        title,
+        message: `${title}.`,
+      });
+      await done(made.id);
+      return made;
+    };
+    const question = await request('Can we export the week to Excel?');
+    const branchOnly = await request('Gate 3 scanner offline');
+    const merged = await request('Route export leaves out the last stop');
+    const onMain = await request('Dock door 4 stuck');
+    const planned = await request('Wrong depot on van WX 4420');
+    const team = await seedIssue('DSP', 'Rotate the dock keys', f.anna.userId);
+    await done(team.id);
+
+    // A branch and a commit on it name one; a merged pull request names another; a commit pushed to main names a third.
+    await push(`feature/${branchOnly.key}-scanner`, branchOnly.key, 'scanner');
+    await sendWebhook(
+      f.app,
+      'pull_request',
+      pullRequestEvent(
+        DISPATCH_WEB,
+        {
+          number: 160,
+          title: `${merged.key} Keep the last stop`,
+          head: `feature/${merged.key}-last-stop`,
+          merged: { at: '2026-12-22T10:00:00Z', by: 'jan-s', sha: sha('merge-160') },
+        },
+        'closed',
+      ),
+    ).expect(200);
+    await push('main', onMain.key, 'dock-door');
+    const next = (await release('next')).name;
+    await as(f.piotr)
+      .put('/projects/DSP/release-issues', { release: next, keys: [planned.key] })
+      .expect(200);
+
+    const taken = [team.key, merged.key, onMain.key, planned.key].sort();
+    expect(keys((await release('next')).issues).sort()).toEqual(taken);
+    const draft = codeReleaseDraftSchema.parse(
+      (await as(f.anna).get('/projects/DSP/releases/next/draft').expect(200)).body,
+    ).description;
+    for (const left of [question, branchOnly]) expect(draft).not.toContain(left.key);
+    for (const key of taken) expect(draft).toContain(key);
+    // Details' Release row says the same.
+    const releaseOf = async (key: string) =>
+      codeIssueEnvironmentsSchema.parse(
+        (await as(f.anna).get(`/issues/${key}/environments`).expect(200)).body,
+      ).release;
+    expect(await releaseOf(question.key)).toBeNull();
+    expect(await releaseOf(merged.key)).toMatchObject({ next: true, byFact: true });
+
+    // Ship: the code's request is cut, the planned one keeps its row, the question stays in no release.
+    const shipped = codeReleaseSchema.parse(
+      (
+        await as(f.piotr)
+          .post(`/projects/DSP/releases/${next}/ship`, { unfinished: 'move' })
+          .expect(200)
+      ).body,
+    );
+    expect(keys(shipped.issues).sort()).toEqual(taken);
+    const how = (key: string) => shipped.issues.find((i) => i.key === key)?.how.added;
+    expect(how(merged.key)).toBe('cut');
+    expect(how(onMain.key)).toBe('cut');
+    expect(how(planned.key)).toBe('planned');
+    expect(keys((await release('next')).issues)).toEqual([]);
+    expect(await releaseOf(question.key)).toBeNull();
+    expect(await releaseOf(branchOnly.key)).toBeNull();
   });
 });

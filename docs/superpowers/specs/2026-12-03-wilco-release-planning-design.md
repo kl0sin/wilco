@@ -91,6 +91,8 @@ The fact set takes only issues with no row in any release and no exclusion, and 
 - A deleted issue drops out, and a restored one comes back.
 - The issue write path is untouched, and the migration backfills nothing.
 
+**2026-12-21:** a Done customer's request joins the by-Done fact set only when code names it (a merged pull request, or a commit naming it on the default branch or on an environment); a plan puts it in as any issue, and the work that fixes it joins as before. See `2026-12-21-wilco-cs-solved-when-shipped-design.md`, "Releases: a request joins by code or by plan".
+
 A planned row is different: an issue reopened while planned stays planned. While a release is open, `grow` in `arrivals.ts` adds the fact set to it as `after` rows, as today.
 
 ### The take-out rule

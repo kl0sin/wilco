@@ -1,5 +1,5 @@
 import type { CodeReleaseGroup, CodeReleaseState } from '@wilco/contracts';
-import { type Kysely, sql } from 'kysely';
+import { type Kysely, type RawBuilder, sql } from 'kysely';
 import type { DB } from '../db/db.types.js';
 
 // What a release holds (release planning design, "The data model"): its stored rows, and for the next release the fact set, which joins by itself. The plan wins: an issue with a stored row is never in the fact set, and a person's take-out (an exclusion) keeps an issue out of it.
@@ -104,11 +104,28 @@ function joinsByFact(db: Kysely<DB>, projectId: string | readonly string[]) {
     );
 }
 
-/** By Done (design, "Releases without environments"): the Done issues (`resolved_at` set) that may join by fact, `reached_at` when they reached Done. No bound by the newest Ship: an issue Done again with its earlier time would otherwise be in no release ever. */
+/** Code names the issue `issue` (an alias), in a branch that matters (solved-when-shipped design, settled 2): a merged pull request names it, or a commit naming it is on its repository's default branch, or it reached an environment. A branch alone, or a commit on a branch nobody merged, does not. */
+export function codeNamesIssue(issue: string): RawBuilder<boolean> {
+  const id = sql.ref(`${issue}.id`);
+  return sql<boolean>`(exists (
+    select from code_issue_link l
+    left join code_pull_request pr on pr.id = l.pull_request_id
+    where l.issue_id = ${id} and (pr.merged_at is not null or exists (
+      select from code_branch_commit bc
+      join code_branch b on b.id = bc.branch_id
+      join code_repository repo on repo.id = b.repository_id
+      where bc.commit_id = l.commit_id and b.name = repo.default_branch)))
+    or exists (select from issue_environment ie where ie.issue_id = ${id}))`;
+}
+
+/** By Done (design, "Releases without environments"): the Done issues (`resolved_at` set) that may join by fact, `reached_at` when they reached Done. No bound by the newest Ship: an issue Done again with its earlier time would otherwise be in no release ever. A customer's request joins only when code names it (solved-when-shipped design): an answered question stays out; the work that fixes it joins as any issue. */
 export function doneSet(db: Kysely<DB>, projectId: string | readonly string[]) {
   return joinsByFact(db, projectId)
     .select(['i.id', 'i.resolved_at as reached_at'])
-    .where('i.resolved_at', 'is not', null);
+    .where('i.resolved_at', 'is not', null)
+    .where(
+      sql<boolean>`(not exists (select from service_request sr where sr.issue_id = i.id) or ${codeNamesIssue('i')})`,
+    );
 }
 
 /** By environments: the issues on `cutFrom`, not on `shipsTo`, that may join by fact, `reached_at` when they reached `cutFrom`. */
