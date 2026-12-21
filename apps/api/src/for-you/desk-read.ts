@@ -7,7 +7,7 @@ import { type Env, factSetOf, modeOf } from '../code/release-scope.js';
 import type { DB } from '../db/db.types.js';
 import { countingLink } from '../issues/delivers.js';
 import { openSprint } from '../issues/list-rows.js';
-import { todayOf } from '../issues/sprint-settle.js';
+import { today, todayOf } from '../issues/sprint-settle.js';
 import { httpsImage } from '../people/https-image.js';
 import { type MarkColumns, markOf, requestLive } from '../service/request-reads.js';
 import type { DeskFact } from './desk.js';
@@ -66,6 +66,7 @@ type FactRow = MarkColumns & {
   built_more: boolean | null;
   uses_repository: boolean;
   has_pull_request: boolean;
+  today: string;
 };
 
 const person = (id: string | null, name: string | null, image: string | null): PersonRef | null =>
@@ -241,7 +242,8 @@ export async function readDesk(
         join code_pull_request cp on cp.id = cl.pull_request_id
         where cl.issue_id = issue.id
           and cp.repository_id in (select u.repository_id from used u where u.project_id = issue.project_id)
-      ) as has_pull_request
+      ) as has_pull_request,
+      ${today}::text as today
     from ids
     cross join lateral (
       select * from issue i where i.id = ids.id and i.deleted_at is null limit 1
@@ -332,8 +334,8 @@ export async function readDesk(
   return {
     mine: facts.filter(({ row }) => row.work).map(({ fact }) => fact),
     facts: new Map(facts.map(({ fact }) => [fact.key, fact])),
-    // The organisation's day, for the strip's sprints.
-    today: await todayOf(trx),
+    // The organisation's day, for the strip's sprints: on every row, asked alone only for an empty desk.
+    today: rows[0]?.today ?? (await todayOf(trx)),
     names: await reviewerNames(
       trx,
       facts.map(({ fact }) => fact),
