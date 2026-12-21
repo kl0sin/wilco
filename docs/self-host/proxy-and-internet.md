@@ -64,6 +64,7 @@ wilco also calls GitHub's API (`GITHUB_API_URL`) with the App's own credentials:
 
 - Only github.com is supported (`GITHUB_URL`, `GITHUB_API_URL`). GitLab and Bitbucket are not.
 - One organisation connects one GitHub App.
+- The App subscribes to `push`, `pull_request` and `pull_request_review`, with the permissions it already has. A review given ends "waits for … review" on an issue's Code section at once. An App made before this version does not send reviews: its owner ticks **Pull request review** under **Subscribe to events** in the App's settings on GitHub (the App stays as it is, and needs no new permission). Until then a request to review ends at the pull request's next event, as before; **Organisation › GitHub** does not mind either way.
 - A webhook missed while wilco was unreachable is not fetched again. GitHub keeps deliveries three days for a manual redelivery.
 - Changing `BETTER_AUTH_SECRET` means connecting GitHub again: it seals the App's private key and secrets.
 
