@@ -104,6 +104,21 @@ describe('the sprints switch', () => {
     await as(f.anna).post('/projects/FLT/sprints/1/end').expect(200);
   });
 
+  it('switching off is refused on the last day of a running sprint too', async () => {
+    await as(f.anna)
+      .post('/projects', { key: 'GTE', name: 'Gate checks', template: 'software' })
+      .expect(201);
+    await as(f.anna)
+      .post('/projects/GTE/sprints', { startDate: await day(0) })
+      .expect(201);
+    await rows(
+      sql`update sprint s set start_date = ${await day(-6)}::date, end_date = ${await day(0)}::date from project p where p.id = s.project_id and p.key = 'GTE'`,
+    );
+    const refused = await turn(false, (await read('GTE')).configVersion, f.anna, 'GTE').expect(409);
+    expect(refused.body).toMatchObject({ code: 'sprint_running', message: 'End Sprint 1 first.' });
+    expect((await read('GTE')).sprints).toBe(true);
+  });
+
   it('planned sprints come back as they were', async () => {
     await planSprint(f, { startDate: await day(3), goal: 'Night shift' });
     const one = await createIssue(f, { title: 'Scanner at gate 3' });
