@@ -21,3 +21,5 @@ Moved DSP-14 to Closed. The workflow does not lead back to In progress.
 44% in main · 22% only in the branch · 33% not in yet
 wilco moved it to Ready for QA
 Piotr moved this to Code review, just now
+# Azure portal blade named in self-host/install-on-a-server.md (Mail for Customer Service)
+SMTP Usernames

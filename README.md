@@ -91,7 +91,7 @@ An edit or a status move is refused if someone changed the issue after the assis
 - **Issues** with their whole history, undo, links, files and mentions.
 - **Backlog, sprints and boards**, Scrum or Kanban, with your own statuses and workflow. Boards, lists and issues show other people's and assistants' changes as they happen.
 - **Epics and releases.** Connect GitHub and each issue shows its pull requests, commits and where its code is deployed, and rules you turn on move it when its code moves. An epic worked on a branch of its own shows what is in main, what is only in the branch and what is not in yet. The code suggests what goes in a release, and a person decides.
-- **Customer Service.** Customers sign in to a portal with a link by email, raise requests and follow them. The team works each request as an ordinary issue, with a queue, response targets, and replies kept apart from internal notes.
+- **Customer Service.** Customers sign in to a portal with a link by email, raise requests and follow them. The team works each request as an ordinary issue, with a queue, response targets, and replies kept apart from internal notes. It needs an SMTP server for its mail ([Mail for Customer Service](docs/self-host/install-on-a-server.md#mail-for-customer-service)).
 - **Ideas**, with status updates, followed to the issues that deliver them.
 - **For you**, ⌘K to find anything, saved views, custom fields, private projects, an audit log in the database, light and dark, and a phone layout.
 
