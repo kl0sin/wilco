@@ -2,7 +2,7 @@ import type { PersonRef, StatusCategory, Visibility } from '@wilco/contracts';
 import { type Kysely, sql } from 'kysely';
 import type { Access } from '../access/access.js';
 import { visibleProjectIds } from '../access/visible-projects.js';
-import { actorNames } from '../code/actor-names.js';
+import { actorNamesByProject } from '../code/actor-names.js';
 import { type Env, factSetOf, modeOf } from '../code/release-scope.js';
 import type { DB } from '../db/db.types.js';
 import { countingLink } from '../issues/delivers.js';
@@ -343,7 +343,7 @@ export async function readDesk(
   };
 }
 
-/** The reviewers' names (actorNames: the newest commit name with that login in the project's repositories, else the login), once per project with a review fact. */
+/** The reviewers' names (actorNames: the newest commit name with that login in the project's repositories, else the login), for every project with a review fact in one statement. */
 async function reviewerNames(
   trx: Kysely<DB>,
   facts: readonly DeskFact[],
@@ -358,10 +358,7 @@ async function reviewerNames(
     for (const login of review.logins) entry.logins.add(login);
     asked.set(project.id, entry);
   }
-  const names = new Map<string, ReadonlyMap<string, string>>();
-  for (const [projectId, { repositories, logins }] of asked)
-    names.set(projectId, await actorNames(trx, repositories, [...logins]));
-  return names;
+  return actorNamesByProject(trx, asked);
 }
 
 /** The next release by fact (release planning design, "The next release"; as the issue's Details say it): for the facts without a stored release, each project's next release when the issue is in its fact set. Sets `release` in place. The next releases and the environments are read for every project at once (as `plannedOf` and `environmentsOf` read one); a fact set only where an issue may be in it: by Done, only a done one. */
