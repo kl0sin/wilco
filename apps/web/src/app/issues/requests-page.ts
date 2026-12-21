@@ -237,7 +237,10 @@ import { RequestsStore } from './requests.store';
                   @let wait = waitOf(row);
                   @if (fixed) {
                     @if (goesOutOf(row); as goes) {
-                      <app-request-time [time]="{ text: goes, short: null, tone: 'plain' }" />
+                      <app-request-time
+                        class="goes"
+                        [time]="{ text: goes, short: null, tone: 'plain' }"
+                      />
                     }
                   } @else if (time || wait) {
                     <span class="times">
@@ -340,6 +343,13 @@ import { RequestsStore } from './requests.store';
     }
     .due {
       text-align: end;
+    }
+    /* "Goes out with …" names releases and projects people typed: it wraps whole words, and a long release name (no spaces) anywhere, rather than run past the cell. */
+    app-request-time.goes {
+      padding-block: var(--space-4);
+      white-space: normal;
+      overflow-wrap: anywhere;
+      text-align: start;
     }
     tbody tr {
       position: relative;
