@@ -16,11 +16,14 @@ import { ANNA, PIOTR } from '../session/testing';
 import { fakeClock } from '../ui/atoms/testing';
 import { NOW } from '../ui/format/now';
 import { ForYouPage } from './for-you-page';
+import { walkOrder } from './for-you-desk';
 import {
+  FY_COMING,
   FY_FOLLOW,
   FY_NEEDS,
   FY_NOW,
   FY_PIOTR,
+  FY_WORK,
   fyAct,
   fyAt,
   fyCalm,
@@ -68,12 +71,15 @@ async function render(
 }
 
 const words = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim();
-const keys = (list: Element | null | undefined) =>
-  [...(list?.querySelectorAll('li app-issue-key') ?? [])].map((key) => words(key));
-const part = (el: HTMLElement, heading: string) =>
-  [...el.querySelectorAll('section')].find(
-    (section) => words(section.querySelector('h2')) === heading,
+/** The keys of a group's rows, as drawn. */
+const keys = (group: Element | null | undefined) =>
+  [...(group?.querySelectorAll<HTMLElement>('tr[data-for-you]') ?? [])].map(
+    (row) => row.dataset['forYou'],
   );
+/** A group of the desk: the row group named by its heading. */
+const part = (el: HTMLElement, heading: string) =>
+  [...el.querySelectorAll('tbody')].find((body) => words(body.querySelector('h2')) === heading);
+const keysIn = (items: { issue: { key: string } }[]) => items.map((item) => item.issue.key);
 
 describe('ForYouPage (For you design, "The page")', () => {
   afterEach(() => vi.restoreAllMocks());
@@ -83,7 +89,7 @@ describe('ForYouPage (For you design, "The page")', () => {
     expect(el.classList.contains('wl-for-you')).toBe(true);
   });
 
-  it('draws the header, the since-line and the two parts in the server’s order, each a list labelled by its heading', async () => {
+  it('draws the header, the since-line, the strip and the desk in the server’s order', async () => {
     const { el } = await render({ [READ]: ok(fyMonday()) });
     expect(words(el.querySelector('h1'))).toBe('For you');
     expect(words(el.querySelector('app-page-header'))).toContain(
@@ -91,14 +97,23 @@ describe('ForYouPage (For you design, "The page")', () => {
     );
     expect(words(el.querySelector('.showing'))).toBe('Since your last look, Thu 26 Nov.');
     expect(el.querySelector('.showing time')?.getAttribute('datetime')).toBe(fyMonday().look);
-    const needs = part(el, 'Needs you');
-    const follow = part(el, 'Moved on what you follow');
-    expect(keys(needs)).toEqual(FY_NEEDS.map((item) => item.issue.key));
-    expect(keys(follow)).toEqual(FY_FOLLOW.map((item) => item.issue.key));
-    for (const section of [needs, follow]) {
-      const list = section?.querySelector('ul');
-      expect(list?.getAttribute('aria-labelledby')).toBe(section?.querySelector('h2')?.id);
-      expect(list?.querySelectorAll(':scope > li.wl-row').length).toBeGreaterThan(0);
+    const strip = el.querySelector('app-coming-strip');
+    const desk = el.querySelector('app-for-you-desk');
+    expect([strip?.classList.contains('narrow'), desk?.contains(strip)]).toEqual([false, false]);
+    expect(strip!.compareDocumentPosition(desk!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The strip and the desk keep clear of the pane together; the pane starts on their top.
+    const onto = el.querySelector('[data-pane-onto]');
+    expect([onto?.contains(strip), onto?.contains(desk)]).toEqual([true, true]);
+    expect(keys(part(el, 'Needs you'))).toEqual(keysIn(FY_NEEDS));
+    expect(keys(part(el, 'In progress'))).toEqual(keysIn(FY_WORK.progress));
+    expect(keys(part(el, 'Next'))).toEqual(keysIn(FY_WORK.next.slice(0, 4)));
+    expect(keys(part(el, 'Waiting on someone else'))).toEqual(keysIn(FY_WORK.waiting));
+    expect(keys(part(el, 'Blocked'))).toEqual(keysIn(FY_WORK.blocked));
+    expect(keys(part(el, 'Done lately'))).toEqual(keysIn(FY_WORK.done));
+    expect(keys(part(el, 'Moved on what you follow'))).toEqual(keysIn(FY_FOLLOW));
+    for (const name of ['Needs you', 'Moved on what you follow']) {
+      const group = part(el, name);
+      expect(group?.getAttribute('aria-labelledby')).toBe(group?.querySelector('h2')?.id);
     }
     expect(el.textContent).not.toContain("Older moves are in each issue's Activity.");
   });
@@ -112,16 +127,22 @@ describe('ForYouPage (For you design, "The page")', () => {
     expect(words(part(el, 'Moved on what you follow'))).not.toContain('Older moves');
   });
 
-  it('says "Nothing needs you." under Needs you when only what you follow has rows', async () => {
+  it('says "Nothing new since your last look." under Needs you when only my work or what I follow has rows', async () => {
     const { el } = await render({ [READ]: ok(fyMonday({ needs: [] })) });
     const needs = part(el, 'Needs you');
     expect(words(needs?.querySelector('h2'))).toBe('Needs you');
-    expect(words(needs?.querySelector('p'))).toBe('Nothing new since your last look.');
-    expect(needs?.querySelector('ul')).toBeNull();
+    expect(words(needs?.querySelector('.note'))).toBe('Nothing new since your last look.');
+    expect(keys(needs)).toEqual([]);
     expect(keys(part(el, 'Moved on what you follow'))).toHaveLength(FY_FOLLOW.length);
+    TestBed.resetTestingModule();
+    const mine = await render({ [READ]: ok(fyMonday({ needs: [], follow: [] })) });
+    expect(words(part(mine.el, 'Needs you')?.querySelector('.note'))).toBe(
+      'Nothing new since your last look.',
+    );
+    expect(keys(part(mine.el, 'In progress'))).toEqual(keysIn(FY_WORK.progress));
   });
 
-  it('is calm with nothing in either part: the stage says "Nothing needs you", no since-line, no parts, no pulses', async () => {
+  it('is calm with nothing in any group and nothing coming: no since-line, no desk, no strip', async () => {
     const { el } = await render({ [READ]: ok(fyCalm()) });
     const calm = el.querySelector('app-empty-state.calm');
     expect([
@@ -140,8 +161,19 @@ describe('ForYouPage (For you design, "The page")', () => {
       true,
     ]);
     expect(el.querySelector('.showing')).toBeNull();
-    // No parts: the stage's h2 is its only heading, and no project is known to offer.
-    expect([el.querySelectorAll('h2').length, el.querySelectorAll('ul').length]).toEqual([1, 0]);
+    // No desk: the stage's h2 is its only heading, and no project is known to offer.
+    expect([
+      el.querySelectorAll('h2').length,
+      el.querySelectorAll('ul, app-for-you-desk, app-coming-strip').length,
+    ]).toEqual([1, 0]);
+    // Something coming is not calm: the desk says Needs you has nothing new, under the strip.
+    TestBed.resetTestingModule();
+    const coming = await render({ [READ]: ok({ ...fyCalm(), coming: FY_COMING }) });
+    expect([
+      coming.el.querySelector('app-empty-state'),
+      words(part(coming.el, 'Needs you')?.querySelector('.note')),
+      coming.el.querySelector('app-coming-strip section') !== null,
+    ]).toEqual([null, 'Nothing new since your last look.', true]);
   });
 
   it('offers up to four of the person’s projects on the calm stage, no Ideas board and no archived one', async () => {
@@ -221,7 +253,9 @@ describe('ForYouPage (For you design, "The page")', () => {
       { method: 'POST', path: '/me/for-you/look', body: { readAt: FY_NOW.toISOString() } },
     ]);
     expect(probe.cleared).toHaveBeenCalledTimes(1);
-    expect(el.querySelectorAll('li').length).toBe(FY_NEEDS.length + FY_FOLLOW.length);
+    expect(el.querySelectorAll('tr[data-for-you]').length).toBe(
+      walkOrder(fyMonday(), false).length,
+    );
     // A return to the tab reads nothing again: the order stays as drawn for the visit.
     document.dispatchEvent(new Event('visibilitychange'));
     await tick(60_000);
@@ -249,7 +283,7 @@ describe('ForYouPage (For you design, "The page")', () => {
     );
   });
 
-  it('keeps the rows’ places on a return: a newer act moves no row, a new row comes after, a row the read no longer holds leaves', async () => {
+  it('keeps each row’s group and place on a return: a Next row now In progress stays in Next, a new row comes at the end of its group, a row the read no longer holds leaves', async () => {
     const [first, second, ...others] = FY_NEEDS;
     const since = `${READ}?since=${encodeURIComponent(fyMonday().look ?? '')}${VISIT}`;
     const later = {
@@ -258,9 +292,18 @@ describe('ForYouPage (For you design, "The page")', () => {
       opened: true,
     };
     const fresh = fyMonday().follow[0] as (typeof FY_FOLLOW)[number];
+    const [route, sent, ...nextRest] = FY_WORK.next;
+    const nowInProgress = {
+      ...sent!,
+      issue: {
+        ...sent!.issue,
+        status: { name: 'In progress', color: 'st-progress', category: 'in_progress' as const },
+      },
+    };
+    const newNext = { ...route!, issue: { ...route!.issue, key: 'DPF-9', title: 'Bay C labels' } };
     const page = await render({
       [READ]: ok(fyMonday()),
-      // On the return the read orders the rows otherwise (the second has a newer act and was opened), the first is no longer in it (opened since, or no longer readable), and a row is new.
+      // On the return the read orders the rows otherwise (the second has a newer act and was opened), the first is no longer in it (opened since, or no longer readable), and a row is new; the person sent a Next issue to In progress in the pane, so the read now places it there; a new row of Next comes first in the read, and the last row of Next is gone.
       [since]: ok(
         fyMonday({
           needs: [
@@ -268,6 +311,11 @@ describe('ForYouPage (For you design, "The page")', () => {
             later,
             { ...fresh, issue: { ...fresh.issue, key: 'DSP-300' } },
           ],
+          work: {
+            ...FY_WORK,
+            progress: [nowInProgress, ...FY_WORK.progress],
+            next: [newNext, route!, ...nextRest.slice(0, -1)],
+          },
         }),
       ),
     });
@@ -283,7 +331,20 @@ describe('ForYouPage (For you design, "The page")', () => {
       'DSP-300',
     ]);
     expect(el.textContent).not.toContain(first?.issue.title);
-    expect(needs?.querySelector('li')?.classList.contains('unread')).toBe(false);
+    expect(needs?.querySelector('tr')?.nextElementSibling?.classList.contains('unread')).toBe(
+      false,
+    );
+    // The Next row stays in Next, in its place, saying its new status; In progress is as it was.
+    expect(keys(part(el, 'In progress'))).toEqual(keysIn(FY_WORK.progress));
+    el.querySelector<HTMLButtonElement>('button.show-all')?.click();
+    await settle(0);
+    expect(keys(part(el, 'Next'))).toEqual([
+      ...keysIn([route!, sent!, ...nextRest.slice(0, -1)]),
+      'DPF-9',
+    ]);
+    expect(words(el.querySelector(`tr[data-for-you="${sent!.issue.key}"] td.status`))).toBe(
+      'In progress',
+    );
   });
 
   it('keeps a visit per person: another person signed in in the same tab starts their own', async () => {
@@ -333,7 +394,7 @@ describe('ForYouPage (For you design, "The page")', () => {
     open();
     await tick(0);
     expect(el.querySelector('app-page-state')).toBeNull();
-    expect(el.querySelector('.parts')?.classList.contains('wl-fade-in')).toBe(true);
+    expect(el.querySelector('.desk')?.classList.contains('wl-fade-in')).toBe(true);
   });
 
   it('fails with its own words and Try again, leaving the mark as it was and stamping nothing', async () => {
@@ -375,16 +436,17 @@ describe('ForYouPage with the issue preview’s pane (For you design, "The page"
     vi.unstubAllGlobals();
   });
   const url = () => TestBed.inject(Router).url;
+  /** The table row's link of `key`: the strip links some keys too. */
   const link = (el: HTMLElement, key: string) =>
-    el.querySelector<HTMLAnchorElement>(`a[data-peek="${key}"]`)!;
+    el.querySelector<HTMLAnchorElement>(`tr[data-for-you="${key}"] a[data-peek]`)!;
   const press = (target: Element, key: string, more: KeyboardEventInit = {}) =>
     target.dispatchEvent(
       new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more }),
     );
   const reads = (server: { calls: { method: string; path: string }[] }) =>
     server.calls.filter((call) => call.method === 'GET' && call.path.startsWith('/me/for-you'));
-  /** The walk's order: Needs you, then On what you follow, as drawn. */
-  const ORDER = [...FY_NEEDS, ...FY_FOLLOW].map((item) => item.issue.key);
+  /** The walk's order: the desk's rows as drawn. */
+  const ORDER = walkOrder(fyMonday(), false);
 
   it('provides the preview’s gesture and hosts its pane on ?peek, the row current in the list’s fill', async () => {
     const { el, fixture } = await render(
@@ -403,7 +465,7 @@ describe('ForYouPage with the issue preview’s pane (For you design, "The page"
     await pane!.render(DeferBlockState.Complete);
     expect(el.querySelector('app-issue-preview')).not.toBeNull();
     expect(
-      [...el.querySelectorAll<HTMLAnchorElement>('li.wl-row a')].map((each) => [
+      [...el.querySelectorAll<HTMLAnchorElement>('tr.wl-row a.title')].map((each) => [
         each.dataset['peek'],
         each.getAttribute('aria-current'),
       ]),
@@ -434,18 +496,29 @@ describe('ForYouPage with the issue preview’s pane (For you design, "The page"
     expect(url()).toBe('/?peek=IDEA-11');
   });
 
-  it('walks with J and K in the frozen order, Needs you then On what you follow, focus on the walked row', async () => {
+  it('walks with J and K in the desk’s order, from Needs you into my work and on to Moved, focus on the walked row', async () => {
     const { el, tick } = await render({ [READ]: ok(fyMonday()) }, undefined, '/?peek=DPF-88');
+    // From the last row of Needs you to the first of In progress, and back.
+    expect(FY_NEEDS.at(-1)?.issue.key).toBe('DPF-88');
     link(el, 'DPF-88').focus();
     press(link(el, 'DPF-88'), 'j');
+    await tick(0);
+    expect([url(), document.activeElement === link(el, 'DSP-216')]).toEqual([
+      '/?peek=DSP-216',
+      true,
+    ]);
+    press(link(el, 'DSP-216'), 'k');
+    await tick(0);
+    expect(url()).toBe('/?peek=DPF-88');
+    // From the last row of Done lately to the first of Moved on what you follow.
+    await TestBed.inject(Router).navigateByUrl('/?peek=DSP-239');
+    await tick(0);
+    press(link(el, 'DSP-239'), 'j');
     await tick(0);
     expect([url(), document.activeElement === link(el, 'IDEA-11')]).toEqual([
       '/?peek=IDEA-11',
       true,
     ]);
-    press(link(el, 'IDEA-11'), 'k');
-    await tick(0);
-    expect(url()).toBe('/?peek=DPF-88');
     // The last row: said, nothing walks.
     await TestBed.inject(Router).navigateByUrl('/?peek=DPF-84');
     await tick(0);
@@ -478,7 +551,7 @@ describe('ForYouPage with the issue preview’s pane (For you design, "The page"
 
   it('turns a row quiet in place when the pane opens it, never reading the list again', async () => {
     const { el, server, tick } = await render({ [READ]: ok(fyMonday()) });
-    const row = () => link(el, 'DSP-253').closest('li');
+    const row = () => link(el, 'DSP-253').closest('tr');
     expect(row()?.classList.contains('unread')).toBe(true);
     await TestBed.inject(Router).navigateByUrl('/?peek=DSP-253');
     await tick(0);
@@ -497,7 +570,7 @@ describe('ForYouPage with the issue preview’s pane (For you design, "The page"
       patch(issue: Issue): void;
       commented(key: string): void;
     };
-    const why = (key: string) => words(link(el, key).closest('li')?.querySelector('.why .acted'));
+    const why = (key: string) => words(link(el, key).closest('tr')?.querySelector('.why .acted'));
     const issue = (key: string, status: string) =>
       ({ key, status: { name: status } }) as unknown as Issue;
     page.commented('DSP-253');
@@ -533,7 +606,7 @@ describe('ForYouPage with the issue preview’s pane (For you design, "The page"
       drew(issue: Issue): void;
       patch(issue: Issue): void;
     };
-    const why = () => words(link(el, 'DSP-253').closest('li')?.querySelector('.why .acted'));
+    const why = () => words(link(el, 'DSP-253').closest('tr')?.querySelector('.why .acted'));
     const issue = (status: string) =>
       ({ key: 'DSP-253', status: { name: status } }) as unknown as Issue;
     // Read with To do; Piotr moved it meanwhile, so the pane draws In progress; a priority save.
@@ -563,7 +636,7 @@ describe('ForYouPage with the issue preview’s pane (For you design, "The page"
     (fixture.componentInstance as unknown as { commented(key: string): void }).commented('DSP-224');
     await TestBed.inject(Router).navigateByUrl('/?peek=DSP-224');
     await tick(0);
-    expect(words(link(el, 'DSP-224').closest('li')?.querySelector('.why .acted'))).toBe(
+    expect(words(link(el, 'DSP-224').closest('tr')?.querySelector('.why .acted'))).toBe(
       'You commented at 09:40',
     );
   });
@@ -604,9 +677,134 @@ describe('ForYouPage with the issue preview’s pane (For you design, "The page"
     await settle(0);
     await settle(0);
     const el = again.nativeElement as HTMLElement;
-    expect(words(link(el, 'DSP-224').closest('li')?.querySelector('.why .acted'))).toBe(
+    expect(words(link(el, 'DSP-224').closest('tr')?.querySelector('.why .acted'))).toBe(
       'You commented at 09:40',
     );
+  });
+
+  it('shows a status sent in the pane in the row’s Status cell, in place, with no move', async () => {
+    const { el, fixture, server, tick } = await render(
+      { [READ]: ok(fyMonday()) },
+      undefined,
+      '/?peek=DPF-3',
+    );
+    const page = fixture.componentInstance as unknown as {
+      drew(issue: Issue): void;
+      patch(issue: Issue): void;
+    };
+    const issue = (name: string, color: string) =>
+      ({ key: 'DPF-3', status: { name, color } }) as unknown as Issue;
+    const status = () => link(el, 'DPF-3').closest('tr')?.querySelector('td.status');
+    expect(words(status())).toBe('To do');
+    page.drew(issue('To do', 'st-todo'));
+    page.patch(issue('In progress', 'st-progress'));
+    await tick(0);
+    expect(words(status())).toBe('In progress');
+    expect(status()?.querySelector('.name')?.classList.contains('wl-fade-in')).toBe(true);
+    expect(words(link(el, 'DPF-3').closest('tr')?.querySelector('.why .acted'))).toBe(
+      'You sent it to In progress at 09:40',
+    );
+    // It stays in Next, in its place; In progress is as it was; nothing read again.
+    expect(keys(part(el, 'Next'))).toEqual(keysIn(FY_WORK.next.slice(0, 4)));
+    expect(keys(part(el, 'In progress'))).toEqual(keysIn(FY_WORK.progress));
+    expect(reads(server)).toHaveLength(1);
+  });
+
+  it('keeps Show all for the visit: a return draws all of Next', async () => {
+    const since = `${READ}?since=${encodeURIComponent(fyMonday().look ?? '')}${VISIT}`;
+    const first = await render({ [READ]: ok(fyMonday()), [since]: ok(fyMonday()) });
+    expect(keys(part(first.el, 'Next'))).toHaveLength(4);
+    first.el.querySelector<HTMLButtonElement>('button.show-all')!.click();
+    await first.tick(0);
+    expect(keys(part(first.el, 'Next'))).toEqual(keysIn(FY_WORK.next));
+    expect(document.activeElement).toBe(link(first.el, FY_WORK.next[4]!.issue.key));
+    first.fixture.destroy();
+    const again = TestBed.createComponent(ForYouPage);
+    const settle = fakeClock(again);
+    await settle(0);
+    await settle(0);
+    const el = again.nativeElement as HTMLElement;
+    expect([keys(part(el, 'Next')), el.querySelector('button.show-all')]).toEqual([
+      keysIn(FY_WORK.next),
+      null,
+    ]);
+    // J and K walk Next as drawn: all of it.
+    expect(walkOrder(fyMonday(), true)).toContain(FY_WORK.next[4]!.issue.key);
+  });
+
+  it('puts the strip under Needs you under 900 px and above the desk from 900', async () => {
+    const wide = await render({ [READ]: ok(fyMonday()) });
+    const above = wide.el.querySelector('app-coming-strip');
+    expect([above?.classList.contains('narrow'), above?.closest('app-for-you-desk')]).toEqual([
+      false,
+      null,
+    ]);
+    TestBed.resetTestingModule();
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(width < 900px)',
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const { el } = await render({ [READ]: ok(fyMonday()) });
+    const strips = [...el.querySelectorAll('app-coming-strip')];
+    expect(strips).toHaveLength(1);
+    expect(strips[0]?.classList.contains('narrow')).toBe(true);
+    expect(
+      strips[0]?.closest('tbody')?.previousElementSibling?.getAttribute('aria-labelledby'),
+    ).toBe('wl-fy-needs');
+  });
+
+  // Review Focus 3: the pane re-lays the desk (it stacks at 1440, the reserve narrows it at 1920), so the page scrolls by how far the clicked row moved.
+  it('holds the opened row under the hand: it scrolls by how far the row moved when the pane opened or closed', async () => {
+    const { el, tick } = await render({ [READ]: ok(fyMonday()) });
+    const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => undefined);
+    // The row lies lower once the pane is docked (the since-line says so with .paned).
+    const row = link(el, 'DSP-215');
+    row.getBoundingClientRect = () =>
+      ({ top: el.querySelector('.since.paned') ? 760 : 610 }) as DOMRect;
+    row.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, button: 0 }),
+    );
+    await tick(0);
+    expect(url()).toBe('/?peek=DSP-215');
+    expect(scroll.mock.calls).toEqual([[0, 150]]);
+    // J and K with the pane open re-lay nothing: no hold.
+    press(row, 'j');
+    await tick(0);
+    expect(scroll.mock.calls).toHaveLength(1);
+    press(link(el, 'DSP-239'), 'k');
+    await tick(0);
+    // Closed: the table's row of the open key is held.
+    await TestBed.inject(Router).navigateByUrl('/');
+    await tick(0);
+    expect(url()).toBe('/');
+    expect(scroll.mock.calls).toEqual([
+      [0, 150],
+      [0, -150],
+    ]);
+  });
+
+  it('walks, focuses and returns focus to the table’s row of a key that the strip also links', async () => {
+    const { el, tick } = await render({ [READ]: ok(fyMonday()) });
+    const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => undefined);
+    const inStrip = el.querySelector<HTMLAnchorElement>('app-coming-strip a[data-peek="DSP-216"]')!;
+    expect(inStrip).not.toBeNull();
+    // The hold measures the link that was clicked: the strip's.
+    inStrip.getBoundingClientRect = () =>
+      ({ top: el.querySelector('.since.paned') ? 130 : 120 }) as DOMRect;
+    inStrip.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, button: 0 }),
+    );
+    await tick(0);
+    expect([url(), scroll.mock.calls]).toEqual(['/?peek=DSP-216', [[0, 10]]]);
+    // The walk goes from the table's row, focus on the table's rows, never the strip's links.
+    press(inStrip, 'j');
+    await tick(0);
+    expect([url(), document.activeElement === link(el, 'IDEA-7')]).toEqual(['/?peek=IDEA-7', true]);
+    press(link(el, 'IDEA-7'), 'k');
+    await tick(0);
+    expect(document.activeElement).toBe(link(el, 'DSP-216'));
+    expect(link(el, 'DSP-216').closest('tr')).not.toBeNull();
   });
 
   it('answers R on the page with the pane open: the caret into the pane’s comment, as Write a comment opens it', async () => {
@@ -716,7 +914,9 @@ describe('ForYouPage with the issue preview’s pane (For you design, "The page"
 });
 
 const keysOf = (el: HTMLElement) =>
-  [...el.querySelectorAll<HTMLAnchorElement>('li.wl-row a')].map((each) => each.dataset['peek']);
+  [...el.querySelectorAll<HTMLAnchorElement>('tr.wl-row a.title')].map(
+    (each) => each.dataset['peek'],
+  );
 
 describe('ForYouPage, F on a row (For you plan task 3.2)', () => {
   afterEach(() => {
@@ -736,7 +936,7 @@ describe('ForYouPage, F on a row (For you plan task 3.2)', () => {
       [`PUT /issues/${key}/follow`]: [follow(false, null), follow(true, 'wrote')],
     });
     document.body.append(el);
-    const row = () => el.querySelector<HTMLElement>(`li[data-for-you="${key}"]`)!;
+    const row = () => el.querySelector<HTMLElement>(`tr[data-for-you="${key}"]`)!;
     const reason = words(row().querySelector('.why'));
     const link = row().querySelector<HTMLElement>('a')!;
     link.focus();
@@ -776,15 +976,15 @@ describe('ForYouPage, F on a row (For you plan task 3.2)', () => {
       DeferBlockBehavior.Manual,
     );
     document.body.append(el);
-    const link = el.querySelector<HTMLElement>(`li[data-for-you="${focused}"] a`)!;
+    const link = el.querySelector<HTMLElement>(`tr[data-for-you="${focused}"] a`)!;
     link.focus();
     link.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
     await tick(0);
     await fixture.whenStable();
     expect([
       server.calls.filter((call) => call.method === 'PUT').map((call) => call.path),
-      words(el.querySelector(`li[data-for-you="${open}"] .why .acted`)),
-      el.querySelector(`li[data-for-you="${focused}"] .why .acted`),
+      words(el.querySelector(`tr[data-for-you="${open}"] .why .acted`)),
+      el.querySelector(`tr[data-for-you="${focused}"] .why .acted`),
     ]).toEqual([[`/issues/${open}/follow`], 'You stopped following it', null]);
   });
 
@@ -799,12 +999,12 @@ describe('ForYouPage, F on a row (For you plan task 3.2)', () => {
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
     await tick(0);
     expect(server.calls.some((call) => call.path.endsWith('/follow'))).toBe(false);
-    const link = el.querySelector<HTMLElement>(`li[data-for-you="${key}"] a`)!;
+    const link = el.querySelector<HTMLElement>(`tr[data-for-you="${key}"] a`)!;
     link.focus();
     link.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
     await tick(0);
     await fixture.whenStable();
-    expect(words(el.querySelector(`li[data-for-you="${key}"] .why .acted`))).toBe(
+    expect(words(el.querySelector(`tr[data-for-you="${key}"] .why .acted`))).toBe(
       'You follow it again',
     );
   });
@@ -827,7 +1027,7 @@ describe('ForYouPage, a mention that waits (For you plan task 4c.3)', () => {
     needs: [asked('DSP-221', false), asked('DSP-230', true), ...FY_NEEDS],
   });
   const row = (el: HTMLElement, key: string) =>
-    el.querySelector<HTMLElement>(`li[data-for-you="${key}"]`)!;
+    el.querySelector<HTMLElement>(`tr[data-for-you="${key}"]`)!;
   const releases = (server: { calls: { method: string; path: string; body: unknown }[] }) =>
     server.calls
       .filter((call) => call.path.includes('/release'))

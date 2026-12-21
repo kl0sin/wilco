@@ -123,7 +123,10 @@ import { VIEWER_ZONE, whenWords } from '../ui/format/request-time';
       letter-spacing: var(--tracking-display);
       color: var(--text);
     }
+    /* The meter's bars share the fact's width, as on a sprint card. */
     app-sprint-meter {
+      --meter-bar-grow: 1;
+      inline-size: 100%;
       margin-block: var(--space-2);
     }
     .under {

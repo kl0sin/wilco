@@ -123,10 +123,11 @@ const anyComing = (coming: ForYouComing | undefined) =>
   styles: `
     :host {
       display: block;
-      --col-status: 11rem;
-      --col-issue: 32%;
-      --col-plan: 8.5rem;
-      --col-when: 7.5rem;
+      /* The columns' text widths (prototype C), with their cells' padding: the cells are border-box. */
+      --col-status: calc(11rem + var(--space-32));
+      --col-issue: calc(32% + var(--space-24));
+      --col-plan: calc(8.5rem + var(--space-24));
+      --col-when: calc(7.5rem + var(--space-32));
     }
     .desk-card {
       container: desk / inline-size;
@@ -204,7 +205,7 @@ const anyComing = (coming: ForYouComing | undefined) =>
       }
       table,
       tbody,
-      tbody > tr,
+      tbody > tr:not([data-for-you]),
       .group th,
       .note,
       .more,

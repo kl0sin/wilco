@@ -17,6 +17,9 @@ td:first-child {
 td:last-child {
   padding-inline-end: var(--space-20);
 }
+.key {
+  margin-inline-end: var(--space-4);
+}
 .state {
   display: inline-flex;
   align-items: center;

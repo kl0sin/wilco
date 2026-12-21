@@ -15,7 +15,7 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Dialog } from '@angular/cdk/dialog';
-import type { ForYou, ForYouItem, Issue } from '@wilco/contracts';
+import type { ForYou, ForYouItem, ForYouWork, Issue } from '@wilco/contracts';
 import { opensOnKey } from '../commands/page-keys';
 import {
   PANE_WIDTH,
@@ -51,11 +51,28 @@ import { RelativeTimePipe } from '../ui/format/relative-time';
 import { Page } from '../ui/layout/page';
 import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
-import { ForYouRow } from './for-you-row';
+import { ComingStrip } from './coming-strip';
+import { ForYouDesk, walkOrder } from './for-you-desk';
 import { ProjectsStore } from '../projects/projects.store';
 import { Face } from '../ui/atoms/face';
 import { ProjectTile } from '../ui/atoms/project-tile';
 import { EmptyState } from '../ui/molecules/empty-state';
+
+const NO_WORK: ForYouWork = { progress: [], next: [], waiting: [], blocked: [], done: [] };
+
+/** Every row of a read, in no particular order. */
+const itemsOf = (read: ForYou): ForYouItem[] => {
+  const work = read.work ?? NO_WORK;
+  return [
+    ...read.needs,
+    ...work.progress,
+    ...work.next,
+    ...work.waiting,
+    ...work.blocked,
+    ...work.done,
+    ...read.follow,
+  ];
+};
 
 /** A visit that began on a first look reads again from before any act, so a return shows what the first entry showed (the read's window starts at its horizon). */
 const FIRST_LOOK = new Date(0).toISOString();
@@ -65,9 +82,9 @@ const PEEK = 'peek';
 const PANE_UNDER = 'app-page-header, .since';
 
 /**
- * For you (`/for-you`, For you design "The page"), its own route chunk: its host class is the chunk's marker for `scripts/initial-bundle.mjs`. One header in every state; under it, while the read is on its way, nothing until the app's busy delay and then the issue list's look of skeleton rows (the page state's delayed fade), or the failure with Try again (the sidebar's mark left as it was). Ready: the since-line ("Since your last look, …" or "This is your first look.") with the hint "J K move, ↵ opens", and one card of two parts, Needs you and On what you follow, each a heading over a list labelled by it, in the server's order, which stays for the visit: the list is never read again while the page is shown. Needs you says "Nothing needs you." when only what the person follows has rows; with nothing in either, the calm state: "Nothing needs you." alone. Once the whole read was drawn, the look is stamped with the read's own time, once per page entry, and the mark cleared. The visit (`ForYouVisit`) is kept for the app session: a return from an issue reads since its look, so On what you follow stays, and the rows keep the places they were drawn in (new ones after them); a reload starts a new visit.
+ * For you (`/for-you`, the 2026-12-21 For you home design), its own route chunk: its host class is the chunk's marker for `scripts/initial-bundle.mjs`. One header in every state; under it, while the read is on its way, nothing until the app's busy delay and then the issue list's look of skeleton rows (the page state's delayed fade), or the failure with Try again (the sidebar's mark left as it was). Ready: the since-line ("Since your last look, …" or "This is your first look.") with the hint "J K move, ↵ opens", the strip of what is coming (under Needs you below 900 px) and the desk, one table of Needs you, my work in its groups and Moved on what you follow, each issue once, in the server's order, which stays for the visit: the desk is never read again while the page is shown. With no row in any group and nothing coming, the calm state: "Nothing needs you" alone. Once the whole read was drawn, the look is stamped with the read's own time, once per page entry, and the mark cleared. The visit (`ForYouVisit`) is kept for the app session: a return from an issue reads since its look, so Moved on what you follow stays, the rows keep the groups and places they were drawn in (new ones at the end of their group), and Show all stays pressed; a reload starts a new visit.
  *
- * The pane (plan delivery 2b): the page hosts the issue preview's pane exactly as the issue list does, unseeded (plan call 11). A plain click, Space or Alt-click on a row opens it (`?peek`), J and K walk the drawn order (Needs you, then On what you follow), Enter is the link's (the issue's page), Escape on a row or in the pane closes it by the preview's ladder; under 900 px there is no pane. Opening a row makes it quiet in place; an act in the pane turns its line into what the person did ("You commented at 09:41", "You sent it to Ready for QA at 09:42", "You changed it at 09:42"), kept for the visit; nothing moves, no toast, no read again. R, on the page with the pane open, puts the caret in the pane's comment as "Write a comment" does; once that comment is posted focus goes to the pane's title, so J walks on.
+ * The pane (plan delivery 2b): the page hosts the issue preview's pane exactly as the issue list does, unseeded (plan call 11). A plain click, Space or Alt-click on a row opens it (`?peek`), J and K walk the drawn order (`walkOrder`), Enter is the link's (the issue's page), Escape on a row or in the pane closes it by the preview's ladder; under 900 px there is no pane. Opening a row makes it quiet in place; an act in the pane turns its line into what the person did ("You commented at 09:41", "You sent it to Ready for QA at 09:42", "You changed it at 09:42"), kept for the visit; nothing moves, no toast, no read again; a status sent is said in the row's Status cell, the row staying in its group. Opening or closing the pane re-lays the desk, so the page scrolls by how far the clicked link moved (the scroll hold). R, on the page with the pane open, puts the caret in the pane's comment as "Write a comment" does; once that comment is posted focus goes to the pane's title, so J walks on.
  */
 @Component({
   selector: 'app-for-you-page',
@@ -75,7 +92,8 @@ const PANE_UNDER = 'app-page-header, .since';
     Page,
     PageHeader,
     PageState,
-    ForYouRow,
+    ForYouDesk,
+    ComingStrip,
     RelativeTimePipe,
     KeyCap,
     IssuePreview,
@@ -122,7 +140,7 @@ const PANE_UNDER = 'app-page-header, .since';
         }
         @case ('ready') {
           @let read = answer();
-          @if (read && (read.needs.length > 0 || read.follow.length > 0)) {
+          @if (read && !clear()) {
             <div class="since" [class.paned]="!!peek()">
               @if (look(); as look) {
                 <p class="showing" i18n>
@@ -140,55 +158,24 @@ const PANE_UNDER = 'app-page-header, .since';
                 <span i18n="key hint on For you">opens</span>
               </span>
             </div>
-            <div class="wl-card parts wl-fade-in" data-pane-onto [class.reserve]="reserve()">
-              <section>
-                <h2 id="wl-fy-needs">{{ words.needs }}</h2>
-                @if (read.needs.length > 0) {
-                  <ul class="wl-list" aria-labelledby="wl-fy-needs">
-                    @for (item of read.needs; track item.issue.key) {
-                      <li
-                        appForYouRow
-                        [item]="item"
-                        [me]="me()"
-                        [open]="item.issue.key === peek()"
-                        [opened]="touched().has(item.issue.key)"
-                        [acted]="touched().get(item.issue.key) ?? null"
-                        [said]="said().get(item.issue.key) ?? null"
-                        [place]="placeOf(item)"
-                        (release)="releaseRow($event)"
-                      ></li>
-                    }
-                  </ul>
-                } @else {
-                  <p class="note">{{ words.nothing }}</p>
-                }
-                @if (read.older.needs) {
-                  <p class="note">{{ words.older }}</p>
-                }
-              </section>
-              @if (read.follow.length > 0) {
-                <section>
-                  <h2 id="wl-fy-follow">{{ words.follow }}</h2>
-                  <ul class="wl-list" aria-labelledby="wl-fy-follow">
-                    @for (item of read.follow; track item.issue.key) {
-                      <li
-                        appForYouRow
-                        [item]="item"
-                        [me]="me()"
-                        [open]="item.issue.key === peek()"
-                        [opened]="touched().has(item.issue.key)"
-                        [acted]="touched().get(item.issue.key) ?? null"
-                        [said]="said().get(item.issue.key) ?? null"
-                        [place]="placeOf(item)"
-                        (release)="releaseRow($event)"
-                      ></li>
-                    }
-                  </ul>
-                  @if (read.older.follow) {
-                    <p class="note">{{ words.older }}</p>
-                  }
-                </section>
+            <!-- The strip and the desk keep clear of the docked pane together, and the pane starts on their top. -->
+            <div class="desk wl-fade-in" data-pane-onto [class.reserve]="reserve()">
+              @if (!narrow() && coming()) {
+                <app-coming-strip [coming]="read.coming!" />
               }
+              <app-for-you-desk
+                [read]="read"
+                [me]="me()"
+                [peek]="peek()"
+                [touched]="touched()"
+                [said]="said()"
+                [statusNow]="statusNow()"
+                [showAll]="showAll()"
+                [narrow]="narrow()"
+                [placeOf]="placeOfItem"
+                (release)="releaseRow($event)"
+                (showAllNext)="showAllNext()"
+              />
             </div>
           } @else {
             <!-- All clear (empty-states take A): the person's own face on the stage, the rings and the people, no pulses (nothing goes out), and the way to their projects. -->
@@ -291,38 +278,12 @@ const PANE_UNDER = 'app-page-header, .since';
         display: none;
       }
     }
-    /* The list's own width decides a row's form: beside the docked pane a narrow list draws each row in its narrow form, the whole title on its line (the owner chose whole words over rows that keep their height, 2026-12-01). */
-    .parts {
-      container: for-you-list / inline-size;
-      padding-block: var(--space-2) var(--space-6);
-    }
-    /* While the pane is open the card ends a gap short of it (none on a sheet under 700, where the pane lies over the rows), as the issue list's. */
-    .parts.reserve {
+    /* While the pane is open the strip and the desk end a gap short of it (none on a sheet under 700, where the pane lies over the rows), as the issue list's card. */
+    .desk.reserve {
       margin-inline-end: calc(var(--preview-at) - var(--sheet-pad) + var(--space-24));
     }
-    /* The lists are the card's rows, not cards of their own (no box inside a box). */
-    .parts .wl-list {
-      border-radius: 0;
-      background: none;
-      box-shadow: none;
-    }
-    h2 {
-      margin: 0;
-      padding: var(--space-16) var(--space-20) var(--space-6);
-      font-size: var(--fs-small);
-      line-height: var(--lh-small);
-      font-weight: var(--fw-strong);
-      color: var(--text);
-    }
-    section + section h2 {
-      padding-block-start: var(--space-24);
-    }
-    .note {
-      margin: 0;
-      padding: var(--space-6) var(--space-20) var(--space-12);
-      font-size: var(--fs-small);
-      line-height: var(--lh-small);
-      color: var(--text2);
+    .desk > app-coming-strip {
+      margin-block-end: var(--space-24);
     }
     .mine-h {
       margin: 0 0 var(--space-4);
@@ -369,12 +330,6 @@ const PANE_UNDER = 'app-page-header, .since';
     }
     .sk-head {
       inline-size: 40%;
-    }
-    @container for-you-list (width < 560px) {
-      h2,
-      .note {
-        padding-inline: var(--space-16);
-      }
     }
     /* The pane's empty surface while its chunk is on its way, as the issue list's: docked as the pane will be, with its Close. */
     .pane-waiting {
@@ -430,21 +385,33 @@ export class ForYouPage {
       .slice(0, 4),
   );
   /** An idea's place, named when the person reads more than one Ideas (Ideas per project design, "For you"). */
-  protected placeOf(item: ForYouItem): string | null {
-    return item.issue.kind === 'idea'
+  protected readonly placeOfItem = (item: ForYouItem): string | null =>
+    item.issue.kind === 'idea'
       ? ideasPlaceWords(ideasPlaces(this.session), item.issue.projectKey)
       : null;
-  }
   protected readonly me = computed(() => this.person()?.id ?? '');
   protected readonly words = forYouWords;
   protected readonly retry = new Retry();
   protected readonly state = signal<'loading' | 'failed' | 'ready'>('loading');
   protected readonly answer = signal<ForYou | null>(null);
-  /** All clear: nothing needs the person and they follow nothing. */
-  private readonly clear = computed(() => {
-    const read = this.answer();
-    return this.state() === 'ready' && !!read && !read.needs.length && !read.follow.length;
+  /** Something is coming for the person's open work: the strip has a fact. */
+  protected readonly coming = computed(() => {
+    const coming = this.answer()?.coming;
+    return !!coming && coming.sprints.length + coming.releases.length + coming.requests.length > 0;
   });
+  /** All clear: no row in any group and nothing coming. */
+  protected readonly clear = computed(() => {
+    const read = this.answer();
+    return this.state() === 'ready' && !!read && itemsOf(read).length === 0 && !this.coming();
+  });
+  /** A phone (under 900 px, where the app has no pane): the strip stands under Needs you. */
+  protected readonly narrow = signal(narrowWindow());
+  /** "Show all your next work" was pressed during the visit. */
+  protected readonly showAll = signal(false);
+  /** The status the pane last saved on a row, by key: its Status cell says it in place. */
+  protected readonly statusNow = signal<ReadonlyMap<string, { name: string; color: string }>>(
+    new Map(),
+  );
   /** The page's state as drawn: all clear waits in the loading state until the person's projects are known (or failed), so the stage comes once, with its ways, and nothing under it moves. */
   protected readonly shown = computed(() =>
     this.clear() && this.projectList.projects() === null && !this.projectList.failed()
@@ -460,10 +427,10 @@ export class ForYouPage {
   private readonly params = toSignal(inject(ActivatedRoute).queryParamMap, { requireSync: true });
   /** The issue the pane shows (`?peek`); none below 900 px, where a row leads to the page. */
   protected readonly peek = computed(() => this.params().get(PEEK));
-  /** The walk's order: the rows as drawn, Needs you then On what you follow, which stay for the visit. */
+  /** The walk's order: the desk's rows as drawn, which stay for the visit. */
   private readonly order = computed(() => {
     const read = this.answer();
-    return read ? [...read.needs, ...read.follow].map((item) => item.issue.key) : [];
+    return read ? walkOrder(read, this.showAll()) : [];
   });
   protected readonly walkable = computed(() => {
     const peek = this.peek();
@@ -484,6 +451,10 @@ export class ForYouPage {
   private readonly arriving = new Set<string>();
   /** The key whose comment R opened: once it is posted, focus goes to the pane's title. */
   private replying: string | null = null;
+  /** The link a gesture opened the pane from (a table row's or the strip's), for the scroll hold. */
+  private clicked: HTMLElement | null = null;
+  /** The key the pane showed at the last change of the address. */
+  private shownPeek: string | null = null;
   /** R pressed before the pane drew its comment row (its Activity comes after the header, later on a busy machine): the key and where focus stood, so the row's first drawing answers it, unless the pane walked on or focus moved meanwhile. */
   private pendingReply: { key: string; from: Element | null } | null = null;
 
@@ -498,10 +469,19 @@ export class ForYouPage {
       const peek = this.peek();
       const order = this.order();
       untracked(() => {
+        const was = this.shownPeek;
+        this.shownPeek = peek;
         if (peek && narrowWindow()) {
           void this.gesture.narrowed(peek);
           return;
         }
+        // Opening or closing the pane re-lays the desk: the link it was opened from, or the row of the key that was open, stays under the hand.
+        const clicked = this.clicked;
+        this.clicked = null;
+        if (!peek && was) {
+          this.holdAt(this.row(was));
+          history.scrollRestoration = 'auto';
+        } else if (peek && !was) this.holdAt(clicked);
         if (!peek) {
           this.reserve.set(false);
           return;
@@ -515,7 +495,12 @@ export class ForYouPage {
     const remove = this.gesture.install(
       this.host,
       () => this.peek(),
-      (link) => this.origin.set(link),
+      (link) => {
+        this.clicked = link;
+        this.origin.set(link);
+        // Closing goes back in the history to this entry: the hold keeps the row, not the browser's own restoring of the scroll from before the pane, which the re-lay makes wrong.
+        if (this.peek() === null) history.scrollRestoration = 'manual';
+      },
     );
     inject(DestroyRef).onDestroy(remove);
     afterEveryRender(() => this.replyWhenDrawn(), { injector: this.injector });
@@ -534,7 +519,14 @@ export class ForYouPage {
     this.visit.remember(result.data.look, result.data.readAt);
     this.look.set(this.visit.since() ?? null);
     this.touched.set(new Map(this.visit.touched()));
-    this.answer.set({ ...result.data, ...this.visit.keep(result.data) });
+    this.showAll.set(this.visit.showAll());
+    const work = result.data.work ?? NO_WORK;
+    const { needs, follow, ...kept } = this.visit.keep({
+      needs: result.data.needs,
+      follow: result.data.follow,
+      ...work,
+    });
+    this.answer.set({ ...result.data, needs, follow, work: kept });
     this.state.set('ready');
     if (this.stamped) return;
     this.stamped = true;
@@ -547,7 +539,7 @@ export class ForYouPage {
 
   /** F (For you design, "Keyboard"): Follow or Stop following the issue of the focused row, outside every field, menu and dialog; the row says so in place and the toast offers Undo. (With the pane, the open issue's F is the pane's own.) */
   protected followKey(event: KeyboardEvent): void {
-    const row = (event.target as Element | null)?.closest?.('li[data-for-you]');
+    const row = (event.target as Element | null)?.closest?.('tr[data-for-you]');
     // With the pane open, F is the open issue's; else the focused row's.
     const key = this.peek() ?? row?.getAttribute('data-for-you');
     if (!key || !opensOnKey(event, this.dialogs.openDialogs.length, 'f', this.host)) return;
@@ -586,10 +578,7 @@ export class ForYouPage {
       });
       this.toasts.show(followSaid(key, result.data.following), 'done');
     } else this.toasts.show(this.words.notChanged);
-    afterNextRender(
-      () => this.host.querySelector<HTMLElement>(`li[data-for-you="${key}"] a`)?.focus(),
-      { injector: this.injector },
-    );
+    afterNextRender(() => this.row(key)?.focus(), { injector: this.injector });
   }
 
   /** The row of `key` says the person followed or stopped following it, in place (from F here, and from the pane's own toggle). */
@@ -599,7 +588,7 @@ export class ForYouPage {
 
   /** X (For you design, "Keyboard"): Nothing to answer on the open issue in the pane, else the focused row, outside every field, menu and dialog, only where a mention of the person waits; otherwise nothing happens. (With focus in the pane, X is the pane's own.) */
   protected releaseKey(event: KeyboardEvent): void {
-    const row = (event.target as Element | null)?.closest?.('li[data-for-you]');
+    const row = (event.target as Element | null)?.closest?.('tr[data-for-you]');
     const key = this.peek() ?? row?.getAttribute('data-for-you');
     if (!key || !this.waitsOn(key)) return;
     if (!opensOnKey(event, this.dialogs.openDialogs.length, 'x', this.host)) return;
@@ -677,9 +666,27 @@ export class ForYouPage {
 
   private item(key: string | null) {
     const read = this.answer();
-    return key === null || !read
-      ? undefined
-      : [...read.needs, ...read.follow].find((each) => each.issue.key === key);
+    return key === null || !read ? undefined : itemsOf(read).find((each) => each.issue.key === key);
+  }
+
+  /** Show all your next work: kept for the visit. */
+  protected showAllNext(): void {
+    this.visit.showAllNext();
+    this.showAll.set(true);
+  }
+
+  /** The scroll hold (2026-12-21 For you home design, "The pane open"): `link`'s top now, before the pane re-lays the page, and after the render the page scrolls by how far it moved; focus stays where it is. */
+  private holdAt(link: HTMLElement | null): void {
+    if (!link?.isConnected) return;
+    const before = link.getBoundingClientRect().top;
+    afterNextRender(
+      () => {
+        if (!link.isConnected) return;
+        const moved = link.getBoundingClientRect().top - before;
+        if (moved !== 0) window.scrollBy(0, moved);
+      },
+      { injector: this.injector },
+    );
   }
 
   /** A row opened during the visit, with the line of the person's act on it when there is one. */
@@ -701,6 +708,12 @@ export class ForYouPage {
     if (!item) return;
     const was = this.drawn.get(issue.key) ?? item.issue.status.name;
     this.drawn.set(issue.key, issue.status.name);
+    // The row's Status cell says the status in place: it stays in its group for the visit.
+    const shown = this.statusNow().get(issue.key)?.name ?? item.issue.status.name;
+    if (issue.status.name !== shown)
+      this.statusNow.update((now) =>
+        new Map(now).set(issue.key, { name: issue.status.name, color: issue.status.color }),
+      );
     const time = this.clock();
     this.touch(
       issue.key,
@@ -812,8 +825,11 @@ export class ForYouPage {
     );
   }
 
+  /** The table row's link of `key`, never the strip's, which links some of the same keys. */
   private row(key: string): HTMLElement | null {
-    return this.host.querySelector<HTMLElement>(`a[data-peek="${CSS.escape(key)}"]`);
+    return this.host.querySelector<HTMLElement>(
+      `tr[data-for-you="${CSS.escape(key)}"] a[data-peek]`,
+    );
   }
 
   /** The open row is where focus goes back to; opened by a reload or a pasted address, focus goes there now. */
@@ -830,6 +846,7 @@ export class ForYouPage {
 
   /** The window narrowed under 900 px with the pane open: it closes by the close rule; the card's clearance follows the sheet. */
   protected resized(): void {
+    this.narrow.set(narrowWindow());
     if (!this.peek()) return;
     if (narrowWindow()) void this.gesture.close();
     else this.fit();
