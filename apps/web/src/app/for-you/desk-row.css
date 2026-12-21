@@ -1,0 +1,160 @@
+/* The desk's row (2026-12-21 For you home design, "The columns", "Widths"): the table's own row, no card of its own. The column widths are the desk's (its head row). */
+:host {
+  position: relative;
+}
+td {
+  padding: var(--space-10) var(--space-12);
+  vertical-align: baseline;
+  line-height: var(--lh-body);
+  overflow-wrap: break-word;
+}
+:host + :host > td {
+  box-shadow: var(--divider);
+}
+td:first-child {
+  padding-inline-start: var(--space-20);
+}
+td:last-child {
+  padding-inline-end: var(--space-20);
+}
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.state > :first-child {
+  flex: none;
+}
+.title {
+  color: var(--text);
+  text-wrap: pretty;
+  transition: color var(--dur-fast) var(--curve-out);
+}
+:host(.unread) .title {
+  font-weight: var(--fw-semibold);
+}
+:host(.faded) .title,
+:host(.quiet) .title,
+:host(.quiet) .name {
+  color: var(--text2);
+}
+.company,
+.place {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text2);
+}
+.company {
+  font-weight: var(--fw-semibold);
+}
+.company app-icon {
+  margin-inline-end: var(--space-4);
+  vertical-align: calc(var(--space-2) * -1);
+  color: var(--text3);
+}
+.where,
+.plan,
+.plan-under {
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text2);
+}
+.plan-under {
+  display: none;
+  margin-block-start: var(--space-2);
+}
+.why,
+.fact {
+  margin: 0;
+}
+.why {
+  display: grid;
+}
+.why > * {
+  grid-area: 1 / 1;
+}
+.said {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-6);
+}
+.said.gone {
+  visibility: hidden;
+}
+.said > :not(.words) {
+  flex: none;
+  margin-block-start: var(--space-2);
+}
+.why b {
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+/* Above the row's stretched link, in its line's height. */
+.release {
+  position: relative;
+  z-index: var(--z-content);
+  margin-block: calc((var(--lh-small) - var(--space-24)) / 2);
+  color: var(--text2);
+}
+.fact {
+  color: var(--text);
+}
+.why + .fact {
+  margin-block-start: var(--space-4);
+}
+.late {
+  color: var(--danger-text);
+}
+.when {
+  text-align: end;
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono-xs);
+  color: var(--text3);
+  white-space: nowrap;
+}
+@container desk (width < 1000px) {
+  .plan {
+    display: none;
+  }
+  .plan-under {
+    display: block;
+  }
+}
+/* A phone, or the pane beside the desk: the cells stack, words whole. */
+@container desk (width < 720px) {
+  :host {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-2) var(--space-10);
+    padding: var(--space-10) var(--space-16) var(--space-12);
+  }
+  :host + :host {
+    box-shadow: var(--divider);
+  }
+  td,
+  td:first-child,
+  td:last-child {
+    display: block;
+    padding: 0;
+  }
+  :host + :host > td {
+    box-shadow: none;
+  }
+  .issue,
+  .where,
+  .plan {
+    grid-column: 1 / -1;
+  }
+  .status,
+  .when {
+    grid-row: 2;
+  }
+  .where:not(:has(p)),
+  .plan.empty,
+  .plan-under {
+    display: none;
+  }
+  .plan {
+    display: block;
+  }
+}

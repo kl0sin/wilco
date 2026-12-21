@@ -1,0 +1,115 @@
+@let issue = item().issue;
+@let planned = plan();
+<td class="status" role="cell">
+  <span class="state" [id]="ids().status">
+    @if (issue.kind === 'idea') {
+      <app-type-icon [icon]="'idea'" [name]="issue.type.name" />
+    } @else {
+      <app-status-glyph [color]="statusShown().color" />
+    }
+    <!-- A status the pane saved is said in place, faded in: no move. -->
+    @for (name of [statusShown().name]; track name) {
+      <span class="name" [class.wl-fade-in]="!!status()">{{ name }}</span>
+    }
+  </span>
+</td>
+<td class="issue" role="cell">
+  <app-issue-key class="key" size="sm" [key]="issue.key" [id]="ids().key" />&ngsp;<a
+    appListRow
+    class="title"
+    [routerLink]="['/issues', issue.key]"
+    [attr.data-peek]="issue.key"
+    [attr.aria-current]="open() ? 'true' : null"
+    [details]="ids().all"
+    >{{ issue.title }}</a
+  >
+  @if (company(); as name) {
+    &ngsp;<span class="company" aria-hidden="true"
+      ><app-icon name="organisation" [size]="14" />{{ name }}</span
+    ><span class="tw:sr-only" [id]="ids().request">{{ requestWords() }}</span>
+  }
+  @if (place(); as place) {
+    &ngsp;<span class="place" [id]="ids().place">{{ place }}</span>
+  }
+  @if (planned.any) {
+    <span class="plan-under" aria-hidden="true">
+      {{ planned.held }}
+      @if (planned.due; as due) {
+        @if (planned.held) {
+          &ngsp;·&ngsp;
+        }
+        <span [class.late]="due.late">{{ due.text }}</span>
+      }
+    </span>
+  }
+</td>
+<td class="where" role="cell">
+  @if (tells() || line()) {
+    <p class="why" [id]="ids().why">
+      <!-- Once the person acted, the reason keeps its room unseen and the act's line stands over it. -->
+      <span class="said" [class.gone]="line()" [attr.aria-hidden]="line() ? 'true' : null">
+        @if (tells()) {
+          @if (face(); as face) {
+            @if (item().acts.at(-1)?.viaPortal) {
+              <app-customer-face [name]="face.name" [size]="20" />
+            } @else {
+              <app-face [person]="face" [size]="16" decorative />
+            }
+          } @else {
+            <app-mark tone="ink" [size]="16" />
+          }
+          <span class="words">
+            <span class="reason">
+              @for (part of reason(); track $index) {
+                @if (part.strong) {
+                  <b>{{ part.text }}</b>
+                } @else {
+                  <ng-container>{{ part.text }}</ng-container>
+                }
+              }
+            </span>
+            @if (asking()) {
+              &ngsp;<button
+                type="button"
+                appLink
+                class="release"
+                [attr.aria-keyshortcuts]="xKey"
+                [attr.tabindex]="line() ? -1 : null"
+                (click)="release.emit(issue.key)"
+              >
+                {{ nothing }}
+              </button>
+            }
+          </span>
+        }
+      </span>
+      @if (line(); as words) {
+        <span class="acted">{{ words }}</span>
+      }
+    </p>
+  }
+  @if (fact(); as fact) {
+    <p class="fact" [id]="ids().fact">
+      <!-- No white space around a part: a comma follows the key. -->
+      @for (part of fact; track $index) {
+        @if (part.key) {
+          <app-issue-key size="xs" [key]="part.key" />
+        } @else {
+          <ng-container>{{ part.text }}</ng-container>
+        }
+      }
+    </p>
+  }
+</td>
+<td class="plan" role="cell" [id]="ids().plan" [class.empty]="!planned.any">
+  {{ planned.held }}
+  @if (planned.due; as due) {
+    @if (planned.held) {
+      &ngsp;·&ngsp;
+    }
+    <span [class.late]="due.late">{{ due.text }}</span>
+  }
+</td>
+<td class="when" role="cell">
+  <time [id]="ids().when" [attr.datetime]="item().at">{{ when() }}</time>
+</td>
