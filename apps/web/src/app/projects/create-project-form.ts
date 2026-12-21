@@ -71,6 +71,9 @@ const openTo = (template: TemplateName): Visibility =>
           <app-radio-tile [value]="name" [heading]="summary.heading">
             <app-status-flow [statuses]="summary.statuses" />&ngsp;
             <span>{{ summary.description }}</span>
+            @if (summary.sprints) {
+              &ngsp;<span>{{ summary.sprints }}</span>
+            }
           </app-radio-tile>
         }
       </app-radio-tiles>

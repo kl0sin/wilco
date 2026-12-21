@@ -472,7 +472,8 @@ export class IssueStore {
 
   private async readSprints(run: number): Promise<void> {
     const key = this.project()?.key;
-    if (key === undefined) return;
+    // A project with sprints off has none to choose (sprints switch design): the Sprint row and its verb are not drawn.
+    if (key === undefined || !this.project()?.sprints) return;
     const sprints = await this.api.get(
       `/projects/${encodeURIComponent(key)}/sprints`,
       sprintListSchema,

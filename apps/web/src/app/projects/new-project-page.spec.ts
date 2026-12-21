@@ -20,6 +20,7 @@ async function render(
       visibility: 'organisation',
       kind: 'delivery',
       archivedAt: null,
+      sprints: true,
     },
   },
   me: Me = ANNA,
@@ -98,9 +99,9 @@ describe('NewProjectPage', () => {
       ['Cancel', '/'],
     ]);
   });
-  it('names each template by its title and describes it by its statuses and words', async () => {
+  it('names each template by its title and describes it by its statuses and words, sprints or none with them', async () => {
     const { el } = await render();
-    const radios = [...el.querySelectorAll<HTMLInputElement>('input[type="radio"]')].slice(0, 2);
+    const radios = [...el.querySelectorAll<HTMLInputElement>('input[type="radio"]')].slice(0, 3);
     const text = (ids: string | null) =>
       (ids ?? '')
         .split(' ')
@@ -109,10 +110,15 @@ describe('NewProjectPage', () => {
     expect(radios.map((radio) => text(radio.getAttribute('aria-labelledby')))).toEqual([
       'Software team',
       'Simple',
+      'Ideas',
     ]);
     expect(text(radios[1]?.getAttribute('aria-describedby') ?? null)).toBe(
-      'To do In progress Done Tasks only. Any move is allowed.',
+      'To do In progress Done Tasks only. Any move is allowed. No sprints: one backlog, one board.',
     );
+    expect(text(radios[0]?.getAttribute('aria-describedby') ?? null)).toMatch(
+      /review and QA\. Sprints on the backlog and the board\.$/,
+    );
+    expect(text(radios[2]?.getAttribute('aria-describedby') ?? null)).not.toMatch(/sprint/i);
     expect(el.querySelector('fieldset legend')?.textContent?.trim()).toBe('Template');
   });
   it('tells in the aside what the chosen template brings', async () => {
@@ -430,6 +436,7 @@ describe('NewProjectPage, sending and saying', () => {
           visibility: 'organisation',
           kind: 'delivery',
           archivedAt: null,
+          sprints: true,
         },
       },
     ]);

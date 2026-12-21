@@ -20,17 +20,27 @@ import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
 import { FormField } from '../ui/molecules/form-field';
 import { RadioTile, RadioTiles } from '../ui/molecules/radio-tiles';
 import { SaveBar } from '../ui/molecules/save-bar';
+import { Switch } from '../ui/atoms/switch';
 import { IdeasPart } from './ideas-part';
 import { SettingsStore, type SettingsOutcome } from './settings.store';
 import { CONFLICT, nameErrorText, refocusInSettings, refusalText, reloaded } from './refusals';
 import { askToLeave, warnBeforeUnload, type HasDraft } from './unsaved';
 
-type Field = 'name' | 'description' | 'visibility';
+type Field = 'name' | 'description' | 'visibility' | 'sprints';
 
-/** The project's name, description and who sees it, edited as a draft with the save bar, and the archive card (settings-general frames 02 to 10; plan M7 decisions 15 to 17, 31). The draft keeps the fields the person touched; every other one follows each answer and reload, and Save sends only touched fields that differ from the settings shown, so a reload after a conflict never carries an old value back. Changing who sees it asks first, both ways. Archive is held while there are unsaved changes. Read-only (a definition list) for a Member or Viewer and for an archived project. */
+/** The project's name, description, who sees it and (a delivery project's) Sprints, edited as a draft with the save bar, and the archive card (settings-general frames 02 to 10; plan M7 decisions 15 to 17, 31). The draft keeps the fields the person touched; every other one follows each answer and reload, and Save sends only touched fields that differ from the settings shown, so a reload after a conflict never carries an old value back. Changing who sees it asks first, both ways. Archive is held while there are unsaved changes. Read-only (a definition list) for a Member or Viewer and for an archived project. */
 @Component({
   selector: 'app-general-section',
-  imports: [IdeasPart, ButtonDirective, InputDirective, FormField, RadioTiles, RadioTile, SaveBar],
+  imports: [
+    IdeasPart,
+    ButtonDirective,
+    InputDirective,
+    FormField,
+    RadioTiles,
+    RadioTile,
+    SaveBar,
+    Switch,
+  ],
   templateUrl: './general-section.html',
   styles: `
     :host {
@@ -63,6 +73,16 @@ type Field = 'name' | 'description' | 'visibility';
       /* A plain row under the form, no frame (the owner, 2026-12-01); a hairline parts it from the Ideas row above it. */
       margin-block-start: var(--space-8);
       padding: var(--space-20) var(--space-24);
+    }
+    /* Sprints under who sees it: its words and the switch on one line, the switch at the end. */
+    .sprints {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: var(--space-16);
+    }
+    .sprints .wl-hint {
+      margin: var(--space-2) 0 0;
     }
     app-ideas-part + .danger {
       margin-block-start: 0;
@@ -159,6 +179,7 @@ export class GeneralSection implements HasDraft {
   protected readonly name = signal('');
   protected readonly description = signal('');
   protected readonly visibility = signal<Visibility>('organisation');
+  protected readonly sprints = signal(true);
   /** The fields the person changed since the last save or discard. */
   private readonly touched = signal<ReadonlySet<Field>>(new Set());
   protected readonly saved = signal(false);
@@ -222,7 +243,7 @@ export class GeneralSection implements HasDraft {
     return askToLeave(this.confirm, this.dirty());
   }
 
-  protected edit(field: Field, value: string): void {
+  protected edit(field: Exclude<Field, 'sprints'>, value: string): void {
     if (field === 'visibility') {
       if (value !== 'organisation' && value !== 'organisation_read' && value !== 'private') return;
       this.visibility.set(value);
@@ -231,6 +252,13 @@ export class GeneralSection implements HasDraft {
       (field === 'name' ? this.nameError : this.descriptionError).set(null);
     }
     this.touched.update((fields) => new Set(fields).add(field));
+    this.saved.set(false);
+  }
+
+  /** The Sprints switch: a field of the draft, as the others, sent with Save (refused with "End Sprint 14 first." while a sprint runs). */
+  protected switchSprints(on: boolean): void {
+    this.sprints.set(on);
+    this.touched.update((fields) => new Set(fields).add('sprints'));
     this.saved.set(false);
   }
 
@@ -305,6 +333,8 @@ export class GeneralSection implements HasDraft {
       changes.description = description;
     if (touched.has('visibility') && this.visibility() !== project.visibility)
       changes.visibility = this.visibility();
+    if (touched.has('sprints') && this.sprints() !== project.sprints)
+      changes.sprints = this.sprints();
     return changes;
   }
 
@@ -313,6 +343,7 @@ export class GeneralSection implements HasDraft {
     if (!touched.has('name')) this.name.set(project.name);
     if (!touched.has('description')) this.description.set(project.description ?? '');
     if (!touched.has('visibility')) this.visibility.set(project.visibility);
+    if (!touched.has('sprints')) this.sprints.set(project.sprints);
   }
 
   /** Decision 16: who gains or loses sight of the project, said before it happens. */

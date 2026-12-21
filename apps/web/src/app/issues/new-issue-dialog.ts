@@ -292,7 +292,7 @@ export class NewIssueDialog {
       this.files.footLine.set({ target: 'description', text: NOT_NOW });
   }
 
-  /** The project's people for Assignee, and its open sprints for Sprint (shown only when there are some). */
+  /** The project's people for Assignee, and its open sprints for Sprint (shown only when there are some; never read with sprints off, sprints switch design). */
   private async read(): Promise<void> {
     const path = `/projects/${encodeURIComponent(this.project.key)}`;
     if (this.project.types.some((type) => type.level === 'epic')) {
@@ -301,10 +301,10 @@ export class NewIssueDialog {
     }
     const [people, sprints] = await Promise.all([
       this.api.get(`${path}/people`, projectPeopleSchema),
-      this.api.get(`${path}/sprints`, sprintListSchema),
+      this.project.sprints ? this.api.get(`${path}/sprints`, sprintListSchema) : null,
     ]);
     if (people.ok) this.people.set(people.data);
-    if (sprints.ok) {
+    if (sprints?.ok) {
       this.sprints.set(sprints.data);
       const wanted = this.data.sprint;
       if (wanted !== null && sprints.data.sprints.some((each) => each.number === wanted))

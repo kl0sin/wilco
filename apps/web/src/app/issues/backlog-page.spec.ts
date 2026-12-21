@@ -3188,6 +3188,64 @@ describe('BacklogPage with the issue preview', () => {
   });
 });
 
+// A project with sprints switched off (sprints switch design, "Off means sprints show nowhere"): Depot floor's backlog as Fleet's, without sprints. The API answers no sprint and lists every open issue under `sprint=backlog`, those of a hidden planned sprint too.
+describe('BacklogPage, sprints off', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+  const OFF: Record<string, Reply | readonly Reply[]> = {
+    'GET /projects/FLT': ok({ ...FLEET, sprints: false }),
+    'GET /projects/FLT/sprints': ok({
+      today: '2026-11-21',
+      sprints: [],
+      lastEnded: null,
+      ended: [],
+    }),
+    [BACKLOG]: page([
+      backlogItem('FLT-529', { title: 'Sync stalls when the device clock changes' }),
+      // In Sprint 15 before the switch: listed with the rest.
+      backlogItem('FLT-540', { title: 'Gate 3 camera' }),
+    ]),
+  };
+
+  it('draws one pane, no Sprints column and no sprint words, listing every open issue', async () => {
+    localStorage.setItem('wilco:backlog:view', 'one');
+    const { el, text, keys, server } = await render(OFF);
+    expect([...el.querySelectorAll('h2')].map(text)).toEqual(['Backlog']);
+    expect(el.querySelectorAll('section.pane')).toHaveLength(1);
+    expect(el.querySelector('.panes')?.classList.contains('alone')).toBe(true);
+    expect(el.querySelector('app-sprint-card, .no-sprint, #wl-sprints-pane, a.skip')).toBeNull();
+    expect(keys('Backlog')).toEqual(['FLT-529', 'FLT-540']);
+    expect(server.calls.map((call) => call.path).filter((path) => /sprint=\d/.test(path))).toEqual(
+      [],
+    );
+    expect(text(el)).not.toMatch(/sprint/i);
+  });
+
+  it('heads the grouped view "By epic", never "Not in a sprint"', async () => {
+    localStorage.setItem('wilco:backlog:view', 'grouped');
+    const { el, text } = await render({
+      ...OFF,
+      'GET /projects/FLT/epics?limit=20': ok(EPICS),
+      'GET /projects/FLT/issues?sprint=backlog&epic=FLT-180&limit=20': page([
+        backlogItem('FLT-1', { parent: OFFLINE }),
+      ]),
+      'GET /projects/FLT/issues?sprint=backlog&epic=FLT-212&limit=20': page([]),
+      'GET /projects/FLT/issues?sprint=backlog&epic=none&limit=50': page([backlogItem('FLT-6')]),
+    });
+    expect(text(el.querySelector('#wl-backlog-pane'))).toBe('By epic');
+    expect(text(el)).not.toMatch(/sprint/i);
+  });
+
+  it('offers no sprint verb in the command menu', async () => {
+    localStorage.setItem('wilco:backlog:view', 'one');
+    await render(OFF);
+    const verbs = TestBed.inject(CommandRegistry).page()?.().verbs ?? [];
+    expect(verbs.map((verb) => verb.id).filter((id) => /sprint/.test(id))).toEqual([]);
+  });
+});
+
 describe('BacklogPage, on the Ideas board', () => {
   afterEach(() => vi.restoreAllMocks());
 

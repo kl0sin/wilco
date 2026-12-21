@@ -23,6 +23,15 @@
   align-items: start;
 }
 
+/* Sprints off (sprints switch design): the backlog alone fills the sheet, as the issue list does; with the preview open on a wide sheet it ends where the pane begins. */
+.panes.alone {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.panes.alone.reserve {
+  margin-inline-end: calc(var(--preview-at) - var(--sheet-pad) + var(--space-24));
+}
+
 .pane {
   display: flex;
   flex-direction: column;

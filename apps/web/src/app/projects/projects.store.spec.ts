@@ -19,6 +19,7 @@ const FLT = {
   visibility: 'organisation',
   kind: 'delivery',
   archivedAt: null,
+  sprints: true,
   role: 'Admin',
 };
 
@@ -112,6 +113,7 @@ describe('ProjectsStore', () => {
           visibility: 'organisation',
           kind: 'delivery',
           archivedAt: null,
+          sprints: true,
         },
       },
     });

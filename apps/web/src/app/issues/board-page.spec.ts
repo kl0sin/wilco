@@ -237,11 +237,12 @@ describe('BoardPage', () => {
     expect(links().map((a) => a.getAttribute('aria-current'))).toEqual([null, 'page']);
   });
 
-  it('draws no scope switch for a project that runs no sprints (a kanban project), and keeps the rest of the header', async () => {
+  it('draws no scope switch for a project that runs no sprints (a kanban project, or one with sprints off), and keeps the rest of the header', async () => {
     const { el } = await render({
       [BOARD_GET]: ok({ ...BOARD, scope: 'open', sprint: null, runsSprints: false }),
     });
     expect(el.querySelector('nav[aria-label="Board scope"]')).toBeNull();
+    expect(el.querySelector('app-page-header')?.textContent).not.toMatch(/sprint/i);
     expect([...el.querySelectorAll('h1')].map(words)).toEqual(['Board']);
     expect(words(el.querySelector('app-page-header .lead'))).toBe('Every open issue');
     expect(el.querySelector('app-page-header app-new-issue-button')).not.toBeNull();

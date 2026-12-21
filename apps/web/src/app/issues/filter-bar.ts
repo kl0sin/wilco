@@ -172,7 +172,7 @@ const NO_EPIC = $localize`No epic`;
         (cleared)="set('epic', [], true)"
       />
     }
-    @if (withSprint()) {
+    @if (sprintShown()) {
       <app-filter-pill
         #sprintPill
         label="Sprint"
@@ -331,6 +331,8 @@ export class FilterBar {
   readonly withStatus = input(true);
   /** Offers the Sprint pill: the board leaves it out, its scope is the sprint. */
   readonly withSprint = input(true);
+  /** The Sprint pill: where the page offers it and the project has sprints on; with sprints off an address's sprint is ignored (sprints switch design). */
+  protected readonly sprintShown = computed(() => this.withSprint() && this.project().sprints);
   /** The project's open epics (the first page of `GET /projects/:key/epics`, with any found by their words), null until loaded. */
   readonly epics = input<readonly EpicRef[] | null>(null);
   /** The first page held every epic: the menu's search filters them here; otherwise it asks the server too (`epicSearch`). */
@@ -600,7 +602,7 @@ export class FilterBar {
     // An address that names someone or a label: their names are read at once, for the pill.
     effect(() => {
       const { assignee, label, sprint, epic } = this.filters();
-      const withSprint = this.withSprint();
+      const withSprint = this.sprintShown();
       const withEpic = this.withEpic();
       untracked(() => {
         if (withEpic && epic.some((value) => value !== 'none')) this.wanted.emit('epics');

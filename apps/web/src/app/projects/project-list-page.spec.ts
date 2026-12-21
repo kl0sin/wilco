@@ -19,6 +19,7 @@ const FLT = {
   visibility: 'organisation',
   kind: 'delivery',
   archivedAt: null,
+  sprints: true,
   role: 'Admin',
 };
 async function render(me: Me, reply: Reply, server = fakeServer({ 'GET /projects': reply })) {

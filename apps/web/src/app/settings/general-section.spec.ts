@@ -173,6 +173,57 @@ describe('GeneralSection', () => {
     expect(patches().map((call) => call.body)).toEqual([{ name: 'Fleet north', version: 7 }]);
   });
 
+  it('offers an Admin the Sprints switch under who sees it, saved with Save as the other fields', async () => {
+    const { el, button, patches, describedBy, settle } = await render({
+      ...loaded(),
+      'PATCH /projects/FLT': ok(answered(FLEET_SETTINGS, { sprints: false })),
+    });
+    const sprints = () => el.querySelector<HTMLButtonElement>('[role="switch"]');
+    const name = (node: Element | null) =>
+      document.getElementById(node?.getAttribute('aria-labelledby') ?? '')?.textContent?.trim();
+    expect([
+      name(sprints()),
+      sprints()?.getAttribute('aria-checked'),
+      describedBy(sprints()),
+    ]).toEqual(['Sprints', 'true', ['Plan work in sprints on the backlog and the board.']]);
+    const tiles = el.querySelector('app-radio-tiles');
+    expect(
+      (tiles?.compareDocumentPosition(sprints()!) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    sprints()?.click();
+    await settle();
+    expect(sprints()?.getAttribute('aria-checked')).toBe('false');
+    button('Save')?.click();
+    await settle();
+    expect(patches().map((call) => call.body)).toEqual([{ sprints: false, version: 7 }]);
+    expect(sprints()?.getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('says "End Sprint 14 first." when a sprint is running, and keeps the switch as the person left it', async () => {
+    const { el, button, toast, settle } = await render({
+      ...loaded(),
+      'PATCH /projects/FLT': {
+        status: 409,
+        body: { statusCode: 409, code: 'sprint_running', message: 'End Sprint 14 first.' },
+      },
+    });
+    const sprints = () => el.querySelector<HTMLButtonElement>('[role="switch"]');
+    sprints()?.click();
+    await settle();
+    button('Save')?.click();
+    await settle();
+    expect(toast).toHaveBeenCalledWith('End Sprint 14 first.');
+    expect(sprints()?.getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('shows no Sprints switch on an Ideas board, which never has sprints', async () => {
+    const { el } = await render(
+      loaded(answered(FLEET_SETTINGS, { kind: 'ideas', sprints: false, configVersion: 7 })),
+    );
+    expect(el.querySelector('form')).not.toBeNull();
+    expect(el.querySelector('[role="switch"]')).toBeNull();
+  });
+
   it('says Saved after a save', async () => {
     const { type, button, bar, settle } = await render({
       ...loaded(),

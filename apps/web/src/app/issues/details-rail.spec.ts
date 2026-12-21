@@ -630,6 +630,24 @@ describe('DetailsRail', () => {
       ]);
     });
 
+    it('is not drawn in a project with sprints off, Parent following Size (sprints switch design)', async () => {
+      // The API leaves the sprint out of an issue of such a project.
+      const hidden: Issue = fleetIssue({});
+      delete hidden.sprint;
+      delete hidden.endedSprint;
+      const { rows, el } = await render(hidden, {
+        project: { ...FLEET, sprints: false },
+        sprints: { today: '2026-11-21', sprints: [], lastEnded: null, ended: [] },
+      });
+      expect(sprintRow(rows)).toBeUndefined();
+      expect(
+        rows()
+          .map(([term]) => term)
+          .slice(5, 7),
+      ).toEqual(['Size', 'Parent']);
+      expect(el.textContent).not.toMatch(/sprint/i);
+    });
+
     it('names the ended sprint a done issue stays in, and an open one there shows in the backlog (flow scan 2026-12-18)', async () => {
       const ended = { number: 1, name: 'Sprint 1' };
       const doneThere = await render({ ...done, sprint: null, endedSprint: ended });

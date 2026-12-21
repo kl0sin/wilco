@@ -39,6 +39,7 @@ describe('ProjectSwitcher', () => {
         visibility: 'organisation',
         kind: 'delivery',
         archivedAt: null,
+        sprints: true,
         role: 'Admin',
       },
       {
@@ -53,6 +54,7 @@ describe('ProjectSwitcher', () => {
         visibility: 'organisation',
         kind: 'delivery',
         archivedAt: null,
+        sprints: true,
         role: 'Admin',
       },
     ],

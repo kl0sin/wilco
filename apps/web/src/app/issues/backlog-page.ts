@@ -46,6 +46,7 @@ import {
   PANE_WIDTH,
   PreviewGesture,
   fitWidth,
+  SHEET_FOR_RESERVE,
   narrowWindow,
   storedWidth,
   paneTop,
@@ -431,6 +432,12 @@ export class BacklogPage {
     ),
   );
   protected readonly retry = new Retry();
+  /** The project has sprints off (sprints switch design): no Sprints pane, no sprint words, no sprint verbs; the backlog is every open issue and fills the sheet. Known with the project's first answer, before the lists. */
+  protected readonly sprintsOff = computed(() =>
+    this.store.state() === 'ready'
+      ? this.store.project()?.sprints === false
+      : this.store.usesSprints() === false,
+  );
   /** Planning needs the right to work in the project, and no archive (M7 decision 17): New issue and, later, the handles, Move to and the sprint actions follow it. */
   protected readonly mayPlan = computed(() => mayWork(this.store.project()));
   /** The project has an epic-level type: the rows name their epics (epics design). */
@@ -495,6 +502,8 @@ export class BacklogPage {
   });
   /** The pane's width, the person's own on this sheet: the waiting pane reads it, the grip moves it. The pane lies over the sprints; the backlog keeps its width. */
   protected readonly paneWidth = signal<number>(PANE_WIDTH.start);
+  /** With sprints off the preview docks over the backlog itself: on a sheet wide enough, the list ends where the pane begins (as on the issue list). */
+  protected readonly reserve = signal(false);
   /** What the pane stands under: the header with its view switch, New issue and filter line, and the Showing line, so it covers none of their controls and nothing above the rows moves when it opens. */
   protected readonly under = computed(() =>
     this.showing() ? PANE_UNDER.showing : PANE_UNDER.header,
@@ -623,6 +632,7 @@ export class BacklogPage {
         if (!peek) {
           this.order.set([]);
           this.pickedUp.set(false);
+          this.reserve.set(false);
           return;
         }
         this.fit();
@@ -1141,7 +1151,7 @@ export class BacklogPage {
   /** The command menu's sprint verbs, for a person who may plan (design 2026-11-24, the actions table): Plan a sprint or Plan next sprint with the words of the button the sprint pane shows, exactly while it shows one, opening the page's dialog; End the sprint, found only by its phrases, as a confirm whose way back, Keep it running, comes first and is selected, and whose end waits for the page's `endNow`. */
   private sprintVerbs(): CommandVerb[] {
     const list = !this.retry.busy() && this.store.state() === 'ready' ? this.store.sprints() : null;
-    if (!list) return [];
+    if (!list || this.sprintsOff()) return [];
     const verbs: CommandVerb[] = [];
     if (!this.full())
       verbs.push({
@@ -1684,8 +1694,9 @@ export class BacklogPage {
     else this.fit();
   }
 
-  /** The pane's width and top for the sheet as it is now. */
+  /** The pane's width and top for the sheet as it is now, and whether the lone backlog keeps clear of it. */
   private fit(): void {
+    this.reserve.set(this.sheetWidth() >= SHEET_FOR_RESERVE);
     this.paneWidth.set(fitWidth(storedWidth(this.session.person()?.id), this.sheetWidth()));
     this.paneAt.set(paneTop(this.host.closest('main'), this.under()));
   }

@@ -4,6 +4,7 @@ import { By } from '@angular/platform-browser';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { Editor } from '@tiptap/core';
+import type { ProjectDetail } from '@wilco/contracts';
 import { DescriptionEditor } from './description-editor';
 import { DESCRIPTION_EDITOR } from './description-field';
 import { provideRouter } from '@angular/router';
@@ -76,7 +77,7 @@ describe('opensOnKey', () => {
 @Component({
   imports: [NewIssueButton],
   template: `<app-new-issue-button
-    [project]="project"
+    [project]="project()"
     [sprint]="sprint()"
     [submit]="submit"
     [refused]="refused"
@@ -84,7 +85,7 @@ describe('opensOnKey', () => {
   />`,
 })
 class Host {
-  readonly project = FLEET;
+  readonly project = signal<ProjectDetail>(FLEET);
   readonly sprint = signal<number | null>(null);
   readonly made: NewIssueCreated[] = [];
   readonly refusals: string[] = [];
@@ -330,6 +331,22 @@ describe('NewIssueButton and its dialog', () => {
         'parentId' in (host.sent[0] ?? {}),
       ]).toEqual([false, false]);
     });
+  });
+
+  it('offers no Sprint in a project with sprints off, and reads no sprints (sprints switch design)', async () => {
+    const { host, open, server, fixture } = await render();
+    host.project.set({ ...FLEET, sprints: false });
+    await fixture.whenStable();
+    const dialog = await open();
+    expect(pills(dialog).map((pill) => named(pill))).toEqual([
+      'Type: Task',
+      'Parent: No epic',
+      'Priority: Medium',
+      'Assignee: Unassigned',
+      'Size: None',
+      'Labels: none',
+    ]);
+    expect(server.calls.map((call) => call.path)).not.toContain('/projects/FLT/sprints');
   });
 
   it('says a missing title on its field and sends nothing', async () => {

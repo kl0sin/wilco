@@ -479,6 +479,14 @@ export class DetailsRail {
   /** `undefined` above: a project with environments still reads where the issue is; the two rows hold their room. */
   protected readonly reading = computed(() => this.environments() === undefined);
   protected readonly where = computed(() => this.environments() ?? null);
+  /** The row that opens the right column on a sheet 640 to 960 wide (the plan and the dates): Sprint, or in a project with sprints off, which draws no Sprint row (sprints switch design), the first row drawn after its place. */
+  protected readonly planStart = computed(() => {
+    if (this.project()?.sprints !== false) return 'sprint';
+    if (this.reading() || this.where()?.environments.length) return 'environment';
+    if (this.where()) return 'release';
+    if (this.parentShown()) return 'parent';
+    return this.colour() ? 'colour' : 'labels';
+  });
   /** The Release row's choices (release planning design, "The issue"): the planned releases, each with "next · Fri 11 Dec" or its target, then None with how it joins by itself; null (the row as words) for a person who may not plan, or while the issue is in an open or shipped release. */
   protected readonly releaseChoices = computed(() => {
     const where = this.where();

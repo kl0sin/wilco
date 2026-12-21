@@ -23,6 +23,7 @@ const inOffline = (...keys: string[]) => keys.map((key) => backlogItem(key, { pa
     [failed]="failed()"
     [hasMore]="hasMore()"
     [sprints]="sprints"
+    [usesSprints]="usesSprints()"
     [canPlan]="canPlan()"
     [filtered]="filtered()"
     [quiet]="quiet()"
@@ -41,6 +42,7 @@ class Host {
   readonly failed = signal(false);
   readonly hasMore = signal(false);
   readonly canPlan = signal(true);
+  readonly usesSprints = signal(true);
   readonly filtered = signal(false);
   readonly quiet = signal(false);
   readonly revision = signal(0);
@@ -132,6 +134,14 @@ describe('BacklogGroup', () => {
   it('says what is left is in a sprint when the epic has issues but none here', async () => {
     const { el, text } = await render((host) => host.items.set([]));
     expect(text(el.querySelector('.drop'))).toBe('Everything open of this epic is in a sprint.');
+  });
+
+  it('in a project with sprints off, says nothing is open in it instead (sprints switch design)', async () => {
+    const { el, text } = await render((host) => {
+      host.items.set([]);
+      host.usesSprints.set(false);
+    });
+    expect(text(el.querySelector('.drop'))).toBe('Nothing open in this epic.');
   });
 
   it("draws the rows as the backlog's rows, without the tag, and Show more with no number", async () => {

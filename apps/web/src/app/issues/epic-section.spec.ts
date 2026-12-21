@@ -43,7 +43,11 @@ const DONE = [
 
 async function render(
   routes: Record<string, Reply | readonly Reply[]> = {},
-  { canAdd = true, held = {} as Record<string, Promise<void>> } = {},
+  {
+    canAdd = true,
+    held = {} as Record<string, Promise<void>>,
+    sprints = true,
+  }: { canAdd?: boolean; held?: Record<string, Promise<void>>; sprints?: boolean } = {},
 ) {
   const settle = Object.keys(held).length === 0;
   const server = fakeServer({
@@ -75,6 +79,7 @@ async function render(
   const fixture = TestBed.createComponent(EpicSection);
   fixture.componentRef.setInput('epic', EPIC);
   fixture.componentRef.setInput('canAdd', canAdd);
+  fixture.componentRef.setInput('sprints', sprints);
   const counted: { category: string; by: number }[] = [];
   fixture.componentInstance.counted.subscribe((change) => counted.push(change));
   if (settle) await fixture.whenStable();
@@ -103,6 +108,20 @@ function type_(input: HTMLInputElement, value: string) {
 
 describe('EpicSection: Issues in this epic', () => {
   afterEach(() => vi.restoreAllMocks());
+
+  it('in a project with sprints off, lists the open issues under one head with no sprint word, and reads no sprints (sprints switch design)', async () => {
+    // The API gives the rows of such a project no sprint.
+    const plain = OPEN.map((item) => ({ ...item, sprint: null }));
+    const { sections, asked, el } = await render(
+      { [`GET ${LIST}`]: page([...plain, ...DONE.map((item) => ({ ...item, sprint: null }))]) },
+      { sprints: false },
+    );
+    expect(sections()).toEqual([
+      { head: 'Not done yet', keys: ['FLT-221', 'FLT-214', 'FLT-230', 'FLT-219'] },
+    ]);
+    expect(asked).not.toContain('GET /projects/FLT/sprints');
+    expect(el.textContent).not.toMatch(/sprint|backlog/i);
+  });
 
   it('carries its marker class, which the bundle check looks for', async () => {
     const { el } = await render();

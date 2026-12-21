@@ -249,6 +249,7 @@
                 <app-epic-section
                   [epic]="issue"
                   [canAdd]="canUpdate()"
+                  [sprints]="store.project()?.sprints !== false"
                   (counted)="store.countChild($event.category, $event.by)"
                 />
               } @placeholder {

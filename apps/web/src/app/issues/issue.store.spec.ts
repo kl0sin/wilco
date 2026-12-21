@@ -1621,6 +1621,7 @@ describe('IssueStore links', () => {
     visibility: 'organisation',
     kind: 'delivery',
     archivedAt: null,
+    sprints: true,
     assignedToMe: 0,
     activity: Array.from({ length: 14 }, () => 0),
     lastChangeAt: null,

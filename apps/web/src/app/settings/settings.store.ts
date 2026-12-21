@@ -14,7 +14,7 @@ import { trackPending } from '../api/pending';
 export type SettingsOutcome =
   | { ok: true }
   | { ok: false; reason: 'conflict' | 'gone' | 'forbidden' | 'failed' }
-  | { ok: false; reason: 'refused'; code: string }
+  | { ok: false; reason: 'refused'; code: string; message?: string }
   | { ok: false; reason: 'invalid'; fields: Readonly<Record<string, string>> };
 
 type State = 'loading' | 'ready' | 'failed' | 'missing';
@@ -108,7 +108,7 @@ export class SettingsStore {
         if (status === 422 && error.code === 'validation_failed')
           return { ok: false, reason: 'invalid', fields: error.fields ?? {} };
         if (status === 409 && error.code === 'version_conflict') return this.reloaded('conflict');
-        if (status === 409) return this.reloaded('refused', error.code);
+        if (status === 409) return this.reloaded('refused', error.code, error.message);
         if (status === 403) return this.reloaded('forbidden');
         if (status === 404 && error.code === 'project_not_found') {
           this.run++;
@@ -140,9 +140,10 @@ export class SettingsStore {
   private async reloaded(
     reason: 'conflict' | 'gone' | 'forbidden' | 'refused',
     code = '',
+    message = '',
   ): Promise<SettingsOutcome> {
     await this.load(this.key);
-    return reason === 'refused' ? { ok: false, reason, code } : { ok: false, reason };
+    return reason === 'refused' ? { ok: false, reason, code, message } : { ok: false, reason };
   }
 
   private mark(busyKey: string, busy: boolean): void {

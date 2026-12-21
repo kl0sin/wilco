@@ -137,6 +137,7 @@ describe('CustomersStore', () => {
       visibility: 'organisation',
       kind,
       archivedAt: null,
+      sprints: kind === 'delivery',
       assignedToMe: 0,
       activity: Array(14).fill(0),
       lastChangeAt: null,

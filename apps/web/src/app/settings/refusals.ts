@@ -32,6 +32,8 @@ export function refusalText(
     case 'gone':
       return words.gone ?? null;
     case 'refused':
+      // "End Sprint 14 first.": the server's sentence names the running sprint, which the page does not know (as an Undo's `sprint_ended`).
+      if (outcome.code === 'sprint_running' && outcome.message) return outcome.message;
       return words.rules?.[outcome.code] ?? RULES[outcome.code] ?? words.failed;
     default:
       return words.failed;

@@ -164,9 +164,12 @@ export class BacklogStore {
   private readonly epicsFailedValue = signal(false);
   private readonly failedValue = signal<ReadonlySet<GroupId>>(new Set());
   private readonly epicTypeValue = signal<boolean | null>(null);
+  private readonly usesSprintsValue = signal<boolean | null>(null);
   readonly project = this.projectValue.asReadonly();
   /** Whether the project has an epic-level type, known from its first answer (before its lists): null until then. */
   readonly epicType = this.epicTypeValue.asReadonly();
+  /** Whether the project has sprints on (sprints switch design), known with `epicType`: null until then. Off, the API answers no sprint and lists every open issue as the backlog. */
+  readonly usesSprints = this.usesSprintsValue.asReadonly();
   readonly sprints = this.sprintsValue.asReadonly();
   /** `'backlog'` first, then every open sprint's number in the sprints' order. */
   readonly lists = this.listsValue.asReadonly();
@@ -246,7 +249,10 @@ export class BacklogStore {
     options: { view?: BacklogView; closed?: readonly GroupId[]; filters?: Filters } = {},
   ): Promise<void> {
     const run = ++this.run;
-    if (key !== this.key) this.epicTypeValue.set(null);
+    if (key !== this.key) {
+      this.epicTypeValue.set(null);
+      this.usesSprintsValue.set(null);
+    }
     this.key = key;
     this.choices.use(key);
     this.asked = backlogFilters(options.filters ?? NO_FILTERS);
@@ -687,6 +693,7 @@ export class BacklogStore {
     const epicType = project.ok && project.data.types.some((type) => type.level === 'epic');
     if (project.ok) {
       this.epicTypeValue.set(epicType);
+      this.usesSprintsValue.set(project.data.sprints);
       this.epicTypes = new Set(
         project.data.types.filter((type) => type.level === 'epic').map((type) => folded(type.name)),
       );
