@@ -25,10 +25,10 @@ A release or issue in a project you cannot read is never named: wilco says "work
 
 Project Admins choose it in the project's **Settings › Customer Service**, under **Tell the customer it is solved**:
 
-- **When its fix ships**, the default. While the request or an issue that blocks it is in a release not shipped yet, the portal says “Fixed, on its way”. The email goes when that release ships. With nothing in a release, at Done.
+- **When its fix ships**, the default, as above.
 - **When it is Done**. The email goes when the request is Done, whatever its fix.
 
-Choose **When it is Done** if the project does not ship releases in wilco: with **When its fix ships**, a release nobody ships keeps its customers waiting. After switching to **When it is Done**, requests fixed and not out yet hear it is solved within 10 minutes of saving.
+Choose **When it is Done** if the project does not ship releases in wilco. After switching to **When it is Done**, requests fixed and not out yet hear it is solved within 10 minutes of saving.
 
 ## What the team sees
 
@@ -55,15 +55,15 @@ A Done request whose customer wrote after it stays under **Waiting for the team*
 
 ## When the customer writes after "solved"
 
-For 7 days after the customer is told a request is solved or closed, they can still write on it in the portal. The portal says until when: "Still something wrong? Tell us here until Thu 31 Dec. The team gets it back." The solved email ends with the same day. After the week the portal offers **Raise a new request** instead.
+For 7 days after being told a request is solved or closed, the customer can still write on it. The portal says until when: "Still something wrong? Tell us here until Thu 31 Dec. The team gets it back." The solved email ends with the same day. After the week the portal offers **Raise a new request** instead.
 
-Their message brings the request back to **Waiting for the team**, with "Wrote after it was solved" and the start of what they wrote. Its status stays Done. On the request's page the line with the mail glyph says "Lena P. wrote after it was solved and can write until Thu 31 Dec.", with three buttons under it:
+Their message brings the request back to **Waiting for the team**, as above, and its status stays Done. On the request's page, the mail line says "Lena P. wrote after it was solved and can write until Thu 31 Dec.", with three buttons under it:
 
 - **Reply to Lena P.** opens the comment box on **Reply to customer**.
 - **Reopen** opens the status menu, to move the request out of Done.
-- **Nothing to answer** ends the wait without an email, for a plain "Thank you". The row leaves the queue, and the activity says "marked it: nothing to answer". **Undo** in the message that follows puts it back, until someone replies or moves the request.
+- **Nothing to answer**, for a plain "Thank you", ends the wait without an email: the row leaves the queue and the activity says "marked it: nothing to answer". **Undo** puts it back until someone replies or moves the request. Moving it out of Done puts it back too, unless someone replied.
 
-**Nothing to answer** is also at the end of the row in the queue. Only people who can change the project's issues see these buttons.
+The queue's row has **Nothing to answer** too. Only people who can change the project's issues see these buttons.
 
 ## Limits
 
