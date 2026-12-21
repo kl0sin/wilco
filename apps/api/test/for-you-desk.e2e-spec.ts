@@ -472,6 +472,12 @@ describe('For you, the desk', () => {
         assignee: null,
         more: true,
       });
+      // A deleted item keeps its link (deletion is soft), and is never named or counted (Review Focus 4).
+      const gone = await mine('Watch app: stop alerts', 'DSP', f.piotr);
+      await as(f.anna)
+        .post(`/issues/${idea.key}/links`, { as: 'delivered_by', other: gone.key })
+        .expect(201);
+      await as(f.anna).delete(`/issues/${gone.key}`).expect(204);
       await close(epic.key);
       expect(await standsOn(idea.key)).toEqual({
         kind: 'built',
@@ -480,6 +486,11 @@ describe('For you, the desk', () => {
         assignee: { id: f.piotr.userId, name: 'Piotr', image: null },
         more: false,
       });
+      // Alone, it does not make the idea wait.
+      await close(task.key);
+      const alone = await forYou(f.app, tom);
+      expect(workGroupOf(alone, idea.key)).toBe('progress');
+      expect(workRowOf(alone, idea.key)?.stands).toBeNull();
     });
 
     it('says no pull request yet on an issue in progress in a project that uses a repository, and nothing in one that uses none', async () => {
