@@ -1390,6 +1390,50 @@ describe('IssueListPage, a saved view open', () => {
     );
   });
 
+  describe('in a project with sprints off (sprints switch design)', () => {
+    const OFF = { status: 200, body: { ...FLEET, sprints: false } };
+    const line = (el: HTMLElement) =>
+      el.querySelector('app-view-line')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    const button = (el: HTMLElement, name: string) =>
+      [...el.querySelectorAll('button')].find((each) => each.textContent?.trim() === name);
+
+    it('ignores a sprint in the address: asks for every issue, done ones too, and says no filter is on', async () => {
+      const { el, rows, issueGets } = await render(
+        {
+          'GET /projects/FLT': OFF,
+          'GET /projects/FLT/views': { status: 200, body: [] },
+          'GET /projects/FLT/issues?sprint=backlog': page([loop]),
+          'GET /projects/FLT/issues': page([loop, token]),
+        },
+        { url: '/?sprint=backlog' },
+      );
+      await vi.waitFor(() => expect(rows().length).toBe(2));
+      expect(issueGets().at(-1)).toBe('/projects/FLT/issues');
+      expect(el.querySelector('app-result-summary')?.textContent?.trim()).toBe(
+        'Showing all issues.',
+      );
+      expect(button(el, 'Clear filters')).toBeUndefined();
+      expect(line(el)).not.toContain('Save as a view');
+    });
+
+    it('opens a view saved with a sprint as unchanged, asking without the sprint', async () => {
+      const OLD = { ...TABLET, query: 'type=Bug&sprint=2' };
+      const { el, issueGets } = await render(
+        {
+          'GET /projects/FLT': OFF,
+          'GET /projects/FLT/views': { status: 200, body: [OLD] },
+          'GET /projects/FLT/issues?type=Bug&sprint=2': page([]),
+          'GET /projects/FLT/issues?type=Bug': page([loop]),
+        },
+        { url: `/?type=Bug&sprint=2&view=${TABLET.id}` },
+      );
+      await vi.waitFor(() => expect(issueGets().at(-1)).toBe('/projects/FLT/issues?type=Bug'));
+      await vi.waitFor(() => expect(el.textContent).toContain(loop.key));
+      expect(el.querySelector('h1')?.textContent?.trim()).toBe('Tablet work');
+      expect(line(el)).not.toContain('changed');
+    });
+  });
+
   it('reads as the page with the address kept when the view was removed, and says so', async () => {
     const { el } = await render(
       {

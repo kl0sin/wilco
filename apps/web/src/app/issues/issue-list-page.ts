@@ -244,9 +244,20 @@ export class IssueListPage {
   protected readonly session = inject(SessionStore);
   private readonly params = toSignal(this.route.queryParamMap, { requireSync: true });
   /** The URL is the only place the filters live (milestone 6 decision 47); equal canonical filters are one value, so they never ask again. */
-  protected readonly filters = computed(() => parseFilters(this.params()), {
+  private readonly asked = computed(() => parseFilters(this.params()), {
     equal: (a, b) => filtersKey(a) === filtersKey(b),
   });
+  /** The filters the page asks for and counts: the address's, but in a project with sprints off a sprint the address or a saved view keeps is ignored (sprints switch design), never asked, counted or put in a new view. */
+  protected readonly filters = computed(
+    () => {
+      const asked = this.asked();
+      const project = this.store.project();
+      return asked.sprint.length > 0 && project?.key === this.key() && !project.sprints
+        ? { ...asked, sprint: [] }
+        : asked;
+    },
+    { equal: (a, b) => filtersKey(a) === filtersKey(b) },
+  );
   protected readonly filtered = computed(() => hasFilters(this.filters()));
   private readonly views = inject(ViewsStore);
   protected readonly viewWords = VIEW_WORDS;
@@ -268,8 +279,9 @@ export class IssueListPage {
     const view = this.openView();
     return view && view !== 'removed' ? view : null;
   });
-  /** The filters as a view keeps them, and those values that name something gone. */
-  protected readonly viewQuery = computed(() => viewQueryOf(this.filters()));
+  /** The filters as a view keeps them, and those values that name something gone. An open view compares and saves the address whole, so one saved with a sprint opens unchanged in a project with sprints off and keeps its sprint. */
+  private readonly kept = computed(() => (this.viewOpen() ? this.asked() : this.filters()));
+  protected readonly viewQuery = computed(() => viewQueryOf(this.kept()));
   protected readonly gone = computed(() => {
     const project = this.store.project();
     if (!project) return [];
@@ -283,9 +295,7 @@ export class IssueListPage {
       people: this.store.people()?.map((person) => person.id) ?? null,
     });
   });
-  protected readonly keptQuery = computed(() =>
-    viewQueryOf(withoutGone(this.filters(), this.gone())),
-  );
+  protected readonly keptQuery = computed(() => viewQueryOf(withoutGone(this.kept(), this.gone())));
   protected readonly savedFiltered = computed(() => this.viewQuery() !== '');
   /** What the rows on screen show: while a change is on its way the line keeps its sentence (and says "Updating…" once the wait lasts). With a view open that names something gone, the line says so whole. */
   protected readonly summary = computed(() =>
@@ -480,7 +490,7 @@ export class IssueListPage {
     // A pasted or old address: written once in its canonical form, in place (no history entry); the filters it means are the same, so nothing is asked again.
     effect(() => {
       const params = this.params();
-      const filters = this.filters();
+      const filters = this.asked();
       untracked(() => {
         if (!canonical(params, filters)) void this.navigate(filters, false);
       });
