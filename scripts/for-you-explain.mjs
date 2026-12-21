@@ -1,4 +1,4 @@
-// For you's EXPLAIN (plan task 1.6; the desk, 2026-12-21 For you home plan Task 1.5), run once by hand against a throwaway database, never in CI. It migrates the database, seeds the design's instance (300 people, 40 projects, 300,000 issues, 6,000,000 events, 400,000 comments; one person involved in 4,000 issues, their look three days old) and the person's desk (300 more open issues across 10 projects, a running sprint in each, three releases a project with targets and stored rows, a used repository with 50 linked open pull requests asking reviewers, 20 live requests with due times, 20 blocks), then runs ForYouService's read and probe ten times warm each and prints the 95th percentile of the whole call against the targets (read 110 ms: the For you design's 80 ms and the desk's 30 ms; probe 30 ms), and the plan and EXPLAIN 95th percentile of every statement each sends.
+// For you's EXPLAIN (plan task 1.6; the desk, 2026-12-21 For you home plan Task 1.5), run once by hand against a throwaway database, never in CI. It migrates the database, seeds the design's instance (300 people, 40 projects, 300,000 issues, 6,000,000 events, 400,000 comments; one person involved in 4,000 issues, their look three days old) and the person's desk (300 more open issues across 10 projects, a running sprint in each, three releases a project with targets and stored rows, a used repository with 50 linked open pull requests asking reviewers, 20 live requests with due times, 20 blocks) and background rows of other people's (blocks, releases, pull requests) so the planner meets tables of a real size, then runs ForYouService's read and probe ten times warm each and prints the 95th percentile of the whole call against the targets (read 110 ms: the For you design's 80 ms and the desk's 30 ms; probe 30 ms), and the plan and EXPLAIN 95th percentile of every statement each sends.
 //
 //   pnpm --filter @wilco/api run build
 //   EXPLAIN_DATABASE_URL=postgres://wilco_migrator:wilco_migrator@127.0.0.1:54320/<throwaway> node scripts/for-you-explain.mjs [--seed]
@@ -147,6 +147,27 @@ const SEED = [
      join explain_desk d on d.id = i.project_id
      join issue b on b.project_id = i.project_id and b.number = (i.number - 7500) * 3 + 1
      where i.number in (7501, 7502)`,
+  // Background, so the planner meets these tables at a real size: 30,000 blocks between other issues, two planned releases in each other delivery project holding 18,000 of their issues, and 3,000 more pull requests (a third closed) linked to other issues of the ten projects.
+  `insert into issue_link (kind, from_issue_id, to_issue_id, created_by)
+     select 'blocks', a.id, b.id, a.reporter_id from issue a join issue b on b.project_id = a.project_id and b.number = a.number + 1
+     where a.number % 10 = 0 and a.number < 7500 on conflict do nothing`,
+  `insert into code_release (project_id, name, target_date, target_set_at, created_by)
+     select p.id, '9.' || r, current_date + r * 10, now(), p.created_by from project p cross join generate_series(1, 2) r
+     where p.kind = 'delivery' and p.id not in (select id from explain_desk)`,
+  `insert into code_release_issue (release_id, issue_id, added, added_by)
+     select r.id, i.id, 'planned', r.created_by from code_release r
+     join issue i on i.project_id = r.project_id and i.number % 25 = case when r.name = '9.1' then 3 else 4 end
+     where r.name like '9.%' and i.assignee_id is distinct from (select id from "user" where email = 'person42@example.com')`,
+  `insert into code_pull_request (repository_id, number, title, state, head_branch, base_branch, author_login, opened_at, updated_at, closed_at, url, requested_reviewers)
+     select r.id, 1000 + g, 'Pull request ' || g, case when g % 3 = 0 then 'closed' else 'open' end, 'feature/other-' || g, 'main', 'dev-' || g % 7,
+       now() - g * interval '1 hour', now(), case when g % 3 = 0 then now() end, 'https://github.com/depot-team/depot/pull/' || (1000 + g),
+       case when g % 2 = 0 then jsonb_build_array('reviewer-' || g % 5) else '[]'::jsonb end
+     from code_repository r cross join generate_series(1, 3000) g`,
+  `insert into code_issue_link (issue_id, pull_request_id, source)
+     select i.id, pr.id, 'title' from code_pull_request pr
+     join (select id, row_number() over (order by id) - 1 as n from explain_desk) d on d.n = pr.number % 10
+     join issue i on i.project_id = d.id and i.number = pr.number - 999
+     where pr.number > 1000`,
   `drop table explain_desk`,
 ];
 
@@ -209,7 +230,7 @@ async function caught(work) {
 
 const p95 = (times) => [...times].sort((a, b) => a - b)[Math.ceil(times.length * 0.95) - 1];
 const SEQ =
-  /Seq Scan on (issue_event|issue_comment|issue_link|code_issue_link|code_pull_request|issue)\b[^\n]*/g;
+  /Seq Scan on (issue_event|issue_comment|issue_link|code_issue_link|code_pull_request|code_release_issue|issue)\b[^\n]*/g;
 async function measure(name, work, target) {
   const { result, sent } = await caught(work);
   for (let n = 0; n < 3; n++) await work();
@@ -241,7 +262,7 @@ async function measure(name, work, target) {
     );
   }
   console.log(
-    `\n${name}: p95 of the whole call ${p95(calls).toFixed(1)} ms (target ${target} ms), times ${calls.map((t) => t.toFixed(1)).join(' ')}; ${sent.length} statements; sequential scans of issue, issue_event, issue_comment, issue_link, code_issue_link or code_pull_request: ${seq.length ? seq.join('; ') : 'none'}`,
+    `\n${name}: p95 of the whole call ${p95(calls).toFixed(1)} ms (target ${target} ms), times ${calls.map((t) => t.toFixed(1)).join(' ')}; ${sent.length} statements; sequential scans of issue, issue_event, issue_comment, issue_link, code_issue_link, code_pull_request or code_release_issue: ${seq.length ? seq.join('; ') : 'none'}`,
   );
   return result;
 }
