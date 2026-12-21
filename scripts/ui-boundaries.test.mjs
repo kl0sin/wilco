@@ -101,6 +101,7 @@ const STYLEGUIDE_SHOWS = [
   'settings/zone-select.ts',
   'settings/targets-part.ts',
   'settings/kinds-editor.ts',
+  'settings/solved-when-part.ts',
   'attachments/attachments.store.ts',
   'attachments/file-strip.ts',
   'attachments/file-viewer.ts',

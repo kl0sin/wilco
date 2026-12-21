@@ -115,9 +115,11 @@ export function requestStateWords(state: RequestMark['state']): string {
       return $localize`Waiting for the team`;
     case 'team_replied':
       return $localize`Team replied`;
+    case 'fixed':
+      return $localize`Fixed, not out yet`;
     case 'solved':
       return $localize`Solved`;
-    default:
+    case 'closed':
       return $localize`Closed`;
   }
 }

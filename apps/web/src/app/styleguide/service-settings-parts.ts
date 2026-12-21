@@ -1,8 +1,9 @@
 import { Component, signal } from '@angular/core';
 import { KindsEditor, type KindDraft } from '../settings/kinds-editor';
+import { SolvedWhenPart } from '../settings/solved-when-part';
 import { TargetsPart, type TargetsDraft } from '../settings/targets-part';
 import { zoneOption } from '../settings/time-zones';
-import type { IssueType } from '@wilco/contracts';
+import type { IssueType, SolvedWhen } from '@wilco/contracts';
 
 const AT = new Date('2026-12-17T10:00:00.000Z');
 const ZONES = ['Europe/Warsaw', 'Europe/London', 'UTC'].map((zone) => zoneOption(zone, AT));
@@ -15,10 +16,10 @@ const type = (n: number, name: string, icon: string): IssueType => ({
 const bug = type(1, 'Bug', 'bug');
 const task = type(2, 'Task', 'task');
 
-/** Project › Settings › Customer Service's own parts (Customer Service prototype, screen 7): Response targets in working hours with the pace, around the clock read-only, and with a refused target; the kinds of request, editable and read-only. Invented data only. */
+/** Project › Settings › Customer Service's own parts (Customer Service prototype, screen 7): Response targets in working hours with the pace, around the clock read-only, and with a refused target; Tell the customer it is solved with its 10 minutes line, and read-only (solved-when-shipped design); the kinds of request, editable and read-only. Invented data only. */
 @Component({
   selector: 'app-service-settings-parts',
-  imports: [KindsEditor, TargetsPart],
+  imports: [KindsEditor, SolvedWhenPart, TargetsPart],
   template: `
     <h3 i18n>Response targets: working hours, with the pace</h3>
     <app-targets-part
@@ -37,6 +38,18 @@ const task = type(2, 'Task', 'task');
       [errors]="{ first: tooLong }"
     />
 
+    <h3 i18n>
+      Tell the customer it is solved: a draft that moves off When its fix ships, and read-only
+    </h3>
+    <app-solved-when-part [(value)]="solvedWhen" [stored]="'ships'" [project]="project" />
+    <app-solved-when-part
+      [value]="'ships'"
+      [stored]="'ships'"
+      [project]="project"
+      [readonly]="true"
+      [name]="'solved-when-read'"
+    />
+
     <h3 i18n>Kinds of request: editable and read-only</h3>
     <app-kinds-editor [(kinds)]="kinds" [types]="types" />
     <app-kinds-editor [(kinds)]="kinds" [types]="types" [readonly]="true" />
@@ -47,6 +60,8 @@ export class ServiceSettingsParts {
   protected readonly orgZone = 'Europe/Warsaw';
   protected readonly types = [bug, task];
   protected readonly tooLong = $localize`A target is at most 30 days.`;
+  protected readonly solvedWhen = signal<SolvedWhen>('done');
+  protected readonly project = 'Dispatch';
   protected readonly working = signal<TargetsDraft>({
     first: '4',
     firstUnit: 'hours',
