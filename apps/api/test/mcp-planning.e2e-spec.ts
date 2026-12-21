@@ -44,6 +44,9 @@ describe.each(ERAS)('planning over MCP (%s)', (era) => {
     await client(f.app, f.anna)
       .post('/projects/DPF/issues', { title: 'Pallet labels fade' })
       .expect(201);
+    await client(f.app, f.anna)
+      .post('/projects/DPF/issues', { title: 'Dock door 4 sticks' })
+      .expect(201);
     mcp = await mcpClient(
       f.app,
       (await tokenFor(f.app, f.anna, { scope: 'issues:write' })).secret,
@@ -283,31 +286,61 @@ describe.each(ERAS)('planning over MCP (%s)', (era) => {
         )
       ).n;
 
-    it('refuses move_issues_to_sprint, the backlog too', async () => {
+    const dpfList = async () =>
+      issueListSchema
+        .parse(
+          (await client(f.app, f.anna).get('/projects/DPF/issues?sprint=backlog').expect(200)).body,
+        )
+        .items.map((item) => item.key);
+
+    it('refuses move_issues_to_sprint into a sprint, and reorders the one list with "backlog"', async () => {
       const events = await eventCount();
-      for (const sprint of ['current', 'backlog']) {
+      for (const sprint of ['current', 'next', 'Sprint 1']) {
         const result = await callTool(mcp, 'move_issues_to_sprint', { keys: ['DPF-1'], sprint });
         expect([result.isError, result.text]).toEqual([true, OFF]);
       }
       expect(await eventCount()).toBe(events);
+      expect(await dpfList()).toEqual(['DPF-1', 'DPF-2']);
+      const top = await callTool(mcp, 'move_issues_to_sprint', {
+        keys: ['DPF-2'],
+        sprint: 'backlog',
+        position: 'top',
+      });
+      expect(top.isError).toBe(false);
+      expect(await dpfList()).toEqual(['DPF-2', 'DPF-1']);
+      const after = await callTool(mcp, 'move_issues_to_sprint', {
+        keys: ['DPF-2'],
+        sprint: 'Backlog',
+        after: 'DPF-1',
+      });
+      expect(after.text.split('\n')).toEqual(['Placed DPF-2 after DPF-1.', 'DPF-2: backlog']);
+      expect(await dpfList()).toEqual(['DPF-1', 'DPF-2']);
     });
 
-    it('refuses create_issue with a sprint before it creates anything', async () => {
+    it('refuses create_issue with a sprint before it creates anything, and takes "backlog"', async () => {
       const before = await dpfCount();
-      for (const sprint of ['next', 'backlog']) {
-        const result = await callTool(mcp, 'create_issue', {
-          project: 'DPF',
-          title: 'Forklift 2 battery',
-          sprint,
-        });
-        expect([result.isError, result.text]).toEqual([true, OFF]);
-      }
+      const result = await callTool(mcp, 'create_issue', {
+        project: 'DPF',
+        title: 'Forklift 2 battery',
+        sprint: 'next',
+      });
+      expect([result.isError, result.text]).toEqual([true, OFF]);
       expect(await dpfCount()).toBe(before);
+      const made = await callTool(mcp, 'create_issue', {
+        project: 'DPF',
+        title: 'Forklift 3 battery',
+        sprint: 'backlog',
+      });
+      expect(made.isError).toBe(false);
+      expect(await dpfCount()).toBe(before + 1);
     });
 
-    it('refuses a sprint in search_issues', async () => {
-      const result = await callTool(mcp, 'search_issues', { project: 'DPF', sprint: 'backlog' });
-      expect([result.isError, result.text]).toEqual([true, OFF]);
+    it('refuses a sprint in search_issues, and lists the open issues for "backlog"', async () => {
+      const refused = await callTool(mcp, 'search_issues', { project: 'DPF', sprint: 'current' });
+      expect([refused.isError, refused.text]).toEqual([true, OFF]);
+      const open = await callTool(mcp, 'search_issues', { project: 'DPF', sprint: 'backlog' });
+      expect(open.isError).toBe(false);
+      expect(open.text).toContain('DPF-1');
     });
 
     it('leaves the sprint out of an issue, and says Sprints: off in the project', async () => {

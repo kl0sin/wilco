@@ -25,7 +25,7 @@ Only the board already hides its sprint switch in a project that has never had a
    - **Issues**: no Sprint filter; an address or a saved view that carries one ignores it.
    - **Epics**: an epic's Details and the backlog's epic sections show no sprint.
    - **API**: the project's detail carries `sprints: boolean`; `PATCH /projects/:key` takes `sprints`. Every route that creates, changes, starts or ends a sprint or puts an issue in one answers 409 `sprints_off`: "Depot floor does not use sprints. A project Admin turns them on in Settings." Reordering the backlog still works.
-   - **MCP**: issue texts and project reads leave the sprint out of an off project and say "Sprints: off" where the project's setup is read; `move_issues_to_sprint` and a sprint given to create or edit an issue refuse with the same sentence.
+   - **MCP**: issue texts and project reads leave the sprint out of an off project and say "Sprints: off" where the project's setup is read; `move_issues_to_sprint` and a sprint given to create or edit an issue refuse with the same sentence. "backlog" is not a sprint: `move_issues_to_sprint` with "backlog" (and `wilco sprint move backlog`) still reorders the one list, and `create_issue` and `search_issues` take it as before.
    - **CLI**: `wilco sprint move` passes that refusal on; `wilco project view` says sprints are off.
 4. **Switching off hides, never deletes.** Issues keep the sprint they were in; ended sprints and planned ones stay stored; history entries about sprints stay as written. Switching on again brings everything back as it was.
 5. **Switching off is refused while a sprint is running**: "End Sprint 14 first." (409 `sprint_running`). Planned sprints do not stop it; they are hidden with the rest.
