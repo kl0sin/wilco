@@ -4,6 +4,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import type { Queue, QueueRow } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import { NOW } from '../ui/format/now';
+import { VIEWER_ZONE } from '../ui/format/request-time';
 import { RequestsPage } from './requests-page';
 
 const NOW_AT = new Date('2026-12-17T10:00:00.000Z');
@@ -157,6 +158,116 @@ describe('RequestsPage (Customer Service plan, Task 9)', () => {
     expect(text(el.querySelector('app-filter-pill'))).toContain('Oakline Freight');
     expect(TestBed.inject(Router).url).toContain(`company=${id(82)}`);
     harness.fixture.destroy();
+  });
+
+  it('shows Waiting beside the due time once the first reply is in, with whose message in its name', async () => {
+    const solve = {
+      kind: 'due' as const,
+      target: 'solve' as const,
+      at: '2026-12-18T13:00:00.000Z',
+      soonAt: '2026-12-18T07:00:00.000Z',
+    };
+    const since = '2026-12-17T09:00:00.000Z';
+    const { el, text } = await render('/projects/FLT/requests', {
+      'GET /projects/FLT/requests': ok({
+        ...QUEUE,
+        waiting: [
+          row('FLT-240', 'Route export leaves out the last stop', {
+            clock: solve,
+            replied: true,
+            waitingSince: since,
+          }),
+          row('FLT-241', 'Wrong depot on van WX 4420', { clock: solve, replied: false }),
+          // Without targets the clock already says how long it waits: no second Waiting.
+          row('FLT-242', 'Can a driver swap vans?', {
+            clock: { kind: 'waiting', since },
+            replied: true,
+            waitingSince: since,
+          }),
+          row('FLT-243', 'Gate 3 scanner offline', {
+            clock: solve,
+            replied: true,
+            waitingSince: since,
+            waitingBy: null,
+          }),
+        ],
+      }),
+    });
+    const at = new Intl.DateTimeFormat('en-US', {
+      timeZone: VIEWER_ZONE,
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).format(new Date(since));
+    const rows = [...el.querySelectorAll('section[aria-labelledby="requests-waiting"] tbody tr')];
+    const chips = (tr: Element) =>
+      [...tr.querySelectorAll('td.due app-request-time')].map((chip) => ({
+        text: text(chip.querySelector('.full')),
+        name: chip.getAttribute('aria-label'),
+        title: chip.getAttribute('title'),
+      }));
+    const due = chips(rows[1]!);
+    expect(due).toEqual([{ text: expect.stringMatching(/^Solve by /), name: null, title: null }]);
+    expect(chips(rows[0]!)).toEqual([
+      {
+        text: 'Waiting 1 h',
+        name: `Waiting 1 h, since Lena P.’s message at ${at}`,
+        title: `Waiting 1 h, since Lena P.’s message at ${at}`,
+      },
+      due[0],
+    ]);
+    expect(chips(rows[2]!).map((chip) => chip.text)).toEqual(['Waiting 1 h']);
+    expect(chips(rows[2]!)[0]!.name).toBeNull();
+    expect(chips(rows[3]!)[0]).toEqual({
+      text: 'Waiting 1 h',
+      name: 'Waiting 1 h',
+      title: 'Waiting 1 h',
+    });
+    // The waiting group's last head says both; the replied group's stays Due.
+    const head = (section: string) =>
+      text(el.querySelector(`section[aria-labelledby="${section}"] th:last-child`));
+    expect(head('requests-waiting')).toBe('Waiting and due');
+    expect(head('requests-replied')).toBe('Due');
+  });
+
+  it('notes the request it follows under the title', async () => {
+    const { el, text } = await render('/projects/FLT/requests', {
+      'GET /projects/FLT/requests': ok({
+        ...QUEUE,
+        waiting: [
+          row('FLT-257', 'Wrong depot is back on van WX 4420', {
+            note: {
+              kind: 'follows',
+              number: 10,
+              key: 'DSP-54',
+              solvedAt: '2026-12-15T12:00:00.000Z',
+            },
+          }),
+          row('FLT-258', 'Wrong depot on van WX 4421', {
+            note: { kind: 'follows', number: 10, key: 'DSP-54', solvedAt: null },
+          }),
+          // A request of a project the reader cannot see: its number only.
+          row('FLT-259', 'Gate 3 scanner offline', {
+            note: { kind: 'follows', number: 10, key: null, solvedAt: null },
+          }),
+          row('FLT-260', 'Holiday routes do not open'),
+        ],
+      }),
+    });
+    const titles = [...el.querySelectorAll('section[aria-labelledby="requests-waiting"] td.title')];
+    expect(titles.map((td) => text(td.querySelector('.note')) || null)).toEqual([
+      'Follows DSP-54, solved Tue 15 Dec',
+      'Follows DSP-54',
+      'Follows request 10',
+      null,
+    ]);
+    // The title stays the row link's only words.
+    expect(titles.map((td) => text(td.querySelector('a.row-link')))).toEqual([
+      'Wrong depot is back on van WX 4420',
+      'Wrong depot on van WX 4421',
+      'Gate 3 scanner offline',
+      'Holiday routes do not open',
+    ]);
   });
 
   it('says nothing waits, and is not found while the project has Customer Service off', async () => {

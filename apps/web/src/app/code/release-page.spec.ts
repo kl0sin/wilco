@@ -31,6 +31,7 @@ async function render(
   routes: Record<string, Reply | readonly Reply[]>,
   role = 'Member',
   url = BASE,
+  customerService = false,
 ) {
   const server = fakeServer(routes);
   vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
@@ -55,7 +56,9 @@ async function render(
         provide: ProjectsStore,
         useValue: {
           ensure: () => Promise.resolve(),
-          projects: signal([{ key: 'DSP', name: 'Dispatch', role, archivedAt: null }]),
+          projects: signal([
+            { key: 'DSP', name: 'Dispatch', role, archivedAt: null, customerService },
+          ]),
         },
       },
     ],
@@ -138,6 +141,21 @@ describe('ReleasePage', () => {
     ]);
     expect(button('Draft from the issues')).toBeDefined();
     expect(button('Copy as Markdown')).toBeDefined();
+  });
+
+  it('says under Issues how a customer’s request joins, only with Customer Service on', async () => {
+    const routes = { [`GET ${BASE}`]: ok(RELEASE_24), [`GET ${BASE}/draft`]: ok(DRAFT_24) };
+    const on = await render(routes, 'Member', BASE, true);
+    const line = on.el.querySelector('app-release-issues + .joins');
+    expect(on.text(line)).toBe(
+      'A customer’s request joins a release only when code names it or someone plans it. The work that fixes it joins as before.',
+    );
+    on.harness.fixture.destroy();
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+    const off = await render(routes);
+    expect(off.el.querySelector('app-release-issues')).not.toBeNull();
+    expect(off.el.querySelector('.joins')).toBeNull();
   });
 
   it('drafts from the issues into the editor under the hinted line, and saves it', async () => {

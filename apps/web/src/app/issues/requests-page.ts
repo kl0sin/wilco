@@ -5,6 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import type { QueueRow } from '@wilco/contracts';
 import { CustomerFace } from '../ui/atoms/customer-face';
 import { Face } from '../ui/atoms/face';
+import { Icon } from '../ui/atoms/icon';
 import { IssueKey } from '../ui/atoms/issue-key';
 import { LinkDirective } from '../ui/atoms/link';
 import { RequestMark } from '../ui/atoms/request-mark';
@@ -12,7 +13,7 @@ import { RequestTime, type RequestTimeWords } from '../ui/atoms/request-time';
 import { DatePipe } from '../ui/format/date';
 import { NOW } from '../ui/format/now';
 import { paceWords } from '../ui/format/pace';
-import { VIEWER_ZONE, requestTimeWords } from '../ui/format/request-time';
+import { VIEWER_ZONE, dayWords, requestTimeWords, waitWords } from '../ui/format/request-time';
 import { Page } from '../ui/layout/page';
 import { FilterMenu } from '../ui/molecules/filter-menu';
 import { FilterPill } from '../ui/molecules/filter-pill';
@@ -22,7 +23,7 @@ import { NotifyRequests } from './notify-requests';
 import { RequestsStore } from './requests.store';
 
 /**
- * Customer requests (Customer Service design, "The Customer requests queue"; prototype screen 13): the page a team opens in the morning. The header's context is the pace line; the filter line holds the company filter (in the address, `?company=<id>`) and "Notify me about requests". "Waiting for the team" in the API's order (late first, then the soonest due, then the longest waiting) and "The team replied" newest first, each a table of the key, title, company mark, who raised it, who has it and its time. Solved requests are not here. No count anywhere. With Customer Service off the page is not found.
+ * Customer requests (Customer Service design, "The Customer requests queue"; prototype screen 13): the page a team opens in the morning. The header's context is the pace line; the filter line holds the company filter (in the address, `?company=<id>`) and "Notify me about requests". "Waiting for the team" in the API's order (late first, then the soonest due, then the longest waiting) and "The team replied" newest first, each a table of the key, title, company mark, who raised it, who has it and its time. Once the first reply is in, a waiting row shows "Waiting 1 h" beside its due time, the whole sentence its tip and name, and a follow-up a quiet note under its title (solved-when-shipped design, "The queue"). Solved requests are not here. No count anywhere. With Customer Service off the page is not found.
  */
 @Component({
   selector: 'app-requests-page',
@@ -32,6 +33,7 @@ import { RequestsStore } from './requests.store';
     Face,
     FilterMenu,
     FilterPill,
+    Icon,
     IssueKey,
     LinkDirective,
     NgTemplateOutlet,
@@ -108,7 +110,11 @@ import { RequestsStore } from './requests.store';
               <ng-container
                 *ngTemplateOutlet="
                   rows;
-                  context: { $implicit: queue.waiting, label: 'requests-waiting' }
+                  context: {
+                    $implicit: queue.waiting,
+                    label: 'requests-waiting',
+                    head: waitingHead,
+                  }
                 "
               />
             } @else if (companyName(); as name) {
@@ -123,7 +129,7 @@ import { RequestsStore } from './requests.store';
               <ng-container
                 *ngTemplateOutlet="
                   rows;
-                  context: { $implicit: queue.replied, label: 'requests-replied' }
+                  context: { $implicit: queue.replied, label: 'requests-replied', head: dueHead }
                 "
               />
             } @else {
@@ -141,7 +147,7 @@ import { RequestsStore } from './requests.store';
       }
     </app-page>
 
-    <ng-template #rows let-rows let-label="label">
+    <ng-template #rows let-rows let-label="label" let-head="head">
       <div class="wl-card table">
         <table [attr.aria-labelledby]="label">
           <colgroup>
@@ -159,7 +165,7 @@ import { RequestsStore } from './requests.store';
               <th i18n>Company</th>
               <th i18n>Raised by</th>
               <th i18n>Has it</th>
-              <th class="due" i18n>Due</th>
+              <th class="due">{{ head }}</th>
             </tr>
           </thead>
           <tbody>
@@ -168,6 +174,9 @@ import { RequestsStore } from './requests.store';
                 <td class="key"><app-issue-key [key]="row.key" size="sm" /></td>
                 <td class="title">
                   <a class="row-link" [routerLink]="['/issues', row.key]">{{ row.title }}</a>
+                  @if (noteOf(row); as note) {
+                    <span class="note"><app-icon name="link" [size]="12" />{{ note }}</span>
+                  }
                 </td>
                 <td class="company"><app-request-mark [mark]="row.company.mark" /></td>
                 <td>
@@ -191,7 +200,18 @@ import { RequestsStore } from './requests.store';
                 </td>
                 <td class="due">
                   @if (timeOf(row); as time) {
-                    <app-request-time [time]="time" />
+                    <span class="times">
+                      @if (waitOf(row); as wait) {
+                        <app-request-time
+                          class="wait"
+                          role="img"
+                          [attr.aria-label]="wait.text"
+                          [attr.title]="wait.text"
+                          [time]="{ text: wait.lead, short: null, tone: 'plain' }"
+                        />
+                      }
+                      <app-request-time [time]="time" />
+                    </span>
                   } @else {
                     <span class="quiet" i18n
                       >Replied {{ row.lastActivityAt | date: 'EEE d MMM' }}</span
@@ -208,7 +228,8 @@ import { RequestsStore } from './requests.store';
   styles: `
     :host {
       --key-width: 7.5rem;
-      --due-width: 14rem;
+      /* Two chips side by side: "Waiting 3 days" and "Solve by Wed 23 Dec". */
+      --due-width: 20rem;
       display: block;
     }
     .filters {
@@ -240,7 +261,7 @@ import { RequestsStore } from './requests.store';
     }
     .w-company,
     .w-who {
-      inline-size: 12%;
+      inline-size: 11%;
     }
     .w-due {
       inline-size: var(--due-width);
@@ -285,6 +306,32 @@ import { RequestsStore } from './requests.store';
     .title a {
       color: var(--text);
       text-decoration: none;
+    }
+    /* A follow-up's note: one quiet line under the title (the row stays one link). */
+    .note {
+      display: flex;
+      align-items: center;
+      gap: var(--space-4);
+      margin-block-start: var(--space-2);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      color: var(--text2);
+    }
+    .note app-icon {
+      flex: none;
+      color: var(--text3);
+    }
+    .times {
+      display: inline-flex;
+      flex-wrap: wrap;
+      justify-content: end;
+      gap: var(--space-6);
+    }
+    /* The waiting chip in ink, as the request page bolds it; over the row's link so its tip shows on hover. */
+    .wait {
+      position: relative;
+      z-index: var(--z-content);
+      color: var(--text);
     }
     /* The whole row takes the click and the focus ring; the title is the link's only words. */
     .row-link::after {
@@ -371,6 +418,9 @@ import { RequestsStore } from './requests.store';
         margin-inline-start: auto;
         text-align: start;
       }
+      .times {
+        justify-content: start;
+      }
       td:has(> .label) {
         display: inline-flex;
         align-items: center;
@@ -406,6 +456,8 @@ export class RequestsPage {
     return this.store.queue()?.companies.find((company) => company.id === id)?.name ?? null;
   });
   protected readonly pace = computed(() => paceWords(this.store.queue()?.pace ?? null));
+  protected readonly waitingHead = $localize`Waiting and due`;
+  protected readonly dueHead = $localize`Due`;
 
   constructor() {
     effect(() => {
@@ -430,6 +482,22 @@ export class RequestsPage {
 
   protected asRows(rows: readonly QueueRow[]): readonly QueueRow[] {
     return rows;
+  }
+
+  /** Once the first reply is in, how long the customer has waited and since whose message; none while the clock already says it (no targets) or before the first reply ("Reply due in …" says it). */
+  protected waitOf(row: QueueRow): { lead: string; text: string } | null {
+    if (!row.replied || !row.waitingSince || row.clock?.kind === 'waiting') return null;
+    return waitWords(row.waitingSince, row.waitingBy, this.now(), VIEWER_ZONE, this.locale);
+  }
+
+  /** "Follows DSP-54, solved Tue 15 Dec"; "Follows request 10" when the reader cannot see its project. */
+  protected noteOf(row: QueueRow): string | null {
+    const note = row.note;
+    if (!note) return null;
+    if (note.key === null) return $localize`Follows request ${note.number}:number:`;
+    return note.solvedAt === null
+      ? $localize`Follows ${note.key}:key:`
+      : $localize`Follows ${note.key}:key:, solved ${dayWords(note.solvedAt, VIEWER_ZONE, this.locale)}:day:`;
   }
 
   /** The request's time in the viewer's zone; null for a replied one with nothing due, which says when the team replied instead. */

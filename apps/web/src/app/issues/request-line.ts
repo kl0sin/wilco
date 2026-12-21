@@ -7,7 +7,13 @@ import { LinkDirective } from '../ui/atoms/link';
 import { RequestTime, type RequestTimeWords } from '../ui/atoms/request-time';
 import { NOW } from '../ui/format/now';
 import { durationWords } from '../ui/format/pace';
-import { VIEWER_ZONE, requestTimeWords } from '../ui/format/request-time';
+import {
+  VIEWER_ZONE,
+  clockWords,
+  dayWords,
+  requestTimeWords,
+  waitWords,
+} from '../ui/format/request-time';
 
 /** One part of the targets line: its words, the chip's tone when it is the request's time now, and the first words drawn in ink (`lead`, a start of `text`). */
 export interface TargetPart {
@@ -16,34 +22,9 @@ export interface TargetPart {
   lead?: string;
 }
 
-const partOf = (at: string, locale: string) => (options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat(locale, { timeZone: VIEWER_ZONE, ...options }).format(new Date(at));
-
-/** "Tue 15 Dec" in the viewer's zone. */
-function day(at: string, locale: string): string {
-  const part = partOf(at, locale);
-  return `${part({ weekday: 'short' })} ${part({ day: 'numeric' })} ${part({ month: 'short' })}`;
-}
-
-/** "07:50" in the viewer's zone. */
-const clockTime = (at: string, locale: string) =>
-  partOf(at, locale)({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-
 /** "Wed 23 Dec, 15:20" in the viewer's zone. */
 function dayAndTime(at: string, locale: string): string {
-  return `${day(at, locale)}, ${clockTime(at, locale)}`;
-}
-
-/** How long the customer has waited since the message that opened the wait (solved-when-shipped design, "The request page"): "Waiting 1 h, since Lena P.’s message at 07:50", its day said when it was not today; "Waiting 1 h" alone when that message's author cannot be named. */
-function waitPart(request: IssueRequest, since: string, now: Date, locale: string): TargetPart {
-  const lead = $localize`Waiting ${durationWords((now.getTime() - new Date(since).getTime()) / 60_000)}:time:`;
-  if (request.waitingBy === null) return { text: lead, tone: null, lead };
-  const who = request.waitingBy;
-  const text =
-    day(since, locale) === day(now.toISOString(), locale)
-      ? $localize`${lead}:wait:, since ${who}:name:’s message at ${clockTime(since, locale)}:time:`
-      : $localize`${lead}:wait:, since ${who}:name:’s message of ${dayAndTime(since, locale)}:when:`;
-  return { text, tone: null, lead };
+  return `${dayWords(at, VIEWER_ZONE, locale)}, ${clockWords(at, VIEWER_ZONE, locale)}`;
 }
 
 /**
@@ -83,7 +64,10 @@ export function targetParts(request: IssueRequest, now: Date, locale: string): T
   }
   // Once the first reply is in, how long the customer has waited since their message (before it, "First reply due in …" says the same). Not on a finished request.
   if (request.firstRepliedAt && request.waitingSince && !finished)
-    parts.push(waitPart(request, request.waitingSince, now, locale));
+    parts.push({
+      ...waitWords(request.waitingSince, request.waitingBy, now, VIEWER_ZONE, locale),
+      tone: null,
+    });
   if (request.state === 'solved' && request.solveMinutes !== null) {
     const took = durationWords(request.solveMinutes, day);
     parts.push({
@@ -140,7 +124,7 @@ export function followWords(
             words($localize`Follows `),
             ...named(follows),
             ...(follows.key !== null && follows.solvedAt !== null
-              ? [words($localize`, solved ${day(follows.solvedAt, locale)}:day:`)]
+              ? [words($localize`, solved ${dayWords(follows.solvedAt, VIEWER_ZONE, locale)}:day:`)]
               : []),
             words('.'),
           ],
@@ -283,7 +267,7 @@ export function previewOf(request: IssueRequest): string {
     }
     .follow app-icon {
       flex: none;
-      margin-block-start: 3px;
+      margin-block-start: var(--space-2);
       color: var(--text3);
     }
     .part {

@@ -29,6 +29,43 @@ export function whenWords(at: Date, now: Date, zone: string, locale: string): st
   return `${part({ weekday: 'short' })} ${part({ day: 'numeric' })} ${part({ month: 'short' })}`;
 }
 
+/** "Tue 15 Dec" in the zone and locale. */
+export function dayWords(at: string, zone: string, locale: string): string {
+  const part = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(locale, { timeZone: zone, ...options }).format(new Date(at));
+  return `${part({ weekday: 'short' })} ${part({ day: 'numeric' })} ${part({ month: 'short' })}`;
+}
+
+/** "07:50" in the zone and locale. */
+export function clockWords(at: string, zone: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    timeZone: zone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(new Date(at));
+}
+
+/**
+ * How long a customer has waited since the message that opened the wait (solved-when-shipped design, the queue's chip and the request page's targets): `lead` "Waiting 1 h", `text` "Waiting 1 h, since Lena P.’s message at 07:50", the message's day said when it was not today ("… message of Fri 18 Dec, 07:50"); `text` is `lead` alone when that message's author cannot be named.
+ */
+export function waitWords(
+  since: string,
+  by: string | null,
+  now: Date,
+  zone: string,
+  locale: string,
+): { lead: string; text: string } {
+  const lead = $localize`Waiting ${durationWords((now.getTime() - new Date(since).getTime()) / MINUTE)}:time:`;
+  if (by === null) return { lead, text: lead };
+  const time = clockWords(since, zone, locale);
+  const text =
+    dayNumber(new Date(since), zone) === dayNumber(now, zone)
+      ? $localize`${lead}:wait:, since ${by}:name:’s message at ${time}:time:`
+      : $localize`${lead}:wait:, since ${by}:name:’s message of ${dayWords(since, zone, locale)}:day:, ${time}:time:`;
+  return { lead, text };
+}
+
 /**
  * A request's one time in words (Customer Service design, "Keeping requests in sight"): how long it has waited when nothing is due, else the target not yet met, "due in" for a first reply and "by" for a solve, and once past its time how late it is. Durations are plain elapsed time; times of day are in the viewer's zone.
  */

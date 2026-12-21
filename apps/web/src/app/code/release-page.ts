@@ -100,6 +100,10 @@ export class ReleasePage {
   protected readonly projectName = computed(
     () => this.projects.projects()?.find((one) => one.key === this.key())?.name ?? this.key(),
   );
+  /** Customer Service on in this project: a line under Issues says how a customer's request joins. */
+  protected readonly customerService = computed(
+    () => !!this.projects.projects()?.find((one) => one.key === this.key())?.customerService,
+  );
   protected readonly mayWrite = computed(() =>
     mayWork(this.projects.projects()?.find((one) => one.key === this.key())),
   );
