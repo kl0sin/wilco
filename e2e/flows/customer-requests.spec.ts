@@ -165,7 +165,7 @@ test('customer requests: a late request leads the queue and reaches For you', as
       .toEqual([FIRST, SECOND, 'late']);
     const lateRow = () =>
       page
-        .locator('li[appForYouRow]')
+        .locator('tr[data-for-you]')
         .filter({ hasText: FIRST })
         .filter({ hasText: `${key}-` });
 

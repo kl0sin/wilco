@@ -78,6 +78,7 @@ test('a web component runs its category and the flows about its screen', () => {
   const choice = choose(['apps/web/src/app/for-you/desk-row.ts']);
   assert.deepEqual(choice.look, ['for-you']);
   assert.deepEqual(choice.flows, [
+    'flows/customer-requests.spec.ts',
     'flows/following.spec.ts',
     'flows/foot-line.spec.ts',
     'flows/for-you.spec.ts',

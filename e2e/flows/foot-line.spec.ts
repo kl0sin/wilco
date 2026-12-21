@@ -293,18 +293,18 @@ test('The foot line on the board, the issue list, the backlog and Ideas, and N w
 
   // The words are the same on every view: For you's own page says the asked row's mention, the views its verb phrase.
   expect(
-    words(await you.locator('li.wl-row', { hasText: ASKED }).locator('.why').textContent()),
+    words(await you.locator('tr[data-for-you]', { hasText: ASKED }).locator('.why').textContent()),
   ).toContain(`${piotr.name} mentioned you`);
 
   // The idea's place stands before its time; at 1100 beside the pane the row takes its narrow form (the owner chose whole words over a kept height, 2026-12-01): the place whole, nothing past the row's edge, nothing over the title.
   await you.setViewportSize({ width: 1100, height: 900 });
-  const ideaFor = you.locator('li.wl-row', { hasText: IDEA });
+  const ideaFor = you.locator('tr[data-for-you]', { hasText: IDEA });
   await expect(ideaFor.locator('.place')).toHaveText("in the organisation's ideas");
   const box = () =>
-    ideaFor.evaluate((li) => {
-      const when = li.querySelector('.when')!.getBoundingClientRect();
-      const title = li.querySelector('a[data-peek]')!.getBoundingClientRect();
-      const own = li.getBoundingClientRect();
+    ideaFor.evaluate((tr) => {
+      const when = tr.querySelector('.when')!.getBoundingClientRect();
+      const title = tr.querySelector('a[data-peek]')!.getBoundingClientRect();
+      const own = tr.getBoundingClientRect();
       return {
         height: own.height,
         past: Math.round(when.right - own.right),
@@ -314,8 +314,8 @@ test('The foot line on the board, the issue list, the backlog and Ideas, and N w
             Math.max(0, Math.min(title.bottom, when.bottom) - Math.max(title.top, when.top)),
         ),
         cut:
-          li.querySelector<HTMLElement>('.place')!.scrollWidth >
-          li.querySelector<HTMLElement>('.place')!.clientWidth + 1,
+          tr.querySelector<HTMLElement>('.place')!.scrollWidth >
+          tr.querySelector<HTMLElement>('.place')!.clientWidth + 1,
         title: Math.round(title.width),
       };
     });
@@ -402,13 +402,13 @@ test('The foot line at 390 × 844 with touch: the board’s card and the list’
 
   // For you: a long place breaks under the title rather than run past the row's edge.
   await you.goto('/for-you');
-  const tablet = you.locator('li.wl-row', { hasText: TABLET });
+  const tablet = you.locator('tr[data-for-you]', { hasText: TABLET });
   await expect(tablet.locator('.place')).toHaveText(`in Depot feet ${run}'s ideas`);
   await checkAccessibility(you, 'For you with a place at 390');
   expect(
-    await tablet.evaluate((li) =>
+    await tablet.evaluate((tr) =>
       Math.round(
-        li.querySelector('.when')!.getBoundingClientRect().right - li.getBoundingClientRect().right,
+        tr.querySelector('.when')!.getBoundingClientRect().right - tr.getBoundingClientRect().right,
       ),
     ),
   ).toBeLessThanOrEqual(0);

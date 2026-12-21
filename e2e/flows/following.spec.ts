@@ -161,7 +161,7 @@ test('Following: the line in every holder, F with Undo, F on a For you row, and 
   );
   await you.goto('/for-you');
   await looked;
-  const row = you.locator('li.wl-row', { hasText: ROUTE });
+  const row = you.locator('tr[data-for-you]', { hasText: ROUTE });
   await expect(row.locator('.why')).toHaveText(
     `${piotr.name} commented: “Seen on the Monday batch ${run}”`,
   );
@@ -181,7 +181,7 @@ test('Following: the line in every holder, F with Undo, F on a For you row, and 
   await send(piotr.page, `/issues/${key}/comments`, { body: `Any news? ${run}` });
   await you.reload();
   await expect(you.getByRole('heading', { level: 1, name: 'For you' })).toBeVisible();
-  await expect(you.locator('li.wl-row', { hasText: ROUTE })).toHaveCount(0);
+  await expect(you.locator('tr[data-for-you]', { hasText: ROUTE })).toHaveCount(0);
 
   await archive(page, KEY);
 });
