@@ -1530,7 +1530,7 @@ describe('a customer’s request in a release by Done', () => {
   });
   afterAll(() => f?.app.close());
 
-  it('keeps a Done request out of the next release until a merged pull request or a commit on the default branch or an environment names it; a plan puts it in', async () => {
+  it('keeps a Done request out of the next release until a merged pull request (into any branch) or a commit on the default branch or an environment names it; an open pull request does not; a plan puts it in', async () => {
     const { companyId } = await seedCustomer({
       company: 'Northwind Logistics',
       email: 'lena@northwind.example',
@@ -1561,6 +1561,8 @@ describe('a customer’s request in a release by Done', () => {
     const merged = await request('Route export leaves out the last stop');
     const onMain = await request('Dock door 4 stuck');
     const onProduction = await request('Driver app logs out every hour');
+    const openPull = await request('Proof photos upload twice');
+    const intoEpic = await request('Holiday routes do not open');
     const planned = await request('Wrong depot on van WX 4420');
     const team = await seedIssue('DSP', 'Rotate the dock keys', f.anna.userId);
     await done(team.id);
@@ -1582,18 +1584,51 @@ describe('a customer’s request in a release by Done', () => {
       ),
     ).expect(200);
     await push('main', onMain.key, 'dock-door');
+    // An open pull request names one (review I1): an unmerged branch, not yet code that matters.
+    await sendWebhook(
+      f.app,
+      'pull_request',
+      pullRequestEvent(DISPATCH_WEB, {
+        number: 161,
+        title: `${openPull.key} Upload each proof photo once`,
+        head: `feature/${openPull.key}-photos`,
+      }),
+    ).expect(200);
+    // A pull request merged into an epic's branch, not main, names another: it counts (any base branch, review I1).
+    await sendWebhook(
+      f.app,
+      'pull_request',
+      pullRequestEvent(
+        DISPATCH_WEB,
+        {
+          number: 162,
+          title: `${intoEpic.key} Open the holiday routes`,
+          head: `feature/${intoEpic.key}-holidays`,
+          base: 'feature/holiday-planning',
+          merged: { at: '2026-12-22T11:00:00Z', by: 'jan-s', sha: sha('merge-162') },
+        },
+        'closed',
+      ),
+    ).expect(200);
     await push('production', onProduction.key, 'logout');
     const next = (await release('next')).name;
     await as(f.piotr)
       .put('/projects/DSP/release-issues', { release: next, keys: [planned.key] })
       .expect(200);
 
-    const taken = [team.key, merged.key, onMain.key, onProduction.key, planned.key].sort();
+    const taken = [
+      team.key,
+      merged.key,
+      onMain.key,
+      onProduction.key,
+      intoEpic.key,
+      planned.key,
+    ].sort();
     expect(keys((await release('next')).issues).sort()).toEqual(taken);
     const draft = codeReleaseDraftSchema.parse(
       (await as(f.anna).get('/projects/DSP/releases/next/draft').expect(200)).body,
     ).description;
-    for (const left of [question, branchOnly]) expect(draft).not.toContain(left.key);
+    for (const left of [question, branchOnly, openPull]) expect(draft).not.toContain(left.key);
     for (const key of taken) expect(draft).toContain(key);
     // Details' Release row says the same.
     const releaseOf = async (key: string) =>
@@ -1601,7 +1636,9 @@ describe('a customer’s request in a release by Done', () => {
         (await as(f.anna).get(`/issues/${key}/environments`).expect(200)).body,
       ).release;
     expect(await releaseOf(question.key)).toBeNull();
+    expect(await releaseOf(openPull.key)).toBeNull();
     expect(await releaseOf(merged.key)).toMatchObject({ next: true, byFact: true });
+    expect(await releaseOf(intoEpic.key)).toMatchObject({ next: true, byFact: true });
 
     // Ship: the code's request is cut, the planned one keeps its row, the question stays in no release.
     const shipped = codeReleaseSchema.parse(
@@ -1616,9 +1653,11 @@ describe('a customer’s request in a release by Done', () => {
     expect(how(merged.key)).toBe('cut');
     expect(how(onMain.key)).toBe('cut');
     expect(how(onProduction.key)).toBe('cut');
+    expect(how(intoEpic.key)).toBe('cut');
     expect(how(planned.key)).toBe('planned');
     expect(keys((await release('next')).issues)).toEqual([]);
     expect(await releaseOf(question.key)).toBeNull();
     expect(await releaseOf(branchOnly.key)).toBeNull();
+    expect(await releaseOf(openPull.key)).toBeNull();
   });
 });
