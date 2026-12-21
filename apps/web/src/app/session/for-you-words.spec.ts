@@ -572,9 +572,9 @@ describe('For you words: the desk (2026-12-21 design)', () => {
       'Blocked by DSP-7, In progress with Jan S. and other issues',
     );
     const reviewer = (name: string) => ({ login: name.toLowerCase(), name });
-    expect(standsLine({ kind: 'review', number: 1163, reviewers: [reviewer('Jan S.')] }, null)).toBe(
-      '#1163 waits for Jan S.’s review',
-    );
+    expect(
+      standsLine({ kind: 'review', number: 1163, reviewers: [reviewer('Jan S.')] }, null),
+    ).toBe('#1163 waits for Jan S.’s review');
     expect(
       standsLine(
         { kind: 'review', number: 1163, reviewers: [reviewer('Jan S.'), reviewer('Tom R.')] },
