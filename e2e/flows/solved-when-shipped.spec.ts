@@ -16,7 +16,8 @@ const KEY = `W${run.toUpperCase().slice(-7)}`;
 const PRODUCT = `Route planner ${run}`;
 const COMPANY = `Northwind ${run}`;
 const LENA = { name: `Lena P. ${run}`, email: `lena.${run}@northwind.example` };
-const JAN = { name: `Jan S. ${run}`, email: `jan.s.${run}@example.com` };
+// A Member who moves the request (`jan` below): a stamped name never starts like a seeded person's.
+const JAN = { name: `Mover ${run}`, email: `mover.${run}@example.com` };
 const TITLE = 'Route export leaves out the last stop';
 const BLOCKER = 'Route export drops the last row';
 const SIZES = [
