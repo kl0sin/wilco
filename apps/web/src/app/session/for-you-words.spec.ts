@@ -1,6 +1,7 @@
 import type { ForYouAct, ForYouItem, PersonRef } from '@wilco/contracts';
 import {
   actedLine,
+  endsLine,
   faceOf,
   footFaceOf,
   footOf,
@@ -9,8 +10,14 @@ import {
   nextForYouVerb,
   nothingElse,
   forYouWords,
+  planLine,
   reasonOf,
+  releaseBig,
+  releaseUnder,
   releaseWords,
+  requestBig,
+  sprintBig,
+  standsLine,
   waitingOf,
   type ReasonPart,
 } from './for-you-words';
@@ -348,11 +355,11 @@ describe('For you words: the joiners', () => {
 describe('For you words: the page and the acted lines', () => {
   it('has the page’s sentences', () => {
     expect(forYouWords.title).toBe('For you');
-    expect(forYouWords.lead).toBe('What needs you, and what moved on what you follow');
+    expect(forYouWords.lead).toBe('What needs you, your work, and what is coming');
     expect(forYouWords.firstLook).toBe('This is your first look.');
     expect(forYouWords.needs).toBe('Needs you');
-    expect(forYouWords.follow).toBe('On what you follow');
-    expect(forYouWords.nothing).toBe('Nothing needs you.');
+    expect(forYouWords.follow).toBe('Moved on what you follow');
+    expect(forYouWords.nothing).toBe('Nothing new since your last look.');
     expect(forYouWords.older).toBe("Older moves are in each issue's Activity.");
     expect(forYouWords.failed).toBe('For you could not be loaded.');
   });
@@ -515,5 +522,150 @@ describe('For you words: the foot line on the work (plan task 5.2)', () => {
     expect([verb.id, verb.label, verb.keys]).toEqual(['next-for-you', 'Next for you', 'N']);
     verb.open?.({ title: null, returnTo: null });
     expect(run).toHaveBeenCalledWith(null);
+  });
+});
+
+describe('For you words: the desk (2026-12-21 design)', () => {
+  it('has the desk’s own words, none with a digit', () => {
+    expect(forYouWords.caption).toBe('What needs you and your work');
+    expect(forYouWords.columns).toEqual({
+      status: 'Status',
+      issue: 'Issue',
+      where: 'Where it stands',
+      plan: 'Plan',
+      when: 'Last move',
+    });
+    expect(forYouWords.groups).toEqual({
+      progress: 'In progress',
+      next: 'Next',
+      waiting: 'Waiting on someone else',
+      blocked: 'Blocked',
+      done: 'Done lately',
+    });
+    expect([
+      forYouWords.showAll,
+      forYouWords.olderWork,
+      forYouWords.coming,
+      forYouWords.yoursNotDone,
+      forYouWords.andOthers,
+    ]).toEqual([
+      'Show all your next work',
+      "More is in each project's Issues.",
+      'Coming',
+      'Yours not done:',
+      'and others',
+    ]);
+  });
+
+  it('says each fact line', () => {
+    const blocker = { key: 'DSP-7', status: 'In progress', assignee: JAN };
+    expect(standsLine({ kind: 'blocked', blocker, more: false }, null)).toBe(
+      'Blocked by DSP-7, In progress with Jan S.',
+    );
+    expect(
+      standsLine(
+        { kind: 'blocked', blocker: { ...blocker, status: 'To do', assignee: null }, more: false },
+        null,
+      ),
+    ).toBe('Blocked by DSP-7, To do, nobody has it');
+    expect(standsLine({ kind: 'blocked', blocker, more: true }, null)).toBe(
+      'Blocked by DSP-7, In progress with Jan S. and other issues',
+    );
+    const reviewer = (name: string) => ({ login: name.toLowerCase(), name });
+    expect(standsLine({ kind: 'review', number: 163, reviewers: [reviewer('Jan S.')] }, null)).toBe(
+      '#163 waits for Jan S.’s review',
+    );
+    expect(
+      standsLine(
+        { kind: 'review', number: 163, reviewers: [reviewer('Jan S.'), reviewer('Tom R.')] },
+        null,
+      ),
+    ).toBe('#163 waits for Jan S.’s and Tom R.’s review');
+    expect(
+      standsLine(
+        {
+          kind: 'review',
+          number: 163,
+          reviewers: [reviewer('Jan S.'), reviewer('Tom R.'), reviewer('tom-r')],
+        },
+        null,
+      ),
+    ).toBe('#163 waits for Jan S.’s review and others’');
+    expect(standsLine({ kind: 'customer', company: 'Northwind' }, null)).toBe('Northwind’s turn');
+    const built = { kind: 'built' as const, project: 'Dispatch', key: 'DSP-25', more: false };
+    expect(standsLine({ ...built, assignee: PIOTR }, null)).toBe('In Dispatch: Piotr has DSP-25');
+    expect(standsLine({ ...built, assignee: null }, null)).toBe(
+      'In Dispatch: DSP-25, nobody has it yet',
+    );
+    expect(standsLine({ ...built, assignee: PIOTR, more: true }, null)).toBe(
+      'In Dispatch: Piotr has DSP-25, and other work',
+    );
+    expect(standsLine({ kind: 'no_pull_request' }, null)).toBe('No pull request yet');
+    const back = { kind: 'moved_back' as const, by: MAJA, at: AT };
+    expect(standsLine(back, { words: 'Thu 17 Dec', on: true })).toBe(
+      'Moved back by Maja W. on Thu 17 Dec',
+    );
+    expect(standsLine(back, { words: 'yesterday', on: false })).toBe(
+      'Moved back by Maja W. yesterday',
+    );
+  });
+
+  it('says the plan: the sprint, the release and a request’s due time, late in words', () => {
+    const plan = { sprint: 'Sprint 2', release: '1.1' };
+    expect(planLine(plan, null)).toBe('Sprint 2 · 1.1');
+    expect(planLine({ sprint: null, release: '1.2' }, null)).toBe('1.2');
+    expect(planLine({ sprint: null, release: null }, null)).toBeNull();
+    expect(
+      planLine({ sprint: null, release: null }, { target: 'reply', when: '13:00', late: false }),
+    ).toBe('Reply by 13:00');
+    expect(planLine(plan, { target: 'solve', when: 'Tue 14:00', late: true })).toBe(
+      'Sprint 2 · 1.1 · Solve late',
+    );
+  });
+
+  it('says a sprint’s big line in its order: Began today, Last day, No working day left, then the working days left', () => {
+    const sprint = (startDate: string, endDate: string, today: string) => ({
+      project: { key: 'DSP', name: 'Dispatch' },
+      name: 'Sprint 2',
+      startDate,
+      endDate,
+      today,
+    });
+    // A one-day sprint begins and ends today: it began today.
+    expect(sprintBig(sprint('2026-12-21', '2026-12-21', '2026-12-21'), 1)).toBe('Began today');
+    expect(sprintBig(sprint('2026-12-14', '2026-12-21', '2026-12-21'), 1)).toBe('Last day');
+    expect(sprintBig(sprint('2026-12-14', '2026-12-27', '2026-12-26'), 0)).toBe(
+      'No working day left',
+    );
+    expect(sprintBig(sprint('2026-12-14', '2026-12-27', '2026-12-25'), 1)).toBe(
+      '1 working day left',
+    );
+    expect(sprintBig(sprint('2026-12-14', '2026-12-27', '2026-12-21'), 5)).toBe(
+      '5 working days left',
+    );
+    expect(endsLine('Sun 27 Dec')).toBe('Ends Sun 27 Dec');
+  });
+
+  it('says a release’s due day: today, tomorrow, a weekday within six days, a day further, and was due once passed', () => {
+    expect(releaseBig(0, 'Monday', 'Mon 21 Dec')).toBe('Due today');
+    expect(releaseBig(1, 'Tuesday', 'Tue 22 Dec')).toBe('Due tomorrow');
+    expect(releaseBig(3, 'Thursday', 'Thu 24 Dec')).toBe('Due Thursday');
+    expect(releaseBig(6, 'Sunday', 'Sun 27 Dec')).toBe('Due Sunday');
+    expect(releaseBig(7, 'Monday', 'Mon 28 Dec')).toBe('Due Mon 28 Dec');
+    expect(releaseBig(-4, 'Thursday', 'Thu 17 Dec')).toBe('Was due Thu 17 Dec');
+  });
+
+  it('says before which sprint a release is due', () => {
+    expect(releaseUnder('Thu 24 Dec', 'Sprint 2')).toBe('Thu 24 Dec, before Sprint 2 ends');
+    expect(releaseUnder('Sun 10 Jan', null)).toBe('Sun 10 Jan');
+  });
+
+  it('says a request’s due time and late', () => {
+    expect(requestBig({ target: 'reply', when: '13:00', late: false })).toBe('Reply by 13:00');
+    expect(requestBig({ target: 'solve', when: 'Tue 14:00', late: false })).toBe(
+      'Solve by Tue 14:00',
+    );
+    expect(requestBig({ target: 'reply', when: '13:00', late: true })).toBe('Reply late');
+    expect(requestBig({ target: 'solve', when: 'Tue 14:00', late: true })).toBe('Solve late');
   });
 });

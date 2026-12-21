@@ -18,8 +18,8 @@ function dayNumber(at: Date, zone: string): number {
   return Date.UTC(y!, m! - 1, d!) / 86_400_000;
 }
 
-/** "16:00" today, "Thu 16:00" within six days, "Wed 23 Dec" later, in the viewer's zone and locale. */
-function whenWords(at: Date, now: Date, zone: string, locale: string): string {
+/** "16:00" today, "Thu 16:00" within six days, "Wed 23 Dec" later, in the viewer's zone and locale (For you's desk says a request's due time with it too). */
+export function whenWords(at: Date, now: Date, zone: string, locale: string): string {
   const part = (options: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat(locale, { timeZone: zone, ...options }).format(at);
   const time = part({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });

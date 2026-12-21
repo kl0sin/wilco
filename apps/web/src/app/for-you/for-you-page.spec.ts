@@ -87,12 +87,12 @@ describe('ForYouPage (For you design, "The page")', () => {
     const { el } = await render({ [READ]: ok(fyMonday()) });
     expect(words(el.querySelector('h1'))).toBe('For you');
     expect(words(el.querySelector('app-page-header'))).toContain(
-      'What needs you, and what moved on what you follow',
+      'What needs you, your work, and what is coming',
     );
     expect(words(el.querySelector('.showing'))).toBe('Since your last look, Thu 26 Nov.');
     expect(el.querySelector('.showing time')?.getAttribute('datetime')).toBe(fyMonday().look);
     const needs = part(el, 'Needs you');
-    const follow = part(el, 'On what you follow');
+    const follow = part(el, 'Moved on what you follow');
     expect(keys(needs)).toEqual(FY_NEEDS.map((item) => item.issue.key));
     expect(keys(follow)).toEqual(FY_FOLLOW.map((item) => item.issue.key));
     for (const section of [needs, follow]) {
@@ -109,16 +109,16 @@ describe('ForYouPage (For you design, "The page")', () => {
     });
     expect(words(el.querySelector('.showing'))).toBe('This is your first look.');
     expect(words(part(el, 'Needs you'))).toContain("Older moves are in each issue's Activity.");
-    expect(words(part(el, 'On what you follow'))).not.toContain('Older moves');
+    expect(words(part(el, 'Moved on what you follow'))).not.toContain('Older moves');
   });
 
   it('says "Nothing needs you." under Needs you when only what you follow has rows', async () => {
     const { el } = await render({ [READ]: ok(fyMonday({ needs: [] })) });
     const needs = part(el, 'Needs you');
     expect(words(needs?.querySelector('h2'))).toBe('Needs you');
-    expect(words(needs?.querySelector('p'))).toBe('Nothing needs you.');
+    expect(words(needs?.querySelector('p'))).toBe('Nothing new since your last look.');
     expect(needs?.querySelector('ul')).toBeNull();
-    expect(keys(part(el, 'On what you follow'))).toHaveLength(FY_FOLLOW.length);
+    expect(keys(part(el, 'Moved on what you follow'))).toHaveLength(FY_FOLLOW.length);
   });
 
   it('is calm with nothing in either part: the stage says "Nothing needs you", no since-line, no parts, no pulses', async () => {
@@ -748,7 +748,7 @@ describe('ForYouPage, F on a row (For you plan task 3.2)', () => {
     expect([
       words(row().querySelector('.why .acted')),
       toasts.message(),
-      keys(part(el, 'On what you follow'))[0],
+      keys(part(el, 'Moved on what you follow'))[0],
       document.activeElement,
     ]).toEqual(['You stopped following it', `You no longer follow ${key}.`, key, link]);
     toasts.current()?.action?.run();

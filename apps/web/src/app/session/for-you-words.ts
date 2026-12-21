@@ -1,4 +1,12 @@
-import type { ForYouAct, ForYouItem, IdeaHealth, PersonRef } from '@wilco/contracts';
+import type {
+  ComingSprint,
+  ForYouAct,
+  ForYouItem,
+  ForYouPlan,
+  ForYouStands,
+  IdeaHealth,
+  PersonRef,
+} from '@wilco/contracts';
 import type { CommandVerb } from '../commands/command-registry';
 
 // For you's words (design "The sentence on each row" and "Every sentence a person reads"), built from the read's acts. In `session/`, a service area, so the page, and later the views' foot line, reach it without a door (design call 39); imported only by lazy code. Times come in as words: a service draws no pipe.
@@ -356,16 +364,125 @@ export const followSaid = (key: string, following: boolean): string =>
 export const followedLine = (following: boolean): string =>
   following ? $localize`You follow it again` : $localize`You stopped following it`;
 
-/** The page's own sentences. */
+/** The page's own sentences (the desk's of the 2026-12-21 For you home design). The calm stage keeps its heading "Nothing needs you". */
 export const forYouWords = {
   title: $localize`For you`,
-  lead: $localize`What needs you, and what moved on what you follow`,
+  lead: $localize`What needs you, your work, and what is coming`,
   firstLook: $localize`This is your first look.`,
   needs: $localize`Needs you`,
-  follow: $localize`On what you follow`,
-  nothing: $localize`Nothing needs you.`,
+  follow: $localize`Moved on what you follow`,
+  nothing: $localize`Nothing new since your last look.`,
+  caption: $localize`What needs you and your work`,
+  columns: {
+    status: $localize`Status`,
+    issue: $localize`Issue`,
+    where: $localize`Where it stands`,
+    plan: $localize`Plan`,
+    when: $localize`Last move`,
+  },
+  groups: {
+    progress: $localize`In progress`,
+    next: $localize`Next`,
+    waiting: $localize`Waiting on someone else`,
+    blocked: $localize`Blocked`,
+    done: $localize`Done lately`,
+  },
+  showAll: $localize`Show all your next work`,
+  olderWork: $localize`More is in each project's Issues.`,
+  coming: $localize`Coming`,
+  yoursNotDone: $localize`Yours not done:`,
+  andOthers: $localize`and others`,
   older: $localize`Older moves are in each issue's Activity.`,
   failed: $localize`For you could not be loaded.`,
   undo: $localize`Undo`,
   notChanged: $localize`Your change was not saved. Try again.`,
 };
+
+/** Where an issue of mine stands (2026-12-21 For you home design, "Where it stands"): one fact, in the words the MCP text uses. `movedAt` is the move back's time in words (`sentenceTime`), "on Thu 17 Dec" or "yesterday". */
+export function standsLine(
+  stands: ForYouStands,
+  movedAt: { words: string; on: boolean } | null,
+): string {
+  switch (stands.kind) {
+    case 'blocked': {
+      const { key, status, assignee } = stands.blocker;
+      const said = assignee
+        ? $localize`Blocked by ${key}:key:, ${status}:status: with ${assignee.name}:person:`
+        : $localize`Blocked by ${key}:key:, ${status}:status:, nobody has it`;
+      return stands.more ? $localize`${said}:fact: and other issues` : said;
+    }
+    case 'review': {
+      const [a, b] = stands.reviewers.map((reviewer) => reviewer.name);
+      const n = stands.number;
+      if (a === undefined) return $localize`#${n}:number: waits for a review`;
+      if (b === undefined) return $localize`#${n}:number: waits for ${a}:person:’s review`;
+      return stands.reviewers.length === 2
+        ? $localize`#${n}:number: waits for ${a}:person:’s and ${b}:other:’s review`
+        : $localize`#${n}:number: waits for ${a}:person:’s review and others’`;
+    }
+    case 'customer':
+      return $localize`${stands.company}:company:’s turn`;
+    case 'built': {
+      const { project, key, assignee } = stands;
+      const said = assignee
+        ? $localize`In ${project}:project:: ${assignee.name}:person: has ${key}:key:`
+        : $localize`In ${project}:project:: ${key}:key:, nobody has it yet`;
+      return stands.more ? $localize`${said}:fact:, and other work` : said;
+    }
+    case 'no_pull_request':
+      return $localize`No pull request yet`;
+    case 'moved_back': {
+      const name = stands.by.name;
+      const when = movedAt?.words ?? '';
+      return movedAt?.on
+        ? $localize`Moved back by ${name}:person: on ${when}:day:`
+        : $localize`Moved back by ${name}:person: ${when}:time:`;
+    }
+  }
+}
+
+/** A request's due time as the desk says it: a time, never a duration, since the page is not read again during a visit (design call 10). `when` comes in as words ("13:00", "Tue 14:00"). */
+export interface RequestDue {
+  target: 'reply' | 'solve';
+  when: string;
+  late: boolean;
+}
+
+/** "Reply by 13:00", "Solve by Tue 14:00"; once passed "Reply late", "Solve late". */
+export function requestBig(due: RequestDue): string {
+  if (due.late) return due.target === 'reply' ? $localize`Reply late` : $localize`Solve late`;
+  return due.target === 'reply'
+    ? $localize`Reply by ${due.when}:when:`
+    : $localize`Solve by ${due.when}:when:`;
+}
+
+/** The Plan column: the open sprint, the release and a request's due time, joined with " · " ("Sprint 2 · 1.1"); null when nothing holds the issue. */
+export function planLine(plan: ForYouPlan, due: RequestDue | null): string | null {
+  const parts = [plan.sprint, plan.release, due && requestBig(due)].filter(
+    (part): part is string => !!part,
+  );
+  return parts.length === 0 ? null : parts.join(' · ');
+}
+
+/** A sprint's big line in the strip: "Began today" on its first day, "Last day" on its last, "No working day left" when only weekend days remain, else the working days left. `left` from `daysLeft`. */
+export function sprintBig(sprint: ComingSprint, left: number): string {
+  if (sprint.startDate === sprint.today) return $localize`Began today`;
+  if (sprint.endDate === sprint.today) return $localize`Last day`;
+  if (left === 0) return $localize`No working day left`;
+  return left === 1 ? $localize`1 working day left` : $localize`${left}:count: working days left`;
+}
+
+/** Under a sprint's meter: "Ends Sun 27 Dec" (`day` from `formatDay`). */
+export const endsLine = (day: string): string => $localize`Ends ${day}:day:`;
+
+/** A release's big line: `ahead` calendar days from the viewer's day to its target; "Due today", "Due tomorrow", the long weekday within six days, the app's day further, "Was due Thu 17 Dec" once passed. */
+export function releaseBig(ahead: number, weekday: string, day: string): string {
+  if (ahead < 0) return $localize`Was due ${day}:day:`;
+  if (ahead === 0) return $localize`Due today`;
+  if (ahead === 1) return $localize`Due tomorrow`;
+  return ahead <= 6 ? $localize`Due ${weekday}:weekday:` : $localize`Due ${day}:day:`;
+}
+
+/** Under a release's big line: its day, and before which running sprint of its project it is due. */
+export const releaseUnder = (day: string, beforeSprint: string | null): string =>
+  beforeSprint === null ? day : $localize`${day}:day:, before ${beforeSprint}:sprint: ends`;
