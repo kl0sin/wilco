@@ -88,13 +88,14 @@ export function repliedMail(m: {
   });
 }
 
-// Names nobody and quotes nothing: the move may come from an internal note, a rule or a merge. `update`: a release's ship told it (solved-when-shipped design, "The mail"), naming no release.
+// Names nobody and quotes nothing: the move may come from an internal note, a rule or a merge. `update`: a release's ship told it (solved-when-shipped design, "The mail"), naming no release; `until`: the last day the customer can still answer on the request ("Thu 31 Dec", a week to answer).
 export function solvedMail(m: {
   org: string;
   number: number;
   title: string;
   closed: boolean;
   update: boolean;
+  until: string;
   link: string;
 }): MailText {
   const word = m.closed ? 'closed' : 'solved';
@@ -104,6 +105,8 @@ export function solvedMail(m: {
       `Your request ${m.number}, “${m.title}”, is ${word}.${m.update ? ' The fix is in today’s update.' : ''}`,
     ],
     link: { label: 'Open the request', href: m.link },
-    after: 'Need more help with it? Raise a new request in the portal.',
+    after: m.closed
+      ? `Questions about it? Answer on the request until ${m.until}.`
+      : `Still something wrong? Answer on the request until ${m.until}.`,
   });
 }

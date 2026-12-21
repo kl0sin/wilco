@@ -156,6 +156,26 @@ describe('requests told when their fix ships', () => {
     ).id;
   const toldRows = async (issueId: string) =>
     (await eventRows(issueId)).filter((event) => event.kind === 'request_told');
+  // Moves a request's Done and its tell back by whole days, as if both happened then: moving `told_at` alone would make it untold for its Done, so held.
+  const daysBack = async (issueId: string, days: number) => {
+    await rows(
+      sql`update service_request set told_at = told_at - make_interval(days => ${days}) where issue_id = ${issueId}::uuid`,
+    );
+    await rows(
+      sql`update issue set resolved_at = resolved_at - make_interval(days => ${days}) where id = ${issueId}::uuid`,
+    );
+  };
+  const weekAfter = (at: Date) => new Date(at.getTime() + 168 * 3_600_000).toISOString();
+  const write = (item: Item, text: string) =>
+    numberOf(item).then((number) => d.portal(d.lena).post(`/requests/${number}/replies`, { text }));
+  const replyTo = (key: string, body: string) =>
+    as(d.anna).post(`/issues/${key}/comments`, { body, visibility: 'public' }).expect(201);
+  const repliedMails = (issueId: string) =>
+    rows(
+      sql<{
+        to: string;
+      }>`select "to" from mail_outbox where issue_id = ${issueId}::uuid and kind = 'replied'`,
+    );
 
   beforeAll(async () => {
     d = await startDesk();
@@ -551,7 +571,7 @@ describe('requests told when their fix ships', () => {
     expect(JSON.stringify(after)).not.toContain('rc-east');
   });
 
-  it('lets the customer write while held, keeps the request in Waiting for the team through the ship, and refuses after the tell', async () => {
+  it('lets the customer write while held, keeps the request in Waiting for the team through the ship, and takes a message within the week after the tell', async () => {
     const { request, fix } = await held('Gate 7 tablet shows yesterday’s routes');
     const number = await numberOf(request);
     await d
@@ -589,16 +609,146 @@ describe('requests told when their fix ships', () => {
       fixedAt: null,
       finishedAt: expect.any(String),
     });
+    // Told, and within its week: the customer can still write (a week to answer).
     await d
       .portal(d.lena)
       .post(`/requests/${number}/replies`, { text: 'Still there.' })
-      .expect(409)
-      .expect((response) =>
-        expect(response.body).toMatchObject({
-          code: 'request_solved',
-          message: 'This request is finished. Raise a new request.',
-        }),
-      );
+      .expect(201);
+    expect((await portalOf(d.lena, request)).request).toMatchObject({
+      state: 'with_team',
+      withUpdate: true,
+      writeUntil: expect.any(String),
+    });
+  });
+
+  // A week to answer (solved-when-shipped design, decision 3): 168 hours from the tell, both stamps moved back together.
+  it('takes a reply on day 6 and refuses it on day 8', async () => {
+    const six = await raise('Pallet labels print twice');
+    await move(six.key, 'Done');
+    await daysBack(six.id, 6);
+    const { told_at } = await told(six.id);
+    expect((await portalOf(d.lena, six)).request).toMatchObject({
+      state: 'solved',
+      finishedAt: told_at?.toISOString(),
+      writeUntil: weekAfter(told_at!),
+      withUpdate: false,
+    });
+    await write(six, 'Thanks, it works now.').then((answer) => expect(answer.status).toBe(201));
+    expect((await portalOf(d.lena, six)).request).toMatchObject({
+      state: 'with_team',
+      writeUntil: weekAfter(told_at!),
+    });
+
+    const eight = await raise('Yard map shows an old gate');
+    await move(eight.key, 'Done');
+    await daysBack(eight.id, 8);
+    expect((await portalOf(d.lena, eight)).request).toMatchObject({
+      state: 'solved',
+      writeUntil: null,
+    });
+    const refused = await write(eight, 'One more thing.');
+    expect(refused.status).toBe(409);
+    expect(refused.body).toMatchObject({
+      code: 'request_solved',
+      message: 'This request is finished. Raise a new request.',
+    });
+  });
+
+  it('ends the mail with the last day to answer, in the project’s time zone', async () => {
+    await rows(
+      sql`update project_service set time_zone = 'Pacific/Kiritimati' where project_id = ${projects.DSP!.id}::uuid`,
+    );
+    const request = await raise('Scanner app forgets the depot');
+    await move(request.key, 'Done');
+    await rows(
+      sql`update project_service set time_zone = null where project_id = ${projects.DSP!.id}::uuid`,
+    );
+    const { told_at } = await told(request.id);
+    const day = new Date(told_at!.getTime() + 168 * 3_600_000).toLocaleDateString('en-GB', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'Pacific/Kiritimati',
+    });
+    const [mail] = await mails(request.id);
+    const line = `Still something wrong? Answer on the request until ${day}.`;
+    expect(mail!.text).toContain(line);
+    expect(mail!.html).toContain(`<p>${line}</p>`);
+    expect(mail!.text).not.toContain('Raise a new request');
+    for (const raw of ['**', '](', '<']) expect(mail!.text).not.toContain(raw);
+  });
+
+  it('gives a closed request its week', async () => {
+    const request = await raise('Old depot still in the list');
+    await move(request.key, 'Closed', "Won't do");
+    const [mail] = await mails(request.id);
+    expect(mail!.text).toContain('is closed.');
+    expect(mail!.text).toMatch(
+      /Questions about it\? Answer on the request until \w{3} \d{1,2} \w{3}\./,
+    );
+    const { told_at } = await told(request.id);
+    expect((await portalOf(d.lena, request)).request).toMatchObject({
+      state: 'closed',
+      closed: true,
+      writeUntil: weekAfter(told_at!),
+    });
+    await write(request, 'Why was this closed? We still use that depot.').then((answer) =>
+      expect(answer.status).toBe(201),
+    );
+    const row = (await queue(d.anna)).waiting.find((each) => each.key === request.key);
+    expect(row).toMatchObject({
+      done: true,
+      note: {
+        kind: 'wrote',
+        after: 'closed',
+        text: 'Why was this closed? We still use that depot.',
+      },
+    });
+  });
+
+  it('keeps an unanswered message in the queue after the week, and a team reply does not reopen the box', async () => {
+    const request = await raise('Driver app shows the wrong shift');
+    await move(request.key, 'Done');
+    await write(request, 'It is back since this morning.').then((answer) =>
+      expect(answer.status).toBe(201),
+    );
+    await daysBack(request.id, 8);
+    expect((await queue(d.anna)).waiting.map((row) => row.key)).toContain(request.key);
+    expect((await portalOf(d.lena, request)).request).toMatchObject({
+      state: 'with_team',
+      writeUntil: null,
+    });
+    expect((await write(request, 'Anyone?')).status).toBe(409);
+
+    await replyTo(request.key, 'We see it. A new request will follow it up.');
+    expect(await repliedMails(request.id)).toEqual([{ to: 'lena@northwind.example' }]);
+    expect((await queue(d.anna)).waiting.map((row) => row.key)).not.toContain(request.key);
+    expect((await portalOf(d.lena, request)).request).toMatchObject({
+      state: 'solved',
+      writeUntil: null,
+    });
+    expect((await write(request, 'Thanks.')).status).toBe(409);
+  });
+
+  it('tells again and opens a new week when reopened and Done again', async () => {
+    const request = await raise('Gate 2 camera misses plates');
+    await move(request.key, 'Done');
+    await daysBack(request.id, 3);
+    const first = await told(request.id);
+    expect(await mails(request.id)).toHaveLength(1);
+    await move(request.key, 'In progress');
+    expect((await portalOf(d.lena, request)).request).toMatchObject({
+      finishedAt: null,
+      writeUntil: null,
+    });
+    await move(request.key, 'Done');
+    const again = await told(request.id);
+    expect(again.told_at!.getTime()).toBeGreaterThan(first.told_at!.getTime());
+    expect(await mails(request.id)).toHaveLength(2);
+    expect((await portalOf(d.lena, request)).request).toMatchObject({
+      state: 'solved',
+      writeUntil: weekAfter(again.told_at!),
+    });
   });
 
   it('lists a held request under Fixed, not out yet with what holds it, naming only what the reader sees', async () => {

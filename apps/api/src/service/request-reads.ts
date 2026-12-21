@@ -12,7 +12,7 @@ import { type FixIssue, fixOf } from '../code/release-scope.js';
 import type { DB } from '../db/db.types.js';
 import { httpsImage } from '../people/https-image.js';
 import { portalState, requestClock } from './request-clock.js';
-import { emailedAbout, requestTold } from './request-hooks.js';
+import { WEEK_MS, emailedAbout, requestTold } from './request-hooks.js';
 import { type Clock, dayMinutes, workingMinutesBetween } from './working-time.js';
 
 // A request as the team's reads show it (Customer Service design, "Keeping requests in sight"). The clock is computed here from the row's columns, never in SQL.
@@ -48,6 +48,13 @@ export const wroteAfterDone = (req = 'req', issue = 'issue'): RawBuilder<boolean
     where c.issue_id = ${r('issue_id')} and c.visibility = 'public' and c.deleted_at is null
       and e.occurred_at > ${sql.ref(`${issue}.resolved_at`)}))`;
 };
+
+// A week to answer (solved-when-shipped design, decision 3): a request its customer was told is finished for its current Done takes their messages for 168 hours from the tell; until when, while that is ahead, else null. The portal's answers, its writes and the issue page read this one rule.
+export function writeUntilOf(toldAt: Date | null, told: boolean, now: Date): Date | null {
+  if (!told || toldAt === null) return null;
+  const until = new Date(toldAt.getTime() + WEEK_MS);
+  return until > now ? until : null;
+}
 
 // The projects among `ids` the reader may read.
 export async function readableAmong(
@@ -218,6 +225,7 @@ export async function issueRequest(
       // The earlier request's key only when the reader may see its project, as a link's other end.
       (eb) => eb('earlier.project_id', 'in', visibleProjectIds(db, access)).as('follows_visible'),
       requestLive.as('live'),
+      sql<Date>`now()`.as('now'),
     ])
     .where('req.issue_id', '=', issueId)
     .executeTakeFirst();
@@ -357,6 +365,7 @@ export async function issueRequest(
           : null,
       solvedWhen: row.solved_when,
       fix: fixWords(fix, row.project_id, readable),
+      writeUntil: writeUntilOf(row.told_at, row.told, row.now)?.toISOString() ?? null,
     },
   };
 }

@@ -130,12 +130,13 @@ describe('portal files', () => {
       .expect('Content-Disposition', /^attachment/);
   });
 
-  it('refuses a file on a solved request, as a reply is', async () => {
+  it('refuses a file on a request solved more than a week ago, as a reply is', async () => {
     const solved = await d.raise(d.lena, 'Dock door 4 stuck');
-    const { key: doneKey } = await one(
+    const { key: doneKey, id } = await one(
       sql<{
         key: string;
-      }>`select 'DSP-' || i.number as key from service_request r join issue i on i.id = r.issue_id where r.number = ${solved.number} and r.company_id = ${d.northwind}::uuid`,
+        id: string;
+      }>`select 'DSP-' || i.number as key, i.id from service_request r join issue i on i.id = r.issue_id where r.number = ${solved.number} and r.company_id = ${d.northwind}::uuid`,
     );
     const { version } = issueSchema.parse(
       (await client(d.app, d.anna).get(`/issues/${doneKey}`)).body,
@@ -146,6 +147,14 @@ describe('portal files', () => {
         toStatusId: d.dsp.statuses.find((status) => status.name === 'Done')!.id,
       })
       .expect(200);
+    // Within its week a file goes, as a reply does (solved-when-shipped design, decision 3); 8 days on, it is refused.
+    await send(d.lena, solved.number, 'week.txt', Buffer.from('week\n')).expect(201);
+    await rows(
+      sql`update service_request set told_at = told_at - interval '8 days' where issue_id = ${id}::uuid`,
+    );
+    await rows(
+      sql`update issue set resolved_at = resolved_at - interval '8 days' where id = ${id}::uuid`,
+    );
     await send(d.lena, solved.number, 'late.txt', Buffer.from('late\n'))
       .expect(409)
       .expect((response) => expect(response.body.code).toBe('request_solved'));

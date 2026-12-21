@@ -98,5 +98,7 @@ export const issueRequestSchema = z.object({
       z.object({ hidden: z.literal(true) }),
     ]),
   ),
+  // A week to answer (solved-when-shipped design, decision 3): until when its customer can still write on it, 168 hours from the tell of its current Done, while that is ahead; null otherwise.
+  writeUntil: z.nullable(at),
 });
 export type IssueRequest = z.infer<typeof issueRequestSchema>;

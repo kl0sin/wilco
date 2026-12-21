@@ -53,6 +53,7 @@ const REQUEST: IssueRequest = {
   toldWith: null,
   solvedWhen: 'ships',
   fix: [],
+  writeUntil: null,
 };
 /** What Lena wrote in New request: the issue's description. */
 const DESCRIPTION =

@@ -101,6 +101,9 @@ export const portalRequestSchema = z.object({
   finishedAt: z.nullable(z.iso.datetime()),
   fixedAt: z.nullable(z.iso.datetime()),
   closed: z.boolean(),
+  // A week to answer: until when the customer can still write on it once told (168 hours from the tell), while that is ahead, else null; `withUpdate`: a release's ship told it, never which.
+  writeUntil: z.nullable(z.iso.datetime()),
+  withUpdate: z.boolean(),
   messages: z.array(portalMessageSchema),
 });
 export type PortalRequest = z.infer<typeof portalRequestSchema>;

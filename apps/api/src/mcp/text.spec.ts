@@ -2800,6 +2800,7 @@ describe("a customer's request in the text (get_issue)", () => {
     toldWith: null,
     solvedWhen: 'ships',
     fix: [],
+    writeUntil: null,
   };
   const issue: Issue = {
     id: id(1),
@@ -2949,6 +2950,7 @@ describe('a request told solved, in the text', () => {
         environment: null,
       },
     ],
+    writeUntil: null,
   };
   const issue = (r: Partial<NonNullable<Issue['request']>>): Issue => ({
     id: id(1),

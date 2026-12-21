@@ -180,6 +180,8 @@ export const REQUEST_14: PortalRequest = {
   finishedAt: null,
   fixedAt: null,
   closed: false,
+  writeUntil: null,
+  withUpdate: false,
   messages: [
     {
       id: '019aa0c0-0000-7000-8000-00000000f101',

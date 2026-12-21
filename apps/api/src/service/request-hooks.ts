@@ -3,6 +3,7 @@ import type { Caller } from '../access/caller.js';
 import { fixOf } from '../code/release-scope.js';
 import type { DB } from '../db/db.types.js';
 import { writeToldEvent } from '../issues/request-events.js';
+import { orgZone } from '../issues/sprint-settle.js';
 import { repliedMail, solvedMail } from '../mail/mail-texts.js';
 import { mailSite, queueMail } from '../mail/outbox.js';
 import type { Clock } from './working-time.js';
@@ -161,6 +162,9 @@ export async function afterEnteredDone(
 
 type Untold = Addressed & {
   project_id: string;
+  // The request's project's time zone (the organisation's when it has none), and the database's now: the tell's own time.
+  zone: string;
+  now: Date;
   company: string;
   title: string;
   resolution: string | null;
@@ -181,6 +185,7 @@ export async function untoldRequests(
   const { rows } = await sql<Omit<Untold, 'tell'>>`
     select r.issue_id, i.project_id, r.company_id, c.name as company, r.number, i.title, i.resolution,
       i.requester_id, coalesce(ps.solved_when, 'ships') as solved_when, r.hold_ended_at,
+      coalesce(ps.time_zone, ${orgZone}) as zone, now() as now,
       (coalesce(ps.enabled, false) and c.archived_at is null and exists (
         select from customer_company_project a where a.company_id = r.company_id and a.project_id = i.project_id)) as live
     from service_request r
@@ -206,6 +211,26 @@ export async function untoldRequests(
       row.solved_when === 'done' ||
       !(fixes.get(row.issue_id) ?? []).some((issue) => issue.state === 'on_its_way'),
   }));
+}
+
+// A week to answer (solved-when-shipped design, decision 3): 168 hours from the tell.
+export const WEEK_MS = 168 * 3_600_000;
+
+// The last day the customer can answer, as a mail says it ("Thu 31 Dec"), in the request's zone; in UTC should the zone be one the runtime does not know, so a move to Done never fails on it.
+function lastDay(toldAt: Date, zone: string): string {
+  const until = new Date(toldAt.getTime() + WEEK_MS);
+  const words = (timeZone: string) =>
+    until.toLocaleDateString('en-GB', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      timeZone,
+    });
+  try {
+    return words(zone);
+  } catch {
+    return words('UTC');
+  }
 }
 
 // Who a telling reached, for the ship that told it.
@@ -245,6 +270,7 @@ export async function tellRequests(
             title: request.title,
             closed,
             update: release !== null,
+            until: lastDay(request.now, request.zone),
             link,
           }),
         )

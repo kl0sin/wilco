@@ -93,17 +93,18 @@ describe('mail texts', () => {
       title: 'Gate 3 scanner offline',
       closed: false,
       update: false,
+      until: 'Thu 31 Dec',
       link: 'http://localhost:3000/support/requests/14',
     });
     expect(solved.subject).toBe('Request 14 is solved: Gate 3 scanner offline');
     expect(solved.text).toContain('Your request 14, “Gate 3 scanner offline”, is solved.');
-    expect(solved.text).toContain('Need more help with it? Raise a new request in the portal.');
     const closed = solvedMail({
       org: ORG,
       number: 14,
       title: 'Gate 3',
       closed: true,
       update: false,
+      until: 'Thu 31 Dec',
       link: 'x',
     });
     expect(closed.subject).toBe('Request 14 is closed: Gate 3');
@@ -118,6 +119,7 @@ describe('mail texts', () => {
       title: 'Route export leaves out the last stop',
       closed: false,
       update: true,
+      until: 'Thu 31 Dec',
       link: 'http://localhost:3000/support/requests/14',
     });
     expect(mail.subject).toBe('Request 14 is solved: Route export leaves out the last stop');
@@ -129,6 +131,47 @@ describe('mail texts', () => {
       '<p>Your request 14, “Route export leaves out the last stop”, is solved. The fix is in today’s update.</p>',
     );
     for (const raw of ['**', '](', '#']) expect(mail.text).not.toContain(raw);
+  });
+
+  // A week to answer (solved-when-shipped design, "The mail"): the last line says until which day the customer can still answer on the request, solved or closed; no "raise a new request" while they can.
+  it('ends a solve and a close with until when to answer', () => {
+    const link = 'http://localhost:3000/support/requests/14';
+    const solved = solvedMail({
+      org: ORG,
+      number: 14,
+      title: 'Route export leaves out the last stop',
+      closed: false,
+      update: true,
+      until: 'Thu 31 Dec',
+      link,
+    });
+    expect(solved.text.split('\n\n')).toEqual([
+      'Your request is solved',
+      'Your request 14, “Route export leaves out the last stop”, is solved. The fix is in today’s update.',
+      `Open the request: ${link}`,
+      'Still something wrong? Answer on the request until Thu 31 Dec.',
+      'Harbor Systems support',
+    ]);
+    expect(solved.html).toContain(
+      '<p>Still something wrong? Answer on the request until Thu 31 Dec.</p>',
+    );
+    const closed = solvedMail({
+      org: ORG,
+      number: 14,
+      title: 'Gate 3',
+      closed: true,
+      update: false,
+      until: 'Thu 31 Dec',
+      link,
+    });
+    expect(closed.text).toContain('Questions about it? Answer on the request until Thu 31 Dec.');
+    expect(closed.html).toContain(
+      '<p>Questions about it? Answer on the request until Thu 31 Dec.</p>',
+    );
+    for (const mail of [solved, closed]) {
+      expect(mail.text).not.toContain('Raise a new request');
+      for (const raw of ['**', '](', '#', '<']) expect(mail.text).not.toContain(raw);
+    }
   });
 
   it('escapes every value in the HTML, keeps a subject on one line, and tracks nothing', () => {
@@ -149,7 +192,15 @@ describe('mail texts', () => {
     expect(mail.html).toContain('href="http://localhost:3000/support/requests/1?&quot;x"');
     for (const each of [
       signInMail({ org: ORG, name: 'Lena', link: LINK }),
-      solvedMail({ org: ORG, number: 1, title: 't', closed: false, update: true, link: LINK }),
+      solvedMail({
+        org: ORG,
+        number: 1,
+        title: 't',
+        closed: false,
+        update: true,
+        until: 'Thu 31 Dec',
+        link: LINK,
+      }),
     ])
       expect(each.html).not.toContain('<img');
   });

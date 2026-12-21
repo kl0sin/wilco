@@ -122,6 +122,7 @@ describe('ActivitySection', () => {
       toldWith: null,
       solvedWhen: 'ships',
       fix: [],
+      writeUntil: null,
     });
     await fixture.whenStable();
     expect(el.querySelectorAll('.wl-entries > li')).toHaveLength(2);

@@ -224,6 +224,7 @@ describe('DetailsRail', () => {
       toldWith: null,
       solvedWhen: 'ships' as const,
       fix: [],
+      writeUntil: null,
     };
     const { el, rows, fixture } = await render(
       fleetIssue({

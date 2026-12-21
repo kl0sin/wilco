@@ -9,6 +9,7 @@ import type {
 } from '@wilco/contracts';
 import { httpsImage } from '../people/https-image.js';
 import { portalState } from './request-clock.js';
+import { writeUntilOf } from './request-reads.js';
 
 // The portal's answers, each built from named columns (Customer Service design, "Allowlisted output"): never a spread row, never a team DTO. Every value a customer gets passes through one of these.
 
@@ -125,7 +126,7 @@ export const toPortalMessage = (
   files: row.files,
 });
 
-// A request's head: the kind's label as the customer chose it (null once the product dropped it), the earlier request it follows, when the team fixed it while its customer waits for the fix (never what holds it), and when its customer was told it is finished, while it is.
+// A request's head: the kind's label as the customer chose it (null once the product dropped it), the earlier request it follows, when the team fixed it while its customer waits for the fix (never what holds it), when its customer was told it is finished, while it is, until when they can still write on it, and whether a ship told it (never which release).
 export type PortalRequestSource = RequestStateRow & {
   number: number;
   title: string;
@@ -137,6 +138,9 @@ export type PortalRequestSource = RequestStateRow & {
   follows: number | null;
   resolved_at: Date | null;
   told_at: Date | null;
+  told_release_id: string | null;
+  // The database's time of the read.
+  now: Date;
 };
 export const toPortalRequest = (
   row: PortalRequestSource,
@@ -157,6 +161,8 @@ export const toPortalRequest = (
       ? row.resolved_at.toISOString()
       : null,
   closed: row.resolution !== null,
+  writeUntil: writeUntilOf(row.told_at, row.told, row.now)?.toISOString() ?? null,
+  withUpdate: row.told && row.told_release_id !== null,
   messages,
 });
 

@@ -105,6 +105,8 @@ All under `/api/v1/portal`, all scoped to the caller's company and the projects 
 
 **A solved request** has no reply box in the portal; instead "Need more help with this? Raise a new request" opens New request with a line naming the earlier request (my call: no reopening logic in v1).
 
+**2026-12-21:** a solved or closed request keeps its reply box for 7 days (168 hours) after its customer was told; a message then brings it back to the team's queue. After the week the foot above stands. See `2026-12-21-wilco-cs-solved-when-shipped-design.md`, decision 3 and "The portal (Lena P.)".
+
 **The state in words**, never a workflow's status names (they are internal): "Solved" when the issue's status is in the done category, or "Closed" when it got there with a resolution of the won't-do kind; otherwise "The team replied" when the last public comment is the team's (it never claims the customer owes an answer); otherwise "With the team".
 
 **2026-12-21:** a Done request whose fix is on its way reads "Fixed, on its way" (the team's words "Fixed, not out yet"), and "Solved" only once its customer was told; a Done request whose customer wrote after Done reads "With the team". See `2026-12-21-wilco-cs-solved-when-shipped-design.md`, "Told, stored once".

@@ -22,7 +22,7 @@ import { apiError } from '../http/api-error.js';
 import { receiveUpload } from '../issues/attachment.service.js';
 import { addCustomerComment, addCustomerFile, createRequestIssue } from '../issues/requests.js';
 import { afterCustomerMessage, requestTold } from './request-hooks.js';
-import { wroteAfterDone } from './request-reads.js';
+import { writeUntilOf, wroteAfterDone } from './request-reads.js';
 import type { DB } from '../db/db.types.js';
 import { decodeCursor, encodeCursor } from '../http/cursor.js';
 import { httpsImage } from '../people/https-image.js';
@@ -71,8 +71,10 @@ export async function liveRequest(
         'i.requester_id',
         's.category',
         'r.told_at',
+        'r.told_release_id',
         requestTold('r', 'i').as('told'),
         wroteAfterDone('r', 'i').as('wrote_after_done'),
+        sql<Date>`now()`.as('now'),
         'u.name as raised_by',
         'u.image as raised_by_image',
         sql<string>`coalesce(ps.public_name, p.name)`.as('project_name'),
@@ -90,7 +92,7 @@ export async function liveRequest(
 }
 export type LiveRequest = NonNullable<Awaited<ReturnType<typeof liveRequest>>>;
 
-// A request the customer may still write on (a reply or a file): theirs, and not finished: open, or Done while its fix is on its way and its customer not told (solved-when-shipped design, "The portal"); decided by the stamps, never the state word. Otherwise "Raise a new request".
+// A request the customer may still write on (a reply or a file): theirs, and open, or Done while its fix is on its way and its customer not told, or told within its week (solved-when-shipped design, "The portal", decision 3); decided by the stamps, never the state word. Otherwise "Raise a new request".
 async function openRequest(
   db: Kysely<DB>,
   portal: PortalCaller,
@@ -99,7 +101,11 @@ async function openRequest(
 ): Promise<LiveRequest> {
   const request = await liveRequest(db, portal, number, lock);
   if (!request) throw refusePortal.notFound();
-  if (request.category === 'done' && request.told)
+  if (
+    request.category === 'done' &&
+    request.told &&
+    writeUntilOf(request.told_at, request.told, request.now) === null
+  )
     throw apiError(409, 'request_solved', 'This request is finished. Raise a new request.');
   return request;
 }
