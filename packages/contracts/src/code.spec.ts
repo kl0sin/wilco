@@ -182,6 +182,8 @@ describe('refusals', () => {
       issues: [],
       suggestions: [],
       warnings: [],
+      customers: [],
+      customersHidden: false,
     };
     expect(codeReleaseSchema.safeParse(release).success).toBe(true);
     expect(codeReleaseSchema.safeParse({ ...release, state: 'draft' }).success).toBe(false);

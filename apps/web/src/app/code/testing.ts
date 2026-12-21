@@ -635,6 +635,8 @@ const planned = (name: string, rows: Row[], extra: Partial<CodeRelease> = {}): C
   issues: rows,
   suggestions: [],
   warnings: [],
+  customers: [],
+  customersHidden: false,
   ...extra,
 });
 

@@ -617,7 +617,22 @@ export const codeReleaseSuggestionSchema = z.strictObject({
 });
 export type CodeReleaseSuggestion = z.infer<typeof codeReleaseSuggestionSchema>;
 
-/** `GET /projects/:key/releases/:name` (every reader; `:name` may be `next`). `next`: it is the project's next release. `target`/`targetSetAt` and `plannedBy` (null: wilco made it). `cutFrom`/`shipsTo`: where it is cut from and ships to; a planned release by environments names the project's environments now. `cutAt` null while planned. `from`: the previous cut release and its last commit; `to`, `toBranch`, `compareUrl` as before. `counts`: its issues' status counts (the share bar). `issues`: each with the furthest environment it reached (`where`), how it came in (`how`), its group and, on the next release, whether Ship or Cut would leave it behind (`unfinished`: not Done by Done, not on `cutFrom` by environments). The next release's issues include its computed fact set. `suggestions`: pending and kept ones in both directions (to this release, and for its issues to another), by environments only. `version`: sent back by the patch. */
+/** A customer's request a release names (solved-when-shipped design, "The release page and the Ship dialog"): on a planned or open release, a request not told yet whose fix has an issue in it; on a shipped one, a request it told (`told_release_id`). `mark`: the company's short name, else its name. `people`: who gets the mail by its own rule (none once the request is not live); on a shipped release, who got it. `fixedBy`: the issues of its fix in this release, the request itself left out (`self`: it is in it). `hears`, the first that applies: `told` (a shipped release), `at_done` (its project tells at Done), `fix_open` (an issue of its fix in this release is not Done), `request_open`, `later` (another release, `later` by name, or work the reader cannot read, null), `nobody` (no one to mail), `ship`. `toldAt`: when it was told, on a shipped release. */
+export const codeReleaseCustomerSchema = z.strictObject({
+  key: issueKey,
+  title: z.string(),
+  number: z.int(),
+  company: z.strictObject({ name: z.string(), mark: z.string() }),
+  people: z.array(z.string()),
+  fixedBy: z.array(issueKey),
+  self: z.boolean(),
+  hears: z.enum(['ship', 'later', 'fix_open', 'request_open', 'at_done', 'nobody', 'told']),
+  later: z.nullable(z.string()),
+  toldAt: z.nullable(dbDateTime),
+});
+export type CodeReleaseCustomer = z.infer<typeof codeReleaseCustomerSchema>;
+
+/** `GET /projects/:key/releases/:name` (every reader; `:name` may be `next`). `next`: it is the project's next release. `target`/`targetSetAt` and `plannedBy` (null: wilco made it). `cutFrom`/`shipsTo`: where it is cut from and ships to; a planned release by environments names the project's environments now. `cutAt` null while planned. `from`: the previous cut release and its last commit; `to`, `toBranch`, `compareUrl` as before. `counts`: its issues' status counts (the share bar). `issues`: each with the furthest environment it reached (`where`), how it came in (`how`), its group and, on the next release, whether Ship or Cut would leave it behind (`unfinished`: not Done by Done, not on `cutFrom` by environments). The next release's issues include its computed fact set. `suggestions`: pending and kept ones in both directions (to this release, and for its issues to another), by environments only. `customers`: the customers' requests it names, those of a project the reader cannot read left out, `customersHidden` true when any was. `version`: sent back by the patch. */
 export const codeReleaseSchema = z.strictObject({
   name: z.string(),
   version: versionSchema,
@@ -647,6 +662,8 @@ export const codeReleaseSchema = z.strictObject({
   ),
   suggestions: z.array(codeReleaseSuggestionSchema),
   warnings: z.array(codeReleaseWarningSchema),
+  customers: z.array(codeReleaseCustomerSchema),
+  customersHidden: z.boolean(),
 });
 export type CodeRelease = z.infer<typeof codeReleaseSchema>;
 

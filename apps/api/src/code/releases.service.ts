@@ -5,6 +5,7 @@ import {
   type CodeReachedHow,
   type CodeRelease,
   type CodeReleaseAdded,
+  type CodeReleaseCustomer,
   type CodeReleaseDraft,
   type CodeReleaseIssue,
   type CodeReleaseIssues,
@@ -50,6 +51,7 @@ import {
   ensureNextRelease,
   environmentsOf,
   factSetOf,
+  fixOf,
   freshReleaseName,
   groupOf,
   type Mode,
@@ -62,7 +64,8 @@ import {
   stateOf,
 } from './release-scope.js';
 import { suggest } from './suggestions.js';
-import { tellRequests } from '../service/request-hooks.js';
+import { emailedAbout, requestTold, tellRequests } from '../service/request-hooks.js';
+import { readableAmong } from '../service/request-reads.js';
 
 export { nextReleaseName } from './release-scope.js';
 
@@ -114,6 +117,8 @@ export type Before = {
 const iso = (date: Date | null): string | null => (date === null ? null : date.toISOString());
 const ref = (e: Env) => ({ id: e.id, name: e.name, branch: e.branch });
 const keyOf = (projectKey: string, number: number) => `${projectKey}-${number}`;
+/** A request a ship told, as its caller may read it. */
+type Told = { key: string; number: number; company: string; people: string[] };
 
 /** The description's first line of words ("Every release"): its first non-empty line without Markdown's marks; null when none is written. */
 export function firstLineOf(description: string): string | null {
@@ -276,7 +281,7 @@ export class ReleasesService {
   /** `GET /projects/:key/releases/:name`; `next` names the next release. */
   async release(access: Access, key: string, name: string): Promise<CodeRelease> {
     const project = await deliveryProject(this.db, access, key);
-    return releaseOf(this.db, project, await releaseId(this.db, project.id, name, true));
+    return releaseOf(this.db, access, project, await releaseId(this.db, project.id, name, true));
   }
 
   /** `GET /projects/:key/releases/:name/draft`: nothing saved. */
@@ -320,7 +325,7 @@ export class ReleasesService {
         action: 'code_release_planned',
         details: { releaseId: id },
       });
-      return releaseOf(trx, project, id);
+      return releaseOf(trx, access, project, id);
     });
   }
 
@@ -384,7 +389,7 @@ export class ReleasesService {
             ],
           },
         });
-      return releaseOf(trx, project, id);
+      return releaseOf(trx, access, project, id);
     });
   }
 
@@ -394,7 +399,14 @@ export class ReleasesService {
     key: string,
     name: string,
     body: CodeReleaseShip,
-  ): Promise<{ release: CodeRelease; unfinished: string[]; movedTo: string | null; next: string }> {
+  ): Promise<{
+    release: CodeRelease;
+    unfinished: string[];
+    movedTo: string | null;
+    next: string;
+    told: Told[];
+    toldHidden: boolean;
+  }> {
     const project = await this.mayWrite(access, key, 'code_release_cut');
     return this.audit.refusals(() =>
       this.db.transaction().execute(async (trx) => {
@@ -505,8 +517,10 @@ export class ReleasesService {
             .execute();
         }
         // By Done the release shipped: the customers whose fix it ended hear their request is solved, in its transaction (solved-when-shipped design, "Telling").
-        if (mode.kind === 'done')
-          await tellRequests(trx, await requestsFixedBy(trx, taking), self, access.caller);
+        const told =
+          mode.kind === 'done'
+            ? await tellRequests(trx, await requestsFixedBy(trx, taking), self, access.caller)
+            : [];
         // 4. The next release, always one.
         await ensureNextRelease(trx, project.id);
         // Issues moved on may now go out with this open release.
@@ -524,10 +538,11 @@ export class ReleasesService {
         const after = await nextReleaseOf(trx, project.id);
         const keys = (await issueRows(trx, [...live])).map((r) => keyOf(project.key, r.number));
         return {
-          release: await releaseOf(trx, project, id),
+          release: await releaseOf(trx, access, project, id),
           unfinished: keys.sort(),
           movedTo: movedTo?.name ?? null,
           next: after!.name,
+          ...(await toldOf(trx, access, told)),
         };
       }),
     );
@@ -1290,6 +1305,7 @@ async function suggestionOf(
 
 async function releaseOf(
   db: Kysely<DB>,
+  access: Access,
   project: { id: string; key: string },
   id: string,
 ): Promise<CodeRelease> {
@@ -1398,13 +1414,13 @@ async function releaseOf(
     const at = onCutFrom(row.id);
     return at ? at.reached_at.toISOString() : null;
   };
+  // Done by Done; on `cutFrom` by environments: what Ship or Cut takes.
+  const finishedOf = (row: IssueRow) =>
+    mode.kind === 'done' || cutFrom === undefined ? row.resolved_at !== null : !!onCutFrom(row.id);
   const issues = rows.map((row) => {
     const far = furthest.get(row.id);
     const s = stored.get(row.id);
-    const finished =
-      mode.kind === 'done' || cutFrom === undefined
-        ? row.resolved_at !== null
-        : !!onCutFrom(row.id);
+    const finished = finishedOf(row);
     return {
       ...issueOf(project.key, row),
       reachedAt: iso(far?.at ?? null),
@@ -1497,6 +1513,14 @@ async function releaseOf(
           ).filter((s) => s.from_name !== null),
         );
 
+  const { customers, customersHidden } = await customersOf(db, access, {
+    id,
+    projectId: project.id,
+    shipped: state === 'shipped',
+    ids,
+    unfinished: new Set(rows.filter((row) => !finishedOf(row)).map((row) => row.id)),
+  });
+
   return {
     name: r.name,
     version: r.version,
@@ -1522,7 +1546,164 @@ async function releaseOf(
     issues,
     suggestions,
     warnings,
+    customers,
+    customersHidden,
   };
+}
+
+/** Who a ship told, as its caller reads them (solved-when-shipped design, "What MCP and the CLI show"): each request by its key, a request of a project the caller cannot read only said to exist. */
+async function toldOf(
+  db: Kysely<DB>,
+  access: Access,
+  told: readonly { issueId: string; number: number; company: string; people: string[] }[],
+): Promise<{ told: Told[]; toldHidden: boolean }> {
+  if (told.length === 0) return { told: [], toldHidden: false };
+  const { rows } = await sql<{ id: string; project_id: string; key: string }>`
+    select i.id, i.project_id, p.key || '-' || i.number as key from issue i
+    join project p on p.id = i.project_id
+    where i.id = any(${told.map((one) => one.issueId)}::uuid[])`.execute(db);
+  const readable = await readableAmong(
+    db,
+    access,
+    rows.map((row) => row.project_id),
+  );
+  const shown = rows.filter((row) => readable.has(row.project_id));
+  return {
+    told: told.flatMap(({ issueId, number, company, people }) => {
+      const row = shown.find((one) => one.id === issueId);
+      return row ? [{ key: row.key, number, company, people }] : [];
+    }),
+    toldHidden: shown.length < told.length,
+  };
+}
+
+/**
+ * The customers a release names (solved-when-shipped design, "The release page and the Ship dialog"): on a planned or open release, the requests not told yet for their current Done whose fix (the request and the live issues that block it) has an issue in it; on a shipped one, the requests it told (`told_release_id`, so a request told again with another release leaves it). A request of a project the reader cannot read is left out and only said to exist; an archived project's tells nobody, so it is not listed. `hears` comes from the same `fixOf` the telling reads, so `ship` and `nobody` are exactly the requests this ship tells: none of its fix in this release left behind (`unfinished`), the request Done, and nothing of its fix on its way outside this release. Names, never counts.
+ */
+async function customersOf(
+  db: Kysely<DB>,
+  access: Access,
+  release: {
+    id: string;
+    projectId: string;
+    shipped: boolean;
+    ids: readonly string[];
+    unfinished: ReadonlySet<string>;
+  },
+): Promise<{ customers: CodeReleaseCustomer[]; customersHidden: boolean }> {
+  const candidates = release.shipped
+    ? (
+        await db
+          .selectFrom('service_request')
+          .select('issue_id')
+          .where('told_release_id', '=', release.id)
+          .execute()
+      ).map((row) => row.issue_id)
+    : await requestsFixedBy(db, release.ids);
+  if (candidates.length === 0) return { customers: [], customersHidden: false };
+  const { rows } = await sql<{
+    issue_id: string;
+    project_id: string;
+    key: string;
+    title: string;
+    number: number;
+    company_id: string;
+    company_name: string;
+    company_mark: string;
+    requester_id: string | null;
+    done: boolean;
+    solved_when: string;
+    live: boolean;
+    told_at: Date | null;
+    told_people: string[] | null;
+  }>`
+    select r.issue_id, i.project_id, p.key || '-' || i.number as key, i.title, r.number, r.company_id,
+      c.name as company_name, coalesce(c.short_name, c.name) as company_mark, i.requester_id,
+      s.category = 'done' as done, coalesce(ps.solved_when, 'ships') as solved_when, r.told_at,
+      (coalesce(ps.enabled, false) and c.archived_at is null and exists (
+        select from customer_company_project a where a.company_id = r.company_id and a.project_id = i.project_id)) as live,
+      (select array(select jsonb_array_elements_text(e.meta -> 'people')) from issue_event e
+        where e.issue_id = r.issue_id and e.kind = 'request_told' and e.new_value #>> '{}' = ${release.id}
+        order by e.occurred_at desc, e.id desc limit 1) as told_people
+    from service_request r
+    join issue i on i.id = r.issue_id and i.deleted_at is null
+    join project p on p.id = i.project_id and p.archived_at is null
+    join status s on s.id = i.status_id
+    join customer_company c on c.id = r.company_id
+    left join project_service ps on ps.project_id = i.project_id
+    where r.issue_id = any(${candidates}::uuid[])
+      and ${release.shipped ? sql`r.told_release_id = ${release.id}::uuid` : sql`not ${requestTold('r', 'i')}`}
+    order by p.key, i.number`.execute(db);
+  const fixes = await fixOf(
+    db,
+    rows.map((row) => row.issue_id),
+  );
+  const readable = await readableAmong(db, access, [
+    ...rows.map((row) => row.project_id),
+    ...[...fixes.values()].flatMap((fix) =>
+      fix.flatMap((issue) => [
+        issue.projectId,
+        ...(issue.release ? [issue.release.projectId] : []),
+      ]),
+    ),
+  ]);
+  const inThis = new Set(release.ids);
+  const customers: CodeReleaseCustomer[] = [];
+  for (const row of rows.filter((one) => readable.has(one.project_id))) {
+    const fix = fixes.get(row.issue_id) ?? [];
+    const here = fix.filter((issue) => inThis.has(issue.issueId));
+    // Its fix's other issues on their way: a later release by name (another project's after that project's name), else the furthest environment; null when the reader cannot read it.
+    const elsewhere = fix.filter(
+      (issue) => issue.state === 'on_its_way' && !inThis.has(issue.issueId),
+    );
+    const laterName = (issue: (typeof fix)[number]): string | null =>
+      issue.release
+        ? readable.has(issue.release.projectId)
+          ? issue.release.projectId === release.projectId
+            ? issue.release.name
+            : `${issue.release.projectName} ${issue.release.name}`
+          : null
+        : readable.has(issue.projectId)
+          ? issue.environment
+          : null;
+    const later = elsewhere.map(laterName).find((name) => name !== null) ?? null;
+    const people = release.shipped
+      ? (row.told_people ?? [])
+      : row.live
+        ? (
+            await sql<{ name: string }>`
+              select u.name from "user" u where ${emailedAbout(row)}
+              order by lower(u.name), u.id`.execute(db)
+          ).rows.map((person) => person.name)
+        : [];
+    customers.push({
+      key: row.key,
+      title: row.title,
+      number: row.number,
+      company: { name: row.company_name, mark: row.company_mark },
+      people,
+      fixedBy: here
+        .filter((issue) => !issue.self && readable.has(issue.projectId))
+        .map((issue) => issue.key),
+      self: here.some((issue) => issue.self),
+      hears: release.shipped
+        ? 'told'
+        : row.solved_when === 'done'
+          ? 'at_done'
+          : here.some((issue) => release.unfinished.has(issue.issueId))
+            ? 'fix_open'
+            : !row.done
+              ? 'request_open'
+              : elsewhere.length > 0
+                ? 'later'
+                : people.length === 0
+                  ? 'nobody'
+                  : 'ship',
+      later: release.shipped || elsewhere.length === 0 ? null : later,
+      toldAt: release.shipped ? iso(row.told_at) : null,
+    });
+  }
+  return { customers, customersHidden: customers.length < rows.length };
 }
 
 /** Where an issue is (`codeIssueEnvironmentsSchema`): every environment of its project in order with its arrival, the release that holds it (its stored row, else the next release when it is in that one's fact set, `byFact`, as the release page lists it: flow scan 2026-12-18), the planned releases for the picker, its pending or kept suggestion, and its open pull requests in the repositories the project uses now. */

@@ -8,6 +8,7 @@ import {
 import { sql } from 'kysely';
 import type request from 'supertest';
 import { signInAs } from './support/auth.js';
+import { seedCustomer, seedRequest } from './support/customers.js';
 import { auditRows, rows } from './support/db.js';
 import { type Fleet, startFleet } from './support/fleet.js';
 import { pushEvent, type Repo, seedConnection, sendWebhook, sha } from './support/github.js';
@@ -372,6 +373,44 @@ describe('environment and release leaks', () => {
     } finally {
       await mcp.close();
     }
+  });
+
+  // The release knows its customers (solved-when-shipped design, "The release page"): a Harbour request whose blocker waits in Dispatch's next release is listed for Anna, and only said to exist to Tom, who reads Dispatch alone: no key, title or company.
+  it("names a private project's request on another's release only to a reader of both", async () => {
+    await as(f.anna).post('/projects/HRB/service/on', { version: 1, defaults: true }).expect(200);
+    const { userId, companyId } = await seedCustomer({
+      company: 'Saltmarsh Haulage',
+      shortName: 'Saltmarsh',
+      email: 'ewa@saltmarsh.example',
+      name: 'Ewa N.',
+      projectKeys: ['HRB'],
+    });
+    const asked = await seedIssue('HRB', 'Berth lights flicker at the quay', f.anna.userId);
+    await seedRequest({
+      issueId: asked.id,
+      userId,
+      companyId,
+      number: 1,
+      title: 'Berth lights flicker at the quay',
+      message: 'Since Monday night.',
+    });
+    const blocker = await seedIssue('DSP', 'Quay lights read the berth plan', f.anna.userId);
+    await as(f.anna)
+      .post(`/issues/${blocker.key}/links`, { as: 'blocks', other: asked.key })
+      .expect(201);
+    await as(f.anna)
+      .put('/projects/DSP/release-issues', { release: 'next', keys: [blocker.key] })
+      .expect(200);
+    const annas = codeReleaseSchema.parse(
+      (await as(f.anna).get('/projects/DSP/releases/next').expect(200)).body,
+    );
+    expect(annas.customers.map((c) => c.key)).toEqual([asked.key]);
+    const toms = await as(tom).get('/projects/DSP/releases/next').expect(200);
+    expect(codeReleaseSchema.parse(toms.body)).toMatchObject({
+      customers: [],
+      customersHidden: true,
+    });
+    expect(toms.text).not.toMatch(/HRB|Berth lights|Saltmarsh|Ewa N\./);
   });
 
   it('refuses an environment a repository its project does not use, another project’s included', async () => {
