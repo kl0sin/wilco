@@ -55,6 +55,8 @@ export const projectSchema = z.object({
   visibility: visibilitySchema,
   kind: projectKindSchema,
   archivedAt: z.nullable(z.iso.datetime()),
+  // The project plans in sprints (sprints switch design): off hides every sprint part and never deletes one. Ideas never has sprints.
+  sprints: z.boolean(),
 });
 export type Project = z.infer<typeof projectSchema>;
 

@@ -121,6 +121,9 @@ export function changeSentence(change: ConfigChange, projectName: string, locale
         : $localize`turned Customer Service off`;
     case 'customer_service_changed':
       return $localize`changed the Customer Service settings`;
+    // The sprints switch (sprints switch design).
+    case 'project_sprints_changed':
+      return change.enabled ? $localize`turned sprints on` : $localize`turned sprints off`;
   }
 }
 

@@ -114,6 +114,7 @@ describe('the project list', () => {
       'name',
       'recentActors',
       'role',
+      'sprints',
       'visibility',
     ]);
   });

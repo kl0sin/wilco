@@ -112,10 +112,12 @@ export class ProjectService {
             description: input.description || null,
             visibility,
             kind,
+            // Software team plans in sprints; Simple and Ideas do not (sprints switch design, goal 2).
+            sprints: input.template === 'software',
             created_by: caller.userId,
           })
           .onConflict((conflict) => conflict.columns(['org_id', 'key']).doNothing())
-          .returning(['id', 'key', 'name', 'description'])
+          .returning(['id', 'key', 'name', 'description', 'sprints'])
           .executeTakeFirst();
         if (!inserted) throw refuse.keyTaken();
         const project = { ...inserted, visibility, kind, archivedAt: null };
@@ -238,6 +240,7 @@ export class ProjectService {
                 name,
                 visibility: parent.visibility,
                 kind: 'ideas',
+                sprints: false,
                 parent_id: parent.id,
                 created_by: access.caller.userId,
               })
@@ -411,6 +414,7 @@ export class ProjectService {
       visibility: Visibility;
       kind: ProjectKind;
       archived_at: Date | null;
+      sprints: boolean;
       assignedToMe: number;
       activity: number[];
       lastChangeAt: Date | null;
@@ -418,7 +422,7 @@ export class ProjectService {
       customerService: boolean;
     }>`
       with today as (select (now() at time zone 'UTC')::date as day)
-      select p.id, p.key, p.name, p.description, p.visibility, p.kind, p.archived_at,
+      select p.id, p.key, p.name, p.description, p.visibility, p.kind, p.archived_at, p.sprints,
         (select count(*)::int from (
           select 1 from issue i join status s on s.id = i.status_id
           where i.assignee_id = ${access.caller.userId} and i.project_id = p.id
@@ -455,6 +459,7 @@ export class ProjectService {
       visibility: row.visibility,
       kind: row.kind,
       archivedAt: row.archived_at?.toISOString() ?? null,
+      sprints: row.sprints,
       role: readRole(access, { id: row.id, visibility: row.visibility }),
       assignedToMe: row.assignedToMe,
       activity: row.activity,

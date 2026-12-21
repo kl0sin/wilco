@@ -144,7 +144,7 @@ export function projectLines(
 }
 
 // One line per field the project shows: its type, its active options, and the types it is shown or required for (decision 28).
-function fieldLines(project: Omit<ProjectDetail, 'role' | 'configVersion'>): string[] {
+function fieldLines(project: Pick<ProjectDetail, 'fields' | 'types'>): string[] {
   if (project.fields.length === 0) return [];
   const typeNames = (ids: readonly string[]) =>
     project.types

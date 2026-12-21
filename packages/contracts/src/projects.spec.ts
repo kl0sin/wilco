@@ -23,6 +23,7 @@ const ITEM = {
   visibility: 'organisation',
   kind: 'delivery',
   archivedAt: null,
+  sprints: true,
   role: 'Member',
 };
 const DETAIL = {
@@ -33,6 +34,7 @@ const DETAIL = {
   visibility: 'private',
   kind: 'delivery',
   archivedAt: null,
+  sprints: false,
   role: 'Viewer',
   types: [],
   statuses: [],

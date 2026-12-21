@@ -84,6 +84,16 @@ describe('changeSentence', () => {
       { action: 'customer_service_changed', fields: ['info'] },
       'changed the Customer Service settings',
     ],
+    [
+      'project_sprints_changed',
+      { action: 'project_sprints_changed', enabled: true },
+      'turned sprints on',
+    ],
+    [
+      'project_sprints_changed off',
+      { action: 'project_sprints_changed', enabled: false },
+      'turned sprints off',
+    ],
     ['project_created', { action: 'project_created' }, 'created Fleet'],
     [
       'project_updated',

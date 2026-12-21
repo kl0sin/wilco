@@ -101,6 +101,7 @@ export const FLEET_DETAIL: ProjectDetail = {
   visibility: 'organisation',
   kind: 'delivery',
   archivedAt: null,
+  sprints: true,
   types: [TASK, BUG, EPIC],
   statuses: STATUSES,
   transitions: STATUSES.map((each, index) => ({

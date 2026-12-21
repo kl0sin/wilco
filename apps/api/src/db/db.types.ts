@@ -586,6 +586,7 @@ export interface Project {
   next_issue_number: Generated<number>;
   org_id: string;
   parent_id: string | null;
+  sprints: Generated<boolean>;
   visibility: Generated<string>;
 }
 

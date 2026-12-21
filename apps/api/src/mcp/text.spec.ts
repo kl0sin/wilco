@@ -1059,6 +1059,7 @@ describe('boardOutput', () => {
     visibility: 'organisation' as const,
     kind: 'delivery' as const,
     archivedAt: null,
+    sprints: true,
     configVersion: 1,
     types: [],
     statuses: [todo, review, done, closed],

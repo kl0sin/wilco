@@ -61,6 +61,7 @@ export const SECRET: ProjectDetail = {
   visibility: 'private',
   kind: 'delivery',
   archivedAt: null,
+  sprints: true,
   role: 'Admin',
   types: [],
   statuses: [],

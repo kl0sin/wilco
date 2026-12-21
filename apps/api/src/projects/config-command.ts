@@ -70,6 +70,8 @@ export const settingsError = {
   typeInUse: () => apiError(409, 'type_in_use', 'Issues use this issue type.'),
   tooMany: (what: 'statuses' | 'issue types') =>
     apiError(409, 'too_many', `A project has at most 100 ${what}.`),
+  // The sprints switch is not turned off under a running sprint (sprints switch design, goal 5).
+  sprintRunning: (name: string) => apiError(409, 'sprint_running', `End ${name} first.`),
   statusNotFound: () => apiError(404, 'status_not_found', 'Status not found'),
   typeNotFound: () => apiError(404, 'type_not_found', 'Issue type not found'),
   fieldNotFound,
