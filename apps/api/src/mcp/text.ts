@@ -861,7 +861,10 @@ export function forYouLines(read: ForYou, me: string): string {
     const status = oneLine(item.issue.status.name);
     const plan = planWords(item, read.readAt);
     return [
-      `${item.issue.key} ${oneLine(item.issue.title)}: ${done ? `${status} on ${day(item.at)}` : `${status} since ${day(item.since ?? item.at)}`}.`,
+      // A row that tells acts (others' acts on my work, design call 4) says them in place of the since.
+      item.acts.length > 0
+        ? `${item.issue.key} ${oneLine(item.issue.title)}: ${status}. ${forYouReason(item, me)} (${when(item.at)}).`
+        : `${item.issue.key} ${oneLine(item.issue.title)}: ${done ? `${status} on ${day(item.at)}` : `${status} since ${day(item.since ?? item.at)}`}.`,
       ...(item.stands ? [sentence(standsWords(item.stands))] : []),
       ...(plan === null ? [] : [sentence(plan)]),
     ].join(' ');

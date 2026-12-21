@@ -8,7 +8,10 @@ import {
   change,
   comment,
   forYou,
+  lookAt,
   moveTo,
+  opened,
+  probe,
   rowOf,
   workGroupOf,
   workRowOf,
@@ -33,15 +36,21 @@ describe('For you, the desk', () => {
   let jan: Person;
   let lena: { userId: string; companyId: string };
   const as = (who: Person) => client(f.app, who);
-  /** An issue of `key` assigned to `who` (Tom unless named), made by Anna. */
-  const mine = async (title: string, key = 'FLT', who: Person = tom, more: object = {}) =>
+  /** An issue of `key` assigned to `who` (Tom unless named), made by `by`. */
+  const made = async (by: Person, title: string, key: string, who: Person, more: object) =>
     issueSchema.parse(
       (
-        await as(f.anna)
+        await as(by)
           .post(`/projects/${key}/issues`, { title, assigneeId: who.userId, ...more })
           .expect(201)
       ).body,
     );
+  /** An issue of my work that needs nothing of me: `who` made it for themselves (since delivery 2 an issue in Needs you stands in no group of my work). */
+  const mine = (title: string, key = 'FLT', who: Person = tom, more: object = {}) =>
+    made(who, title, key, who, more);
+  /** An issue Anna made and gave to `who`: in their Needs you until opened. */
+  const given = (title: string, key = 'FLT', who: Person = tom, more: object = {}) =>
+    made(f.anna, title, key, who, more);
   let requests = 0;
   /** Makes the issue Northwind's request, waiting on the team since now, then sets `set` on it by SQL. */
   const request = async (issue: Issue, set?: RawBuilder<unknown>) => {
@@ -108,6 +117,11 @@ describe('For you, the desk', () => {
     };
     await as(f.anna).post(`/projects/${key}/service/on`, { version, defaults: true }).expect(200);
   };
+  /** A closed blocker or delivering item is a Needs-you act: opened and the look stamped after it, the issue stands in its own group again. */
+  const settle = async (key: string, who: Person = tom) => {
+    await opened(f.app, who, key);
+    await lookAt(f.app, who);
+  };
   const projectId = async (key: string) =>
     (await one(sql<{ id: string }>`select id from project where key = ${key}`)).id;
 
@@ -169,7 +183,9 @@ describe('For you, the desk', () => {
         'done',
         null,
       ]);
-      expect(workRowOf(read, done.key)).toMatchObject({ opened: true, acts: [], waits: null });
+      expect(workRowOf(read, todo.key)).toMatchObject({ opened: true, acts: [], waits: null });
+      // Anna's close is told on its row (design call 4).
+      expect(workRowOf(read, done.key)?.acts.map((act) => act.kind)).toEqual(['moved']);
       // Done, it is in the next release by fact (by Done), as its Details say.
       expect(workRowOf(read, done.key)?.plan).toEqual({ sprint: null, release: '1.0' });
       // Someone else's issue is never my work.
@@ -187,6 +203,7 @@ describe('For you, the desk', () => {
       expect(workGroupOf(await forYou(f.app, tom), blocked.key)).toBe('blocked');
       // A closed blocker blocks nothing: the review is what it waits on.
       await close(blocker.key);
+      await settle(blocked.key);
       expect(workGroupOf(await forYou(f.app, tom), blocked.key)).toBe('waiting');
     });
 
@@ -214,7 +231,7 @@ describe('For you, the desk', () => {
     it('places the ideas I own by stage order and by visible delivering work', async () => {
       const own = async (title: string, stage?: string) => {
         const idea = await putIdea(f, title, jan);
-        await change(f.app, f.anna, idea.key, { assigneeId: tom.userId });
+        await change(f.app, tom, idea.key, { assigneeId: tom.userId });
         if (stage) await moveTo(f.app, f.anna, idea.key, stage);
         return idea;
       };
@@ -236,6 +253,7 @@ describe('For you, the desk', () => {
       expect(workRowOf(read, fresh.key)?.issue.kind).toBe('idea');
       // Its delivering work done, the idea stands in its own stage again.
       await close(work.key);
+      await settle(built.key);
       expect(workGroupOf(await forYou(f.app, tom), built.key)).toBe('progress');
     });
 
@@ -285,7 +303,7 @@ describe('For you, the desk', () => {
       await moveTo(f.app, f.anna, held.key, 'In progress');
       const moved = await one(sql<{ at: Date }>`select occurred_at as at from issue_event
         where issue_id = ${held.id}::uuid and kind = 'transitioned' order by occurred_at desc limit 1`);
-      const asked = await mine('Northwind’s pallet count', 'FLT');
+      const asked = await given('Northwind’s pallet count', 'FLT');
       await request(asked, replyDue('3 hours'));
       const reported = issueSchema.parse(
         (await as(tom).post('/projects/FLT/issues', { title: 'Forklift horn volume' }).expect(201))
@@ -331,15 +349,6 @@ describe('For you, the desk', () => {
           undefined,
           undefined,
         ]);
-    });
-
-    it('keeps an issue that needs me in Needs you and in its work group until delivery 2', async () => {
-      const given = await mine('Dock 4 door sensor');
-      const read = await forYou(f.app, tom);
-      expect([rowOf(read, given.key)?.part, workGroupOf(read, given.key)]).toEqual([
-        'needs',
-        'next',
-      ]);
     });
 
     it('shows no sprint of a project whose sprints are off, on the Plan or in Next’s order', async () => {
@@ -427,8 +436,9 @@ describe('For you, the desk', () => {
     });
   });
   describe('For you, where it stands', () => {
+    // The fact line is the same wherever the row stands: a closed blocker or a delivering item done puts it in Needs you.
     const standsOn = async (key: string, who: Person = tom) =>
-      workRowOf(await forYou(f.app, who), key)?.stands;
+      rowOf(await forYou(f.app, who), key)?.item.stands;
 
     it('says blocked by an issue with its status and its assignee, or nobody', async () => {
       const held = await mine('Route sheet totals', 'DSP');
@@ -531,7 +541,7 @@ describe('For you, the desk', () => {
 
     it('says the delivering work of an idea in its project, an epic first, with more', async () => {
       const idea = await putIdea(f, 'Drivers see their next stop on the watch', jan);
-      await change(f.app, f.anna, idea.key, { assigneeId: tom.userId });
+      await change(f.app, tom, idea.key, { assigneeId: tom.userId });
       await moveTo(f.app, f.anna, idea.key, 'Being built');
       const task = await mine('Watch app: next stop', 'DSP', f.piotr);
       const epic = await deliveryIssue(f, 'DSP', 'Watch app', { epic: true });
@@ -562,6 +572,7 @@ describe('For you, the desk', () => {
       });
       // Alone, it does not make the idea wait.
       await close(task.key);
+      await settle(idea.key);
       const alone = await forYou(f.app, tom);
       expect(workGroupOf(alone, idea.key)).toBe('progress');
       expect(workRowOf(alone, idea.key)?.stands).toBeNull();
@@ -600,7 +611,7 @@ describe('For you, the desk', () => {
     });
 
     it('gives a Needs-you row that is mine the fact line of its own group', async () => {
-      const held = await mine('Gate camera mount', 'FLT');
+      const held = await given('Gate camera mount', 'FLT');
       const blocker = await team('Gate camera power');
       await blockedBy(held, blocker);
       const theirs = await mine('Gate camera angle', 'FLT', jan);
@@ -762,7 +773,7 @@ describe('For you, the desk', () => {
       const olek = await signInAs(f.app, 'olek@example.com', 'Olek B.');
       await as(f.anna).put(`/projects/IDEA/members/${olek.userId}`, { role: 'Member' }).expect(200);
       const idea = await putIdea(f, 'Customers track their pallets', olek);
-      await change(f.app, f.anna, idea.key, { assigneeId: olek.userId });
+      await change(f.app, olek, idea.key, { assigneeId: olek.userId });
       await moveTo(f.app, f.anna, idea.key, 'Being built');
       const work = await mine('Pallet tracking page', 'DSP', jan);
       await inSprint(work, 'DSP');
@@ -800,6 +811,81 @@ describe('For you, the desk', () => {
       await rows(sql`update project_service set enabled = false
         where project_id = (select id from project where key = 'DPF')`);
       expect((await forYou(f.app, ewa)).coming?.requests).toEqual([]);
+    });
+  });
+
+  // Delivery 2, Task 2.1: each issue once, and others' acts on my work told on its row (design call 4).
+  describe('For you, once', () => {
+    /** Every key the read draws, Needs you, my work and Moved alike. */
+    const drawn = (read: Awaited<ReturnType<typeof forYou>>) =>
+      [...read.needs, ...Object.values(read.work ?? {}).flat(), ...read.follow].map(
+        (item) => item.issue.key,
+      );
+    /** An issue of mine that no longer needs me: given to me, opened, and the look stamped after it. */
+    const settled = async (title: string, who: Person) => {
+      const issue = await given(title, 'FLT', who);
+      await opened(f.app, who, issue.key);
+      await lookAt(f.app, who);
+      return issue;
+    };
+
+    it('shows each issue once: Needs you over my work, my work over Moved on what you follow', async () => {
+      const asks = await given('Dock 4 door sensor');
+      const own = await mine('Dock 5 door sensor');
+      await moveTo(f.app, f.anna, own.key, 'In progress');
+      const watched = await team('Dock 6 lights');
+      await as(tom).put(`/issues/${watched.key}/follow`, { state: 'follow' }).expect(200);
+      await moveTo(f.app, f.anna, watched.key, 'In progress');
+      const read = await forYou(f.app, tom);
+      expect([asks, own, watched].map((issue) => rowOf(read, issue.key)?.part)).toEqual([
+        'needs',
+        'progress',
+        'follow',
+      ]);
+      expect(workGroupOf(read, asks.key)).toBeNull();
+      const keys = drawn(read);
+      expect(keys.length, 'no issue twice').toBe(new Set(keys).size);
+    });
+
+    it('tells a move by someone else on my own work on its row, its time the last move, and not under Moved on what you follow', async () => {
+      const own = await settled('Dock 7 door sensor', tom);
+      expect(rowOf(await forYou(f.app, tom), own.key)).toMatchObject({
+        part: 'next',
+        item: { acts: [], opened: true },
+      });
+      await moveTo(f.app, f.anna, own.key, 'In progress');
+      const read = await forYou(f.app, tom);
+      const row = rowOf(read, own.key);
+      expect([row?.part, row?.item.acts.map((act) => act.kind), row?.item.opened]).toEqual([
+        'progress',
+        ['moved'],
+        false,
+      ]);
+      expect(row?.item.at).toBe(row?.item.acts.at(-1)?.at);
+      expect(row?.item.since).toBe(row?.item.at);
+      expect(read.follow.map((item) => item.issue.key)).not.toContain(own.key);
+    });
+
+    it('lights the sidebar’s mark for a move by someone else on my work, and never for my work alone', async () => {
+      const ewa = await signInAs(f.app, 'ewa.once@example.com', 'Ewa N.');
+      const own = await settled('Dock 8 door sensor', ewa);
+      // forYou checks the probe against the rows of every part, my work's included.
+      expect(workGroupOf(await forYou(f.app, ewa), own.key)).toBe('next');
+      expect(await probe(f.app, ewa)).toBe(false);
+      await moveTo(f.app, f.anna, own.key, 'In progress');
+      expect(workGroupOf(await forYou(f.app, ewa), own.key)).toBe('progress');
+      expect(await probe(f.app, ewa)).toBe(true);
+    });
+
+    it('tells my own issue that someone moved and mentioned me in once, in Needs you', async () => {
+      const own = await settled('Dock 9 door sensor', tom);
+      await moveTo(f.app, f.anna, own.key, 'In progress');
+      await comment(f.app, f.anna, own.key, `${mentionForm(tom.userId, 'Tom R.')} is it fixed?`);
+      const read = await forYou(f.app, tom);
+      const row = rowOf(read, own.key);
+      expect([row?.part, row?.item.acts.map((act) => act.kind)]).toEqual(['needs', ['mentioned']]);
+      expect(workGroupOf(read, own.key)).toBeNull();
+      expect(drawn(read).filter((key) => key === own.key)).toHaveLength(1);
     });
   });
 });

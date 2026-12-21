@@ -8,6 +8,7 @@ import {
   deskOrder,
   placeOf,
   standsOf,
+  withActs,
   workItemOf,
   workOf,
 } from './desk.js';
@@ -207,6 +208,42 @@ describe('workOf', () => {
       stands: null,
       issue: { customer: 'Northwind', request: { company: 'Northwind' } },
     });
+  });
+
+  it('moves a followed row’s acts, quote, time and opened onto the work row', () => {
+    const work = {
+      ...workItemOf(fact({ status: IN_PROGRESS })),
+      stands: { kind: 'no_pull_request' as const },
+    };
+    const act = {
+      kind: 'moved' as const,
+      actor: JAN,
+      viaMcp: false,
+      at: '2026-12-21T08:30:00.000Z',
+      status: 'In progress',
+    };
+    const told = {
+      ...work,
+      at: act.at,
+      opened: false,
+      acts: [act],
+      more: true,
+      quote: { commentId: '019aa0c0-0000-7000-8000-000000000c01', text: 'On it.' },
+      stands: null,
+    };
+    const merged = withActs(work, told);
+    expect(merged).toEqual({
+      ...work,
+      at: act.at,
+      opened: false,
+      acts: [act],
+      more: true,
+      quote: told.quote,
+    });
+    // Done lately still orders by when it was done, and every other group by the merged time.
+    const later = entry(fact({ status: IN_PROGRESS }));
+    const moved = { fact: fact({ status: IN_PROGRESS }), item: merged };
+    expect(deskOrder('progress', [later, moved])[0]).toBe(moved);
   });
 });
 

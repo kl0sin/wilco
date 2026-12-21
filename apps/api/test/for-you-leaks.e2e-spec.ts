@@ -12,6 +12,7 @@ import {
   change,
   comment,
   forYou,
+  lookAt,
   moveTo,
   opened,
   probe,
@@ -342,8 +343,17 @@ describe('For you leaks nowhere', () => {
     };
     const inSprint = (issue: Issue, sprintId: string) =>
       rows(sql`update issue set sprint_id = ${sprintId}::uuid where id = ${issue.id}::uuid`);
-    const assign = (issue: Issue, who: Person) =>
-      change(f.app, f.anna, issue.key, { assigneeId: who.userId });
+    /** Anna gives the issue to `who`, who opens it, and their look is stamped after it: it needs them no more and stands in their work (since delivery 2 an issue in Needs you is in no group of my work). */
+    const assign = async (issue: Issue, who: Person) => {
+      await change(f.app, f.anna, issue.key, { assigneeId: who.userId });
+      await opened(f.app, who, issue.key);
+      await lookAt(f.app, who);
+    };
+    /** Issues given to `who`: opened, and the look stamped after them, they stand in their work. */
+    const settle = async (who: Person, ...issues: Issue[]) => {
+      for (const issue of issues) await opened(f.app, who, issue.key);
+      await lookAt(f.app, who);
+    };
     const projectId = async (key: string) =>
       (await one(sql<{ id: string }>`select id from project where key = ${key}`)).id;
     let dispatchSprint: string;
@@ -470,6 +480,7 @@ describe('For you leaks nowhere', () => {
       await as(f.anna)
         .post(`/issues/${held.key}/links`, { as: 'blocked_by', other: blocker.key })
         .expect(201);
+      await settle(tom, gone, finished, held);
       const before = await forYou(f.app, tom);
       expect([gone, finished, held].map((i) => workGroupOf(before, i.key))).toEqual([
         'next',
@@ -493,6 +504,7 @@ describe('For you leaks nowhere', () => {
 
     it('never counts or names a blocker in a project the reader cannot read: the issue falls to its own group', async () => {
       const held = await createIssue(f, { title: 'Night gate rota', assigneeId: tom.userId });
+      await settle(tom, held);
       const hiddenBlocker = await dispatchIssue('Night driver contracts');
       const blockedBy = (blocker: Issue) =>
         as(f.anna)
@@ -518,6 +530,7 @@ describe('For you leaks nowhere', () => {
     it('never makes an idea wait on, or names, delivering work in a project the reader cannot read', async () => {
       const idea = await putIdea(f, 'Drivers see the dock queue', tom);
       await change(f.app, f.anna, idea.key, { assigneeId: tom.userId });
+      await settle(tom, idea);
       const hiddenWork = await dispatchIssue('Dock queue feed');
       const deliveredBy = (work: Issue) =>
         as(f.anna)

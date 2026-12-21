@@ -107,7 +107,7 @@ export function deskOrder(group: ForYouWorkGroup, rows: readonly DeskEntry[]): D
   });
 }
 
-/** My work in its groups, each in its order and cut at FOR_YOU_CAP; `olderWork` when a group was cut. Delivery 2 filters and merges the entries before this call. */
+/** My work in its groups, each in its order and cut at FOR_YOU_CAP; `olderWork` when a group was cut. The service leaves out the issues in Needs you and merges the followed acts before this call, so the order and the cut see the merged rows. */
 export function workOf(entries: readonly DeskEntry[]): { work: ForYouWork; olderWork: boolean } {
   const groups: Record<ForYouWorkGroup, DeskEntry[]> = {
     progress: [],
@@ -203,6 +203,16 @@ export function workItemOf(fact: DeskFact): ForYouItem {
     stands: null,
   };
 }
+
+/** A followed row's acts told on the row of my work it is about (design call 4): its acts, `more`, quote, time and opened move onto the work row, which keeps its group, facts and plan. */
+export const withActs = (work: ForYouItem, told: ForYouItem): ForYouItem => ({
+  ...work,
+  at: told.at,
+  opened: told.opened,
+  acts: told.acts,
+  more: told.more,
+  quote: told.quote,
+});
 
 /** What is coming (design "The strip"), from my open work alone (`open`: mine, not done) and the organisation's `today`: the running sprints that hold it, by their last day; the releases not shipped with a target that hold it, by their target, with before which running sprint of their project they are due and at most three of my keys in them; at most three requests due, by their due time (late ones first). */
 export function comingOf(open: readonly DeskFact[], today: string): ForYouComing {

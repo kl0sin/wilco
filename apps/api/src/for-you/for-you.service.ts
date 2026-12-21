@@ -22,7 +22,7 @@ import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { countingLink } from '../issues/delivers.js';
 import { classified } from './classify.js';
-import { comingOf, type DeskFact, planOf, standsOf, workItemOf, workOf } from './desk.js';
+import { comingOf, type DeskFact, planOf, standsOf, withActs, workItemOf, workOf } from './desk.js';
 import { readDesk } from './desk-read.js';
 import { type ActRow, FOR_YOU_CAP, fold, type MentionNames } from './for-you-rows.js';
 import { WAITING_SOURCES } from './waits.js';
@@ -125,7 +125,7 @@ export class ForYouService {
       });
   }
 
-  /** The desk (2026-12-21 For you home design, "The read the API needs"): my work in its groups, what is coming for my open work, and every row's facts, in the read's own snapshot. Until delivery 2, `needs` and `follow` keep today's rows, and an issue of my work may stand there as well. */
+  /** The desk (2026-12-21 For you home design, "The read the API needs"): my work in its groups, what is coming for my open work, and every row's facts, in the read's own snapshot. Each issue once: an issue in Needs you is in no group of my work, and a followed issue of my work leaves Moved on what you follow, its acts told on its work row. The strip reads all of my open work, wherever its row stands. */
   private async desk(
     trx: Kysely<DB>,
     access: Access,
@@ -146,8 +146,17 @@ export class ForYouService {
       if (fact.built)
         this.readable(access, fact.built.project.id, fact.built.project.visibility, fact.id);
     }
-    const { work, olderWork } = workOf(
-      mine.map((fact) => ({ fact, item: { ...workItemOf(fact), stands: stands(fact) } })),
+    // Each issue once (design "Which group an issue is in"): Needs you over my work, my work over Moved on what you follow, whose acts on my work are told on its row (call 4).
+    const inNeeds = new Set(answer.needs.map((item) => item.issue.key));
+    const told = new Map(answer.follow.map((item) => [item.issue.key, item]));
+    const work = mine.filter((fact) => !inNeeds.has(fact.key));
+    const ofMine = new Set(work.map((fact) => fact.key));
+    const { work: groups, olderWork } = workOf(
+      work.map((fact) => {
+        const item = { ...workItemOf(fact), stands: stands(fact) };
+        const acts = told.get(fact.key);
+        return { fact, item: acts ? withActs(item, acts) : item };
+      }),
     );
     const withFacts = (item: ForYouItem): ForYouItem => {
       const fact = facts.get(item.issue.key);
@@ -164,8 +173,8 @@ export class ForYouService {
     return {
       ...answer,
       needs: answer.needs.map(withFacts),
-      follow: answer.follow.map(withFacts),
-      work,
+      follow: answer.follow.filter((item) => !ofMine.has(item.issue.key)).map(withFacts),
+      work: groups,
       coming: comingOf(
         mine.filter((fact) => fact.resolvedAt === null),
         today,

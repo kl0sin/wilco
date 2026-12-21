@@ -2158,6 +2158,36 @@ describe('For you in the text (get_for_you, get_issue)', () => {
     expect(lines.at(-1)).toBe("More is in each project's Issues.");
   });
 
+  it('says the acts on a work row in place of its since', () => {
+    const read: ForYou = {
+      readAt: '2026-12-21T09:00:00.000Z',
+      look: null,
+      needs: [],
+      follow: [],
+      work: {
+        ...NO_WORK,
+        progress: [
+          withStatus('DSP-16', 'Morning summary', 'In progress', {
+            at: AT,
+            opened: false,
+            acts: [act('moved', JAN, { status: 'In progress' })],
+            stands: { kind: 'no_pull_request' },
+            plan: { sprint: 'Sprint 2', release: null },
+          }),
+        ],
+      },
+      coming: NOTHING_COMING,
+      older: { needs: false, follow: false, work: false },
+    };
+    expect(forYouLines(read, ANNA.id).split('\n')).toEqual([
+      'Needs you:',
+      'Nothing new since your last look.',
+      '',
+      'In progress:',
+      'DSP-16 Morning summary: In progress. Jan S. moved it to In progress (2026-11-30 08:52 UTC). No pull request yet. Sprint 2.',
+    ]);
+  });
+
   it('says a late request by its company, after what people did', () => {
     const late = (target: 'reply' | 'solve', customer: string | null) =>
       item('DSP-234', 'Gate 3 scanner offline', {
