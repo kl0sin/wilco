@@ -140,7 +140,28 @@ export async function afterTeamReply(
   );
 }
 
-// These issues entered the done category from outside it (a move, a board drop, a code rule, an Undo, a retired status): each live request among them is solved for the team, its solve counted once and its first reply stopped if still running; its customer is told unless its fix is on its way (`tellRequests`). Leaving done changes nothing; entering again tells again.
+// These issues left the done category (a move, a board drop, a code rule, an Undo, a retired status): a request whose newest "Nothing to answer" still stands gets back the wait it cleared, so a reopen never reads "The team replied" when nobody replied (solved-when-shipped review d4, I1). It stands while it is not an Undo and no public message came on the request since: the Undo's own rule, less the move being made.
+export async function afterLeftDone(trx: Kysely<DB>, issueIds: readonly string[]): Promise<void> {
+  if (issueIds.length === 0) return;
+  await sql`
+    with mark as (
+      select distinct on (e.issue_id) e.issue_id, e.old_value #>> '{}' as at, e.occurred_at,
+        coalesce((e.meta ->> 'undo')::boolean, false) as undone
+      from issue_event e
+      where e.issue_id = any(${[...issueIds]}::uuid[]) and e.kind = 'request_settled'
+      order by e.issue_id, e.occurred_at desc, e.id desc
+    )
+    update service_request r set waiting_since = mark.at::timestamptz
+    from mark
+    where r.issue_id = mark.issue_id and r.waiting_since is null and not mark.undone
+      and not exists (
+        select from issue_event l join issue_comment c on c.id = l.comment_id
+        where l.issue_id = mark.issue_id and l.occurred_at > mark.occurred_at
+          and l.kind = 'commented' and c.visibility = 'public'
+      )`.execute(trx);
+}
+
+// These issues entered the done category from outside it (a move, a board drop, a code rule, an Undo, a retired status): each live request among them is solved for the team, its solve counted once and its first reply stopped if still running; its customer is told unless its fix is on its way (`tellRequests`). Leaving done tells nothing (`afterLeftDone`); entering again tells again.
 export async function afterEnteredDone(
   trx: Kysely<DB>,
   issueIds: readonly string[],

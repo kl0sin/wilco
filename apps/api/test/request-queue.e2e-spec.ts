@@ -343,16 +343,37 @@ describe('the Customer requests queue', () => {
       expect(await waitingSince(replied.id)).toBeNull();
 
       const moved = await wroteAfter('Dock 2 schedule is a day off');
+      const cleared = await waitingSince(moved.id);
       await client(d.app, d.anna).post(settleUrl(moved.key)).expect(204);
       await move(moved.key, 'In progress');
       await client(d.app, d.anna).delete(settleUrl(moved.key)).expect(409);
-      expect(await waitingSince(moved.id)).toBeNull();
+      // The move out of done put the wait back itself.
+      expect(await waitingSince(moved.id)).toEqual(cleared);
       // Nothing was ever settled here: no Undo either.
       const never = await wroteAfter('Fuel card list is empty');
       await client(d.app, d.anna)
         .delete(settleUrl(never.key))
         .expect(409)
         .expect((answer) => expect(answer.body.code).toBe('moved_meanwhile'));
+    });
+
+    // A mis-tap then a reopen must not read as "The team replied" when nobody replied (review d4, I1).
+    it('puts the wait back when a settled request leaves done, unless the team replied since', async () => {
+      const reopened = await wroteAfter('Yard map hides gate 4');
+      const was = await waitingSince(reopened.id);
+      await client(d.app, d.anna).post(settleUrl(reopened.key)).expect(204);
+      await move(reopened.key, 'Reopened');
+      expect(await waitingSince(reopened.id)).toEqual(was);
+      expect(await inWaiting(reopened.key)).toBe(true);
+      const portal = await d.portal(d.lena).get(`/requests/${await numberOf(reopened.id)}`);
+      expect(portal.body.state).toBe('with_team');
+
+      const answered = await wroteAfter('Yard map shows gate 5 twice');
+      await client(d.app, d.anna).post(settleUrl(answered.key)).expect(204);
+      await reply(answered.key);
+      await move(answered.key, 'Reopened');
+      expect(await waitingSince(answered.id)).toBeNull();
+      expect((await queue()).replied.some((row) => row.key === answered.key)).toBe(true);
     });
 
     it('refuses a Member who may not reply, and a request that is no longer live', async () => {

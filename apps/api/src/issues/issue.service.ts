@@ -88,7 +88,7 @@ import {
   settleSprints,
   stillMay,
 } from './sprint-settle.js';
-import { afterEnteredDone, tellRequests } from '../service/request-hooks.js';
+import { afterEnteredDone, afterLeftDone, tellRequests } from '../service/request-hooks.js';
 import { issueRequest } from '../service/request-reads.js';
 
 // A customer's request and its mark, or null for both on a team issue.
@@ -741,6 +741,11 @@ export class IssueService {
         rows.map((row) => row.id),
         null,
         null,
+      );
+    else if (from.category === 'done' && to.category !== 'done')
+      await afterLeftDone(
+        trx,
+        rows.map((row) => row.id),
       );
     return rows.length;
   }
