@@ -1,19 +1,32 @@
-import { type Issue, mentionForm } from '@wilco/contracts';
+import { codeProjectSchema, type ForYou, type Issue, mentionForm } from '@wilco/contracts';
 import { sql } from 'kysely';
 import { defineAbilityFor } from '../src/access/ability.js';
 import type { Access } from '../src/access/access.js';
 import type { Caller } from '../src/access/caller.js';
 import { ForYouService } from '../src/for-you/for-you.service.js';
 import { signInAs } from './support/auth.js';
+import { seedCustomer, seedRequest } from './support/customers.js';
 import { one, rows } from './support/db.js';
-import { createIssue, type Fleet, startFleet } from './support/fleet.js';
-import { comment, forYou, moveTo, opened, probe, rowOf } from './support/for-you.js';
+import { createIssue, day, type Fleet, pastSprint, startFleet } from './support/fleet.js';
+import {
+  change,
+  comment,
+  forYou,
+  moveTo,
+  opened,
+  probe,
+  rowOf,
+  workGroupOf,
+  workRowOf,
+} from './support/for-you.js';
+import { DISPATCH_WEB, pullRequestEvent, seedConnection, sendWebhook } from './support/github.js';
 import { client, type Person } from './support/http.js';
 import { deliveryIssue, putIdea, startBoard, startDelivery } from './support/ideas.js';
 import { sessionAccess } from './support/links.js';
+import { leaksIn } from './support/leaks.js';
 import { callTool, ERAS, mcpClient, tokenFor } from './support/mcp.js';
 
-// For you past the visibility rules (design "Constraints", the visibility invariant; plan task 1.4): nothing of a project the reader cannot read now, an archived project or a deleted issue reaches the read, the probe or `?project=`, by row, key, name, time or the probe's answer. Dispatch (DSP) is private to Anna K. and, for a while, Tom R.; Depot floor (DPF) and Fleet (FLT) are read by everyone.
+// For you past the visibility rules (design "Constraints", the visibility invariant; plan task 1.4; the 2026-12-21 For you home design's desk, plan delivery 1 Task 1.5): nothing of a project the reader cannot read now, an archived project or a deleted issue reaches the read, the probe or `?project=`, by row, key, name, time or the probe's answer, my work and what is coming included. Dispatch (DSP) is private to Anna K. and, for a while, Tom R.; Depot floor (DPF) and Fleet (FLT) are read by everyone.
 describe('For you leaks nowhere', () => {
   let f: Fleet;
   let tom: Person;
@@ -302,5 +315,338 @@ describe('For you leaks nowhere', () => {
       ).n,
     ).toBe(0);
     expectNoLeak(await forYou(f.app, jan));
+  });
+  describe('the desk', () => {
+    const empty = { sprints: [], releases: [], requests: [] };
+    /** The strip's parts of project `key` alone. */
+    const comingOf = (read: ForYou, key: string) => ({
+      sprints: read.coming?.sprints.filter((s) => s.project.key === key),
+      releases: read.coming?.releases.filter((r) => r.project.key === key),
+    });
+    /** Plans the next release of `key` with `target`, puts `issues` in it, and answers its name. */
+    const planRelease = async (key: string, target: string, issues: Issue[]) => {
+      const made = (await as(f.anna).post(`/projects/${key}/releases`, {}).expect(201)).body as {
+        name: string;
+        version: number;
+      };
+      await as(f.anna)
+        .patch(`/projects/${key}/releases/${made.name}`, { version: made.version, target })
+        .expect(200);
+      if (issues.length > 0)
+        await as(f.anna)
+          .put(`/projects/${key}/release-issues`, {
+            release: made.name,
+            keys: issues.map((i) => i.key),
+          })
+          .expect(200);
+      return made.name;
+    };
+    const inSprint = (issue: Issue, sprintId: string) =>
+      rows(sql`update issue set sprint_id = ${sprintId}::uuid where id = ${issue.id}::uuid`);
+    const assign = (issue: Issue, who: Person) =>
+      change(f.app, f.anna, issue.key, { assigneeId: who.userId });
+    const projectId = async (key: string) =>
+      (await one(sql<{ id: string }>`select id from project where key = ${key}`)).id;
+    let dispatchSprint: string;
+    let northwind: { userId: string; companyId: string };
+    let requests = 0;
+    /** Makes the issue Northwind's request, its first reply due in an hour. */
+    const dueRequest = async (issue: Issue) => {
+      await seedRequest({
+        issueId: issue.id,
+        userId: northwind.userId,
+        companyId: northwind.companyId,
+        number: ++requests,
+        title: issue.title,
+        message: 'When does the driver arrive?',
+      });
+      await rows(sql`update service_request set first_reply_due_at = now() + interval '1 hour'
+        where issue_id = ${issue.id}::uuid`);
+    };
+
+    beforeAll(async () => {
+      dispatchSprint = (
+        await pastSprint(f, {
+          number: 1,
+          start: await day(-2),
+          end: await day(9),
+          project: await projectId('DSP'),
+        })
+      ).id;
+      const { version } = (await as(f.anna).get('/projects/DSP/service').expect(200)).body as {
+        version: number;
+      };
+      await as(f.anna).post('/projects/DSP/service/on', { version, defaults: true }).expect(200);
+      // Northwind reaches Dispatch only: its name is Dispatch's too.
+      northwind = await seedCustomer({
+        company: 'Northwind Logistics',
+        shortName: 'Northwind',
+        email: 'lena@northwind.example',
+        name: 'Lena P.',
+        projectKeys: ['DSP'],
+      });
+      hidden.push('Northwind');
+    });
+
+    it('drops the work, sprint, release and request of a project made private to the reader', async () => {
+      await as(f.anna).put(`/projects/DSP/members/${tom.userId}`, { role: 'Member' }).expect(200);
+      const work = await dispatchIssue('Driver arrival times');
+      await assign(work, tom);
+      await inSprint(work, dispatchSprint);
+      const release = await planRelease('DSP', await day(5), [work]);
+      await dueRequest(work);
+      const before = await forYou(f.app, tom);
+      expect(workGroupOf(before, work.key)).toBe('next');
+      expect(workRowOf(before, work.key)?.plan).toEqual({ sprint: 'Sprint 1', release });
+      expect(comingOf(before, 'DSP')).toEqual({
+        sprints: [expect.objectContaining({ name: 'Sprint 1' })],
+        releases: [expect.objectContaining({ name: release, mine: [{ key: work.key }] })],
+      });
+      expect(before.coming?.requests).toEqual([
+        expect.objectContaining({ key: work.key, company: 'Northwind' }),
+      ]);
+      await as(f.anna).delete(`/projects/DSP/members/${tom.userId}`).expect(204);
+      const after = await forYou(f.app, tom);
+      expect(leaksIn(after, hidden, [])).toEqual([]);
+      expect(after.coming?.requests).toEqual([]);
+    });
+
+    it('gives a Viewer of a private project the same desk, and drops it with the project', async () => {
+      const olek = await signInAs(f.app, 'olek.viewer@example.com', 'Olek B.');
+      await as(f.anna).put(`/projects/DSP/members/${olek.userId}`, { role: 'Member' }).expect(200);
+      const work = await dispatchIssue('Driver arrival board');
+      await assign(work, olek);
+      await inSprint(work, dispatchSprint);
+      await as(f.anna).put(`/projects/DSP/members/${olek.userId}`, { role: 'Viewer' }).expect(200);
+      const viewer = await forYou(f.app, olek);
+      expect(workGroupOf(viewer, work.key)).toBe('next');
+      expect(comingOf(viewer, 'DSP').sprints).toEqual([
+        expect.objectContaining({ name: 'Sprint 1' }),
+      ]);
+      await as(f.anna).delete(`/projects/DSP/members/${olek.userId}`).expect(204);
+      const gone = await forYou(f.app, olek);
+      expect(leaksIn(gone, hidden, [])).toEqual([]);
+      expect([gone.work, gone.coming]).toEqual([
+        { progress: [], next: [], waiting: [], blocked: [], done: [] },
+        empty,
+      ]);
+    });
+
+    it('leaves out an archived project’s work and strip whole', async () => {
+      const work = await deliveryIssue(f, 'DPF', 'Dock 9 shutter motor');
+      await assign(work, tom);
+      const sprint = await pastSprint(f, {
+        number: 1,
+        start: await day(-1),
+        end: await day(8),
+        project: await projectId('DPF'),
+      });
+      await inSprint(work, sprint.id);
+      await planRelease('DPF', await day(4), [work]);
+      const before = await forYou(f.app, tom);
+      expect(workGroupOf(before, work.key)).toBe('next');
+      expect(comingOf(before, 'DPF')).toEqual({
+        sprints: [expect.objectContaining({ name: 'Sprint 1' })],
+        releases: [expect.objectContaining({ mine: [{ key: work.key }] })],
+      });
+      await as(f.anna)
+        .post('/projects/DPF/archive', { version: await configVersion('DPF') })
+        .expect(200);
+      const archived = await forYou(f.app, tom);
+      expect(leaksIn(archived, ['DPF', 'Depot floor', 'Dock 9 shutter motor'], [])).toEqual([]);
+      await as(f.anna)
+        .post('/projects/DPF/unarchive', { version: await configVersion('DPF') })
+        .expect(200);
+    });
+
+    it('leaves out a deleted issue: no row, no block, never in my work', async () => {
+      const gone = await createIssue(f, { title: 'Spare key cabinet', assigneeId: tom.userId });
+      const finished = await createIssue(f, {
+        title: 'Spare key labels',
+        assigneeId: tom.userId,
+      });
+      await moveTo(f.app, f.anna, finished.key, 'Done');
+      const held = await createIssue(f, { title: 'Spare key log', assigneeId: tom.userId });
+      const blocker = await createIssue(f, { title: 'Spare key policy', assigneeId: jan.userId });
+      await as(f.anna)
+        .post(`/issues/${held.key}/links`, { as: 'blocked_by', other: blocker.key })
+        .expect(201);
+      const before = await forYou(f.app, tom);
+      expect([gone, finished, held].map((i) => workGroupOf(before, i.key))).toEqual([
+        'next',
+        'done',
+        'blocked',
+      ]);
+      expect(workRowOf(before, held.key)?.stands).toMatchObject({
+        kind: 'blocked',
+        blocker: { key: blocker.key },
+      });
+      for (const issue of [gone, finished, blocker])
+        await as(f.anna).delete(`/issues/${issue.key}`).expect(204);
+      const after = await forYou(f.app, tom);
+      expect(
+        leaksIn(after, ['Spare key cabinet', 'Spare key labels', 'Spare key policy'], []),
+      ).toEqual([]);
+      expect([gone, finished].map((i) => workGroupOf(after, i.key))).toEqual([null, null]);
+      expect(workGroupOf(after, held.key)).toBe('next');
+      expect(workRowOf(after, held.key)?.stands).toBeNull();
+    });
+
+    it('never counts or names a blocker in a project the reader cannot read: the issue falls to its own group', async () => {
+      const held = await createIssue(f, { title: 'Night gate rota', assigneeId: tom.userId });
+      const hiddenBlocker = await dispatchIssue('Night driver contracts');
+      const blockedBy = (blocker: Issue) =>
+        as(f.anna)
+          .post(`/issues/${held.key}/links`, { as: 'blocked_by', other: blocker.key })
+          .expect(201);
+      await blockedBy(hiddenBlocker);
+      const alone = await forYou(f.app, tom);
+      expect(workGroupOf(alone, held.key)).toBe('next');
+      expect(workRowOf(alone, held.key)?.stands).toBeNull();
+      expect(leaksIn(alone, hidden, [])).toEqual([]);
+      // A readable blocker blocks it, by itself: the hidden one is neither named nor counted.
+      const blocker = await createIssue(f, { title: 'Night gate lights', assigneeId: jan.userId });
+      await blockedBy(blocker);
+      const both = await forYou(f.app, tom);
+      expect(workRowOf(both, held.key)?.stands).toMatchObject({
+        kind: 'blocked',
+        blocker: { key: blocker.key },
+        more: false,
+      });
+      expect(leaksIn(both, hidden, [])).toEqual([]);
+    });
+
+    it('never makes an idea wait on, or names, delivering work in a project the reader cannot read', async () => {
+      const idea = await putIdea(f, 'Drivers see the dock queue', tom);
+      await change(f.app, f.anna, idea.key, { assigneeId: tom.userId });
+      const hiddenWork = await dispatchIssue('Dock queue feed');
+      const deliveredBy = (work: Issue) =>
+        as(f.anna)
+          .post(`/issues/${idea.key}/links`, { as: 'delivered_by', other: work.key })
+          .expect(201);
+      await deliveredBy(hiddenWork);
+      const alone = await forYou(f.app, tom);
+      expect(workGroupOf(alone, idea.key)).toBe('next');
+      expect(workRowOf(alone, idea.key)?.stands).toBeNull();
+      expect(leaksIn(alone, hidden, [])).toEqual([]);
+      const visibleWork = await deliveryIssue(f, 'DPF', 'Dock queue screen');
+      await deliveredBy(visibleWork);
+      const both = await forYou(f.app, tom);
+      expect(workGroupOf(both, idea.key)).toBe('waiting');
+      expect(workRowOf(both, idea.key)?.stands).toEqual({
+        kind: 'built',
+        project: 'Depot floor',
+        key: visibleWork.key,
+        assignee: null,
+        more: false,
+      });
+      expect(leaksIn(both, hidden, [])).toEqual([]);
+    });
+
+    it('gives no fact from a pull request of a repository the project no longer uses', async () => {
+      const ids = await seedConnection(f.app, f.anna, [DISPATCH_WEB]);
+      const repositories = async (repositoryIds: string[]) => {
+        const { version } = codeProjectSchema.parse(
+          (await as(f.anna).get('/projects/DPF/code').expect(200)).body,
+        );
+        await as(f.anna)
+          .put('/projects/DPF/code/repositories', { version, repositoryIds })
+          .expect(200);
+      };
+      await repositories([ids.get(DISPATCH_WEB.id)!]);
+      const work = await deliveryIssue(f, 'DPF', 'Dock sensor calibration');
+      await assign(work, tom);
+      await moveTo(f.app, f.anna, work.key, 'In progress');
+      await sendWebhook(
+        f.app,
+        'pull_request',
+        pullRequestEvent(DISPATCH_WEB, {
+          number: 4711,
+          title: `${work.key} Calibrate the dock sensors`,
+          head: 'feature/dock-sensor-calibration',
+          reviewers: ['jan-s'],
+        }),
+      ).expect(200);
+      const used = await forYou(f.app, tom);
+      expect(workGroupOf(used, work.key)).toBe('waiting');
+      expect(workRowOf(used, work.key)?.stands).toMatchObject({ kind: 'review', number: 4711 });
+      await repositories([]);
+      const unused = await forYou(f.app, tom);
+      expect(workGroupOf(unused, work.key)).toBe('progress');
+      // No review, and no "no pull request yet" either: the project uses no repository now.
+      expect(workRowOf(unused, work.key)?.stands).toBeNull();
+      expect(leaksIn(unused, ['jan-s', 'dispatch-web'], [4711])).toEqual([]);
+    });
+
+    it('answers get_for_you, with a token limited to projects, the work and strip of those projects only', async () => {
+      const fleetWork = await createIssue(
+        f,
+        { title: 'Yard scale display', assigneeId: jan.userId },
+        jan,
+      );
+      const depotWork = await deliveryIssue(f, 'DPF', 'Dock 2 scale display');
+      await assign(depotWork, jan);
+      const release = await planRelease('DPF', await day(6), [depotWork]);
+      const session = await sessionAccess(jan.userId);
+      const all = await f.app.get(ForYouService).read(session, {});
+      expect(workGroupOf(all, depotWork.key)).toBe('next');
+      expect(comingOf(all, 'DPF').releases).toEqual([expect.objectContaining({ name: release })]);
+      const token = await tokenFor(f.app, jan, { projectIds: [f.fleet.id] });
+      for (const era of ERAS) {
+        const mcp = await mcpClient(f.app, token.secret, era);
+        try {
+          const read = await callTool(mcp, 'get_for_you');
+          expect(read.isError).toBe(false);
+          expect(leaksIn(read, ['DPF', 'Depot floor', 'Dock 2 scale display'], [])).toEqual([]);
+        } finally {
+          await mcp.close();
+        }
+      }
+      const caller: Caller = {
+        ...session.caller,
+        via: 'mcp',
+        credential: {
+          kind: 'token',
+          id: '019aa0c0-0000-7000-8000-0000000000c1',
+          scope: 'issues:read',
+          projectIds: [f.fleet.id],
+        },
+      };
+      const limited = await f.app.get(ForYouService).read(
+        {
+          caller,
+          bindings: session.bindings,
+          ability: defineAbilityFor(caller, session.bindings),
+        },
+        {},
+      );
+      expect(workGroupOf(limited, fleetWork.key)).toBe('next');
+      expect(leaksIn(limited, ['DPF', 'Depot floor', 'Dock 2 scale display'], [])).toEqual([]);
+    });
+
+    it('never lights the probe with my work or the strip alone', async () => {
+      const maja = await signInAs(f.app, 'maja@example.com', 'Maja W.');
+      expect(await probe(f.app, maja)).toBe(false);
+      const own = await createIssue(
+        f,
+        { title: 'Tyre pressure log', assigneeId: maja.userId },
+        maja,
+      );
+      const sprint = await pastSprint(f, { number: 1, start: await day(-1), end: await day(6) });
+      await inSprint(own, sprint.id);
+      // Her own plan, stored as Maja: no one else's act on her issue.
+      const release = await planRelease('FLT', await day(3), []);
+      await rows(sql`insert into code_release_issue (release_id, issue_id, added, added_by)
+        select r.id, ${own.id}::uuid, 'planned', ${maja.userId}::uuid from code_release r
+        where r.project_id = ${f.fleet.id}::uuid and r.name = ${release}`);
+      const read = await forYou(f.app, maja);
+      expect(workGroupOf(read, own.key)).toBe('next');
+      expect(comingOf(read, 'FLT')).toEqual({
+        sprints: [expect.objectContaining({ name: 'Sprint 1' })],
+        releases: [expect.objectContaining({ mine: [{ key: own.key }] })],
+      });
+      expect([read.needs, read.follow]).toEqual([[], []]);
+      expect(await probe(f.app, maja)).toBe(false);
+    });
   });
 });

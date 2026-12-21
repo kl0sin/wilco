@@ -1,4 +1,4 @@
-// For you's EXPLAIN (plan task 1.6), run once by hand against a throwaway database, never in CI. It migrates the database, seeds the design's instance (300 people, 40 projects, 300,000 issues, 6,000,000 events, 400,000 comments; one person involved in 4,000 issues, their look three days old), then sends the exact SQL of ForYouService's read and probe, ten times warm each, and prints the plans and the 95th percentile against the targets (read 80 ms, probe 30 ms).
+// For you's EXPLAIN (plan task 1.6; the desk, 2026-12-21 For you home plan Task 1.5), run once by hand against a throwaway database, never in CI. It migrates the database, seeds the design's instance (300 people, 40 projects, 300,000 issues, 6,000,000 events, 400,000 comments; one person involved in 4,000 issues, their look three days old) and the person's desk (300 more open issues across 10 projects, a running sprint in each, three releases a project with targets and stored rows, a used repository with 50 linked open pull requests asking reviewers, 20 live requests with due times, 20 blocks), then runs ForYouService's read and probe ten times warm each and prints the 95th percentile of the whole call against the targets (read 110 ms: the For you design's 80 ms and the desk's 30 ms; probe 30 ms), and the plan and EXPLAIN 95th percentile of every statement each sends.
 //
 //   pnpm --filter @wilco/api run build
 //   EXPLAIN_DATABASE_URL=postgres://wilco_migrator:wilco_migrator@127.0.0.1:54320/<throwaway> node scripts/for-you-explain.mjs [--seed]
@@ -102,6 +102,52 @@ const SEED = [
   `alter table issue_event enable trigger issue_event_link_issue`,
   `drop table explain_people, explain_projects, explain_issues`,
   `insert into for_you_look (user_id, seen_at) select id, now() - interval '3 days' from "user" where email = 'person42@example.com'`,
+  // The desk: ten projects the person reads, each with a running sprint, 30 more open issues of theirs (two in three in the sprint), three releases with targets holding four in five of them by a stored row (the rest by fact), a repository they use with 50 open pull requests asking reviewers, a request desk with 20 live requests due, and 20 open blockers.
+  `create table explain_desk as select id from project where key in ('P1', 'P2', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10', 'P11')`,
+  `insert into sprint (project_id, number, name, start_date, end_date, created_by)
+     select id, 1, 'Sprint 1', current_date - 3, current_date + 10, (select id from "user" where email = 'person1@example.com') from explain_desk`,
+  `insert into issue (project_id, number, type_id, status_id, title, reporter_id, assignee_id, rank, created_at, sprint_id)
+     select d.id, 7500 + g, t.id, s.id, 'Desk issue ' || g, (select id from "user" where email = 'person1@example.com'),
+       (select id from "user" where email = 'person42@example.com'), 'b' || lpad(g::text, 7, '0'), now() - g * interval '1 hour',
+       case when g % 3 <> 0 then sp.id end
+     from explain_desk d cross join generate_series(1, 30) g
+     join issue_type t on t.project_id = d.id and t.position = 0
+     join status s on s.project_id = d.id and s.position = g % 2
+     join sprint sp on sp.project_id = d.id`,
+  `insert into code_release (project_id, name, target_date, target_set_at, created_by, created_at)
+     select d.id, '2.' || r, current_date + r * 7, now(), (select id from "user" where email = 'person1@example.com'), now() - (4 - r) * interval '1 day'
+     from explain_desk d cross join generate_series(1, 3) r`,
+  `insert into code_release_issue (release_id, issue_id, added, added_by)
+     select r.id, i.id, 'planned', (select id from "user" where email = 'person1@example.com') from issue i
+     join explain_desk d on d.id = i.project_id
+     join code_release r on r.project_id = i.project_id and r.name = '2.' || (1 + i.number % 3)
+     where i.number > 7500 and i.number % 5 <> 0`,
+  `insert into code_connection (org_id, account, api_url, app_id, client_id, client_secret, github_url, private_key, slug, webhook_secret)
+     select id, 'depot-team', 'https://api.github.com', 1, 'Iv1.explain', '\\x00', 'https://github.com', '\\x00', 'wilco-explain', '\\x00' from organisation`,
+  `insert into code_installation (account, connection_id, github_id) select 'depot-team', id, 1 from code_connection`,
+  `insert into code_repository (full_name, github_id, installation_id, default_branch) select 'depot-team/depot', 1, id, 'main' from code_installation`,
+  `insert into project_repository (project_id, repository_id) select d.id, r.id from explain_desk d cross join code_repository r`,
+  `insert into code_pull_request (repository_id, number, title, state, head_branch, base_branch, author_login, opened_at, updated_at, url, requested_reviewers)
+     select r.id, g, 'Pull request ' || g, 'open', 'feature/' || g, 'main', 'dev-' || g % 7, now() - g * interval '1 hour', now(), 'https://github.com/depot-team/depot/pull/' || g,
+       jsonb_build_array('reviewer-' || g % 5, 'reviewer-' || (g + 1) % 5)
+     from code_repository r cross join generate_series(1, 50) g`,
+  `insert into code_issue_link (issue_id, pull_request_id, source)
+     select i.id, pr.id, 'title' from (select i.id, row_number() over (order by i.project_id, i.number) as n from issue i
+       join explain_desk d on d.id = i.project_id where i.number > 7500) i
+     join code_pull_request pr on pr.number = i.n * 6 where i.n * 6 <= 300`,
+  `insert into customer_company (org_id, name, short_name) select id, 'Northwind Logistics', 'Northwind' from organisation`,
+  `insert into customer_company_project (company_id, project_id, granted_by)
+     select c.id, d.id, (select id from "user" where email = 'person1@example.com') from customer_company c cross join explain_desk d`,
+  `insert into project_service (project_id, enabled) select id, true from explain_desk`,
+  `insert into service_request (issue_id, company_id, number, waiting_since, first_reply_due_at)
+     select i.id, c.id, row_number() over (order by i.id), now(), now() + (i.number - 7500) * interval '1 hour'
+     from issue i join explain_desk d on d.id = i.project_id cross join customer_company c where i.number in (7503, 7509)`,
+  `insert into issue_link (kind, from_issue_id, to_issue_id, created_by)
+     select 'blocks', b.id, i.id, (select id from "user" where email = 'person1@example.com') from issue i
+     join explain_desk d on d.id = i.project_id
+     join issue b on b.project_id = i.project_id and b.number = (i.number - 7500) * 3 + 1
+     where i.number in (7501, 7502)`,
+  `drop table explain_desk`,
 ];
 
 if (process.argv.includes('--seed')) {
@@ -145,11 +191,12 @@ const caller = {
 const access = { caller, bindings, ability: defineAbilityFor(caller, bindings) };
 const db = createDb(url);
 const service = new ForYouService(db, { horizonSeconds: FOR_YOU_HORIZON_SECONDS });
+// Every statement a call sends (not its transaction's begin, set or commit), caught on its way to the pool.
 async function caught(work) {
   const sent = [];
   const original = pg.Client.prototype.query;
   pg.Client.prototype.query = function (text, values, ...rest) {
-    if (typeof text === 'string' && text.includes('with vis as')) sent.push({ text, values });
+    if (typeof text === 'string' && /^\s*(with|select)\b/i.test(text)) sent.push({ text, values });
     return original.call(this, text, values, ...rest);
   };
   try {
@@ -161,35 +208,54 @@ async function caught(work) {
 }
 
 const p95 = (times) => [...times].sort((a, b) => a - b)[Math.ceil(times.length * 0.95) - 1];
+const SEQ =
+  /Seq Scan on (issue_event|issue_comment|issue_link|code_issue_link|code_pull_request|issue)\b[^\n]*/g;
 async function measure(name, work, target) {
   const { result, sent } = await caught(work);
-  const [query] = sent;
   for (let n = 0; n < 3; n++) await work();
-  const times = [];
-  let plan = '';
-  // The timed runs read no clock per node (timing off): with thousands of loops, timing each node costs more than the nodes. The plan printed is one more run with the nodes timed.
-  for (let n = 0; n <= 10; n++) {
-    await q('begin isolation level repeatable read read only');
-    // As the service's transaction does.
-    await q('set local jit = off');
-    const options = n < 10 ? 'analyze, buffers, timing off' : 'analyze, buffers';
-    const rows = (await q(`explain (${options}) ${query.text}`, query.values)).rows;
-    await q('commit');
-    plan = rows.map((row) => row['QUERY PLAN']).join('\n');
-    if (n < 10) times.push(Number(/Execution Time: ([\d.]+) ms/.exec(plan)?.[1]));
+  // The whole call, as the page waits for it: its transaction and every statement.
+  const calls = [];
+  for (let n = 0; n < 10; n++) {
+    const started = performance.now();
+    await work();
+    calls.push(performance.now() - started);
   }
-  const seq = plan.match(/Seq Scan on (issue_event|issue_comment|issue)\b[^\n]*/g) ?? [];
-  console.log(`\n=== ${name}\n${plan}`);
+  const seq = [];
+  // Each statement's plan, the same way: ten runs without a clock per node (with thousands of loops, timing each node costs more than the nodes), then one more printed with the nodes timed.
+  for (const [i, query] of sent.entries()) {
+    const times = [];
+    let plan = '';
+    for (let n = 0; n <= 10; n++) {
+      await q('begin isolation level repeatable read read only');
+      // As the service's transaction does.
+      await q('set local jit = off');
+      const options = n < 10 ? 'analyze, buffers, timing off' : 'analyze, buffers';
+      const rows = (await q(`explain (${options}) ${query.text}`, query.values)).rows;
+      await q('commit');
+      plan = rows.map((row) => row['QUERY PLAN']).join('\n');
+      if (n < 10) times.push(Number(/Execution Time: ([\d.]+) ms/.exec(plan)?.[1]));
+    }
+    seq.push(...(plan.match(SEQ) ?? []));
+    console.log(
+      `\n=== ${name}, statement ${i + 1} of ${sent.length}: p95 ${p95(times).toFixed(1)} ms\n${query.text.slice(0, 160).replace(/\s+/g, ' ')}\n${plan}`,
+    );
+  }
   console.log(
-    `\n${name}: p95 ${p95(times).toFixed(1)} ms (target ${target} ms), times ${times.map((t) => t.toFixed(1)).join(' ')}; sequential scans of issue_event, issue_comment or issue: ${seq.length ? seq.join('; ') : 'none'}`,
+    `\n${name}: p95 of the whole call ${p95(calls).toFixed(1)} ms (target ${target} ms), times ${calls.map((t) => t.toFixed(1)).join(' ')}; ${sent.length} statements; sequential scans of issue, issue_event, issue_comment, issue_link, code_issue_link or code_pull_request: ${seq.length ? seq.join('; ') : 'none'}`,
   );
   return result;
 }
 
 await q(`delete from issue_seen where user_id = $1`, [person]);
-const read = await measure('read', () => service.read(access, {}), 80);
+const read = await measure('read', () => service.read(access, {}), 110);
 console.log(
-  `The read answered ${read.needs.length} rows under Needs you and ${read.follow.length} under On what you follow (older: ${JSON.stringify(read.older)}).`,
+  `The read answered ${read.needs.length} rows under Needs you, ${read.follow.length} under On what you follow, ${Object.entries(
+    read.work ?? {},
+  )
+    .map(([group, items]) => `${items.length} under ${group}`)
+    .join(
+      ', ',
+    )}, and a strip of ${read.coming?.sprints.length} sprints, ${read.coming?.releases.length} releases and ${read.coming?.requests.length} requests (older: ${JSON.stringify(read.older)}).`,
 );
 const yes = await measure('probe, yes', () => service.isNew(access), 30);
 // Every issue the person is involved in, opened now: nothing is new, so the probe runs both drives to their end.
