@@ -148,6 +148,8 @@ export const toPortalRequest = (
   state: stateOf(row),
   finishedAt:
     row.category === 'done' && row.resolved_at !== null ? row.resolved_at.toISOString() : null,
+  fixedAt: null,
+  closed: row.resolution !== null,
   messages,
 });
 

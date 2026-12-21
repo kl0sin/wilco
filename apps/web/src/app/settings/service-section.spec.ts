@@ -35,6 +35,7 @@ const SERVICE: ProjectService = {
   mailReady: true,
   dayMinutes: 480,
   pace: { firstReplyMinutes: 180, solveMinutes: 960, onTimeInTen: 9, dayMinutes: 480 },
+  solvedWhen: 'ships',
   version: 4,
 };
 const ok = (body: unknown): Reply => ({ status: 200, body });

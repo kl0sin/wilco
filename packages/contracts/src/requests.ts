@@ -3,8 +3,8 @@ import { personRefSchema } from './access.js';
 
 // A customer's request as the team and the portal both see parts of it (Customer Service design, "Keeping requests in sight"). A leaf: issues.ts and for-you.ts read it, so it imports nothing of theirs.
 
-// The state of a request in words, never a workflow's status names (design, "The state in words").
-export const portalStateSchema = z.enum(['solved', 'closed', 'team_replied', 'with_team']);
+// The state of a request in words, never a workflow's status names (design, "The state in words"). `fixed`: Done, and its customer not told yet because its fix is on its way (solved-when-shipped design).
+export const portalStateSchema = z.enum(['fixed', 'solved', 'closed', 'team_replied', 'with_team']);
 export type PortalState = z.infer<typeof portalStateSchema>;
 
 export const portalFileSchema = z.object({
@@ -16,6 +16,17 @@ export const portalFileSchema = z.object({
 export type PortalFile = z.infer<typeof portalFileSchema>;
 
 const at = z.iso.datetime();
+
+// When a project tells a customer their request is solved (solved-when-shipped design, "The setting"): when its fix ships (the default), or when it is Done.
+export const solvedWhenSchema = z.enum(['ships', 'done']);
+export type SolvedWhen = z.infer<typeof solvedWhenSchema>;
+
+// A release that holds a request's fix, as the team reads it: its name and target, and its project's name when it is not the request's own; a release of a project the reader cannot read is only `hidden` (settled 4).
+export const fixReleaseSchema = z.union([
+  z.object({ name: z.string(), target: z.nullable(z.iso.date()), project: z.nullable(z.string()) }),
+  z.object({ hidden: z.literal(true) }),
+]);
+export type FixRelease = z.infer<typeof fixReleaseSchema>;
 
 // The one time a request shows: the due time of the target not yet met (orange from `soonAt`), or, without one, since when it has waited.
 export const requestClockSchema = z.discriminatedUnion('kind', [
@@ -71,5 +82,21 @@ export const issueRequestSchema = z.object({
   solveTargetMinutes: z.nullable(z.int()),
   dayMinutes: z.int(),
   live: z.boolean(),
+  // Solved-when-shipped design: whether it is in the done category; when its customer was told it is finished for its current Done, and the release whose ship told it (null when told at Done, or hidden); the project's setting; and the issues of its fix (the request and those that block it) that are on their way, as if the request were Done, each with what holds it (a release, else by environments the furthest environment reached), one of a project the reader cannot read only `hidden`.
+  done: z.boolean(),
+  toldAt: z.nullable(at),
+  toldWith: z.nullable(fixReleaseSchema),
+  solvedWhen: solvedWhenSchema,
+  fix: z.array(
+    z.union([
+      z.object({
+        key: z.string(),
+        self: z.boolean(),
+        release: z.nullable(fixReleaseSchema),
+        environment: z.nullable(z.string()),
+      }),
+      z.object({ hidden: z.literal(true) }),
+    ]),
+  ),
 });
 export type IssueRequest = z.infer<typeof issueRequestSchema>;

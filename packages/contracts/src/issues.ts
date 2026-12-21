@@ -219,6 +219,8 @@ export const historyChangeSchema = z.object({
     'link_removed',
     'attachment_added', // newId the attachment's id, newDisplay its name (attachments design)
     'attachment_removed', // oldId the attachment's id, oldDisplay its name
+    'request_told', // the customer was told the request is finished (`told`)
+    'request_settled', // the team said a customer's message needs no answer
   ]),
   field: z.nullable(z.string()),
   oldId: z.nullable(z.string()),
@@ -234,6 +236,10 @@ export const historyChangeSchema = z.object({
   // Set on a `parent` change only: each epic as it is now while it is still a live epic, else absent (the key is in the display).
   oldEpic: z.optional(z.nullable(epicRefSchema)),
   newEpic: z.optional(z.nullable(epicRefSchema)),
+  // Set on a `request_told` change only (solved-when-shipped design): the release whose ship told it while the reader may read its project, else null; who got the email; whether it was closed.
+  told: z.optional(
+    z.object({ release: z.nullable(z.string()), people: z.array(z.string()), closed: z.boolean() }),
+  ),
 });
 export type HistoryChange = z.infer<typeof historyChangeSchema>;
 export const historyEntrySchema = z.object({

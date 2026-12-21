@@ -2794,6 +2794,11 @@ describe("a customer's request in the text (get_issue)", () => {
     solveTargetMinutes: 7200,
     dayMinutes: 1440,
     live: true,
+    done: false,
+    toldAt: null,
+    toldWith: null,
+    solvedWhen: 'ships',
+    fix: [],
   };
   const issue: Issue = {
     id: id(1),

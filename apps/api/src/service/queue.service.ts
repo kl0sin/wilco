@@ -121,6 +121,8 @@ export class QueueService {
       waitingSince: row.waiting_since?.toISOString() ?? null,
       waitingBy: row.waiting_by,
       replied: row.replied,
+      done: false,
+      goesOut: null,
       note:
         row.follows_number === null
           ? null
@@ -133,6 +135,7 @@ export class QueueService {
     });
     return {
       waiting: rows.filter((row) => row.waiting_since !== null).map(toRow),
+      fixed: [],
       replied: rows.filter((row) => row.waiting_since === null).map(toRow),
       pace: await paceOf(this.db, project.id, {
         firstReplyTarget: service.first_reply_target_minutes !== null,

@@ -13,8 +13,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it('ends with the sprints switch (0044)', () => {
-    expect(migrationNames().at(-1)).toBe('0044_project_sprints');
+  it('ends with the told requests (0045)', () => {
+    expect(migrationNames().at(-1)).toBe('0045_request_told');
   });
 
   it('applies nothing the second time', async () => {
@@ -144,6 +144,7 @@ describe('the next release of projects made before 0029', () => {
       '0042_request_kind',
       '0043_epic_branch',
       '0044_project_sprints',
+      '0045_request_told',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -218,6 +219,7 @@ describe('last seen of people made before 0033', () => {
       '0042_request_kind',
       '0043_epic_branch',
       '0044_project_sprints',
+      '0045_request_told',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -313,6 +315,7 @@ describe('the code rules ledger of a database made before 0037', () => {
       '0042_request_kind',
       '0043_epic_branch',
       '0044_project_sprints',
+      '0045_request_told',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -393,6 +396,7 @@ describe('a request raised before 0041', () => {
       '0042_request_kind',
       '0043_epic_branch',
       '0044_project_sprints',
+      '0045_request_told',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -481,6 +485,7 @@ describe('requests raised before 0042', () => {
       '0042_request_kind',
       '0043_epic_branch',
       '0044_project_sprints',
+      '0045_request_told',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -541,7 +546,10 @@ describe('projects made before 0044', () => {
     } finally {
       await db.destroy();
     }
-    expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual(['0044_project_sprints']);
+    expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual([
+      '0044_project_sprints',
+      '0045_request_told',
+    ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
       const { rows } = await sql<{ key: string; sprints: boolean }>`

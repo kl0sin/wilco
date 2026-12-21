@@ -48,6 +48,11 @@ const REQUEST: IssueRequest = {
   solveTargetMinutes: null,
   dayMinutes: 480,
   live: true,
+  done: false,
+  toldAt: null,
+  toldWith: null,
+  solvedWhen: 'ships',
+  fix: [],
 };
 /** What Lena wrote in New request: the issue's description. */
 const DESCRIPTION =

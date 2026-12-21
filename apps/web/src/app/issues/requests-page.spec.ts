@@ -21,10 +21,13 @@ const row = (key: string, title: string, more: Partial<QueueRow> = {}): QueueRow
   waitingSince: '2026-12-16T15:00:00.000Z',
   waitingBy: 'Lena P.',
   replied: false,
+  done: false,
   note: null,
+  goesOut: null,
   ...more,
 });
 const QUEUE: Queue = {
+  fixed: [],
   waiting: [
     row('FLT-234', 'Holiday routes do not open', {
       clock: {

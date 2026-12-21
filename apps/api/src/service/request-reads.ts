@@ -244,6 +244,11 @@ export async function issueRequest(
       solveTargetMinutes: targetMinutes(row.solve_due_at),
       dayMinutes: dayMinutes(clock),
       live: row.live,
+      done: row.category === 'done',
+      toldAt: null,
+      toldWith: null,
+      solvedWhen: 'ships',
+      fix: [],
     },
   };
 }

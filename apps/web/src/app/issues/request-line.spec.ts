@@ -35,6 +35,11 @@ const REQUEST: IssueRequest = {
   solveTargetMinutes: null,
   dayMinutes: 480,
   live: true,
+  done: false,
+  toldAt: null,
+  toldWith: null,
+  solvedWhen: 'ships',
+  fix: [],
 };
 const words = (request: Partial<IssueRequest>, now = NOW_AT) =>
   targetParts({ ...REQUEST, ...request }, now, 'en-US').map((part) => [part.text, part.tone]);

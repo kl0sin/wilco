@@ -97,7 +97,10 @@ export const portalRequestSchema = z.object({
   // The earlier request of the company this one follows ("Need more help with this?").
   follows: z.nullable(z.int()),
   state: portalStateSchema,
+  // When the customer was told it is finished, while it is (solved-when-shipped design); `fixedAt`: when the team fixed it, while its customer waits for the fix to reach them, whatever the state word; `closed`: finished as won't do.
   finishedAt: z.nullable(z.iso.datetime()),
+  fixedAt: z.nullable(z.iso.datetime()),
+  closed: z.boolean(),
   messages: z.array(portalMessageSchema),
 });
 export type PortalRequest = z.infer<typeof portalRequestSchema>;

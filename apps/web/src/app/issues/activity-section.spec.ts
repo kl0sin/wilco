@@ -117,6 +117,11 @@ describe('ActivitySection', () => {
       solveDueAt: null,
       dayMinutes: 480,
       live: true,
+      done: false,
+      toldAt: null,
+      toldWith: null,
+      solvedWhen: 'ships',
+      fix: [],
     });
     await fixture.whenStable();
     expect(el.querySelectorAll('.wl-entries > li')).toHaveLength(2);

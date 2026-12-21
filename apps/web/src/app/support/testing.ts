@@ -178,6 +178,8 @@ export const REQUEST_14: PortalRequest = {
   follows: null,
   state: 'team_replied',
   finishedAt: null,
+  fixedAt: null,
+  closed: false,
   messages: [
     {
       id: '019aa0c0-0000-7000-8000-00000000f101',

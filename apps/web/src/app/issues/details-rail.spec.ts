@@ -219,6 +219,11 @@ describe('DetailsRail', () => {
       solveTargetMinutes: null,
       dayMinutes: 480,
       live: true,
+      done: false,
+      toldAt: null,
+      toldWith: null,
+      solvedWhen: 'ships' as const,
+      fix: [],
     };
     const { el, rows, fixture } = await render(
       fleetIssue({

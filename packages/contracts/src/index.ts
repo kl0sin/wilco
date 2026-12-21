@@ -808,6 +808,8 @@ export {
   queueSchema,
 } from './service.js';
 export {
+  type FixRelease,
+  fixReleaseSchema,
   type IssueRequest,
   issueRequestSchema,
   type PortalFile,
@@ -818,4 +820,6 @@ export {
   requestClockSchema,
   type RequestMark,
   requestMarkSchema,
+  type SolvedWhen,
+  solvedWhenSchema,
 } from './requests.js';

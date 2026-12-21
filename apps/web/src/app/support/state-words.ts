@@ -4,6 +4,8 @@ import type { PortalState } from '@wilco/contracts';
 /** A request's state in the customer's words (Customer Service design, "The state in words"), never a workflow's status names. */
 export function stateWords(state: PortalState): string {
   switch (state) {
+    case 'fixed':
+      return $localize`Fixed, on its way`;
     case 'solved':
       return $localize`Solved`;
     case 'closed':

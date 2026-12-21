@@ -495,7 +495,7 @@ export class RequestsPage {
   /** "Follows DSP-54, solved Tue 15 Dec"; "Follows request 10" when the reader cannot see its project. */
   protected noteOf(row: QueueRow): string | null {
     const note = row.note;
-    if (!note) return null;
+    if (note?.kind !== 'follows') return null;
     if (note.key === null) return $localize`Follows request ${note.number}:number:`;
     return note.solvedAt === null
       ? $localize`Follows ${note.key}:key:`
