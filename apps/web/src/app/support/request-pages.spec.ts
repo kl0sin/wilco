@@ -506,7 +506,6 @@ describe('A request’s page', () => {
     ['solved', '2026-12-16T09:00:00.000Z', 'Solved today.'],
     ['closed', '2026-12-15T09:00:00.000Z', 'Closed yesterday.'],
     ['solved', '2026-12-14T09:00:00.000Z', 'Solved on Mon 14 Dec.'],
-    ['closed', null, 'Closed.'],
   ] as const)(
     'a %s request (%s) has no box, but Raise a new request that follows it',
     async (state, finishedAt, said) => {
@@ -514,7 +513,7 @@ describe('A request’s page', () => {
         routes: {
           'GET /portal/requests/14': {
             status: 200,
-            body: { ...REQUEST_14, state, finishedAt },
+            body: { ...REQUEST_14, state, finishedAt, closed: state === 'closed' },
           },
         },
       });
@@ -534,7 +533,10 @@ describe('A request’s page', () => {
         },
         'GET /portal/requests/14': [
           { status: 200, body: REQUEST_14 },
-          { status: 200, body: { ...REQUEST_14, state: 'solved' } },
+          {
+            status: 200,
+            body: { ...REQUEST_14, state: 'solved', finishedAt: '2026-12-16T14:00:00.000Z' },
+          },
         ],
       },
     });
@@ -543,6 +545,56 @@ describe('A request’s page', () => {
     await harness.fixture.whenStable();
     expect(host.querySelector('textarea')).toBeNull();
     expect(text()).toContain('The request was finished before your message went. It was not sent.');
+  });
+  // Solved-when-shipped design, "The portal": the foot reads the stamps, never the state word.
+  const held = (fields: Partial<PortalRequest>) => ({
+    routes: {
+      'GET /portal/requests/14': {
+        status: 200,
+        body: { ...REQUEST_14, state: 'fixed', fixedAt: '2026-12-14T13:40:00.000Z', ...fields },
+      },
+    },
+  });
+  const FIXED =
+    'The team fixed it on Mon 14 Dec. It reaches you with the next update. We email you then.';
+  it('a held request reads Fixed, on its way, with the fixed sentence above the reply box', async () => {
+    const { host, text } = await open('/support/requests/14', held({}));
+    expect(text(host.querySelector('app-state-words'))).toBe('Fixed, on its way');
+    const said = host.querySelector('.on-way')!;
+    expect(text(said)).toBe(FIXED);
+    expect(said.querySelector('svg path.tick')).not.toBeNull();
+    const box = host.querySelector('app-reply-box')!;
+    expect(said.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(text()).toContain('Piotr replied. Write here if you need anything else.');
+    expect(text()).not.toMatch(/Solved|1\.1|DSP-|release/);
+  });
+  it('keeps the fixed sentence while the customer’s message waits, the pill With the team', async () => {
+    const { host, text } = await open('/support/requests/14', held({ state: 'with_team' }));
+    expect(text(host.querySelector('app-state-words'))).toBe('With the team');
+    expect(text(host.querySelector('.on-way'))).toBe(FIXED);
+    expect(host.querySelector('textarea')).not.toBeNull();
+  });
+  it('a request written on while held and then shipped says Solved, not Closed, under the pill With the team', async () => {
+    const { host, text } = await open(
+      '/support/requests/14',
+      held({ state: 'with_team', fixedAt: null, finishedAt: '2026-12-16T10:00:00.000Z' }),
+    );
+    expect(text(host.querySelector('app-state-words'))).toBe('With the team');
+    expect(host.querySelector('textarea')).toBeNull();
+    expect(host.querySelector('.on-way')).toBeNull();
+    expect(text(host.querySelector('.foot .said'))).toBe('Solved today.');
+  });
+  it('a won’t-do request reads Closed by its stamp', async () => {
+    const { host, text } = await open(
+      '/support/requests/14',
+      held({
+        state: 'closed',
+        fixedAt: null,
+        finishedAt: '2026-12-16T10:00:00.000Z',
+        closed: true,
+      }),
+    );
+    expect(text(host.querySelector('.foot .said'))).toBe('Closed today.');
   });
   it('in a preview: no box and no Raise a new request', async () => {
     sessionStorage.setItem(

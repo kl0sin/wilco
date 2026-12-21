@@ -83,6 +83,19 @@ describe('the portal’s dashboard', () => {
     expect(text()).not.toMatch(/DSP|DPF/);
     expect(button('New request')?.getAttribute('href')).toBe('/support/new');
   });
+  it('lists a fixed request under Open, with its own glyph in the done colour', async () => {
+    const fixed = { ...ROWS[1]!, state: 'fixed' as const };
+    const { host, titles, button, harness } = await open({ rows: [fixed, ...ROWS.slice(2)] });
+    expect(titles()).toContain('Route export leaves out the last stop');
+    const words = host.querySelector('.req app-state-words')!;
+    expect(words.textContent?.trim()).toBe('Fixed, on its way');
+    expect(words.classList).toContain('fixed');
+    // A ring and its tick, not the disc of Solved.
+    expect(words.querySelector('path.tick')).not.toBeNull();
+    button('Finished')!.click();
+    await harness.fixture.whenStable();
+    expect(titles()).not.toContain('Route export leaves out the last stop');
+  });
   it('filters by state with pressed toggles, and says when a filter has nothing', async () => {
     const { harness, host, titles, button } = await open();
     button('Finished')!.click();

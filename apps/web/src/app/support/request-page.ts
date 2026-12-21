@@ -41,7 +41,7 @@ import { PortalClient } from './portal.client';
 import { PortalStore } from './portal.store';
 import { ProductFacts } from './product-card';
 import { ReplyBox } from './reply-box';
-import { StateWords, finished, stopped } from './state-words';
+import { StateWords, stopped } from './state-words';
 
 /** A request's page (Customer Service design, "The portal"; customer-service prototype screen 4): "Request 14" in the crumb, never a key; the title, the state in words and who opened it when; the conversation oldest first; the reply box while the request is not finished, else "Need more help with this? Raise a new request". Beside it, the product and who sees the request. Read-only in a team member's preview: no box, no Raise a new request. */
 @Component({
@@ -126,16 +126,28 @@ import { StateWords, finished, stopped } from './state-words';
                   </p>
                 }
               </div>
-            } @else if (store.mayWrite()) {
-              <app-reply-box
-                class="foot"
-                [say]="say()"
-                [busy]="sending()"
-                [refusal]="refusal()"
-                [keep]="keep()"
-                [maxBytes]="store.maxBytes()"
-                (sent)="reply($event)"
-              />
+            } @else {
+              @if (fixedWords(); as fixed) {
+                <p class="on-way">
+                  <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14">
+                    <circle cx="7" cy="7" r="5.6"></circle>
+                    <path d="M4.6 7.1 6.3 8.8 9.5 5.4" class="tick"></path>
+                  </svg>
+                  <span>{{ fixed }}</span>
+                </p>
+              }
+              @if (store.mayWrite()) {
+                <app-reply-box
+                  class="foot"
+                  [class.under]="fixedWords() !== null"
+                  [say]="say()"
+                  [busy]="sending()"
+                  [refusal]="refusal()"
+                  [keep]="keep()"
+                  [maxBytes]="store.maxBytes()"
+                  (sent)="reply($event)"
+                />
+              }
             }
           </section>
         </div>
@@ -283,6 +295,35 @@ import { StateWords, finished, stopped } from './state-words';
       margin: 0;
       color: var(--text2);
     }
+    /* While its fix is on its way (solved-when-shipped design; cs-loops prototype option B): one bold sentence with the fixed glyph over the reply box, which then has no divider of its own. */
+    .on-way {
+      display: flex;
+      gap: var(--space-8);
+      margin: 0;
+      padding: var(--space-20) var(--space-28) 0;
+      box-shadow: var(--divider);
+      font-weight: var(--fw-semibold);
+      line-height: var(--lh-long);
+    }
+    .on-way:last-child {
+      padding-block-end: var(--space-28);
+    }
+    .on-way svg {
+      flex: none;
+      margin-block-start: 5px;
+      fill: none;
+      stroke: var(--st-done);
+      stroke-width: 1.5;
+    }
+    .on-way .tick {
+      stroke-width: 1.6;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .foot.under {
+      box-shadow: none;
+      padding-block-start: var(--space-16);
+    }
     aside {
       display: flex;
       flex-direction: column;
@@ -328,6 +369,9 @@ import { StateWords, finished, stopped } from './state-words';
       }
       .foot {
         padding: var(--space-20) var(--space-16);
+      }
+      .on-way {
+        padding-inline: var(--space-16);
       }
     }
   `,
@@ -385,10 +429,8 @@ export class PortalRequestPage implements ViewerFiles {
   );
   readonly path = (id: string) => this.client.fileUrl(id);
   readonly download = (id: string) => this.client.fileUrl(id, 'download');
-  protected readonly done = computed(() => {
-    const request = this.request();
-    return request !== null && finished(request.state);
-  });
+  /** Finished for its customer: told it is solved or closed (the stamp, not the state word, which says With the team while a message after Done waits). */
+  protected readonly done = computed(() => !!this.request()?.finishedAt);
   protected readonly product = computed(
     () => this.store.projects().find((each) => each.id === this.request()?.project.id) ?? null,
   );
@@ -426,7 +468,7 @@ export class PortalRequestPage implements ViewerFiles {
   protected readonly finishedWords = computed(() => {
     const request = this.request();
     if (!request) return '';
-    const solved = request.state === 'solved';
+    const solved = !request.closed;
     const at = request.finishedAt ? new Date(request.finishedAt) : null;
     if (!at) return solved ? $localize`Solved.` : $localize`Closed.`;
     const now = this.now();
@@ -436,11 +478,27 @@ export class PortalRequestPage implements ViewerFiles {
     const day = lastChange(at, now, this.locale);
     return solved ? $localize`Solved on ${day}:day:.` : $localize`Closed on ${day}:day:.`;
   });
+  /** "The team fixed it on Tue 22 Dec. It reaches you with the next update. We email you then.": while its fix is on its way, never which release or when (solved-when-shipped design, "The portal"); null otherwise. */
+  protected readonly fixedWords = computed(() => {
+    const fixedAt = this.request()?.fixedAt;
+    if (!fixedAt) return null;
+    const at = new Date(fixedAt);
+    const now = this.now();
+    const days = calendarDays(at, now);
+    const fixed =
+      days <= 0
+        ? $localize`The team fixed it today.`
+        : days === 1
+          ? $localize`The team fixed it yesterday.`
+          : $localize`The team fixed it on ${lastChange(at, now, this.locale)}:day:.`;
+    return `${fixed} ${$localize`It reaches you with the next update. We email you then.`}`;
+  });
   /** Where the request stands, over the box: who of the team replied, or that the team has the last message, "your" only when the reader wrote it (customer review M5). */
   protected readonly say = computed(() => {
     const messages = this.request()?.messages ?? [];
     const lastTeam = [...messages].reverse().find((message) => message.by.team);
-    if (this.request()?.state === 'team_replied' && lastTeam)
+    const state = this.request()?.state;
+    if ((state === 'team_replied' || state === 'fixed') && lastTeam)
       return $localize`${lastTeam.by.name}:name: replied. Write here if you need anything else.`;
     const last = messages.at(-1);
     return !last || last.by.you || last.by.team

@@ -23,3 +23,23 @@ test('a request row reads its state in ink at body size, its product tile with l
   );
   await expect(row.locator('app-project-tile text')).toHaveText('D');
 });
+
+// Fixed, on its way (solved-when-shipped design): a ring and its tick in Solved's own colour, done for the team and not yet with the customer; never orange.
+test('Fixed, on its way draws a ring and its tick in the done colour', async ({ page }) => {
+  await page.goto('/styleguide/support');
+  const states = page.locator('.states');
+  await expect(states.locator('app-state-words')).toHaveText([
+    'The team replied',
+    'With the team',
+    'Fixed, on its way',
+    'Solved',
+    'Closed',
+  ]);
+  const done = await states
+    .locator('app-state-words.solved circle')
+    .evaluate((node) => getComputedStyle(node).fill);
+  const fixed = states.locator('app-state-words.fixed');
+  await expect(fixed.locator('circle')).toHaveCSS('stroke', done);
+  await expect(fixed.locator('circle')).toHaveCSS('fill', 'none');
+  await expect(fixed.locator('path')).toHaveCSS('stroke', done);
+});

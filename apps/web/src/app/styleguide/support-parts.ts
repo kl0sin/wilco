@@ -94,7 +94,9 @@ const WITH_FILES: readonly PortalMessage[] = [
     <p class="states">
       <app-state-words [state]="'team_replied'" /><app-state-words
         [state]="'with_team'"
-      /><app-state-words [state]="'solved'" /><app-state-words [state]="'closed'" />
+      /><app-state-words [state]="'fixed'" /><app-state-words [state]="'solved'" /><app-state-words
+        [state]="'closed'"
+      />
     </p>
     <h3 i18n>The company's requests</h3>
     <app-request-list [rows]="rows" label="Requests" i18n-label [none]="none" />
