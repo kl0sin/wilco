@@ -70,12 +70,16 @@ export function openReleaseOf(db: Kysely<DB>, projectId: string) {
     .executeTakeFirst();
 }
 
-/** In no release's stored rows, not taken out by a person, not an epic, not deleted: the issues that may join by fact. */
-function joinsByFact(db: Kysely<DB>, projectId: string) {
+/** In no release's stored rows, not taken out by a person, not an epic, not deleted: the issues that may join by fact. Of one project, or of several (For you's desk reads every by-Done project at once). */
+function joinsByFact(db: Kysely<DB>, projectId: string | readonly string[]) {
   return db
     .selectFrom('issue as i')
     .innerJoin('issue_type as t', 't.id', 'i.type_id')
-    .where('i.project_id', '=', projectId)
+    .where((eb) =>
+      typeof projectId === 'string'
+        ? eb('i.project_id', '=', projectId)
+        : eb('i.project_id', 'in', projectId),
+    )
     .where('i.deleted_at', 'is', null)
     .where('t.level', '!=', 'epic')
     .where((eb) =>
@@ -101,7 +105,7 @@ function joinsByFact(db: Kysely<DB>, projectId: string) {
 }
 
 /** By Done (design, "Releases without environments"): the Done issues (`resolved_at` set) that may join by fact, `reached_at` when they reached Done. No bound by the newest Ship: an issue Done again with its earlier time would otherwise be in no release ever. */
-export function doneSet(db: Kysely<DB>, projectId: string) {
+export function doneSet(db: Kysely<DB>, projectId: string | readonly string[]) {
   return joinsByFact(db, projectId)
     .select(['i.id', 'i.resolved_at as reached_at'])
     .where('i.resolved_at', 'is not', null);

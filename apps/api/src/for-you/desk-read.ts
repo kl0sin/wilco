@@ -3,7 +3,7 @@ import { type Kysely, sql } from 'kysely';
 import type { Access } from '../access/access.js';
 import { visibleProjectIds } from '../access/visible-projects.js';
 import { actorNamesByProject } from '../code/actor-names.js';
-import { type Env, factSetOf, modeOf } from '../code/release-scope.js';
+import { type Env, doneSet, factSetOf, modeOf } from '../code/release-scope.js';
 import type { DB } from '../db/db.types.js';
 import { countingLink } from '../issues/delivers.js';
 import { openSprint } from '../issues/list-rows.js';
@@ -361,54 +361,52 @@ async function reviewerNames(
   return actorNamesByProject(trx, asked);
 }
 
-/** The next release by fact (release planning design, "The next release"; as the issue's Details say it): for the facts without a stored release, each project's next release when the issue is in its fact set. Sets `release` in place. The next releases and the environments are read for every project at once (as `plannedOf` and `environmentsOf` read one); a fact set only where an issue may be in it: by Done, only a done one. */
+/** The next release by fact (release planning design, "The next release"; as the issue's Details say it): for the facts without a stored release, each project's next release when the issue is in its fact set. Sets `release` in place. Each project's next release with its environments in one statement (as `plannedOf` and `environmentsOf` read one); every by-Done project's set in one more, asked only for done facts (only a done one may be in it); a by-environments set per project. */
 async function releasesByFact(trx: Kysely<DB>, facts: DeskFact[]): Promise<void> {
   const byProject = new Map<string, DeskFact[]>();
   for (const fact of facts)
     if (fact.release === null)
       byProject.set(fact.project.id, [...(byProject.get(fact.project.id) ?? []), fact]);
   if (byProject.size === 0) return;
-  const next = await trx
-    .selectFrom('code_release')
-    .distinctOn('project_id')
-    .select(['project_id', 'id', 'name', sql<string | null>`target_date::text`.as('target')])
-    .where('project_id', 'in', [...byProject.keys()])
-    .where('cut_at', 'is', null)
-    .orderBy('project_id')
-    .orderBy('created_at')
-    .orderBy('id')
-    .execute();
-  if (next.length === 0) return;
-  const envs = new Map<string, Env[]>();
-  for (const { project_id, ...env } of await trx
-    .selectFrom('code_environment')
-    .select(['project_id', 'id', 'name', 'branch', 'url', 'position'])
-    .where(
-      'project_id',
-      'in',
-      next.map((release) => release.project_id),
+  const { rows: next } = await sql<{
+    project_id: string;
+    id: string;
+    name: string;
+    target: string | null;
+    envs: Env[];
+  }>`
+    select distinct on (r.project_id) r.project_id, r.id, r.name, r.target_date::text as target,
+      (select coalesce(json_agg(json_build_object('id', e.id, 'name', e.name, 'branch', e.branch, 'url', e.url,
+          'position', e.position) order by e.position, e.id), '[]')
+        from code_environment e where e.project_id = r.project_id) as envs
+    from code_release r
+    where r.project_id = any(${[...byProject.keys()]}::uuid[]) and r.cut_at is null
+    order by r.project_id, r.created_at, r.id`.execute(trx);
+  const held = new Set<string>();
+  const byDone = next.filter((release) => modeOf(release.envs).kind === 'done');
+  const done = byDone.flatMap((release) =>
+    (byProject.get(release.project_id) ?? []).filter((fact) => fact.resolvedAt !== null),
+  );
+  if (done.length > 0)
+    for (const row of await doneSet(
+      trx,
+      byDone.map((release) => release.project_id),
     )
-    .orderBy('project_id')
-    .orderBy('position')
-    .orderBy('id')
-    .execute())
-    envs.set(project_id, [...(envs.get(project_id) ?? []), env]);
+      .where(
+        'i.id',
+        'in',
+        done.map((fact) => fact.id),
+      )
+      .execute())
+      held.add(row.id);
   for (const release of next) {
-    const mode = modeOf(envs.get(release.project_id) ?? []);
-    const open = byProject.get(release.project_id) ?? [];
-    const asked = mode.kind === 'done' ? open.filter((fact) => fact.resolvedAt !== null) : open;
-    if (asked.length === 0) continue;
-    const held = new Set(
-      (
-        await factSetOf(
-          trx,
-          release.project_id,
-          mode,
-          asked.map((fact) => fact.id),
-        )
-      ).map((row) => row.id),
-    );
-    for (const fact of asked)
+    const mode = modeOf(release.envs);
+    if (mode.kind === 'done') continue;
+    const asked = (byProject.get(release.project_id) ?? []).map((fact) => fact.id);
+    for (const row of await factSetOf(trx, release.project_id, mode, asked)) held.add(row.id);
+  }
+  for (const release of next)
+    for (const fact of byProject.get(release.project_id) ?? [])
       if (held.has(fact.id))
         fact.release = {
           id: release.id,
@@ -416,5 +414,4 @@ async function releasesByFact(trx: Kysely<DB>, facts: DeskFact[]): Promise<void>
           target: release.target,
           shipped: false,
         };
-  }
 }
