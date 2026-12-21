@@ -49,7 +49,10 @@ async function render(url: string, replies: Record<string, Reply>) {
   vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
   TestBed.configureTestingModule({
     providers: [
-      provideRouter([{ path: 'projects/:key/requests', component: RequestsPage }]),
+      provideRouter([
+        { path: 'projects/:key/requests', component: RequestsPage },
+        { path: 'issues/:key', children: [] },
+      ]),
       { provide: NOW, useValue: () => NOW_AT },
     ],
   });
@@ -228,6 +231,29 @@ describe('RequestsPage (Customer Service plan, Task 9)', () => {
       text(el.querySelector(`section[aria-labelledby="${section}"] th:last-child`));
     expect(head('requests-waiting')).toBe('Waiting and due');
     expect(head('requests-replied')).toBe('Due');
+  });
+
+  it('opens the request on a click of the waiting chip, as the rest of the row does (review I2)', async () => {
+    const { el, harness } = await render('/projects/FLT/requests', {
+      'GET /projects/FLT/requests': ok({
+        ...QUEUE,
+        waiting: [
+          row('FLT-240', 'Route export leaves out the last stop', {
+            clock: {
+              kind: 'due',
+              target: 'solve',
+              at: '2026-12-18T13:00:00.000Z',
+              soonAt: '2026-12-18T07:00:00.000Z',
+            },
+            replied: true,
+            waitingSince: '2026-12-17T09:00:00.000Z',
+          }),
+        ],
+      }),
+    });
+    el.querySelector<HTMLElement>('td.due app-request-time.wait')!.click();
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/issues/FLT-240');
   });
 
   it('notes the request it follows under the title', async () => {

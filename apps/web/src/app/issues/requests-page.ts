@@ -173,7 +173,7 @@ import { RequestsStore } from './requests.store';
               <tr>
                 <td class="key"><app-issue-key [key]="row.key" size="sm" /></td>
                 <td class="title">
-                  <a class="row-link" [routerLink]="['/issues', row.key]">{{ row.title }}</a>
+                  <a #link class="row-link" [routerLink]="['/issues', row.key]">{{ row.title }}</a>
                   @if (noteOf(row); as note) {
                     <span class="note"><app-icon name="link" [size]="12" />{{ note }}</span>
                   }
@@ -208,6 +208,7 @@ import { RequestsStore } from './requests.store';
                           [attr.aria-label]="wait.text"
                           [attr.title]="wait.text"
                           [time]="{ text: wait.lead, short: null, tone: 'plain' }"
+                          (click)="link.click()"
                         />
                       }
                       <app-request-time [time]="time" />
@@ -327,10 +328,11 @@ import { RequestsStore } from './requests.store';
       justify-content: end;
       gap: var(--space-6);
     }
-    /* The waiting chip in ink, as the request page bolds it; over the row's link so its tip shows on hover. */
+    /* The waiting chip in ink, as the request page bolds it; over the row's link so its tip shows on hover, and a click on it opens the row's request (review I2). On touch the tip never shows: the request it opens says the same sentence on its targets line. */
     .wait {
       position: relative;
       z-index: var(--z-content);
+      cursor: pointer;
       color: var(--text);
     }
     /* The whole row takes the click and the focus ring; the title is the link's only words. */

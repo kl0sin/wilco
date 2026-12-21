@@ -137,11 +137,24 @@ test('customer requests: the queue a team opens in the morning', async ({ page }
     );
     await expect(waiting(THIRD).locator('td.due app-request-time.wait')).toHaveCount(0);
     await checkAccessibility(page, 'Customer requests, waiting again, and a follow-up');
+    // A click on the chip opens the request, as the rest of the row does; its targets line says the whole sentence, which a touch screen never shows as a tip (review I2).
+    const firstKey = await keyOf(page, KEY, FIRST);
+    const opensTheRequest = async () => {
+      await wait.click();
+      await expect(page).toHaveURL(new RegExp(`/issues/${firstKey}$`));
+      await expect(page.locator('app-request-line .targets')).toContainText(
+        new RegExp(`Waiting \\d+ min, since ${LENA.name}’s message at \\d{2}:\\d{2}`),
+      );
+      await page.goBack();
+      await expect(wait).toBeVisible();
+    };
+    await opensTheRequest();
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(waiting(THIRD).locator('.note')).toBeVisible();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
+    await opensTheRequest();
   } finally {
     await lena.dispose();
     await kai.dispose();
