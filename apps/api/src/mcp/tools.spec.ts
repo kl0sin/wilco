@@ -140,7 +140,9 @@ describe('get_for_you', () => {
       look: null,
       needs: [],
       follow: [],
-      older: { needs: false, follow: false },
+      work: { progress: [], next: [], waiting: [], blocked: [], done: [] },
+      coming: { today: '2026-11-30', sprints: [], releases: [], requests: [] },
+      older: { needs: false, follow: false, work: false },
     });
     const look = vi.fn();
     registerTools(server as never, { ...context(null), forYou: { read, look } } as never);
@@ -149,6 +151,7 @@ describe('get_for_you', () => {
     // It says where the person was mentioned and what waits on their answer, as the page does.
     const described = tool ? (tool.config as { description?: string }).description : undefined;
     expect(described).toMatch(/where you were mentioned.*"waiting on your answer"/);
+    expect(described).toMatch(/your work across projects.*what is coming/);
     const answer = await tool?.run({}, call());
     expect(answer?.content[0]?.text).toBe('Nothing needs you.');
     expect(read).toHaveBeenCalledWith(

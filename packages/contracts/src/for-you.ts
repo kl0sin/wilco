@@ -161,8 +161,9 @@ export const comingRequestSchema = z.strictObject({
 });
 export type ComingRequest = z.infer<typeof comingRequestSchema>;
 
-/** What is coming for my open work: sprints by their last day, releases by their target, at most three requests by their due time, late ones first. Bounded by the projects that hold my work; no count anywhere. */
+/** What is coming for my open work: sprints by their last day, releases by their target, at most three requests by their due time, late ones first. Bounded by the projects that hold my work; no count anywhere. `today`: the organisation's day, for a release's "due" or "was due". */
 export const forYouComingSchema = z.strictObject({
+  today: z.iso.date(),
   sprints: z.array(comingSprintSchema),
   releases: z.array(comingReleaseSchema),
   requests: z.array(comingRequestSchema).check(z.maxLength(3)),

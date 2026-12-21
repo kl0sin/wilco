@@ -670,7 +670,7 @@ describe('For you, the desk', () => {
       await close(finished.key);
       const read = await forYou(f.app, ewa);
       expect(workGroupOf(read, finished.key)).toBe('done');
-      expect(read.coming).toEqual({ sprints: [], releases: [], requests: [] });
+      expect(read.coming).toEqual({ today: await day(), sprints: [], releases: [], requests: [] });
     });
 
     it('gives a reader of Ideas only their ideas and no sprint or release', async () => {
@@ -689,7 +689,7 @@ describe('For you, the desk', () => {
         Object.values(read.work ?? {}).flatMap((items) => items.map((i) => i.issue.key)),
       ).toEqual([idea.key]);
       expect(workGroupOf(read, idea.key)).toBe('waiting');
-      expect(read.coming).toEqual({ sprints: [], releases: [], requests: [] });
+      expect(read.coming).toEqual({ today: await day(), sprints: [], releases: [], requests: [] });
     });
 
     it('leaves the sprint of a project with sprints off out of the strip', async () => {

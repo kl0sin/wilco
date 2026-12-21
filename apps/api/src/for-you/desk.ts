@@ -252,6 +252,7 @@ export function comingOf(open: readonly DeskFact[], today: string): ForYouComing
     .sort((a, b) => Date.parse(a.clock.at) - Date.parse(b.clock.at))
     .slice(0, 3);
   return {
+    today,
     sprints: running.map(({ project, sprint }): ComingSprint => ({
       project: { key: project.key, name: project.name },
       name: sprint!.name,

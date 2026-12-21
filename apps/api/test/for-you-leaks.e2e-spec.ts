@@ -317,7 +317,6 @@ describe('For you leaks nowhere', () => {
     expectNoLeak(await forYou(f.app, jan));
   });
   describe('the desk', () => {
-    const empty = { sprints: [], releases: [], requests: [] };
     /** The strip's parts of project `key` alone. */
     const comingOf = (read: ForYou, key: string) => ({
       sprints: read.coming?.sprints.filter((s) => s.project.key === key),
@@ -428,7 +427,7 @@ describe('For you leaks nowhere', () => {
       expect(leaksIn(gone, hidden, [])).toEqual([]);
       expect([gone.work, gone.coming]).toEqual([
         { progress: [], next: [], waiting: [], blocked: [], done: [] },
-        empty,
+        { today: await day(), sprints: [], releases: [], requests: [] },
       ]);
     });
 
@@ -597,6 +596,9 @@ describe('For you leaks nowhere', () => {
         try {
           const read = await callTool(mcp, 'get_for_you');
           expect(read.isError).toBe(false);
+          // Jan's own Fleet work is said, in the text and the structured work.
+          expect(read.text).toContain(`${fleetWork.key} Yard scale display: To do since`);
+          expect(JSON.stringify(read.structured?.['work'])).toContain(fleetWork.key);
           expect(leaksIn(read, ['DPF', 'Depot floor', 'Dock 2 scale display'], [])).toEqual([]);
         } finally {
           await mcp.close();

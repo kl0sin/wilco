@@ -12,7 +12,12 @@ import {
   codeReleaseWarningSchema,
 } from './code.js';
 import { boardScopeSchema, boardSprintSchema } from './boards.js';
-import { followWhySchema, forYouActKindSchema } from './for-you.js';
+import {
+  followWhySchema,
+  forYouActKindSchema,
+  forYouComingSchema,
+  forYouPlanSchema,
+} from './for-you.js';
 import {
   commentBodySchema,
   editCommentSchema,
@@ -35,6 +40,7 @@ import {
   versionSchema,
 } from './issues.js';
 import { ideaShareSchema, statusUpdateSchema } from './ideas.js';
+import { requestMarkSchema } from './requests.js';
 import { issueLinkSchema } from './links.js';
 import {
   PROJECT_KEY,
@@ -648,7 +654,30 @@ export const listIdeasOutput = z.object({
   truncated: z.boolean(),
 });
 
-// get_for_you: the For you read, lean (GET /me/for-you's own contract is forYouSchema): each row's issue by key, its acts and who did them.
+// get_for_you: the For you read, lean (GET /me/for-you's own contract is forYouSchema): each row's issue by key, its acts and who did them, when it reached its status, its plan, where it stands and its request's mark; my work in its five groups and what is coming. get_for_you always reads whole, so these are never left out.
+// Where an issue of mine stands (forYouStandsSchema), its people lean.
+const mcpForYouStands = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('blocked'),
+    blocker: z.object({ key: mcpKey, status: z.string(), assignee: z.nullable(mcpPerson) }),
+    more: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal('review'),
+    number: z.int(),
+    reviewers: z.array(z.object({ login: z.string(), name: z.string() })),
+  }),
+  z.object({ kind: z.literal('customer'), company: z.string() }),
+  z.object({
+    kind: z.literal('built'),
+    project: z.string(),
+    key: mcpKey,
+    assignee: z.nullable(mcpPerson),
+    more: z.boolean(),
+  }),
+  z.object({ kind: z.literal('no_pull_request') }),
+  z.object({ kind: z.literal('moved_back'), by: mcpPerson, at: z.iso.datetime() }),
+]);
 const mcpForYouItem = z.object({
   issue: z.object({
     key: mcpKey,
@@ -657,10 +686,14 @@ const mcpForYouItem = z.object({
     type: mcpType,
     status: mcpStatus,
     projectKey: z.string(),
+    request: z.nullable(requestMarkSchema),
   }),
   at: z.iso.datetime(),
   opened: z.boolean(),
   waits: z.nullable(z.object({ since: z.iso.datetime(), by: mcpPerson, commentId: z.uuid() })),
+  since: z.iso.datetime(),
+  plan: forYouPlanSchema,
+  stands: z.nullable(mcpForYouStands),
   acts: z.array(
     z.object({
       kind: forYouActKindSchema,
@@ -683,7 +716,15 @@ const mcpForYouItem = z.object({
 export const getForYouOutput = z.object({
   needs: z.array(mcpForYouItem),
   follow: z.array(mcpForYouItem),
-  older: z.object({ needs: z.boolean(), follow: z.boolean() }),
+  work: z.object({
+    progress: z.array(mcpForYouItem),
+    next: z.array(mcpForYouItem),
+    waiting: z.array(mcpForYouItem),
+    blocked: z.array(mcpForYouItem),
+    done: z.array(mcpForYouItem),
+  }),
+  coming: forYouComingSchema,
+  older: z.object({ needs: z.boolean(), follow: z.boolean(), work: z.boolean() }),
 });
 
 /* ===== Releases (release planning design, "MCP tools"): shares in whole percent, never counts ===== */

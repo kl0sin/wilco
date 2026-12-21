@@ -412,6 +412,6 @@ describe('comingOf', () => {
   });
 
   it('is empty with no open work', () => {
-    expect(comingOf([], TODAY)).toEqual({ sprints: [], releases: [], requests: [] });
+    expect(comingOf([], TODAY)).toEqual({ today: TODAY, sprints: [], releases: [], requests: [] });
   });
 });

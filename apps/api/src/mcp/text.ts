@@ -17,7 +17,9 @@ import {
   type FollowWhy,
   type ForYou,
   type ForYouAct,
+  type ForYouComing,
   type ForYouItem,
+  type ForYouStands,
   type getProjectSchemaOutput,
   type HistoryChange,
   type HistoryPage,
@@ -741,22 +743,163 @@ export function forYouReason(item: ForYouItem, me: string): string {
   return [...clauses, ...lateWords].join('; ') + (runs.length > 3 ? '; others changed it too' : '');
 }
 
-/** get_for_you's text (design "MCP"): "Needs you:" and "On what you follow:", one line per issue, `DSP-221 Route sheet prints the old depot: Piotr commented: “…” (2026-11-30 08:52 UTC)`, "waiting on your answer" where a mention waits; the parts' cut said in words, never as a number. */
+/** Working days (Monday to Friday) from `today` to `end`, both included, as the web's `daysLeft`: 0 when only weekend days remain. Counted on UTC days, as sprint days are calendar days. */
+export function workingDaysLeft(today: string, end: string): number {
+  let days = 0;
+  for (
+    let t = Date.parse(`${today}T00:00:00Z`);
+    t <= Date.parse(`${end}T00:00:00Z`);
+    t += 86_400_000
+  )
+    if (new Date(t).getUTCDay() % 6 !== 0) days++;
+  return days;
+}
+
+// A short sentence's end: a fact ending on a name's initial ("Jan S.") keeps its one full stop.
+const sentence = (text: string) => (text.endsWith('.') ? text : `${text}.`);
+
+// A due time in words: "reply by 2026-12-22 14:00 UTC", once passed "reply was due …".
+const dueWords = (clock: { target: 'reply' | 'solve'; at: string }, readAt: string) =>
+  `${clock.target} ${Date.parse(clock.at) <= Date.parse(readAt) ? 'was due' : 'by'} ${when(clock.at)}`;
+
+/** Where an issue of mine stands, in the desk's words (2026-12-21 For you home design, "Where it stands"). */
+function standsWords(stands: ForYouStands): string {
+  switch (stands.kind) {
+    case 'blocked': {
+      const { key, status, assignee } = stands.blocker;
+      const said = `Blocked by ${key}, ${oneLine(status)}${assignee ? ` with ${oneLine(assignee.name)}` : ', nobody has it'}`;
+      return stands.more ? `${said} and other issues` : said;
+    }
+    case 'review': {
+      const names = stands.reviewers.map((r) => `${oneLine(r.name)}’s`);
+      const whose =
+        names.length === 0
+          ? 'a review'
+          : names.length === 1
+            ? `${names[0]} review`
+            : names.length === 2
+              ? `${names[0]} and ${names[1]} review`
+              : `${names[0]} review and others’`;
+      return `#${stands.number} waits for ${whose}`;
+    }
+    case 'customer':
+      return `${oneLine(stands.company)}’s turn`;
+    case 'built': {
+      const said = stands.assignee
+        ? `In ${oneLine(stands.project)}: ${oneLine(stands.assignee.name)} has ${stands.key}`
+        : `In ${oneLine(stands.project)}: ${stands.key}, nobody has it yet`;
+      return stands.more ? `${said}, and other work` : said;
+    }
+    case 'no_pull_request':
+      return 'No pull request yet';
+    case 'moved_back':
+      return `Moved back by ${oneLine(stands.by.name)} on ${day(stands.at)}`;
+  }
+}
+
+// A row's plan: "Sprint 2, release 1.1, reply by 2026-12-22 14:00 UTC", its first letter capitalised; null when nothing holds it.
+function planWords(item: ForYouItem, readAt: string): string | null {
+  const clock = item.issue.request?.clock;
+  const parts = [
+    item.plan?.sprint ? oneLine(item.plan.sprint) : null,
+    item.plan?.release ? `release ${oneLine(item.plan.release)}` : null,
+    clock?.kind === 'due' ? dueWords(clock, readAt) : null,
+  ].filter((part) => part !== null);
+  const said = parts.join(', ');
+  return said === '' ? null : said.charAt(0).toUpperCase() + said.slice(1);
+}
+
+// What is coming, one line each (design "The strip"): sprints by their last day, releases by their target, requests by their due time.
+function comingLines(coming: ForYouComing, readAt: string): string[] {
+  const sprints = coming.sprints.map((s) => {
+    const left = workingDaysLeft(s.today, s.endDate);
+    const words =
+      s.startDate === s.today
+        ? 'began today'
+        : s.endDate === s.today
+          ? 'last day'
+          : left === 0
+            ? 'no working day left'
+            : left === 1
+              ? '1 working day left'
+              : `${left} working days left`;
+    return `${oneLine(s.name)} in ${oneLine(s.project.name)}: ${words}, ends ${day(s.endDate)}.`;
+  });
+  const releases = coming.releases.map((r) => {
+    const due = `${r.target < coming.today ? 'was due' : 'due'} ${day(r.target)}`;
+    const before = r.beforeSprint === null ? '' : `, before ${oneLine(r.beforeSprint)} ends`;
+    const mine =
+      r.mine.length === 0
+        ? ''
+        : ` Yours not done: ${r.mine.map((m) => m.key).join(', ')}${r.more ? ' and others' : ''}.`;
+    return `Release ${oneLine(r.name)} of ${oneLine(r.project.name)}: ${due}${before}.${mine}`;
+  });
+  const requests = coming.requests.flatMap((r) =>
+    r.clock.kind === 'due'
+      ? [`${r.key}, ${oneLine(r.company)}’s request: ${dueWords(r.clock, readAt)}.`]
+      : [],
+  );
+  return [...sprints, ...releases, ...requests];
+}
+
+const WORK_PARTS = [
+  ['progress', 'In progress:'],
+  ['next', 'Next:'],
+  ['waiting', 'Waiting on someone else:'],
+  ['blocked', 'Blocked:'],
+  ['done', 'Done lately:'],
+] as const;
+
+/** get_for_you's text (2026-12-21 For you home design, "What MCP returns"), in the phone's order, each part only with rows, parted by an empty line: "Needs you:" (always, "Nothing new since your last look." when empty), "Coming:", my work ("In progress:", "Next:" with every row, "Waiting on someone else:", "Blocked:", "Done lately:"), "Moved on what you follow:". A Needs-you or Moved line as the row says it, `DSP-221 Route sheet prints the old depot: Piotr commented: “…” (2026-11-30 08:52 UTC)`, "waiting on your answer" where a mention waits, then where it stands; a work line its status since when, where it stands and its plan. The parts' cut said in words, never as a number; with nothing anywhere, "Nothing needs you." */
 export function forYouLines(read: ForYou, me: string): string {
-  const line = (item: ForYouItem) =>
-    `${item.issue.key} ${oneLine(item.issue.title)}: ${forYouReason(item, me)} (${when(item.at)})${item.waits === null ? '' : ', waiting on your answer'}`;
-  const part = (heading: string, items: readonly ForYouItem[], older: boolean) => [
-    heading,
-    ...(items.length === 0 ? ['Nothing.'] : items.map(line)),
-    ...(older ? ["Older moves are in each issue's Activity."] : []),
-  ];
-  if (read.needs.length === 0 && read.follow.length === 0) return 'Nothing needs you.';
-  return [
-    ...part('Needs you:', read.needs, read.older.needs),
+  const reasonLine = (item: ForYouItem) =>
+    `${item.issue.key} ${oneLine(item.issue.title)}: ${forYouReason(item, me)} (${when(item.at)})${item.waits === null ? '' : ', waiting on your answer'}${item.stands ? `. ${sentence(standsWords(item.stands))}` : ''}`;
+  const workLine = (item: ForYouItem, done: boolean) => {
+    const status = oneLine(item.issue.status.name);
+    const plan = planWords(item, read.readAt);
+    return [
+      `${item.issue.key} ${oneLine(item.issue.title)}: ${done ? `${status} on ${day(item.at)}` : `${status} since ${day(item.since ?? item.at)}`}.`,
+      ...(item.stands ? [sentence(standsWords(item.stands))] : []),
+      ...(plan === null ? [] : [sentence(plan)]),
+    ].join(' ');
+  };
+  const coming = read.coming ? comingLines(read.coming, read.readAt) : [];
+  const work = WORK_PARTS.flatMap(([group, heading]) => {
+    const items = read.work?.[group] ?? [];
+    return items.length === 0
+      ? []
+      : [[heading, ...items.map((item) => workLine(item, group === 'done'))]];
+  });
+  if (
+    read.needs.length === 0 &&
+    read.follow.length === 0 &&
+    work.length === 0 &&
+    coming.length === 0
+  )
+    return 'Nothing needs you.';
+  if (read.older.work && work.length > 0) work.at(-1)!.push("More is in each project's Issues.");
+  const older = (cut: boolean) => (cut ? ["Older moves are in each issue's Activity."] : []);
+  const parts = [
+    [
+      'Needs you:',
+      ...(read.needs.length === 0
+        ? ['Nothing new since your last look.']
+        : read.needs.map(reasonLine)),
+      ...older(read.older.needs),
+    ],
+    ...(coming.length === 0 ? [] : [['Coming:', ...coming]]),
+    ...work,
     ...(read.follow.length === 0
       ? []
-      : ['', ...part('On what you follow:', read.follow, read.older.follow)]),
-  ].join('\n');
+      : [
+          [
+            'Moved on what you follow:',
+            ...read.follow.map(reasonLine),
+            ...older(read.older.follow),
+          ],
+        ]),
+  ];
+  return parts.map((part) => part.join('\n')).join('\n\n');
 }
 
 // The health's names, fixed (Ideas design, "Calls made while writing" 4).
