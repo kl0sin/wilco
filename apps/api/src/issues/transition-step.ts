@@ -2,7 +2,7 @@ import { type ExpressionBuilder, type Kysely, sql } from 'kysely';
 import type { Caller } from '../access/caller.js';
 import type { DB } from '../db/db.types.js';
 import { apiError } from '../http/api-error.js';
-import { afterEnteredDone } from '../service/request-hooks.js';
+import { afterEnteredDone, tellRequests } from '../service/request-hooks.js';
 import { type Automation, actorColumns, automationColumns, json } from './history-rows.js';
 
 export type Moving = {
@@ -143,6 +143,7 @@ export async function applyTransition(
           ]),
     ])
     .execute();
-  // A request entering done is solved, and its people told (Customer Service design, "Email").
+  // A request entering done is solved, and its people told unless its fix is on its way (Customer Service design, "Email"; solved-when-shipped design). One held and moved to a won't-do status is told at once, as closed (settled 3).
   if (done && from.category !== 'done') await afterEnteredDone(trx, [current.id]);
+  else if (done && resolution !== null) await tellRequests(trx, [current.id], null, null);
 }

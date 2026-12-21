@@ -1,0 +1,420 @@
+import {
+  type CodeRelease,
+  codeProjectSchema,
+  codeReleaseSchema,
+  codeReleasesSchema,
+  historyPageSchema,
+  issueSchema,
+  type ProjectDetail,
+  projectDetailSchema,
+} from '@wilco/contracts';
+import { sql } from 'kysely';
+import { LateWatch } from '../src/service/late-watch.js';
+import { type Desk, startDesk } from './support/customers.js';
+import { eventRows, one, rows } from './support/db.js';
+import { DISPATCH_WEB, pushEvent, seedConnection, sendWebhook, sha } from './support/github.js';
+import { client, type Person } from './support/http.js';
+import { seedIssue } from './support/links.js';
+
+type Item = { id: string; key: string };
+
+// Solved when the fix ships (solved-when-shipped design, "Telling"): a request Done while its fix is on its way is held, its customer told once, by the ship that ends the hold, by Done when nothing holds it, or by the minute pass 10 minutes after a hold ended without a ship.
+describe('requests told when their fix ships', () => {
+  let d: Desk;
+  let watch: LateWatch;
+  const projects: Record<string, ProjectDetail> = {};
+  const as = (who: Person) => client(d.app, who);
+  const minutesFrom = (from: Date, minutes: number) => new Date(from.getTime() + minutes * 60_000);
+
+  const itemOf = (company: string, number: number) =>
+    one(
+      sql<Item>`select i.id, p.key || '-' || i.number as key from service_request r join issue i on i.id = r.issue_id join project p on p.id = i.project_id
+        where r.company_id = ${company}::uuid and r.number = ${number}`,
+    );
+  // Raises a request in a project as `who`, its first kind, answering its issue.
+  const raise = async (title: string, key = 'DSP', who: Person = d.lena): Promise<Item> => {
+    const kinds = (await d.service(key)).kinds;
+    const sent = await d
+      .portal(who)
+      .post('/requests', {
+        project: projects[key]!.id,
+        kind: kinds[0]!.id,
+        title,
+        message: `${title}, since this morning.`,
+      })
+      .expect(201);
+    return itemOf(who === d.kasia ? d.oakline : d.northwind, sent.body.number as number);
+  };
+  const team = (title: string, key = 'DSP') => seedIssue(key, title, d.anna.userId);
+  const status = (key: string, name: string) =>
+    projects[key.split('-')[0]!]!.statuses.find((s) => s.name === name)!.id;
+  // Moves the issue as Anna: the move's id.
+  const move = async (key: string, name: string, resolution?: string): Promise<string> => {
+    const { version } = issueSchema.parse(
+      (await as(d.anna).get(`/issues/${key}`).expect(200)).body,
+    );
+    const answer = await as(d.anna)
+      .post(`/issues/${key}/transition`, {
+        version,
+        toStatusId: status(key, name),
+        ...(resolution ? { resolution } : {}),
+      })
+      .expect(200);
+    return answer.headers['x-request-id'] as string;
+  };
+  const link = async (blocker: Item, request: Item): Promise<string> =>
+    (
+      await as(d.anna)
+        .post(`/issues/${blocker.key}/links`, { as: 'blocks', other: request.key })
+        .expect(201)
+    ).body.id as string;
+  // Plans (a release's name, `next`) or takes out (null): the move's id.
+  const plan = async (key: string, release: string | null, keys: string[]): Promise<string> =>
+    (await as(d.anna).put(`/projects/${key}/release-issues`, { release, keys }).expect(200)).body
+      .move as string;
+  const nextName = async (key: string) =>
+    codeReleasesSchema.parse((await as(d.anna).get(`/projects/${key}/releases`).expect(200)).body)
+      .next.name;
+  const ship = async (key: string): Promise<CodeRelease> =>
+    codeReleaseSchema.parse(
+      (
+        await as(d.anna)
+          .post(`/projects/${key}/releases/${await nextName(key)}/ship`, { unfinished: 'move' })
+          .expect(200)
+      ).body,
+    );
+  const setting = async (key: string, solvedWhen: 'ships' | 'done') =>
+    as(d.anna)
+      .patch(`/projects/${key}/service`, { version: (await d.service(key)).version, solvedWhen })
+      .expect(200);
+  // A request held Done by one blocker planned into its project's next release.
+  const held = async (title: string, key = 'DSP') => {
+    const request = await raise(title, key);
+    const fix = await team(`Fix: ${title}`, key);
+    const linkId = await link(fix, request);
+    await plan(key, 'next', [fix.key]);
+    await move(request.key, 'Done');
+    return { request, fix, linkId };
+  };
+  const told = (issueId: string) =>
+    one(
+      sql<{
+        told_at: Date | null;
+        told_release_id: string | null;
+        hold_ended_at: Date | null;
+        resolved_at: Date | null;
+      }>`select r.told_at, r.told_release_id, r.hold_ended_at, i.resolved_at from service_request r join issue i on i.id = r.issue_id where r.issue_id = ${issueId}::uuid`,
+    );
+  const mails = (issueId: string) =>
+    rows(
+      sql<{
+        to: string;
+        text: string;
+        html: string;
+      }>`select "to", text, html from mail_outbox where issue_id = ${issueId}::uuid and kind = 'solved' order by created_at, "to"`,
+    );
+  const releaseId = async (key: string, name: string) =>
+    (
+      await one(
+        sql<{
+          id: string;
+        }>`select r.id from code_release r join project p on p.id = r.project_id where p.key = ${key} and r.name = ${name}`,
+      )
+    ).id;
+  const toldRows = async (issueId: string) =>
+    (await eventRows(issueId)).filter((event) => event.kind === 'request_told');
+
+  beforeAll(async () => {
+    d = await startDesk();
+    watch = d.app.get(LateWatch);
+    projects.DSP = d.dsp;
+    projects.DPF = d.dpf;
+    // The release that ships the first fix has a name no other string contains.
+    const first = codeReleaseSchema.parse(
+      (await as(d.anna).get('/projects/DSP/releases/next').expect(200)).body,
+    );
+    await as(d.anna)
+      .patch(`/projects/DSP/releases/${first.name}`, { version: first.version, name: 'rc-north' })
+      .expect(200);
+  });
+  afterAll(() => d?.app.close());
+
+  it('holds a request Done while its blocker waits in the next release, and mails once at the ship, with the release', async () => {
+    const { request, fix } = await held('Route export leaves out the last stop');
+    expect(await mails(request.id)).toEqual([]);
+    expect((await told(request.id)).told_at).toBeNull();
+    await move(fix.key, 'Done');
+    expect(await mails(request.id)).toEqual([]);
+
+    const shipped = await ship('DSP');
+    expect(shipped.name).toBe('rc-north');
+    const sent = await mails(request.id);
+    expect(sent.map((mail) => mail.to)).toEqual(['lena@northwind.example']);
+    expect(sent[0]!.text).toContain(
+      'Your request 1, “Route export leaves out the last stop”, is solved. The fix is in today’s update.',
+    );
+    expect(await told(request.id)).toMatchObject({
+      told_at: expect.any(Date),
+      told_release_id: expect.any(String),
+      hold_ended_at: null,
+    });
+    const northId = await releaseId('DSP', 'rc-north');
+    expect((await told(request.id)).told_release_id).toBe(northId);
+    expect(await toldRows(request.id)).toEqual([
+      expect.objectContaining({
+        actor_id: d.anna.userId,
+        new_value: northId,
+        new_display: 'rc-north',
+        meta: { people: ['Lena P.'], closed: false },
+      }),
+    ]);
+    // Nothing tells it again: a pass, now or later.
+    await watch.holds();
+    await watch.holds(minutesFrom(new Date(), 11));
+    expect(await mails(request.id)).toHaveLength(1);
+  });
+
+  it('tells at the second of two ships when its fix is in two releases', async () => {
+    const request = await raise('Wrong depot on van WX 4420');
+    const homeField = await team('Depot field reads the van’s home');
+    const vanList = await team('Van list refreshes the depot');
+    await link(homeField, request);
+    await link(vanList, request);
+    const later = codeReleaseSchema.parse(
+      (await as(d.anna).post('/projects/DSP/releases', { name: 'rc-south' }).expect(201)).body,
+    );
+    await plan('DSP', 'next', [homeField.key]);
+    await plan('DSP', later.name, [vanList.key]);
+    await move(homeField.key, 'Done');
+    await move(vanList.key, 'Done');
+    await move(request.key, 'Done');
+    await ship('DSP');
+    expect(await mails(request.id)).toEqual([]);
+    expect((await told(request.id)).told_at).toBeNull();
+    const second = await ship('DSP');
+    expect(second.name).toBe('rc-south');
+    expect(await mails(request.id)).toHaveLength(1);
+    expect((await told(request.id)).told_release_id).toBe(await releaseId('DSP', 'rc-south'));
+  });
+
+  it('tells at Done when nothing holds it, and with the setting When it is Done', async () => {
+    const plain = await raise('Proof photos upload twice');
+    await move(plain.key, 'Done');
+    const sent = await mails(plain.id);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.text).toContain('Your request 3, “Proof photos upload twice”, is solved.');
+    expect(sent[0]!.text).not.toContain('update');
+    expect(await told(plain.id)).toMatchObject({ told_release_id: null });
+    expect((await told(plain.id)).told_at).toEqual((await told(plain.id)).resolved_at);
+    expect(await toldRows(plain.id)).toEqual([
+      expect.objectContaining({
+        actor_id: null,
+        new_value: null,
+        new_display: null,
+        meta: { people: ['Lena P.'], closed: false },
+      }),
+    ]);
+
+    await setting('DSP', 'done');
+    const { request } = await held('Gate 3 scanner offline');
+    expect(await mails(request.id)).toHaveLength(1);
+    expect((await told(request.id)).told_at).not.toBeNull();
+    await setting('DSP', 'ships');
+  });
+
+  it('tells a held request moved to a won’t-do status at once, as closed', async () => {
+    const { request } = await held('Dock door 4 stuck');
+    expect(await mails(request.id)).toEqual([]);
+    await move(request.key, 'Closed', "Won't do");
+    const sent = await mails(request.id);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.text).toContain('is closed.');
+    expect((await told(request.id)).told_at).not.toBeNull();
+    expect((await toldRows(request.id)).map((row) => row.meta)).toEqual([
+      { people: ['Lena P.'], closed: true },
+    ]);
+  });
+
+  it('tells by the pass 10 minutes after a take-out, an unlink, a deleted blocker and the setting switched to Done, and never when the take-out is undone within them', async () => {
+    const takenOut = await held('Yard gate log missing');
+    const unlinked = await held('Night shift roster blank');
+    const deleted = await held('Pallet labels blank');
+    const undone = await held('Scale reads zero');
+    const switched = await held('Forklift checklist prints blank', 'DPF');
+    await watch.holds();
+    for (const item of [takenOut, unlinked, deleted, undone, switched])
+      expect(await told(item.request.id)).toMatchObject({ told_at: null, hold_ended_at: null });
+
+    await plan('DSP', null, [takenOut.fix.key]);
+    await as(d.anna).delete(`/issues/${unlinked.fix.key}/links/${unlinked.linkId}`).expect(204);
+    await as(d.anna).delete(`/issues/${deleted.fix.key}`).expect(204);
+    const slip = await plan('DSP', null, [undone.fix.key]);
+    await setting('DPF', 'done');
+    const now = new Date();
+    await watch.holds(now);
+    for (const item of [takenOut, unlinked, deleted, undone, switched]) {
+      expect(await told(item.request.id)).toMatchObject({
+        told_at: null,
+        hold_ended_at: expect.any(Date),
+      });
+      expect(await mails(item.request.id)).toEqual([]);
+    }
+    // Nine minutes on: still nobody.
+    await watch.holds(minutesFrom(now, 9));
+    expect(await mails(takenOut.request.id)).toEqual([]);
+
+    // The take-out undone within the 10 minutes: held again, and nobody hears.
+    await as(d.anna).post('/projects/DSP/undo', { key: undone.fix.key, move: slip }).expect(200);
+    expect(await watch.holds(minutesFrom(now, 11))).toBe(4);
+    for (const item of [takenOut, unlinked, deleted, switched]) {
+      expect(await mails(item.request.id)).toHaveLength(1);
+      expect(await told(item.request.id)).toMatchObject({
+        told_at: expect.any(Date),
+        told_release_id: null,
+        hold_ended_at: null,
+      });
+    }
+    expect(await mails(undone.request.id)).toEqual([]);
+    expect(await told(undone.request.id)).toMatchObject({ told_at: null, hold_ended_at: null });
+    await setting('DPF', 'ships');
+  });
+
+  it('tells nobody in an archived project until it is unarchived', async () => {
+    const { request, fix } = await held('Loading bay signage missing', 'DPF');
+    await plan('DPF', null, [fix.key]);
+    const version = async () =>
+      (await as(d.anna).get('/projects/DPF/settings').expect(200)).body.project
+        .configVersion as number;
+    await as(d.anna)
+      .post('/projects/DPF/archive', { version: await version() })
+      .expect(200);
+    const now = new Date();
+    await watch.holds(now);
+    await watch.holds(minutesFrom(now, 11));
+    expect(await told(request.id)).toMatchObject({ told_at: null, hold_ended_at: null });
+    expect(await mails(request.id)).toEqual([]);
+
+    await as(d.anna)
+      .post('/projects/DPF/unarchive', { version: await version() })
+      .expect(200);
+    await watch.holds(now);
+    await watch.holds(minutesFrom(now, 11));
+    expect(await mails(request.id)).toHaveLength(1);
+    expect((await told(request.id)).told_at).not.toBeNull();
+  });
+
+  it('sends nothing again on an Undo of a reopen or a restore', async () => {
+    const request = await raise('Driver app logs out every hour');
+    await move(request.key, 'Done');
+    const first = await told(request.id);
+    expect(await mails(request.id)).toHaveLength(1);
+    const reopen = await move(request.key, 'In progress');
+    await as(d.anna).post('/projects/DSP/undo', { key: request.key, move: reopen }).expect(200);
+    expect(await told(request.id)).toEqual(first);
+    await as(d.anna).delete(`/issues/${request.key}`).expect(204);
+    await as(d.anna).post(`/issues/${request.key}/restore`).expect(200);
+    const now = new Date();
+    await watch.holds(now);
+    await watch.holds(minutesFrom(now, 11));
+    expect(await told(request.id)).toEqual(first);
+    expect(await mails(request.id)).toHaveLength(1);
+    expect(await toldRows(request.id)).toHaveLength(1);
+  });
+
+  it('stamps a request told without a mail while its company has no access', async () => {
+    const request = await raise('Holiday routes do not open', 'DSP', d.kasia);
+    await as(d.anna).delete(`/projects/DSP/service/companies/${d.oakline}`).expect(200);
+    await move(request.key, 'Done');
+    expect((await told(request.id)).told_at).not.toBeNull();
+    expect(await mails(request.id)).toEqual([]);
+    expect((await toldRows(request.id)).map((row) => row.meta)).toEqual([
+      { people: [], closed: false },
+    ]);
+    await as(d.anna).put(`/projects/DSP/service/companies/${d.oakline}`).expect(200);
+  });
+
+  it('names the release in a request_told history row only to a reader of its project', async () => {
+    const request = await raise('Depot door code wrong');
+    const fix = await team('Door codes from the depot list', 'DPF');
+    await link(fix, request);
+    await plan('DPF', 'next', [fix.key]);
+    await move(fix.key, 'Done');
+    await move(request.key, 'Done');
+    expect(await mails(request.id)).toEqual([]);
+    const shipped = await ship('DPF');
+    expect(await mails(request.id)).toHaveLength(1);
+    const toldOf = async (who: Person) =>
+      historyPageSchema
+        .parse((await as(who).get(`/issues/${request.key}/history`).expect(200)).body)
+        .items.flatMap((entry) => entry.changes)
+        .filter((change) => change.kind === 'request_told')
+        .map((change) => change.told);
+    expect(await toldOf(d.anna)).toEqual([
+      { release: shipped.name, people: ['Lena P.'], closed: false },
+    ]);
+    expect(await toldOf(d.jan)).toEqual([{ release: null, people: ['Lena P.'], closed: false }]);
+  });
+
+  it('holds by environments until production has the fix, and tells when the release ships there', async () => {
+    await as(d.anna)
+      .post('/projects', { key: 'YRD', name: 'Yard check', template: 'software' })
+      .expect(201);
+    await as(d.anna)
+      .post('/projects/YRD/service/on', {
+        version: (await d.service('YRD')).version,
+        defaults: true,
+      })
+      .expect(200);
+    await as(d.anna).put(`/projects/YRD/service/companies/${d.northwind}`).expect(200);
+    projects.YRD = projectDetailSchema.parse(
+      (await as(d.anna).get('/projects/YRD').expect(200)).body,
+    );
+    const ids = await seedConnection(d.app, d.anna, [DISPATCH_WEB]);
+    const code = async () =>
+      codeProjectSchema.parse((await as(d.anna).get('/projects/YRD/code').expect(200)).body);
+    await as(d.anna)
+      .put('/projects/YRD/code/repositories', {
+        version: (await code()).version,
+        repositoryIds: [ids.get(DISPATCH_WEB.id)],
+      })
+      .expect(200);
+    for (const [name, branch] of [
+      ['dev', 'main'],
+      ['staging', 'release/staging'],
+      ['production', 'production'],
+    ])
+      await as(d.anna)
+        .post('/projects/YRD/environments', {
+          version: (await code()).version,
+          name,
+          repositoryId: ids.get(DISPATCH_WEB.id),
+          branch,
+        })
+        .expect(201);
+    const land = (branch: string, key: string, seed: string) =>
+      sendWebhook(
+        d.app,
+        'push',
+        pushEvent(DISPATCH_WEB, branch, [{ sha: sha(seed), message: `${key} ${seed}` }]),
+      ).expect(200);
+
+    const request = await raise('Gate barrier sensor stuck', 'YRD');
+    await land('main', request.key, 'gate-dev');
+    await move(request.key, 'Done');
+    expect(await mails(request.id)).toEqual([]);
+    await land('release/staging', request.key, 'gate-staging');
+    const cut = await ship('YRD');
+    expect(cut.state).toBe('open');
+    expect(await mails(request.id)).toEqual([]);
+    expect((await told(request.id)).told_at).toBeNull();
+    await land('production', request.key, 'gate-staging');
+    const sent = await mails(request.id);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.text).toContain('The fix is in today’s update.');
+    expect((await told(request.id)).told_release_id).toBe(await releaseId('YRD', cut.name));
+    expect((await toldRows(request.id))[0]).toMatchObject({
+      actor_id: null,
+      new_display: cut.name,
+    });
+  });
+});

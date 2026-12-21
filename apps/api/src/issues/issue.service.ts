@@ -88,7 +88,7 @@ import {
   settleSprints,
   stillMay,
 } from './sprint-settle.js';
-import { afterEnteredDone } from '../service/request-hooks.js';
+import { afterEnteredDone, tellRequests } from '../service/request-hooks.js';
 import { issueRequest } from '../service/request-reads.js';
 
 // A customer's request and its mark, or null for both on a team issue.
@@ -729,11 +729,18 @@ export class IssueService {
       )
       select id from moved
     `.execute(trx);
-    // The requests among them that entered done are solved (Customer Service design, "Email").
+    // The requests among them that entered done are solved (Customer Service design, "Email"); held ones moved to a won't-do status are told at once (solved-when-shipped design, settled 3).
     if (to.category === 'done' && from.category !== 'done')
       await afterEnteredDone(
         trx,
         rows.map((row) => row.id),
+      );
+    else if (to.category === 'done' && resolution !== null)
+      await tellRequests(
+        trx,
+        rows.map((row) => row.id),
+        null,
+        null,
       );
     return rows.length;
   }
@@ -1643,6 +1650,22 @@ export class IssueService {
     );
     // null for no epic, the epic as it is now, or nothing when it is no longer a live epic.
     const epicOf = (id: string | null) => (id === null ? null : epics.get(id));
+    // The release a `request_told` row names, by its name only while the reader may read its project (solved-when-shipped design, settled 4).
+    const toldReleaseIds = found.flatMap((row) =>
+      row.kind === 'request_told' && typeof row.new_value === 'string' ? [row.new_value] : [],
+    );
+    const toldReleases = new Map(
+      toldReleaseIds.length === 0
+        ? []
+        : (
+            await db
+              .selectFrom('code_release')
+              .select(['id', 'name'])
+              .where(sql<SqlBool>`id = any(${toldReleaseIds}::uuid[])`)
+              .where('project_id', 'in', visibleProjectIds(db, access))
+              .execute()
+          ).map((release) => [release.id, release.name]),
+    );
 
     return page.map((group): HistoryEntry => {
       const own = found.filter(
@@ -1666,6 +1689,20 @@ export class IssueService {
               cause: cause as NonNullable<HistoryEntry['cause']>,
             }),
         changes: own.map((row): HistoryChange => {
+          if (row.kind === 'request_told') {
+            const meta = (row.meta ?? {}) as { people?: string[]; closed?: boolean };
+            const release =
+              typeof row.new_value === 'string' ? (toldReleases.get(row.new_value) ?? null) : null;
+            return {
+              kind: 'request_told',
+              field: null,
+              oldId: null,
+              newId: null,
+              oldDisplay: null,
+              newDisplay: release,
+              told: { release, people: meta.people ?? [], closed: meta.closed ?? false },
+            };
+          }
           const oldId = ids(row.field_key, row.old_value, row.kind);
           const newId = ids(row.field_key, row.new_value, row.kind);
           const person = isPerson(row.field_key);

@@ -58,9 +58,11 @@ import {
   nextReleaseOf,
   openReleaseOf,
   plannedOf,
+  requestsFixedBy,
   stateOf,
 } from './release-scope.js';
 import { suggest } from './suggestions.js';
+import { tellRequests } from '../service/request-hooks.js';
 
 export { nextReleaseName } from './release-scope.js';
 
@@ -502,6 +504,9 @@ export class ReleasesService {
             .where('id', '=', id)
             .execute();
         }
+        // By Done the release shipped: the customers whose fix it ended hear their request is solved, in its transaction (solved-when-shipped design, "Telling").
+        if (mode.kind === 'done')
+          await tellRequests(trx, await requestsFixedBy(trx, taking), self, access.caller);
         // 4. The next release, always one.
         await ensureNextRelease(trx, project.id);
         // Issues moved on may now go out with this open release.

@@ -11,8 +11,11 @@ import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { writeLateEvent } from '../issues/request-events.js';
 import { failureOf } from '../mail/outbox.js';
+import { tellRequests, untoldRequests } from './request-hooks.js';
 
 const EVERY = 60_000;
+// How long a hold must have ended without a ship before the pass tells it (solved-when-shipped design, call 21).
+const SLIP = 10 * 60_000;
 
 // Notices late requests (Customer Service design, "Late"): every minute, each open live request past a due time with its target unmet gets one `request_late` entry per target, ever (`late_notified`). Rows are claimed `for update skip locked`, so two passes together write each entry once.
 @Injectable()
@@ -33,8 +36,9 @@ export class LateWatch implements OnApplicationBootstrap, OnApplicationShutdown 
       if (this.running) return;
       this.running = true;
       void this.run()
+        .then(() => this.holds())
         .catch((error: unknown) =>
-          this.logger.error({ msg: 'late pass failed', error: failureOf(error) }),
+          this.logger.error({ msg: 'request pass failed', error: failureOf(error) }),
         )
         .finally(() => (this.running = false));
     };
@@ -85,6 +89,26 @@ export class LateWatch implements OnApplicationBootstrap, OnApplicationShutdown 
         written += targets.length;
       }
       return written;
+    });
+  }
+
+  // The second pass (solved-when-shipped design, "Telling" 3): a request in the done category, not told for its current Done, whose hold ended without a ship (a take-out, an unlink, a blocker deleted or moved, the setting switched, a project unarchived) is told once that end has lasted 10 minutes. The first pass that finds it stamps `hold_ended_at`; a fix on its way again clears it, so a slip undone within that time tells nobody. Rows are claimed `for no key update skip locked`. Answers how many it told.
+  async holds(now: Date = new Date()): Promise<number> {
+    return this.db.transaction().execute(async (trx) => {
+      const due = new Date(now.getTime() - SLIP);
+      const ready: string[] = [];
+      // ponytail: reads every untold done request each minute (in practice the held ones); index or narrow by project if that set grows large.
+      for (const request of await untoldRequests(trx, null, true)) {
+        const ended = request.tell ? (request.hold_ended_at ?? now) : null;
+        if (ended?.getTime() !== request.hold_ended_at?.getTime())
+          await trx
+            .updateTable('service_request')
+            .set({ hold_ended_at: ended })
+            .where('issue_id', '=', request.issue_id)
+            .execute();
+        if (ended !== null && ended <= due) ready.push(request.issue_id);
+      }
+      return (await tellRequests(trx, ready, null, null)).length;
     });
   }
 }

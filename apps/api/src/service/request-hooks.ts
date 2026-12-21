@@ -1,5 +1,8 @@
-import { type Kysely, sql } from 'kysely';
+import { type Kysely, type RawBuilder, sql } from 'kysely';
+import type { Caller } from '../access/caller.js';
+import { fixOf } from '../code/release-scope.js';
 import type { DB } from '../db/db.types.js';
+import { writeToldEvent } from '../issues/request-events.js';
 import { repliedMail, solvedMail } from '../mail/mail-texts.js';
 import { mailSite, queueMail } from '../mail/outbox.js';
 import type { Clock } from './working-time.js';
@@ -57,22 +60,37 @@ export const emailedAbout = (request: {
     where c.issue_id = ${request.issue_id}::uuid and c.author_id = u.id
       and c.visibility = 'public' and c.deleted_at is null))`;
 
+// Whether a request's customer was told it is finished for its current Done (solved-when-shipped design, "Told, stored once"), over a `service_request` and its `issue`: a reopen and a new Done gives a newer `resolved_at`, so nothing clears the stamp; an Undo or a restore brings the earlier time back, and "told" with it.
+export const requestTold = (req = 'req', issue = 'issue'): RawBuilder<boolean> =>
+  sql<boolean>`coalesce(${sql.ref(`${req}.told_at`)} >= coalesce(${sql.ref(`${issue}.resolved_at`)}, '-infinity'::timestamptz), false)`;
+
+type Addressed = {
+  issue_id: string;
+  company_id: string;
+  requester_id: string | null;
+  number: number;
+};
+
 // One row each, so nobody sees another's address.
-async function recipients(trx: Kysely<DB>, request: Live): Promise<string[]> {
-  const { rows } = await sql<{ email: string }>`
-    select u.email from "user" u where ${emailedAbout(request)}
+async function recipients(
+  trx: Kysely<DB>,
+  request: Addressed,
+): Promise<{ email: string; name: string }[]> {
+  const { rows } = await sql<{ email: string; name: string }>`
+    select u.email, u.name from "user" u where ${emailedAbout(request)}
     order by u.email`.execute(trx);
-  return rows.map((row) => row.email);
+  return rows;
 }
 
+// Queues the mail to each of the request's people; answers their names, none when the install cannot send mail.
 async function send(
   trx: Kysely<DB>,
-  request: Live,
+  request: Addressed,
   kind: 'replied' | 'solved',
   text: (m: { org: string; link: string }) => ReturnType<typeof repliedMail>,
-): Promise<void> {
+): Promise<string[]> {
   // An install that cannot send mail queues none: it would go out stale once mail is set up.
-  if (!mailSite.ready) return;
+  if (!mailSite.ready) return [];
   const { name: org } = await trx
     .selectFrom('organisation')
     .select('name')
@@ -81,8 +99,10 @@ async function send(
     org,
     link: new URL(`/support/requests/${request.number}`, mailSite.baseUrl).toString(),
   });
-  for (const to of await recipients(trx, request))
-    await queueMail(trx, { ...mail, to, kind, issueId: request.issue_id });
+  const people = await recipients(trx, request);
+  for (const { email } of people)
+    await queueMail(trx, { ...mail, to: email, kind, issueId: request.issue_id });
+  return people.map((person) => person.name);
 }
 
 const minutes = (request: Live) =>
@@ -118,7 +138,7 @@ export async function afterTeamReply(
   );
 }
 
-// These issues entered the done category from outside it (a move, a board drop, a code rule, an Undo, a retired status): each live request among them is solved, its solve counted once, its first reply stopped if still running, and its people told, naming nobody and quoting nothing. Leaving done changes nothing; entering again tells again.
+// These issues entered the done category from outside it (a move, a board drop, a code rule, an Undo, a retired status): each live request among them is solved for the team, its solve counted once and its first reply stopped if still running; its customer is told unless its fix is on its way (`tellRequests`). Leaving done changes nothing; entering again tells again.
 export async function afterEnteredDone(
   trx: Kysely<DB>,
   issueIds: readonly string[],
@@ -134,14 +154,115 @@ export async function afterEnteredDone(
       })
       .where('issue_id', '=', request.issue_id)
       .execute();
-    await send(trx, request, 'solved', ({ org, link }) =>
-      solvedMail({
-        org,
-        number: request.number,
-        title: request.title,
-        closed: request.resolution !== null,
-        link,
-      }),
-    );
   }
+  await tellRequests(trx, issueIds, null, null);
+}
+
+type Untold = Addressed & {
+  project_id: string;
+  company: string;
+  title: string;
+  resolution: string | null;
+  solved_when: string;
+  live: boolean;
+  hold_ended_at: Date | null;
+  // Whether it would be told now: closed, its project tells at Done, or no issue of its fix is on its way.
+  tell: boolean;
+};
+
+// The requests among these not told for their current Done, in the done category, not deleted, in a project not archived, locked as `liveRequests` locks (the pass skips those another holds), each with whether it would be told now. Not from `liveRequests`: a request that is not live is stamped all the same, with no mail.
+export async function untoldRequests(
+  trx: Kysely<DB>,
+  issueIds: readonly string[] | null,
+  skipLocked = false,
+): Promise<Untold[]> {
+  if (issueIds?.length === 0) return [];
+  const { rows } = await sql<Omit<Untold, 'tell'>>`
+    select r.issue_id, i.project_id, r.company_id, c.name as company, r.number, i.title, i.resolution,
+      i.requester_id, coalesce(ps.solved_when, 'ships') as solved_when, r.hold_ended_at,
+      (coalesce(ps.enabled, false) and c.archived_at is null and exists (
+        select from customer_company_project a where a.company_id = r.company_id and a.project_id = i.project_id)) as live
+    from service_request r
+    join issue i on i.id = r.issue_id and i.deleted_at is null
+    join status s on s.id = i.status_id and s.category = 'done'
+    join project p on p.id = i.project_id and p.archived_at is null
+    join customer_company c on c.id = r.company_id
+    left join project_service ps on ps.project_id = i.project_id
+    where not ${requestTold('r', 'i')}
+      ${issueIds === null ? sql`` : sql`and r.issue_id = any(${[...issueIds]}::uuid[])`}
+    order by r.issue_id
+    for no key update of r ${skipLocked ? sql`skip locked` : sql``}`.execute(trx);
+  const fixes = await fixOf(
+    trx,
+    rows
+      .filter((row) => row.resolution === null && row.solved_when === 'ships')
+      .map((row) => row.issue_id),
+  );
+  return rows.map((row) => ({
+    ...row,
+    tell:
+      row.resolution !== null ||
+      row.solved_when === 'done' ||
+      !(fixes.get(row.issue_id) ?? []).some((issue) => issue.state === 'on_its_way'),
+  }));
+}
+
+// Who a telling reached, for the ship that told it.
+export type Told = {
+  issueId: string;
+  number: number;
+  company: string;
+  people: string[];
+  closed: boolean;
+};
+
+// Tells the customers of these requests that their request is finished (solved-when-shipped design, "Telling"), for each in the done category and not told for its current Done whose project is not archived: when it is closed, its project says "When it is Done", or its fix has shipped. Stamps `told_at` (the database's now, so a tell in the Done's own transaction equals its `resolved_at`) with the release whose ship told it, writes the history row, and while the request is live queues the "solved" or "closed" mail. Idempotent. Called at Done (both sites), at a ship (both kinds, with the release), and by the minute pass; nowhere else.
+export async function tellRequests(
+  trx: Kysely<DB>,
+  issueIds: readonly string[],
+  release: { id: string; name: string } | null,
+  by: Caller | null,
+): Promise<Told[]> {
+  const told: Told[] = [];
+  for (const request of await untoldRequests(trx, issueIds)) {
+    if (!request.tell) continue;
+    const closed = request.resolution !== null;
+    await trx
+      .updateTable('service_request')
+      .set({
+        told_at: sql<Date>`now()`,
+        told_release_id: release?.id ?? null,
+        hold_ended_at: null,
+      })
+      .where('issue_id', '=', request.issue_id)
+      .execute();
+    const people = request.live
+      ? await send(trx, request, 'solved', ({ org, link }) =>
+          solvedMail({
+            org,
+            number: request.number,
+            title: request.title,
+            closed,
+            update: release !== null,
+            link,
+          }),
+        )
+      : [];
+    await writeToldEvent(trx, {
+      issueId: request.issue_id,
+      projectId: request.project_id,
+      release,
+      people,
+      closed,
+      by,
+    });
+    told.push({
+      issueId: request.issue_id,
+      number: request.number,
+      company: request.company,
+      people,
+      closed,
+    });
+  }
+  return told;
 }

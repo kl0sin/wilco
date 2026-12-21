@@ -88,18 +88,21 @@ export function repliedMail(m: {
   });
 }
 
-// Names nobody and quotes nothing: the move may come from an internal note, a rule or a merge.
+// Names nobody and quotes nothing: the move may come from an internal note, a rule or a merge. `update`: a release's ship told it (solved-when-shipped design, "The mail"), naming no release.
 export function solvedMail(m: {
   org: string;
   number: number;
   title: string;
   closed: boolean;
+  update: boolean;
   link: string;
 }): MailText {
   const word = m.closed ? 'closed' : 'solved';
   return compose(m.org, `Request ${m.number} is ${word}: ${m.title}`, {
     heading: `Your request is ${word}`,
-    lines: [`Your request ${m.number}, “${m.title}”, is ${word}.`],
+    lines: [
+      `Your request ${m.number}, “${m.title}”, is ${word}.${m.update ? ' The fix is in today’s update.' : ''}`,
+    ],
     link: { label: 'Open the request', href: m.link },
     after: 'Need more help with it? Raise a new request in the portal.',
   });

@@ -4,9 +4,10 @@ import { type Kysely, sql } from 'kysely';
 import type { DB } from '../db/db.types.js';
 import { branchMatches } from './environments.service.js';
 import { issuesNamed } from './link-keys.js';
-import { cutSet } from './release-scope.js';
+import { cutSet, requestsFixedBy } from './release-scope.js';
 import type { Reached } from './rule-runs.js';
 import { suggest } from './suggestions.js';
+import { tellRequests } from '../service/request-hooks.js';
 
 // Where an issue's code has landed (design, "Reached an environment" and "Cutting and filling a release"), worked inside the webhook's transaction. An arrival keeps the earliest time heard and only moves earlier; at the same time a better anchor (the design's order) takes its place. Every rule stays within one project: an environment's arrivals are its own project's issues, and promotion runs only between environments of one project on one repository.
 
@@ -494,7 +495,7 @@ async function ship(
 ): Promise<void> {
   const open = await trx
     .selectFrom('code_release')
-    .select(['id', 'to_sha', 'to_branch', 'cut_from_id'])
+    .select(['id', 'name', 'to_sha', 'to_branch', 'cut_from_id'])
     .where('ships_to_id', '=', environmentId)
     .where('cut_at', 'is not', null)
     .where('shipped_at', 'is', null)
@@ -536,4 +537,19 @@ async function ship(
     .set({ shipped_at: at, to_sha: to })
     .where('id', '=', open.id)
     .execute();
+  // The customers whose fix it ended hear their request is solved (solved-when-shipped design, "Telling"), by nobody: production told it.
+  const held = await trx
+    .selectFrom('code_release_issue')
+    .select('issue_id')
+    .where('release_id', '=', open.id)
+    .execute();
+  await tellRequests(
+    trx,
+    await requestsFixedBy(
+      trx,
+      held.map((row) => row.issue_id),
+    ),
+    { id: open.id, name: open.name },
+    null,
+  );
 }

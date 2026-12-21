@@ -92,6 +92,7 @@ describe('mail texts', () => {
       number: 14,
       title: 'Gate 3 scanner offline',
       closed: false,
+      update: false,
       link: 'http://localhost:3000/support/requests/14',
     });
     expect(solved.subject).toBe('Request 14 is solved: Gate 3 scanner offline');
@@ -102,10 +103,32 @@ describe('mail texts', () => {
       number: 14,
       title: 'Gate 3',
       closed: true,
+      update: false,
       link: 'x',
     });
     expect(closed.subject).toBe('Request 14 is closed: Gate 3');
     expect(closed.text).toContain('Your request 14, “Gate 3”, is closed.');
+  });
+
+  // Solved-when-shipped design, "The mail": a ship that told it says the fix came with today's update, in plain words.
+  it('words a solve that came with an update', () => {
+    const mail = solvedMail({
+      org: ORG,
+      number: 14,
+      title: 'Route export leaves out the last stop',
+      closed: false,
+      update: true,
+      link: 'http://localhost:3000/support/requests/14',
+    });
+    expect(mail.subject).toBe('Request 14 is solved: Route export leaves out the last stop');
+    expect(mail.text.split('\n\n').slice(0, 2)).toEqual([
+      'Your request is solved',
+      'Your request 14, “Route export leaves out the last stop”, is solved. The fix is in today’s update.',
+    ]);
+    expect(mail.html).toContain(
+      '<p>Your request 14, “Route export leaves out the last stop”, is solved. The fix is in today’s update.</p>',
+    );
+    for (const raw of ['**', '](', '#']) expect(mail.text).not.toContain(raw);
   });
 
   it('escapes every value in the HTML, keeps a subject on one line, and tracks nothing', () => {
@@ -126,7 +149,7 @@ describe('mail texts', () => {
     expect(mail.html).toContain('href="http://localhost:3000/support/requests/1?&quot;x"');
     for (const each of [
       signInMail({ org: ORG, name: 'Lena', link: LINK }),
-      solvedMail({ org: ORG, number: 1, title: 't', closed: false, link: LINK }),
+      solvedMail({ org: ORG, number: 1, title: 't', closed: false, update: true, link: LINK }),
     ])
       expect(each.html).not.toContain('<img');
   });

@@ -66,7 +66,7 @@ export class QueueService {
         a.id as assignee_id, a.name as assignee_name, a.image as assignee_image,
         r.created_at, r.waiting_since, r.first_reply_due_at, r.first_reply_minutes, r.solve_due_at, r.solve_minutes, r.clock,
         coalesce((select max(e.occurred_at) from issue_event e
-          where e.issue_id = i.id and e.field_key is distinct from 'rank' and e.kind <> 'request_late'), r.created_at) as last_at,
+          where e.issue_id = i.id and e.field_key is distinct from 'rank' and e.kind not in ('request_late', 'request_told', 'request_settled')), r.created_at) as last_at,
         r.first_replied_at is not null as replied, ${waitingByName('r')} as waiting_by,
         fr.number as follows_number,
         -- The earlier request by its key only for a reader of its project; solved while done without a won't-do resolution.
