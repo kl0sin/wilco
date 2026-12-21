@@ -513,3 +513,94 @@ describe('RequestLine', () => {
     expect(el.querySelectorAll('.targets > app-icon')).toHaveLength(1);
   });
 });
+
+// A week to answer (solved-when-shipped plan, Task 4.5): a message after "solved", and the team's three answers to it.
+describe('a message after solved', () => {
+  const TOLD = '2026-12-15T12:00:00.000Z';
+  const WROTE: IssueRequest = {
+    ...REQUEST,
+    done: true,
+    state: 'with_team',
+    clock: null,
+    toldAt: TOLD,
+    waitingSince: '2026-12-16T08:15:00.000Z',
+    waitingBy: 'Lena P.',
+    writeUntil: '2026-12-22T12:00:00.000Z',
+    solveMinutes: 1440,
+    solveTargetMinutes: 2400,
+  };
+  const hear = (request: Partial<IssueRequest>, closed = false) =>
+    hearWords({ ...WROTE, ...request }, NOW_AT, 'en-US', closed);
+
+  it('says who wrote after it was solved or closed and until when, else when it was told', () => {
+    expect(hear({})).toBe('Lena P. wrote after it was solved and can write until Tue 22 Dec.');
+    expect(hear({}, true)).toBe(
+      'Lena P. wrote after it was closed and can write until Tue 22 Dec.',
+    );
+    expect(hear({ waitingBy: 'Kasia W.' })).toBe(
+      'Kasia W. wrote after it was solved and can write until Tue 22 Dec.',
+    );
+    // The week is over, the message still waits.
+    expect(hear({ writeUntil: null })).toBe('Lena P. wrote after it was solved.');
+    // Written while held, then told by the ship: when it was told.
+    const at = new Intl.DateTimeFormat('en-US', {
+      timeZone: VIEWER_ZONE,
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).format(new Date('2026-12-16T09:00:00.000Z'));
+    expect(hear({ toldAt: '2026-12-16T09:00:00.000Z' })).toBe(
+      `Lena P. heard it is solved Wed ${at}.`,
+    );
+    expect(hear({ toldAt: '2026-12-16T09:00:00.000Z' }, true)).toBe(
+      `Lena P. heard it is closed Wed ${at}.`,
+    );
+    // A closed request written on says nothing of the solve.
+    expect(targetParts(WROTE, NOW_AT, 'en-US', true).map((part) => part.text)[0]).toMatch(
+      /^Waiting /,
+    );
+  });
+
+  it('after a message after solved, says until when and offers Reply, Reopen and Nothing to answer in that order', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: NOW, useValue: () => NOW_AT }],
+    });
+    const fixture = TestBed.createComponent(RequestLine);
+    fixture.componentRef.setInput('request', WROTE);
+    fixture.componentRef.setInput('may', true);
+    fixture.componentRef.setInput('reopens', true);
+    const said: string[] = [];
+    fixture.componentInstance.reply.subscribe(() => said.push('reply'));
+    fixture.componentInstance.reopen.subscribe(() => said.push('reopen'));
+    fixture.componentInstance.settle.subscribe(() => said.push('settle'));
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const text = (node: Element | null) => node?.textContent?.replace(/\s+/g, ' ').trim();
+    expect(text(el.querySelector('.hear .words'))).toBe(
+      'Lena P. wrote after it was solved and can write until Tue 22 Dec.',
+    );
+    const buttons = [...el.querySelectorAll<HTMLButtonElement>('.acts button')];
+    expect(buttons.map((button) => text(button))).toEqual([
+      'Reply to Lena P.',
+      'Reopen',
+      'Nothing to answer',
+    ]);
+    buttons.forEach((button) => button.click());
+    expect(said).toEqual(['reply', 'reopen', 'settle']);
+    // No status pill to open: no Reopen; one who may not reply: none.
+    fixture.componentRef.setInput('reopens', false);
+    await fixture.whenStable();
+    expect([...el.querySelectorAll('.acts button')].map((button) => text(button))).toEqual([
+      'Reply to Lena P.',
+      'Nothing to answer',
+    ]);
+    fixture.componentRef.setInput('may', false);
+    await fixture.whenStable();
+    expect(el.querySelectorAll('.acts button')).toHaveLength(0);
+    // Answered: no buttons.
+    fixture.componentRef.setInput('may', true);
+    fixture.componentRef.setInput('request', { ...WROTE, state: 'solved', waitingSince: null });
+    await fixture.whenStable();
+    expect(el.querySelectorAll('.acts button')).toHaveLength(0);
+  });
+});

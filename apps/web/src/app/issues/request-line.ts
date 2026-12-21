@@ -1,6 +1,15 @@
-import { Component, LOCALE_ID, computed, inject, input } from '@angular/core';
+import {
+  Component,
+  LOCALE_ID,
+  booleanAttribute,
+  computed,
+  inject,
+  input,
+  output,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { FixRelease, IssueRequest } from '@wilco/contracts';
+import { ButtonDirective } from '../ui/atoms/button';
 import { CustomerFace } from '../ui/atoms/customer-face';
 import { Icon } from '../ui/atoms/icon';
 import { LinkDirective } from '../ui/atoms/link';
@@ -32,7 +41,12 @@ function dayAndTime(at: string, locale: string): string {
 /**
  * The targets line of a request (Customer Service plan, Task 7): "First reply due in 40 min · Solve by Wed 23 Dec, 15:20", the part that is the request's time now a chip (orange in its last quarter, the danger tint once late: "First reply 2 h late"); after the first reply "Replied in 2 h, target 4 h · Solve by …", and while the customer waits again "Replied in 1 h 25 min, target 4 h · Waiting 1 h, since Lena P.’s message at 07:50 · Solve by …" (solved-when-shipped design); once Done "Solved in 2 days, target 2 days" and nothing due or late, its fix shipped or not, and while its customer waits after Done "Solved in 3 days, target 5 days · Waiting 1 h, since Lena P.’s message at 08:15"; without targets how long the customer has waited ("Waiting 19 h"); nothing once the request is no longer live or nothing is due and nobody waits.
  */
-export function targetParts(request: IssueRequest, now: Date, locale: string): TargetPart[] {
+export function targetParts(
+  request: IssueRequest,
+  now: Date,
+  locale: string,
+  closed = false,
+): TargetPart[] {
   if (!request.live) return [];
   // Done: nothing is due any more and nothing is late (team review I2), whether its customer has heard yet or not.
   const finished = request.done;
@@ -74,8 +88,8 @@ export function targetParts(request: IssueRequest, now: Date, locale: string): T
         }
       : null;
   if (wait && !finished) parts.push(wait);
-  // Closed: nothing of the solve.
-  if (finished && request.state !== 'closed' && request.solveMinutes !== null) {
+  // Closed: nothing of the solve, also once its customer wrote on it (the state then says With the team; `closed` is the issue's resolution).
+  if (finished && request.state !== 'closed' && !closed && request.solveMinutes !== null) {
     const took = durationWords(request.solveMinutes, day);
     parts.push({
       text:
@@ -197,17 +211,35 @@ function toldWhen(at: string, now: Date, locale: string): string {
 /**
  * When the customer hears (solved-when-shipped design, "The request page"), one line with the mail glyph; the names are the mail's own (`emailed`). Open: "Lena P. hears it is solved when its fix ships. DSP-55 is in 1.1, target Thu 24 Dec." (the second sentence while a release holds its fix), or "… when it is Done." by the project's setting; held: "Lena P. hears it is solved when 1.1 ships, Thu 24 Dec. Until then the portal says “Fixed, on its way”."; told: "Lena P. heard it is solved Thu 16:00, when 1.1 shipped." or "… Tue 14:40."; "Lena P. hears when work in another project ships." when only what the reader cannot read holds it; "No one at Northwind gets the email."; null once the request is not live, and on a told one its customer wrote on after (delivery 4 says that one).
  */
-export function hearWords(request: IssueRequest, now: Date, locale: string): string | null {
+export function hearWords(
+  request: IssueRequest,
+  now: Date,
+  locale: string,
+  closed = false,
+): string | null {
   if (!request.live) return null;
+  // Written after "solved" (a week to answer): who wrote, and until when they still can.
+  const wrote = wroteAfter(request);
+  if (wrote !== null) {
+    const until = request.writeUntil ? dayWords(request.writeUntil, VIEWER_ZONE, locale) : null;
+    if (closed)
+      return until === null
+        ? $localize`${wrote}:name: wrote after it was closed.`
+        : $localize`${wrote}:name: wrote after it was closed and can write until ${until}:day:.`;
+    return until === null
+      ? $localize`${wrote}:name: wrote after it was solved.`
+      : $localize`${wrote}:name: wrote after it was solved and can write until ${until}:day:.`;
+  }
   const to = mailed(request);
   if (!to) return nobody(request);
   const { who } = to;
   const hear = to.one ? $localize`hears` : $localize`hear`;
   if (request.done && request.toldAt !== null) {
     const when = toldWhen(request.toldAt, now, locale);
-    if (request.state === 'closed')
+    // A message written while held, then told: the state says With the team; the tell stands.
+    if (request.state === 'closed' || (request.state === 'with_team' && closed))
       return $localize`${who}:names: heard it is closed ${when}:when:.`;
-    if (request.state !== 'solved') return null;
+    if (request.state !== 'solved' && request.state !== 'with_team') return null;
     if (request.toldWith === null)
       return $localize`${who}:names: heard it is solved ${when}:when:.`;
     const release = releaseName(request.toldWith) ?? elsewhere();
@@ -242,6 +274,17 @@ export function hearWords(request: IssueRequest, now: Date, locale: string): str
         : $localize`${keys}:keys: ${be}:be: in ${release.name}:release:.`;
     }),
   ].join(' ');
+}
+
+/** Who wrote on a done request after its customer was told, while that message waits for the team; null otherwise (a message written while held, before the tell, is answered by the tell's own words). */
+function wroteAfter(request: IssueRequest): string | null {
+  if (!request.done || request.state !== 'with_team' || request.toldAt === null) return null;
+  if (
+    request.waitingSince === null ||
+    Date.parse(request.waitingSince) < Date.parse(request.toldAt)
+  )
+    return null;
+  return request.waitingBy ?? request.requester?.name ?? request.company.name;
 }
 
 /** Whether a move to a done status would hold the request until its fix ships (the read answers its fix as if the request were Done): its project says "When its fix ships", the move does not close it, and something of its fix is on its way. */
@@ -312,7 +355,7 @@ export function previewOf(request: IssueRequest): string {
 /** Under a request's title (Customer Service design, "The issue page of a request"): who raised it, for which company, through support; its follow-ups; its targets line; then when its customer hears (solved-when-shipped design). "View as customer" is in the Details rail, with the request's rows. */
 @Component({
   selector: 'app-request-line',
-  imports: [CustomerFace, Icon, LinkDirective, RequestTime, RouterLink],
+  imports: [ButtonDirective, CustomerFace, Icon, LinkDirective, RequestTime, RouterLink],
   template: `
     @let request = this.request();
     <p class="raised">
@@ -375,6 +418,22 @@ export function previewOf(request: IssueRequest): string {
         <app-icon name="mail" [size]="14" />
         <span class="words">{{ hear }}</span>
       </p>
+      @if (acts(); as by) {
+        <!-- A done request whose customer waits (solved-when-shipped design, "The request page"): the team replies, reopens it or says there is nothing to answer. -->
+        <p class="acts">
+          <button type="button" appButton="line" size="sm" (click)="reply.emit()" i18n>
+            Reply to {{ by }}
+          </button>
+          @if (reopens()) {
+            <button type="button" appButton="line" size="sm" (click)="reopen.emit()" i18n>
+              Reopen
+            </button>
+          }
+          <button type="button" appButton="line" size="sm" (click)="settle.emit()" i18n>
+            Nothing to answer
+          </button>
+        </p>
+      }
     }
   `,
   styles: `
@@ -422,6 +481,11 @@ export function previewOf(request: IssueRequest): string {
       flex: none;
       margin-block-start: var(--space-2);
       color: var(--text3);
+    }
+    /* The three answers under the hear line's words, wrapping under each other at 390. */
+    .acts {
+      gap: var(--space-6);
+      padding-inline-start: calc(var(--space-14) + var(--space-8));
     }
     .part {
       display: inline-flex;
@@ -471,14 +535,36 @@ export function previewOf(request: IssueRequest): string {
 })
 export class RequestLine {
   readonly request = input.required<IssueRequest>();
+  /** The issue has a won't-do resolution: closed, whatever the state word says once its customer wrote. */
+  readonly closed = input(false, { transform: booleanAttribute });
+  /** The reader may reply to the customer and change the issue (`mayWork`): the answers are drawn. */
+  readonly may = input(false, { transform: booleanAttribute });
+  /** The status pill is there to open (a move out of done is allowed): Reopen is drawn. */
+  readonly reopens = input(false, { transform: booleanAttribute });
+  /** Reply to the customer: the composer in Reply mode, focused. */
+  readonly reply = output<void>();
+  /** Reopen: the status menu, open. */
+  readonly reopen = output<void>();
+  /** Nothing to answer. */
+  readonly settle = output<void>();
   private readonly now = inject(NOW);
   private readonly locale = inject(LOCALE_ID);
-  protected readonly parts = computed(() => targetParts(this.request(), this.now(), this.locale));
+  protected readonly parts = computed(() =>
+    targetParts(this.request(), this.now(), this.locale, this.closed()),
+  );
   protected readonly follow = computed(() => {
     const { follows, followedBy } = followWords(this.request(), this.locale);
     return [follows, followedBy].filter((line) => line !== null);
   });
-  protected readonly hear = computed(() => hearWords(this.request(), this.now(), this.locale));
+  protected readonly hear = computed(() =>
+    hearWords(this.request(), this.now(), this.locale, this.closed()),
+  );
+  /** Whose message waits on a done request, for "Reply to Lena P."; null when nothing waits or the reader may not answer. */
+  protected readonly acts = computed(() => {
+    const request = this.request();
+    if (!this.may() || !request.live || !request.done || request.state !== 'with_team') return null;
+    return request.waitingBy ?? request.requester?.name ?? request.company.name;
+  });
   /** A part drawn as the request's time chip, with its own clock. */
   protected readonly chip = (part: TargetPart) => !!part.tone && part.tone !== 'plain';
 }

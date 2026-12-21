@@ -1,11 +1,14 @@
+import type { Provider } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import type { Queue, QueueRow } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
+import { ToastService } from '../toasts/toast.service';
 import { NOW } from '../ui/format/now';
 import { VIEWER_ZONE } from '../ui/format/request-time';
 import { RequestsPage } from './requests-page';
+import { FLEET } from './testing';
 
 const NOW_AT = new Date('2026-12-17T10:00:00.000Z');
 const id = (n: number) => `019aa0c0-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -47,7 +50,11 @@ const QUEUE: Queue = {
 };
 const ok = (body: unknown): Reply => ({ status: 200, body });
 
-async function render(url: string, replies: Record<string, Reply>) {
+async function render(
+  url: string,
+  replies: Record<string, Reply | readonly Reply[]>,
+  providers: Provider[] = [],
+) {
   const server = fakeServer(replies);
   vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
   TestBed.configureTestingModule({
@@ -57,6 +64,7 @@ async function render(url: string, replies: Record<string, Reply>) {
         { path: 'issues/:key', children: [] },
       ]),
       { provide: NOW, useValue: () => NOW_AT },
+      ...providers,
     ],
   });
   const harness = await RouterTestingHarness.create();
@@ -500,6 +508,108 @@ describe('RequestsPage (Customer Service plan, Task 9)', () => {
       expect(text(cell)).not.toMatch(/Replied/);
     }
     expect(cells).toHaveLength(2);
+  });
+
+  // A week to answer (solved-when-shipped plan, Task 4.5): Nothing to answer on a done waiting row, for whoever may reply.
+  const asRole = (role: 'Member' | 'Viewer') => ({ 'GET /projects/FLT': ok({ ...FLEET, role }) });
+  const doneRow = (key: string, title: string, text: string) =>
+    row(key, title, {
+      done: true,
+      clock: null,
+      replied: true,
+      note: { kind: 'wrote', after: 'solved', text },
+    });
+  const SETTLING: Queue = {
+    ...QUEUE,
+    waiting: [
+      doneRow('FLT-251', 'Route export leaves out the last stop', 'One van still misses…'),
+      doneRow('FLT-252', 'Driver app logs out every hour', 'Thank you, we will tell the drivers.'),
+      row('FLT-228', 'Can a driver swap vans?'),
+    ],
+  };
+  const buttons = (el: HTMLElement) =>
+    [...el.querySelectorAll<HTMLButtonElement>('tbody button')].filter(
+      (button) => button.textContent?.trim() === 'Nothing to answer',
+    );
+  it('offers Nothing to answer only on a done waiting row, says it in a toast with Undo, and moves focus to the next title or the heading', async () => {
+    const show = vi.fn();
+    const url = '/issues/FLT-251/request/nothing-to-answer';
+    const { el, harness, server } = await render(
+      '/projects/FLT/requests',
+      {
+        'GET /projects/FLT/requests': [
+          ok(SETTLING),
+          ok({ ...SETTLING, waiting: SETTLING.waiting.slice(1) }),
+          ok(SETTLING),
+          ok({ ...SETTLING, waiting: [] }),
+        ],
+        [`POST ${url}`]: { status: 204 },
+        [`DELETE ${url}`]: { status: 204 },
+        'POST /issues/FLT-252/request/nothing-to-answer': { status: 204 },
+        ...asRole('Member'),
+      },
+      [{ provide: ToastService, useValue: { show } }],
+    );
+    const rows = [...el.querySelectorAll('section[aria-labelledby="requests-waiting"] tbody tr')];
+    expect(rows.map((tr) => tr.querySelectorAll('button').length)).toEqual([1, 1, 0]);
+    const first = buttons(el)[0]!;
+    expect(first.getAttribute('type')).toBe('button');
+    first.click();
+    await harness.fixture.whenStable();
+    expect(server.calls.filter((call) => call.method !== 'GET').map((call) => call.path)).toEqual([
+      url,
+    ]);
+    expect(show).toHaveBeenCalledWith('Nothing to answer on FLT-251.', 'done', undefined, {
+      label: 'Undo',
+      run: expect.any(Function),
+    });
+    // FLT-252 took its place: its title has the focus.
+    expect(document.activeElement?.textContent?.trim()).toBe('Driver app logs out every hour');
+    // Undo puts the wait back and reads the queue again.
+    (show.mock.calls[0]![3] as { run: () => void }).run();
+    await harness.fixture.whenStable();
+    expect(
+      server.calls.filter((call) => call.method === 'DELETE').map((call) => call.path),
+    ).toEqual([url]);
+    expect(buttons(el)).toHaveLength(2);
+    // The last one: focus on the group's heading.
+    buttons(el)[1]!.click();
+    await harness.fixture.whenStable();
+    expect(document.activeElement?.id).toBe('requests-waiting');
+  });
+  it('says a refusal plainly and reads the queue again', async () => {
+    const show = vi.fn();
+    const { el, harness, server } = await render(
+      '/projects/FLT/requests',
+      {
+        'GET /projects/FLT/requests': ok(SETTLING),
+        'POST /issues/FLT-251/request/nothing-to-answer': {
+          status: 409,
+          body: { statusCode: 409, code: 'nothing_waits', message: 'Nothing waits.' },
+        },
+        ...asRole('Member'),
+      },
+      [{ provide: ToastService, useValue: { show } }],
+    );
+    buttons(el)[0]!.click();
+    await harness.fixture.whenStable();
+    expect(show).toHaveBeenCalledWith('Nothing waits on FLT-251 any more.');
+    expect(server.calls.filter((call) => call.path === '/projects/FLT/requests')).toHaveLength(2);
+  });
+  it('offers nothing to a Viewer', async () => {
+    const { el } = await render('/projects/FLT/requests', {
+      'GET /projects/FLT/requests': ok(SETTLING),
+      ...asRole('Viewer'),
+    });
+    expect(buttons(el)).toHaveLength(0);
+  });
+  it('says the foot’s week sentence', async () => {
+    const { el, text } = await render('/projects/FLT/requests', {
+      'GET /projects/FLT/requests': ok(QUEUE),
+    });
+    expect(text(el.querySelector('.hint'))).toBe(
+      'A message after “solved” brings a request back here for a week after it was solved. Solved requests leave this list. The issue list’s From customers finds them.',
+    );
   });
 
   it('says nothing waits, and is not found while the project has Customer Service off', async () => {

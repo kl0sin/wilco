@@ -1,8 +1,21 @@
-import { Component, LOCALE_ID, computed, effect, inject, untracked } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  LOCALE_ID,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  untracked,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import type { QueueRow } from '@wilco/contracts';
+import { mayWork } from '../session/project-role';
+import { ToastService } from '../toasts/toast.service';
+import { ButtonDirective } from '../ui/atoms/button';
 import { CustomerFace } from '../ui/atoms/customer-face';
 import { Face } from '../ui/atoms/face';
 import { Icon } from '../ui/atoms/icon';
@@ -36,6 +49,7 @@ import { RequestsStore } from './requests.store';
 @Component({
   selector: 'app-requests-page',
   imports: [
+    ButtonDirective,
     CustomerFace,
     DatePipe,
     Face,
@@ -113,7 +127,8 @@ import { RequestsStore } from './requests.store';
           <app-page-state kind="loading" message="Loading the requests…" i18n-message />
         } @else {
           <section aria-labelledby="requests-waiting">
-            <h2 id="requests-waiting" i18n>Waiting for the team</h2>
+            <!-- Focus comes here after Nothing to answer on the group's last row. -->
+            <h2 id="requests-waiting" tabindex="-1" i18n>Waiting for the team</h2>
             @if (queue.waiting.length) {
               <ng-container
                 *ngTemplateOutlet="
@@ -166,6 +181,7 @@ import { RequestsStore } from './requests.store';
             }
           </section>
           <p class="hint" i18n>
+            A message after “solved” brings a request back here for a week after it was solved.
             Solved requests leave this list. The issue list’s
             <a appLink [routerLink]="['/projects', key(), 'issues']" [queryParams]="{ customer: 1 }"
               >From customers</a
@@ -256,6 +272,19 @@ import { RequestsStore } from './requests.store';
                       }
                       @if (time) {
                         <app-request-time [time]="time" />
+                      }
+                      @if (row.done && mayWork()) {
+                        <!-- A done request whose customer wrote after Done (solved-when-shipped design, decision 3): ends the wait with no mail, over the row's link. -->
+                        <button
+                          type="button"
+                          class="settle"
+                          appButton="line"
+                          size="sm"
+                          (click)="settle(row.key, $index)"
+                          i18n
+                        >
+                          Nothing to answer
+                        </button>
                       }
                     </span>
                   } @else {
@@ -393,6 +422,10 @@ import { RequestsStore } from './requests.store';
       cursor: pointer;
       color: var(--text);
     }
+    .settle {
+      position: relative;
+      z-index: var(--z-content);
+    }
     /* The whole row takes the click and the focus ring; the title is the link's only words. */
     .row-link::after {
       content: '';
@@ -495,6 +528,9 @@ import { RequestsStore } from './requests.store';
 })
 export class RequestsPage {
   protected readonly store = inject(RequestsStore);
+  private readonly toasts = inject(ToastService);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly now = inject(NOW);
@@ -516,6 +552,8 @@ export class RequestsPage {
     return this.store.queue()?.companies.find((company) => company.id === id)?.name ?? null;
   });
   protected readonly pace = computed(() => paceWords(this.store.queue()?.pace ?? null));
+  /** Whoever may change the project's issues may say a message needs no answer (the API's rule: update on the issue); a Viewer is never offered it. */
+  protected readonly mayWork = computed(() => mayWork(this.store.project()));
   protected readonly waitingHead = $localize`Waiting and due`;
   protected readonly dueHead = $localize`Due`;
   protected readonly goesOutHead = $localize`Goes out`;
@@ -526,6 +564,46 @@ export class RequestsPage {
       this.company();
       untracked(() => this.load());
     });
+  }
+
+  /** Nothing to answer on a waiting row: the toast with Undo, the queue read again, focus on the title of the row that took its place, or the group's heading when it was the last. Refused (someone answered first), said, and read again. */
+  protected async settle(key: string, index: number): Promise<void> {
+    const refused = await this.store.settle(key);
+    await this.store.load(this.key(), this.company());
+    if (refused !== null) {
+      this.toasts.show(refused);
+      return;
+    }
+    this.toasts.show($localize`Nothing to answer on ${key}:key:.`, 'done', undefined, {
+      label: $localize`Undo`,
+      run: () => void this.unsettle(key),
+    });
+    afterNextRender(
+      () => {
+        const links = this.host.querySelectorAll<HTMLElement>(
+          'section[aria-labelledby="requests-waiting"] .row-link',
+        );
+        (links[index] ?? this.host.querySelector<HTMLElement>('#requests-waiting'))?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /** The toast's Undo: the wait back, the queue read again, focus on the row's title. */
+  private async unsettle(key: string): Promise<void> {
+    const refused = await this.store.unsettle(key);
+    await this.store.load(this.key(), this.company());
+    if (refused !== null) {
+      this.toasts.show(refused);
+      return;
+    }
+    afterNextRender(
+      () =>
+        [...this.host.querySelectorAll<HTMLElement>('.row-link')]
+          .find((link) => link.getAttribute('href') === `/issues/${key}`)
+          ?.focus(),
+      { injector: this.injector },
+    );
   }
 
   protected load(): void {

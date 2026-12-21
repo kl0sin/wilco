@@ -140,7 +140,15 @@
                 [requestOf]="requestOf()"
               >
                 @if (!isIdea() && !top.held && store.issue()?.request; as request) {
-                  <app-request-line [request]="request" />
+                  <app-request-line
+                    [request]="request"
+                    [closed]="!!store.issue()?.resolution"
+                    [may]="canUpdate()"
+                    [reopens]="canMove() && !!store.issue()?.transitions?.length"
+                    (reply)="composeMode('reply', true)"
+                    (reopen)="reopen()"
+                    (settle)="settleRequest()"
+                  />
                 }
                 @if (isIdea() && store.issue(); as issue) {
                   @defer (on immediate) {

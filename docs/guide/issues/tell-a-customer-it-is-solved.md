@@ -2,7 +2,7 @@
 title: Tell a customer it is solved
 summary: When a customer hears their request is solved, at Done or when its fix ships, and how the team sees a request that waits for its fix in the queue, on the request and in the Move panel.
 for: Project Members and Admins move requests and ship releases. Project Admins choose the setting. Anyone who can read the project sees the queue and the request.
-also: solved, fixed, on its way, fix ships, release, ship, held, Done, email, customer, request, Fixed not out yet, Goes out, tell the customer
+also: solved, fixed, on its way, fix ships, release, ship, held, Done, email, customer, request, Fixed not out yet, Goes out, tell the customer, nothing to answer, reopen, week, write after solved
 ---
 
 # Tell a customer it is solved
@@ -52,6 +52,18 @@ Between **Waiting for the team** and **The team replied**, the group **Fixed, no
 - Its last column, **Goes out**: "Goes out with 1.1, Thu 24 Dec", "Goes out with 1.1 and 1.2", "Goes out with Depot floor 2.0", or "Its fix is on dev" when only an environment has it.
 
 A Done request whose customer wrote after it stays under **Waiting for the team**, with how long they have waited and the start of their message: "Wrote while its fix is on its way: “…”", or "Wrote after it was solved: “…”".
+
+## When the customer writes after "solved"
+
+For 7 days after the customer is told a request is solved or closed, they can still write on it in the portal. The portal says until when: "Still something wrong? Tell us here until Thu 31 Dec. The team gets it back." The solved email ends with the same day. After the week the portal offers **Raise a new request** instead.
+
+Their message brings the request back to **Waiting for the team**, with "Wrote after it was solved" and the start of what they wrote. Its status stays Done. On the request's page the line with the mail glyph says "Lena P. wrote after it was solved and can write until Thu 31 Dec.", with three buttons under it:
+
+- **Reply to Lena P.** opens the comment box on **Reply to customer**.
+- **Reopen** opens the status menu, to move the request out of Done.
+- **Nothing to answer** ends the wait without an email, for a plain "Thank you". The row leaves the queue, and the activity says "marked it: nothing to answer". **Undo** in the message that follows puts it back, until someone replies or moves the request.
+
+**Nothing to answer** is also at the end of the row in the queue. Only people who can change the project's issues see these buttons.
 
 ## Limits
 

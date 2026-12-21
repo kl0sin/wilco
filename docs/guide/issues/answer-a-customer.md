@@ -68,7 +68,7 @@ The queue lists open requests in up to three groups:
 - **Fixed, not out yet**: Done, their fix not shipped yet. **Goes out** says when.
 - **The team replied**: the newest activity first.
 
-Each row has the key, the title, the company, who raised it, who has it and the time. The **Company** filter narrows the list to one company. Solved requests leave the queue. **Notify me about requests** is in its header.
+Each row has the key, the title, the company, who raised it, who has it and the time. The **Company** filter narrows the list to one company. Solved requests leave the queue, unless the customer writes again within a week: see [Tell a customer it is solved](tell-a-customer-it-is-solved.md#when-the-customer-writes-after-solved). **Notify me about requests** is in its header.
 
 ![Dispatch's Customer requests: the pace line beside the title, the Company filter and Notify me about requests, then Waiting for the team and The team replied, each row with the key, the title, the company, who raised it, who has it and the time.](../images/request-queue.png)
 

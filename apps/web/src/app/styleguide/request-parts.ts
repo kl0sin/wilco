@@ -111,6 +111,14 @@ const SOLVED: IssueRequest = {
   toldWith: IN_24,
   fix: [],
 };
+/** Solved, then its customer wrote again within the week: the team's three answers under the hear line (a week to answer). */
+const WROTE_AFTER: IssueRequest = {
+  ...SOLVED,
+  state: 'with_team',
+  waitingSince: at(-35),
+  waitingBy: 'Lena P.',
+  writeUntil: at(6 * 24 * 60),
+};
 
 /** A customer's message and the team's reply, as the stream holds them (newest first), after the two rows that tell the customer it is solved (solved-when-shipped design, "Activity"): by the ship that told it, and by wilco at Done. */
 const told = (n: number, actor: PersonRef | null, release: string | null): ActivityItem => ({
@@ -177,13 +185,14 @@ const STREAM: ActivityItem[] = [
   template: `
     <h3 i18n>
       The line under the title: due soon, late, replied, waiting without targets, Done with its fix
-      on its way, solved, and a follow-up whose customer wrote again; under it when the customer
-      hears
+      on its way, solved, a follow-up whose customer wrote again, and a solved one written on after;
+      under it when the customer hears, and the team's three answers
     </h3>
     <div class="lines">
       @for (request of lines; track $index) {
         <app-request-line [request]="request" />
       }
+      <app-request-line [request]="wroteAfter" may reopens />
     </div>
 
     <h3 i18n>The Description and the Details rail of a request</h3>
@@ -250,6 +259,7 @@ export class RequestParts {
   protected readonly request = REQUEST;
   protected readonly description = DESCRIPTION;
   protected readonly lines = [REQUEST, LATE, REPLIED, WAITING, HELD, SOLVED, FOLLOW_UP];
+  protected readonly wroteAfter = WROTE_AFTER;
   protected readonly stream = STREAM;
   protected readonly issue = fleetIssue({
     reporter: LENA,

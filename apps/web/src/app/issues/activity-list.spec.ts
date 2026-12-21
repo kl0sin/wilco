@@ -612,6 +612,21 @@ describe('ActivityList', () => {
     // A system row draws wilco's mark and names no actor in words.
     expect(el.querySelectorAll('.first b.who').length).toBe(2);
   });
+  // A week to answer (solved-when-shipped plan, Task 4.5): Nothing to answer and its Undo.
+  it('says marked it: nothing to answer, and its Undo as took back “nothing to answer”', async () => {
+    const settled = (undo: boolean): HistoryChange => ({
+      ...change('request_settled', null, null, null),
+      undo,
+    });
+    const { text } = await render([
+      entry([settled(true)], { requestId: '019aa0c0-0000-7000-8000-000000000611' }),
+      entry([settled(false)], { requestId: '019aa0c0-0000-7000-8000-000000000612' }),
+    ]);
+    expect(text('.first').map((line) => line?.replace(/\s*(web|automation)$/, ''))).toEqual([
+      'Anna K. took back “nothing to answer”',
+      'Anna K. marked it: nothing to answer',
+    ]);
+  });
   it('renders nothing for an empty history', async () => {
     const { el } = await render([]);
     expect([

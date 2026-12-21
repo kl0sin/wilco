@@ -87,8 +87,16 @@
   "apps/web/src/app/issues/epic": ["epics-*"],
   "apps/web/src/app/issues/filter": ["filters", "backlog-filters", "views-board", "customer-marks"],
   "apps/web/src/app/issues/notify-requests": ["customer-marks"],
-  "apps/web/src/app/issues/request-line": ["request-reply", "solved-when-shipped"],
-  "apps/web/src/app/issues/requests": ["customer-requests", "solved-when-shipped"],
+  "apps/web/src/app/issues/request-line": [
+    "request-reply",
+    "solved-when-shipped",
+    "answer-after-solved"
+  ],
+  "apps/web/src/app/issues/requests": [
+    "customer-requests",
+    "solved-when-shipped",
+    "answer-after-solved"
+  ],
   "apps/web/src/app/issues/issue-row": ["issue-*", "backlog", "customer-marks"],
   "apps/web/src/app/issues/link": ["issue-links"],
   "apps/web/src/app/issues/markdown": ["description-*", "mentions-text", "attachments"],

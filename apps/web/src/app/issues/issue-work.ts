@@ -63,6 +63,7 @@ import { IssueEditor, type EditResult } from './issue-editor';
 import { FOOT_LINES } from '../session/for-you.client';
 import { followSaid, releaseWords } from '../session/for-you-words';
 import { IssueHeader, type HeaderIssue } from './issue-header';
+import { RequestsStore } from './requests.store';
 import { RequestLine, holdsAtDone, moveHearWords, namesWords } from './request-line';
 import type { IssueSeed } from '../commands/issue-seed';
 import { IssueSkeleton } from './issue-skeleton';
@@ -215,6 +216,8 @@ let frames = 0;
   providers: [
     IssueStore,
     IssueEditor,
+    // A request's Nothing to answer and its Undo, the queue's own calls (solved-when-shipped plan, Task 4.5).
+    RequestsStore,
     // Who changed a field just now, beside its value in Details (live updates design, option B).
     LiveTags,
     { provide: LIVE_TAGS, useFactory: () => inject(LiveTags).tags },
@@ -498,6 +501,7 @@ export class IssueWork {
   protected readonly store = inject(IssueStore);
   protected readonly editor = inject(IssueEditor);
   private readonly toasts = inject(ToastService);
+  private readonly requests = inject(RequestsStore);
   /** The issue's files (attachments design): read once the issue is, and again after each text that may take or let go of one is saved or sent. */
   protected readonly files = inject(AttachmentsStore);
   protected readonly viewerOn = signal(false);
@@ -2015,6 +2019,35 @@ export class IssueWork {
       return;
     event.preventDefault();
     void this.release();
+  }
+
+  /** A request's Reopen, under its hear line: the status menu, open on the moves the workflow allows; focus on the heading when there is no pill. */
+  protected reopen(): void {
+    if (!this.header()?.openStatus()) focusHeading(this.host, this.heading);
+  }
+
+  /** A request's Nothing to answer, under its hear line (a week to answer): the wait ends with no mail, the issue is read again, the toast says so with Undo; the buttons leave with the wait, so focus goes to the status pill, else the heading. Refused (someone answered first), said, and read again. */
+  protected async settleRequest(): Promise<void> {
+    const key = this.key();
+    const refused = await this.requests.settle(key);
+    await this.readAgain();
+    if (refused !== null) {
+      this.toasts.show(refused);
+      return;
+    }
+    this.soon(() => this.focusStatus());
+    this.toasts.show($localize`Nothing to answer on ${key}:key:.`, 'done', undefined, {
+      label: UNDO,
+      run: () => void this.unsettleRequest(key),
+    });
+  }
+
+  /** Its Undo: the wait back, the issue read again; a refusal said. */
+  private async unsettleRequest(key: string): Promise<void> {
+    const refused = await this.requests.unsettle(key);
+    if (key === this.key()) await this.readAgain();
+    if (refused !== null) this.toasts.show(refused);
+    else this.soon(() => this.focusStatus());
   }
 
   /** Nothing to answer asked by the holder's view (For you's X on a row with this frame open): true when a mention waits here and the release started. */

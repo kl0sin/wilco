@@ -149,6 +149,14 @@
         >
       }
     }
+    <!-- Nothing to answer on a customer's message after Done, and its Undo (solved-when-shipped design, "Activity"). -->
+    @case ('request_settled') {
+      @if (change.undo) {
+        <ng-container i18n>took back “nothing to answer”</ng-container>
+      } @else {
+        <ng-container i18n>marked it: nothing to answer</ng-container>
+      }
+    }
     @case ('transitioned') {
       <ng-container i18n
         >moved this from
