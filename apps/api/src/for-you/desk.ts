@@ -1,5 +1,6 @@
 import type {
   ForYouItem,
+  ForYouStands,
   ForYouWork,
   ForYouWorkGroup,
   PersonRef,
@@ -126,6 +127,44 @@ export function workOf(entries: readonly DeskEntry[]): { work: ForYouWork; older
     done: cut('done'),
   };
   return { work, olderWork };
+}
+
+/** The fact line's data (design "Where it stands"): from exactly one fact of the issue's own group, the first that holds; none on an issue that is not mine. `names`: the GitHub people of the issue's project by login (actorNames). */
+export function standsOf(fact: DeskFact, names: ReadonlyMap<string, string>): ForYouStands | null {
+  if (!fact.mine) return null;
+  switch (placeOf(fact)) {
+    case 'blocked': {
+      const { key, status, assignee, more } = fact.blocker!;
+      return { kind: 'blocked', blocker: { key, status, assignee }, more };
+    }
+    case 'waiting':
+      if (fact.review)
+        return {
+          kind: 'review',
+          number: fact.review.number,
+          reviewers: fact.review.logins.map((login) => ({
+            login,
+            name: names.get(login) ?? login,
+          })),
+        };
+      if (fact.customerTurn && fact.request)
+        return { kind: 'customer', company: fact.request.company };
+      if (fact.built) {
+        const { project, key, assignee, more } = fact.built;
+        return { kind: 'built', project: project.name, key, assignee, more };
+      }
+      return null;
+    case 'progress':
+      return fact.kind === 'issue' && fact.usesRepository && !fact.hasPullRequest
+        ? { kind: 'no_pull_request' }
+        : null;
+    case 'next':
+      return fact.movedBack
+        ? { kind: 'moved_back', by: fact.movedBack.by, at: fact.movedBack.at.toISOString() }
+        : null;
+    case 'done':
+      return null;
+  }
 }
 
 /** The row's issue, as a Needs-you row draws it, with its request's mark. */

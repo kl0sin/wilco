@@ -40,7 +40,8 @@ import { parseIssueKey } from '../issues/issue-key.js';
 import { lockProject, stillMay } from '../issues/sprint-settle.js';
 import { httpsImage } from '../people/https-image.js';
 import { settingsError } from '../projects/config-command.js';
-import { actorNames, deliveryProject, usedRepositories } from './code.service.js';
+import { actorNames } from './actor-names.js';
+import { deliveryProject, usedRepositories } from './code.service.js';
 import {
   countsOf,
   cutSet,

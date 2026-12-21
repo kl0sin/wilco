@@ -23,7 +23,8 @@ import { validationFailed } from '../http/api-error.js';
 import { issueNotFound } from '../issues/issue.service.js';
 import { parseIssueKey } from '../issues/issue-key.js';
 import { settingsError } from '../projects/config-command.js';
-import { actorNames, usedRepositories } from './code.service.js';
+import { actorNames } from './actor-names.js';
+import { usedRepositories } from './code.service.js';
 
 // The epic's branch (design 2026-12-18-wilco-epic-branch, "How the page decides"): per repository the project uses, the branch the team merges the epic's children into, found by the epic's key in its name or set by hand; each child's standing there; the merges of the branch into the default branch; and the commits first pushed to it that name no issue. Only what the webhook already stores; the web builds every word.
 

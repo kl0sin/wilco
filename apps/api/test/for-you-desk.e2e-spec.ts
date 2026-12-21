@@ -1,22 +1,31 @@
-import { codeProjectSchema, type Issue, issueSchema } from '@wilco/contracts';
+import { codeProjectSchema, type Issue, issueSchema, mentionForm } from '@wilco/contracts';
 import { type RawBuilder, sql } from 'kysely';
 import { signInAs } from './support/auth.js';
 import { seedCustomer, seedRequest } from './support/customers.js';
 import { one, rows } from './support/db.js';
 import { day, type Fleet, pastSprint, startFleet } from './support/fleet.js';
-import { change, forYou, moveTo, rowOf, workGroupOf, workRowOf } from './support/for-you.js';
+import {
+  change,
+  comment,
+  forYou,
+  moveTo,
+  rowOf,
+  workGroupOf,
+  workRowOf,
+} from './support/for-you.js';
 import {
   DISPATCH_API,
   DISPATCH_WEB,
   pullRequestEvent,
+  pushEvent,
   seedConnection,
   sendWebhook,
 } from './support/github.js';
 import { client, type Person } from './support/http.js';
-import { putIdea, startBoard, startDelivery } from './support/ideas.js';
+import { deliveryIssue, putIdea, startBoard, startDelivery } from './support/ideas.js';
 import { bulkRank, setDone } from './support/links.js';
 
-// For you as the person's desk, delivery 1 (2026-12-21 For you home design, "Which group an issue is in", "Where it stands", "The strip"; plan delivery 1, Tasks 1.2 to 1.4): `GET /me/for-you` answers my work and what is coming in the read's own snapshot, from facts wilco holds. Fleet (FLT) runs Sprint 1 and has a request desk; Dispatch (DSP) uses dispatch-web, not dispatch-api; Depot floor (DPF) and Yard check (YRD) are switched in place by the Review Focus cases; the Ideas board (IDEA). Northwind (Lena P.) has access to FLT, DSP and YRD.
+// For you as the person's desk, delivery 1 (2026-12-21 For you home design, "Which group an issue is in", "Where it stands", "The strip"; plan delivery 1, Tasks 1.2 to 1.4): `GET /me/for-you` answers my work and what is coming in the read's own snapshot, from facts wilco holds. Fleet (FLT) runs Sprint 1 and has a request desk; Dispatch (DSP) uses dispatch-web, not dispatch-api; Depot floor (DPF) has its sprints and its requests switched off in place by the Review Focus cases; Yard check (YRD) is private to Anna K.; the Ideas board (IDEA). Northwind (Lena P.) has access to FLT, DSP and DPF.
 describe('For you, the desk', () => {
   let f: Fleet;
   let tom: Person;
@@ -47,17 +56,32 @@ describe('For you, the desk', () => {
   };
   const customerTurn = sql`first_replied_at = now(), waiting_since = null`;
   const replyDue = (interval: string) => sql`first_reply_due_at = now() + ${interval}::interval`;
-  const pull = (number: number, issue: Issue, reviewers: string[], repo = DISPATCH_WEB) =>
+  const pull = (
+    number: number,
+    issue: Issue,
+    reviewers: string[],
+    repo = DISPATCH_WEB,
+    openedAt?: string,
+  ) =>
     sendWebhook(
       f.app,
       'pull_request',
       pullRequestEvent(repo, {
         number,
         title: `${issue.key} ${issue.title}`,
-        head: `feature/${issue.key.toLowerCase()}-work`,
+        head: `feature/${issue.key.toLowerCase()}-${number}`,
         reviewers,
+        ...(openedAt ? { openedAt } : {}),
       }),
     ).expect(200);
+  const blockedBy = (issue: Issue, blocker: Issue) =>
+    as(f.anna)
+      .post(`/issues/${issue.key}/links`, { as: 'blocked_by', other: blocker.key })
+      .expect(201);
+  const team = async (title: string, key = 'FLT') =>
+    issueSchema.parse(
+      (await as(f.anna).post(`/projects/${key}/issues`, { title }).expect(201)).body,
+    );
   const close = async (key: string, resolution?: string) => {
     const { version } = issueSchema.parse(
       (await as(f.anna).get(`/issues/${key}`).expect(200)).body,
@@ -92,7 +116,7 @@ describe('For you, the desk', () => {
     jan = await signInAs(f.app, 'jan@example.com', 'Jan S.');
     await startDelivery(f, 'DSP', 'Dispatch');
     await startDelivery(f, 'DPF', 'Depot floor');
-    await startDelivery(f, 'YRD', 'Yard check');
+    await startDelivery(f, 'YRD', 'Yard check', 'private');
     await startBoard(f);
     for (const who of [tom, jan, f.piotr])
       await as(f.anna).put(`/projects/IDEA/members/${who.userId}`, { role: 'Member' }).expect(200);
@@ -107,13 +131,13 @@ describe('For you, the desk', () => {
       })
       .expect(200);
     await pastSprint(f, { number: 1, start: await day(-3), end: await day(10) });
-    for (const key of ['FLT', 'DSP', 'YRD']) await serviceOn(key);
+    for (const key of ['FLT', 'DSP', 'DPF']) await serviceOn(key);
     lena = await seedCustomer({
       company: 'Northwind Logistics',
       shortName: 'Northwind',
       email: 'lena@northwind.example',
       name: 'Lena P.',
-      projectKeys: ['FLT', 'DSP', 'YRD'],
+      projectKeys: ['FLT', 'DSP', 'DPF'],
     });
   });
   afterAll(() => f?.app.close());
@@ -341,16 +365,16 @@ describe('For you, the desk', () => {
     });
 
     it('reads a request that is no longer live as no due time and not the customer’s turn', async () => {
-      const due = await mine('Yard gate for Northwind', 'YRD');
+      const due = await mine('Depot gate for Northwind', 'DPF');
       await request(due, replyDue('1 hour'));
-      const turn = await mine('Yard map for Northwind', 'YRD');
+      const turn = await mine('Depot map for Northwind', 'DPF');
       await moveTo(f.app, f.anna, turn.key, 'In progress');
       await request(turn, customerTurn);
       const live = await forYou(f.app, tom);
       expect(workRowOf(live, due.key)?.issue.request?.clock).toMatchObject({ kind: 'due' });
       expect(workGroupOf(live, turn.key)).toBe('waiting');
       await rows(sql`update project_service set enabled = false
-        where project_id = (select id from project where key = 'YRD')`);
+        where project_id = (select id from project where key = 'DPF')`);
       const off = await forYou(f.app, tom);
       expect(workRowOf(off, due.key)?.issue.request).toMatchObject({
         company: 'Northwind',
@@ -367,6 +391,181 @@ describe('For you, the desk', () => {
       expect(workGroupOf(await forYou(f.app, tom), again.key)).toBe('next');
       await setDone(again.id, false);
       expect(workGroupOf(await forYou(f.app, tom), again.key)).toBe('next');
+    });
+  });
+  describe('For you, where it stands', () => {
+    const standsOn = async (key: string, who: Person = tom) =>
+      workRowOf(await forYou(f.app, who), key)?.stands;
+
+    it('says blocked by an issue with its status and its assignee, or nobody', async () => {
+      const held = await mine('Route sheet totals', 'DSP');
+      const blocker = await mine('Totals export', 'DSP', jan);
+      await moveTo(f.app, f.anna, blocker.key, 'Code review');
+      await blockedBy(held, blocker);
+      expect(await standsOn(held.key)).toEqual({
+        kind: 'blocked',
+        blocker: {
+          key: blocker.key,
+          status: 'Code review',
+          assignee: { id: jan.userId, name: 'Jan S.', image: null },
+        },
+        more: false,
+      });
+      const waiting = await mine('Depot totals');
+      const nobody = await team('Depot totals export');
+      await blockedBy(waiting, nobody);
+      expect(await standsOn(waiting.key)).toEqual({
+        kind: 'blocked',
+        blocker: { key: nobody.key, status: 'To do', assignee: null },
+        more: false,
+      });
+    });
+
+    it('says the reviewers of the newest open pull request, by commit name or login', async () => {
+      const reviewed = await mine('Route changes feed', 'DSP');
+      // Jan S.'s commit names the issue, so wilco keeps it, and with it the name his login goes by.
+      await sendWebhook(
+        f.app,
+        'push',
+        pushEvent(DISPATCH_WEB, 'main', [
+          {
+            message: `${reviewed.key} Tidy the route sheet`,
+            author: { name: 'Jan S.', username: 'jan-s' },
+          },
+        ]),
+      ).expect(200);
+
+      await moveTo(f.app, f.anna, reviewed.key, 'Code review');
+      await pull(170, reviewed, ['jan-s'], DISPATCH_WEB, '2026-12-01T08:00:00Z');
+      await pull(171, reviewed, ['jan-s', 'tom-r'], DISPATCH_WEB, '2026-12-02T08:00:00Z');
+      expect(await standsOn(reviewed.key)).toEqual({
+        kind: 'review',
+        number: 171,
+        reviewers: [
+          { login: 'jan-s', name: 'Jan S.' },
+          { login: 'tom-r', name: 'tom-r' },
+        ],
+      });
+    });
+
+    it('says the customer’s turn by the company’s short name', async () => {
+      const answered = await mine('Northwind’s pallet returns', 'DSP');
+      await moveTo(f.app, f.anna, answered.key, 'In progress');
+      await request(answered, customerTurn);
+      expect(await standsOn(answered.key)).toEqual({ kind: 'customer', company: 'Northwind' });
+    });
+
+    it('says the delivering work of an idea in its project, an epic first, with more', async () => {
+      const idea = await putIdea(f, 'Drivers see their next stop on the watch', jan);
+      await change(f.app, f.anna, idea.key, { assigneeId: tom.userId });
+      await moveTo(f.app, f.anna, idea.key, 'Being built');
+      const task = await mine('Watch app: next stop', 'DSP', f.piotr);
+      const epic = await deliveryIssue(f, 'DSP', 'Watch app', { epic: true });
+      for (const work of [task, epic])
+        await as(f.anna)
+          .post(`/issues/${idea.key}/links`, { as: 'delivered_by', other: work.key })
+          .expect(201);
+      expect(await standsOn(idea.key)).toEqual({
+        kind: 'built',
+        project: 'Dispatch',
+        key: epic.key,
+        assignee: null,
+        more: true,
+      });
+      await close(epic.key);
+      expect(await standsOn(idea.key)).toEqual({
+        kind: 'built',
+        project: 'Dispatch',
+        key: task.key,
+        assignee: { id: f.piotr.userId, name: 'Piotr', image: null },
+        more: false,
+      });
+    });
+
+    it('says no pull request yet on an issue in progress in a project that uses a repository, and nothing in one that uses none', async () => {
+      const bare = await mine('Route sheet print preview', 'DSP');
+      await moveTo(f.app, f.anna, bare.key, 'In progress');
+      const pulled = await mine('Route sheet print margins', 'DSP');
+      await moveTo(f.app, f.anna, pulled.key, 'In progress');
+      await pull(172, pulled, []);
+      const fleet = await mine('Fleet print preview');
+      await moveTo(f.app, f.anna, fleet.key, 'In progress');
+      const read = await forYou(f.app, tom);
+      expect(workRowOf(read, bare.key)?.stands).toEqual({ kind: 'no_pull_request' });
+      expect(workRowOf(read, pulled.key)?.stands).toBeNull();
+      expect(workRowOf(read, fleet.key)?.stands).toBeNull();
+    });
+
+    it('says moved back by someone else on an issue sent back to To do, never the person’s own move', async () => {
+      const sent = await mine('Driver app login loop', 'DSP');
+      await moveTo(f.app, f.anna, sent.key, 'Code review');
+      await moveTo(f.app, f.piotr, sent.key, 'To do');
+      const back = await one(sql<{ at: Date }>`select occurred_at as at from issue_event
+        where issue_id = ${sent.id}::uuid and kind = 'transitioned' order by occurred_at desc limit 1`);
+      const own = await mine('Driver app logout', 'DSP');
+      await moveTo(f.app, f.anna, own.key, 'In progress');
+      await moveTo(f.app, tom, own.key, 'To do');
+      const read = await forYou(f.app, tom);
+      expect(workRowOf(read, sent.key)?.stands).toEqual({
+        kind: 'moved_back',
+        by: { id: f.piotr.userId, name: 'Piotr', image: null },
+        at: back.at.toISOString(),
+      });
+      expect(workRowOf(read, own.key)?.stands).toBeNull();
+    });
+
+    it('gives a Needs-you row that is mine the fact line of its own group', async () => {
+      const held = await mine('Gate camera mount', 'FLT');
+      const blocker = await team('Gate camera power');
+      await blockedBy(held, blocker);
+      const theirs = await mine('Gate camera angle', 'FLT', jan);
+      await blockedBy(theirs, blocker);
+      await comment(
+        f.app,
+        f.piotr,
+        theirs.key,
+        `${mentionForm(tom.userId, 'Tom R.')} can you check?`,
+      );
+      const read = await forYou(f.app, tom);
+      expect([rowOf(read, held.key)?.part, rowOf(read, held.key)?.item.stands?.kind]).toEqual([
+        'needs',
+        'blocked',
+      ]);
+      // Someone else's issue has the acts alone.
+      expect([rowOf(read, theirs.key)?.part, rowOf(read, theirs.key)?.item.stands]).toEqual([
+        'needs',
+        null,
+      ]);
+    });
+
+    it('names one blocker of two and says more, and never counts a deleted blocker or one in a project the reader cannot read', async () => {
+      const two = await mine('Pallet scanner pairing');
+      const older = await team('Scanner firmware');
+      const newer = await team('Scanner cradle');
+      await blockedBy(two, older);
+      await blockedBy(two, newer);
+      const deleted = await mine('Pallet scanner battery');
+      const live = await team('Scanner charger');
+      const gone = await team('Scanner charger cable');
+      await blockedBy(deleted, live);
+      await blockedBy(deleted, gone);
+      await as(f.anna).delete(`/issues/${gone.key}`).expect(204);
+      const hiddenToo = await mine('Pallet scanner holster');
+      const yard = await deliveryIssue(f, 'YRD', 'Yard scanner mounts');
+      await blockedBy(hiddenToo, live);
+      await blockedBy(hiddenToo, yard);
+      const hiddenOnly = await mine('Pallet scanner strap');
+      await blockedBy(hiddenOnly, yard);
+      const read = await forYou(f.app, tom);
+      const stands = (key: string) => workRowOf(read, key)?.stands;
+      expect(stands(two.key)).toMatchObject({ blocker: { key: newer.key }, more: true });
+      expect(stands(deleted.key)).toMatchObject({ blocker: { key: live.key }, more: false });
+      expect(stands(hiddenToo.key)).toMatchObject({ blocker: { key: live.key }, more: false });
+      expect([workGroupOf(read, hiddenOnly.key), stands(hiddenOnly.key)]).toEqual(['next', null]);
+      const text = JSON.stringify(read);
+      expect(['YRD', 'Yard check', 'Yard scanner mounts'].filter((w) => text.includes(w))).toEqual(
+        [],
+      );
     });
   });
 });

@@ -1,7 +1,15 @@
 import { forYouItemSchema } from '@wilco/contracts';
 import { describe, expect, it } from 'vitest';
 import * as z from 'zod/mini';
-import { type DeskEntry, type DeskFact, deskOrder, placeOf, workItemOf, workOf } from './desk.js';
+import {
+  type DeskEntry,
+  type DeskFact,
+  deskOrder,
+  placeOf,
+  standsOf,
+  workItemOf,
+  workOf,
+} from './desk.js';
 
 const PROJECT = '019aa0c0-0000-7000-8000-000000000b01';
 const JAN = { id: '019aa0c0-0000-7000-8000-000000000a03', name: 'Jan S.', image: null };
@@ -198,5 +206,89 @@ describe('workOf', () => {
       stands: null,
       issue: { customer: 'Northwind', request: { company: 'Northwind' } },
     });
+  });
+});
+
+describe('standsOf', () => {
+  const NONE = new Map<string, string>();
+  const TODO = { name: 'To do', color: 'st-todo', category: 'todo' as const };
+  const MAJA = { id: '019aa0c0-0000-7000-8000-000000000a05', name: 'Maja W.', image: null };
+  const NORTHWIND = { company: 'Northwind', state: 'team_replied' as const, clock: null };
+
+  it('gives the fact of the issue’s own group, and none to an issue that is not mine', () => {
+    expect(standsOf(fact({ blocker: BLOCKER }), NONE)?.kind).toBe('blocked');
+    expect(standsOf(fact({ blocker: BLOCKER, mine: false }), NONE)).toBeNull();
+    expect(standsOf(fact({ review: REVIEW, mine: false }), NONE)).toBeNull();
+    // Done lately says nothing.
+    expect(standsOf(fact({ resolvedAt: new Date('2026-12-20T09:00:00Z') }), NONE)).toBeNull();
+    // Next and In progress with no fact say nothing.
+    expect(standsOf(fact({ status: TODO }), NONE)).toBeNull();
+    expect(standsOf(fact({ status: IN_PROGRESS }), NONE)).toBeNull();
+  });
+
+  it('names the newest blocker with its status and assignee, and says more', () => {
+    expect(standsOf(fact({ blocker: { ...BLOCKER, more: true }, review: REVIEW }), NONE)).toEqual({
+      kind: 'blocked',
+      blocker: { key: 'DSP-7', status: 'In progress', assignee: JAN },
+      more: true,
+    });
+    expect(standsOf(fact({ blocker: { ...BLOCKER, assignee: null } }), NONE)).toEqual({
+      kind: 'blocked',
+      blocker: { key: 'DSP-7', status: 'In progress', assignee: null },
+      more: false,
+    });
+  });
+
+  it('prefers a review to the customer’s turn to delivering work', () => {
+    const all = fact({ review: REVIEW, customerTurn: true, request: NORTHWIND, built: BUILT });
+    expect(standsOf(all, NONE)?.kind).toBe('review');
+    expect(standsOf({ ...all, review: null }, NONE)).toEqual({
+      kind: 'customer',
+      company: 'Northwind',
+    });
+    expect(standsOf({ ...all, review: null, customerTurn: false }, NONE)).toEqual({
+      kind: 'built',
+      project: 'Dispatch',
+      key: 'DSP-25',
+      assignee: null,
+      more: false,
+    });
+  });
+
+  it('names a reviewer by the commit name, else the login', () => {
+    const asked = fact({ review: { number: 163, logins: ['jan-s', 'tom-r'], repositoryIds: [] } });
+    expect(standsOf(asked, new Map([['jan-s', 'Jan S.']]))).toEqual({
+      kind: 'review',
+      number: 163,
+      reviewers: [
+        { login: 'jan-s', name: 'Jan S.' },
+        { login: 'tom-r', name: 'tom-r' },
+      ],
+    });
+  });
+
+  it('says no pull request only for an issue of a project that uses a repository', () => {
+    const going = { status: IN_PROGRESS };
+    expect(standsOf(fact({ ...going, usesRepository: true }), NONE)).toEqual({
+      kind: 'no_pull_request',
+    });
+    expect(
+      standsOf(fact({ ...going, usesRepository: true, hasPullRequest: true }), NONE),
+    ).toBeNull();
+    expect(standsOf(fact({ ...going, usesRepository: false }), NONE)).toBeNull();
+    expect(standsOf(fact({ ...going, usesRepository: true, kind: 'idea' }), NONE)).toBeNull();
+    // Next is not in progress: nothing to say of a pull request.
+    expect(standsOf(fact({ usesRepository: true }), NONE)).toBeNull();
+  });
+
+  it('says moved back only under Next', () => {
+    const back = { by: MAJA, at: new Date('2026-12-17T15:00:00Z') };
+    expect(standsOf(fact({ movedBack: back, firstStage: false }), NONE)).toEqual({
+      kind: 'moved_back',
+      by: MAJA,
+      at: '2026-12-17T15:00:00.000Z',
+    });
+    expect(standsOf(fact({ movedBack: back, blocker: BLOCKER }), NONE)?.kind).toBe('blocked');
+    expect(standsOf(fact({ movedBack: back, status: IN_PROGRESS }), NONE)).toBeNull();
   });
 });

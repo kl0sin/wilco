@@ -22,7 +22,7 @@ import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { countingLink } from '../issues/delivers.js';
 import { classified } from './classify.js';
-import { planOf, workItemOf, workOf } from './desk.js';
+import { type DeskFact, planOf, standsOf, workItemOf, workOf } from './desk.js';
 import { readDesk } from './desk-read.js';
 import { type ActRow, FOR_YOU_CAP, fold, type MentionNames } from './for-you-rows.js';
 import { WAITING_SOURCES } from './waits.js';
@@ -132,14 +132,23 @@ export class ForYouService {
     answer: ForYou,
     rows: readonly ActRow[],
   ): Promise<ForYou> {
-    const { mine, facts } = await readDesk(
+    const { mine, facts, names } = await readDesk(
       trx,
       access,
       rows.map((row) => row.row_id),
     );
-    for (const fact of mine)
+    const stands = (fact: DeskFact) => standsOf(fact, names.get(fact.project.id) ?? new Map());
+    // Every project a fact names: the issue's own, its blocker's, its delivering work's.
+    for (const fact of facts.values()) {
       this.readable(access, fact.project.id, fact.project.visibility, fact.id);
-    const { work, olderWork } = workOf(mine.map((fact) => ({ fact, item: workItemOf(fact) })));
+      if (fact.blocker)
+        this.readable(access, fact.blocker.project.id, fact.blocker.project.visibility, fact.id);
+      if (fact.built)
+        this.readable(access, fact.built.project.id, fact.built.project.visibility, fact.id);
+    }
+    const { work, olderWork } = workOf(
+      mine.map((fact) => ({ fact, item: { ...workItemOf(fact), stands: stands(fact) } })),
+    );
     const withFacts = (item: ForYouItem): ForYouItem => {
       const fact = facts.get(item.issue.key);
       // The read's rows and the facts go through the same filters in one snapshot: a row with no facts is a drift.
@@ -149,7 +158,7 @@ export class ForYouService {
         issue: { ...item.issue, request: fact.request },
         since: fact.since.toISOString(),
         plan: planOf(fact),
-        stands: null,
+        stands: stands(fact),
       };
     };
     return {

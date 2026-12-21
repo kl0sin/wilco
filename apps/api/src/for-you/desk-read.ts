@@ -2,6 +2,7 @@ import type { PersonRef, StatusCategory, Visibility } from '@wilco/contracts';
 import { type Kysely, sql } from 'kysely';
 import type { Access } from '../access/access.js';
 import { visibleProjectIds } from '../access/visible-projects.js';
+import { actorNames } from '../code/actor-names.js';
 import { factSetOf, modeOfProject, plannedOf } from '../code/release-scope.js';
 import type { DB } from '../db/db.types.js';
 import { countingLink } from '../issues/delivers.js';
@@ -161,12 +162,16 @@ function factOf(row: FactRow): DeskFact {
   };
 }
 
-/** My work's facts (`mine`), and the facts of every issue read (my work and `rowIds`, the read's rows) by key. */
+/** My work's facts (`mine`), the facts of every issue read (my work and `rowIds`, the read's rows) by key, and the GitHub people the review facts name, by project id then login. */
 export async function readDesk(
   trx: Kysely<DB>,
   access: Access,
   rowIds: readonly string[],
-): Promise<{ mine: readonly DeskFact[]; facts: ReadonlyMap<string, DeskFact> }> {
+): Promise<{
+  mine: readonly DeskFact[];
+  facts: ReadonlyMap<string, DeskFact>;
+  names: ReadonlyMap<string, ReadonlyMap<string, string>>;
+}> {
   const me = sql`${access.caller.userId}::uuid`;
   // Mine and open: the blockers, pull requests and delivering work are read only for these.
   const mineOpen = sql`(issue.assignee_id is not distinct from ${me} and issue.resolved_at is null)`;
@@ -325,7 +330,32 @@ export async function readDesk(
   return {
     mine: facts.filter(({ row }) => row.work).map(({ fact }) => fact),
     facts: new Map(facts.map(({ fact }) => [fact.key, fact])),
+    names: await reviewerNames(
+      trx,
+      facts.map(({ fact }) => fact),
+    ),
   };
+}
+
+/** The reviewers' names (actorNames: the newest commit name with that login in the project's repositories, else the login), once per project with a review fact. */
+async function reviewerNames(
+  trx: Kysely<DB>,
+  facts: readonly DeskFact[],
+): Promise<Map<string, ReadonlyMap<string, string>>> {
+  const asked = new Map<string, { repositories: string[]; logins: Set<string> }>();
+  for (const { project, review } of facts) {
+    if (review === null) continue;
+    const entry = asked.get(project.id) ?? {
+      repositories: review.repositoryIds,
+      logins: new Set(),
+    };
+    for (const login of review.logins) entry.logins.add(login);
+    asked.set(project.id, entry);
+  }
+  const names = new Map<string, ReadonlyMap<string, string>>();
+  for (const [projectId, { repositories, logins }] of asked)
+    names.set(projectId, await actorNames(trx, repositories, [...logins]));
+  return names;
 }
 
 /** The next release by fact (release planning design, "The next release"; as the issue's Details say it): for the facts without a stored release, each delivery project's next release when the issue is in its fact set, read once per project. Sets `release` in place. */
