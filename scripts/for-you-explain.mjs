@@ -1,4 +1,4 @@
-// For you's EXPLAIN (plan task 1.6; the desk, 2026-12-21 For you home plan Task 1.5), run once by hand against a throwaway database, never in CI. It migrates the database, seeds the design's instance (300 people, 40 projects, 300,000 issues, 6,000,000 events, 400,000 comments; one person involved in 4,000 issues, their look three days old) and the person's desk (300 more open issues across 10 projects, a running sprint in each, three releases a project with targets and stored rows, a used repository with 50 linked open pull requests asking reviewers, 20 live requests with due times, 20 blocks) and background rows of other people's (blocks, releases, pull requests) so the planner meets tables of a real size, then runs ForYouService's read and probe ten times warm each and prints the 95th percentile of the whole call against the targets (read 110 ms: the For you design's 80 ms and the desk's 30 ms; probe 30 ms), and the plan and EXPLAIN 95th percentile of every statement each sends.
+// For you's EXPLAIN (plan task 1.6; the desk, 2026-12-21 For you home plan Task 1.5), run once by hand against a throwaway database, never in CI. It migrates the database, seeds the design's instance (300 people, 40 projects, 300,000 issues, 6,000,000 events, 400,000 comments; one person involved in 4,000 issues, their look three days old) and the person's desk (300 more open issues across 10 projects, a running sprint in each, three releases a project with targets and stored rows, a used repository with 50 linked open pull requests asking reviewers (until now pull requests 1 to 50 met only 8 of the desk's issues), 20 live requests with due times, 20 blocks) and background rows of other people's (blocks, releases, pull requests) so the planner meets tables of a real size, then runs ForYouService's read (for that person, and for Person 301 at the design's size: their only work is a second desk of 300 open issues like the first) and the probe ten times warm each and prints the 95th percentile of the whole call against the targets (read 110 ms: the For you design's 80 ms and the desk's 30 ms; probe 30 ms), and the plan and EXPLAIN 95th percentile of every statement each sends.
 //
 //   pnpm --filter @wilco/api run build
 //   EXPLAIN_DATABASE_URL=postgres://wilco_migrator:wilco_migrator@127.0.0.1:54320/<throwaway> node scripts/for-you-explain.mjs [--seed]
@@ -106,11 +106,17 @@ const SEED = [
   `create table explain_desk as select id from project where key in ('P1', 'P2', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10', 'P11')`,
   `insert into sprint (project_id, number, name, start_date, end_date, created_by)
      select id, 1, 'Sprint 1', current_date - 3, current_date + 10, (select id from "user" where email = 'person1@example.com') from explain_desk`,
+  // A second person at the design's size ("a few hundred for the heaviest"): Person 301, whose only work is a desk like the first person's (numbers 7531 to 7560).
+  `insert into "user" (name, email) values ('Person 301', 'person301@example.com')`,
+  `insert into role_binding (org_id, principal_type, principal_id, scope_type, scope_id, role)
+     select o.id, 'user', u.id, 'organisation', o.id, 'Member' from "user" u cross join organisation o where u.email = 'person301@example.com'`,
+  `insert into for_you_look (user_id, seen_at) select id, now() - interval '3 days' from "user" where email = 'person301@example.com'`,
   `insert into issue (project_id, number, type_id, status_id, title, reporter_id, assignee_id, rank, created_at, sprint_id)
      select d.id, 7500 + g, t.id, s.id, 'Desk issue ' || g, (select id from "user" where email = 'person1@example.com'),
-       (select id from "user" where email = 'person42@example.com'), 'b' || lpad(g::text, 7, '0'), now() - g * interval '1 hour',
+       (select id from "user" where email = case when g <= 30 then 'person42@example.com' else 'person301@example.com' end),
+       'b' || lpad(g::text, 7, '0'), now() - ((g - 1) % 30 + 1) * interval '1 hour',
        case when g % 3 <> 0 then sp.id end
-     from explain_desk d cross join generate_series(1, 30) g
+     from explain_desk d cross join generate_series(1, 60) g
      join issue_type t on t.project_id = d.id and t.position = 0
      join status s on s.project_id = d.id and s.position = g % 2
      join sprint sp on sp.project_id = d.id`,
@@ -130,23 +136,24 @@ const SEED = [
   `insert into code_pull_request (repository_id, number, title, state, head_branch, base_branch, author_login, opened_at, updated_at, url, requested_reviewers)
      select r.id, g, 'Pull request ' || g, 'open', 'feature/' || g, 'main', 'dev-' || g % 7, now() - g * interval '1 hour', now(), 'https://github.com/depot-team/depot/pull/' || g,
        jsonb_build_array('reviewer-' || g % 5, 'reviewer-' || (g + 1) % 5)
-     from code_repository r cross join generate_series(1, 50) g`,
+     from code_repository r cross join generate_series(1, 100) g`,
   `insert into code_issue_link (issue_id, pull_request_id, source)
-     select i.id, pr.id, 'title' from (select i.id, row_number() over (order by i.project_id, i.number) as n from issue i
+     select i.id, pr.id, 'title' from (select i.id, i.number > 7530 as second,
+       row_number() over (partition by i.number > 7530 order by i.project_id, i.number) as n from issue i
        join explain_desk d on d.id = i.project_id where i.number > 7500) i
-     join code_pull_request pr on pr.number = i.n * 6 where i.n * 6 <= 300`,
+     join code_pull_request pr on pr.number = i.n / 6 + case when i.second then 50 else 0 end where i.n % 6 = 0`,
   `insert into customer_company (org_id, name, short_name) select id, 'Northwind Logistics', 'Northwind' from organisation`,
   `insert into customer_company_project (company_id, project_id, granted_by)
      select c.id, d.id, (select id from "user" where email = 'person1@example.com') from customer_company c cross join explain_desk d`,
   `insert into project_service (project_id, enabled) select id, true from explain_desk`,
   `insert into service_request (issue_id, company_id, number, waiting_since, first_reply_due_at)
      select i.id, c.id, row_number() over (order by i.id), now(), now() + (i.number - 7500) * interval '1 hour'
-     from issue i join explain_desk d on d.id = i.project_id cross join customer_company c where i.number in (7503, 7509)`,
+     from issue i join explain_desk d on d.id = i.project_id cross join customer_company c where i.number in (7503, 7509, 7533, 7539)`,
   `insert into issue_link (kind, from_issue_id, to_issue_id, created_by)
      select 'blocks', b.id, i.id, (select id from "user" where email = 'person1@example.com') from issue i
      join explain_desk d on d.id = i.project_id
      join issue b on b.project_id = i.project_id and b.number = (i.number - 7500) * 3 + 1
-     where i.number in (7501, 7502)`,
+     where i.number in (7501, 7502, 7531, 7532)`,
   // Background, so the planner meets these tables at a real size: 30,000 blocks between other issues, two planned releases in each other delivery project holding 18,000 of their issues, and 3,000 more pull requests (a third closed) linked to other issues of the ten projects.
   `insert into issue_link (kind, from_issue_id, to_issue_id, created_by)
      select 'blocks', a.id, b.id, a.reporter_id from issue a join issue b on b.project_id = a.project_id and b.number = a.number + 1
@@ -157,7 +164,7 @@ const SEED = [
   `insert into code_release_issue (release_id, issue_id, added, added_by)
      select r.id, i.id, 'planned', r.created_by from code_release r
      join issue i on i.project_id = r.project_id and i.number % 25 = case when r.name = '9.1' then 3 else 4 end
-     where r.name like '9.%' and i.assignee_id is distinct from (select id from "user" where email = 'person42@example.com')`,
+     where r.name like '9.%' and i.assignee_id is distinct from (select id from "user" where email = 'person42@example.com') and i.number <= 7500`,
   `insert into code_pull_request (repository_id, number, title, state, head_branch, base_branch, author_login, opened_at, updated_at, closed_at, url, requested_reviewers)
      select r.id, 1000 + g, 'Pull request ' || g, case when g % 3 = 0 then 'closed' else 'open' end, 'feature/other-' || g, 'main', 'dev-' || g % 7,
        now() - g * interval '1 hour', now(), case when g % 3 = 0 then now() end, 'https://github.com/depot-team/depot/pull/' || (1000 + g),
@@ -188,7 +195,9 @@ const counts = (
     (select count(*) from issue) as issues, (select count(*) from issue_event) as events, (select count(*) from issue_comment) as comments`)
 ).rows[0];
 console.log('Instance:', counts);
-const person = (await q(`select id from "user" where email = 'person42@example.com'`)).rows[0].id;
+const idOf = async (email) =>
+  (await q(`select id from "user" where email = $1`, [email])).rows[0].id;
+const person = await idOf('person42@example.com');
 const org = (await q('select id from organisation')).rows[0].id;
 const involved = (
   await q(
@@ -200,16 +209,19 @@ console.log(`The person is involved in ${involved} issues.`);
 
 // The exact SQL the service sends, caught on its way to the pool.
 const bindings = [{ scopeType: 'organisation', scopeId: org, role: 'Member' }];
-const caller = {
-  userId: person,
-  credential: { kind: 'session', id: '019aa0c0-0000-7000-8000-0000000000b0' },
-  via: 'web',
-  ip: null,
-  userAgent: null,
-  requestId: '019aa0c0-0000-7000-8000-0000000000b1',
-  clientName: null,
+const accessOf = (userId) => {
+  const caller = {
+    userId,
+    credential: { kind: 'session', id: '019aa0c0-0000-7000-8000-0000000000b0' },
+    via: 'web',
+    ip: null,
+    userAgent: null,
+    requestId: '019aa0c0-0000-7000-8000-0000000000b1',
+    clientName: null,
+  };
+  return { caller, bindings, ability: defineAbilityFor(caller, bindings) };
 };
-const access = { caller, bindings, ability: defineAbilityFor(caller, bindings) };
+const access = accessOf(person);
 const db = createDb(url);
 const service = new ForYouService(db, { horizonSeconds: FOR_YOU_HORIZON_SECONDS });
 // Every statement a call sends (not its transaction's begin, set or commit), caught on its way to the pool.
@@ -267,16 +279,26 @@ async function measure(name, work, target) {
   return result;
 }
 
+const said = (read) =>
+  console.log(
+    `The read answered ${read.needs.length} rows under Needs you, ${read.follow.length} under On what you follow, ${Object.entries(
+      read.work ?? {},
+    )
+      .map(([group, items]) => `${items.length} under ${group}`)
+      .join(
+        ', ',
+      )}, and a strip of ${read.coming?.sprints.length} sprints, ${read.coming?.releases.length} releases and ${read.coming?.requests.length} requests (older: ${JSON.stringify(read.older)}).`,
+  );
 await q(`delete from issue_seen where user_id = $1`, [person]);
-const read = await measure('read', () => service.read(access, {}), 110);
-console.log(
-  `The read answered ${read.needs.length} rows under Needs you, ${read.follow.length} under On what you follow, ${Object.entries(
-    read.work ?? {},
-  )
-    .map(([group, items]) => `${items.length} under ${group}`)
-    .join(
-      ', ',
-    )}, and a strip of ${read.coming?.sprints.length} sprints, ${read.coming?.releases.length} releases and ${read.coming?.requests.length} requests (older: ${JSON.stringify(read.older)}).`,
+said(await measure('read, the heavy person (Person 42)', () => service.read(access, {}), 110));
+// The design's size, against which the 30 ms the desk may add is judged.
+const designSize = accessOf(await idOf('person301@example.com'));
+said(
+  await measure(
+    'read, a person at the design size (Person 301, 300 open issues)',
+    () => service.read(designSize, {}),
+    110,
+  ),
 );
 const yes = await measure('probe, yes', () => service.isNew(access), 30);
 // Every issue the person is involved in, opened now: nothing is new, so the probe runs both drives to their end.
