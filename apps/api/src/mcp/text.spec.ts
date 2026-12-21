@@ -1773,9 +1773,11 @@ describe('For you in the text (get_for_you, get_issue)', () => {
         }),
       ],
       follow: [
+        // Mine, so it has a fact; a Moved line still does not say it.
         item('DSP-5', 'Recalculate ETAs when a stop is skipped', {
           at: '2026-12-18T18:30:00.000Z',
           acts: [act('moved', JAN, { status: 'In progress', at: '2026-12-18T18:30:00.000Z' })],
+          stands: { kind: 'no_pull_request' },
         }),
       ],
       work: {

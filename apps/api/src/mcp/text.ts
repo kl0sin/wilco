@@ -850,10 +850,13 @@ const WORK_PARTS = [
   ['done', 'Done lately:'],
 ] as const;
 
-/** get_for_you's text (2026-12-21 For you home design, "What MCP returns"), in the phone's order, each part only with rows, parted by an empty line: "Needs you:" (always, "Nothing new since your last look." when empty), "Coming:", my work ("In progress:", "Next:" with every row, "Waiting on someone else:", "Blocked:", "Done lately:"), "Moved on what you follow:". A Needs-you or Moved line as the row says it, `DSP-221 Route sheet prints the old depot: Piotr commented: “…” (2026-11-30 08:52 UTC)`, "waiting on your answer" where a mention waits, then where it stands; a work line its status since when, where it stands and its plan. The parts' cut said in words, never as a number; with nothing anywhere, "Nothing needs you." */
+/** get_for_you's text (2026-12-21 For you home design, "What MCP returns"), in the phone's order, each part only with rows, parted by an empty line: "Needs you:" (always, "Nothing new since your last look." when empty), "Coming:", my work ("In progress:", "Next:" with every row, "Waiting on someone else:", "Blocked:", "Done lately:"), "Moved on what you follow:". A Needs-you or Moved line as the row says it, `DSP-221 Route sheet prints the old depot: Piotr commented: “…” (2026-11-30 08:52 UTC)`, "waiting on your answer" where a mention waits, and on a Needs-you line of mine where it stands; a work line its status since when, where it stands and its plan. The parts' cut said in words, never as a number; with nothing anywhere, "Nothing needs you." */
 export function forYouLines(read: ForYou, me: string): string {
   const reasonLine = (item: ForYouItem) =>
-    `${item.issue.key} ${oneLine(item.issue.title)}: ${forYouReason(item, me)} (${when(item.at)})${item.waits === null ? '' : ', waiting on your answer'}${item.stands ? `. ${sentence(standsWords(item.stands))}` : ''}`;
+    `${item.issue.key} ${oneLine(item.issue.title)}: ${forYouReason(item, me)} (${when(item.at)})${item.waits === null ? '' : ', waiting on your answer'}`;
+  // A Needs-you line of mine ends with where it stands; a Moved line stays as it was.
+  const needsLine = (item: ForYouItem) =>
+    `${reasonLine(item)}${item.stands ? `. ${sentence(standsWords(item.stands))}` : ''}`;
   const workLine = (item: ForYouItem, done: boolean) => {
     const status = oneLine(item.issue.status.name);
     const plan = planWords(item, read.readAt);
@@ -884,7 +887,7 @@ export function forYouLines(read: ForYou, me: string): string {
       'Needs you:',
       ...(read.needs.length === 0
         ? ['Nothing new since your last look.']
-        : read.needs.map(reasonLine)),
+        : read.needs.map(needsLine)),
       ...older(read.older.needs),
     ],
     ...(coming.length === 0 ? [] : [['Coming:', ...coming]]),
