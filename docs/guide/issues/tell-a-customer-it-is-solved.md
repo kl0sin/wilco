@@ -1,8 +1,8 @@
 ---
 title: Tell a customer it is solved
-summary: When a customer hears their request is solved, at Done or when its fix ships, and how the team sees a request that waits for its fix in the queue, on the request and in the Move panel.
+summary: When a customer hears their request is solved, at Done or when its fix ships, and how the team sees a request that waits for its fix in the queue, on the request, in the Move panel and on the release page.
 for: Project Members and Admins move requests and ship releases. Project Admins choose the setting. Anyone who can read the project sees the queue and the request.
-also: solved, fixed, on its way, fix ships, release, ship, held, Done, email, customer, request, Fixed not out yet, Goes out, tell the customer, nothing to answer, reopen, week, write after solved
+also: solved, fixed, on its way, fix ships, release, ship, held, Done, email, customer, request, Fixed not out yet, Goes out, tell the customer, nothing to answer, reopen, week, write after solved, customers waiting, customers it reached
 ---
 
 # Tell a customer it is solved
@@ -64,6 +64,25 @@ Their message brings the request back to **Waiting for the team**, as above, and
 - **Nothing to answer**, for a plain "Thank you", ends the wait without an email: the row leaves the queue and the activity says "marked it: nothing to answer". **Undo** puts it back until someone replies or moves the request. Moving it out of Done puts it back too, unless someone replied.
 
 The queue's row has **Nothing to answer** too. Only people who can change the project's issues see these buttons.
+
+## On the release page
+
+A release whose issues fix customers' requests lists them under **Customers waiting for it**, between **Description** and **Issues**: the company, the request's key and title, "Request 14 · fixed by DSP-55", and what the customer waits for.
+
+| The row says                                 | It means                                                               |
+| -------------------------------------------- | ---------------------------------------------------------------------- |
+| Lena P. hears it is solved at the ship       | Shipping this release emails Lena P.                                   |
+| Also waits for 1.2                           | Part of its fix is in 1.2 too. Lena P. hears it when 1.2 ships.        |
+| Its fix is in progress                       | An issue of its fix in this release is not Done yet.                   |
+| Its fix is Done; the request is not Done yet | Lena P. hears it when the request is Done and this release has shipped. |
+| Lena P. hears it when DSP-42 is Done         | The project tells customers at Done.                                   |
+| No one at Northwind Logistics gets the email | Nobody at the company is left to email.                                |
+
+Once shipped, the list is **Customers it reached**, with when each customer heard it. A request in a project you cannot read is never named: a last line says that customers of requests you cannot see wait too.
+
+**Ship 1.1** names who hears, under **They hear their request is solved**: one email each, with a link to their request. A customer whose fix is also in a later release hears it when that one ships.
+
+On a request in no release, the **Release** row in **Details** says where its fix is: "None · its fix, DSP-55, is in 1.1".
 
 ## Limits
 

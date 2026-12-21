@@ -16,6 +16,7 @@ import { NOW } from '../ui/format/now';
 import { ReleasesPage } from './releases-page';
 import {
   CODE_NOW,
+  CUSTOMERS_25,
   DSP_221_WHERE,
   DSP_247_WHERE,
   RELEASES,
@@ -28,6 +29,7 @@ import {
   RELEASE_24_WRITTEN,
   RELEASE_25,
   RELEASE_25_BY_DONE,
+  RELEASE_25_CUSTOMERS,
   RELEASE_26,
   RELEASE_27,
 } from './testing';
@@ -87,6 +89,7 @@ describe('ReleasesPage', () => {
       RELEASE_24_BY_DONE,
       RELEASE_25,
       RELEASE_25_BY_DONE,
+      RELEASE_25_CUSTOMERS,
       RELEASE_26,
       RELEASE_27,
     ])
@@ -301,6 +304,103 @@ describe('ReleasesPage', () => {
     });
     expect(show).toHaveBeenCalledWith('Planned 2.8.', 'done');
     expect(el.querySelector('form')).toBeNull();
+  });
+
+  // Solved-when-shipped design, "The release page and the Ship dialog": who this ship tells.
+  describe('the Ship dialog’s customers', () => {
+    const words = (node: Element | null | undefined) =>
+      node?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    const open = async (release: object, list: CodeReleases = RELEASES_BY_DONE) => {
+      const { el, harness } = await render({
+        'GET /projects/DSP/releases': ok(list),
+        'GET /projects/DSP/releases/2.5': ok(release),
+      });
+      el.querySelector<HTMLButtonElement>('.next button.go')!.click();
+      await harness.fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve));
+      const dialog = document.querySelector('[role="dialog"]')!;
+      const part = dialog.querySelector('.customers');
+      const said = {
+        title: words(dialog.querySelector('h2')),
+        after: !!(
+          dialog.querySelector('fieldset') &&
+          part &&
+          dialog.querySelector('fieldset')!.compareDocumentPosition(part) &
+            Node.DOCUMENT_POSITION_FOLLOWING
+        ),
+        part: part !== null,
+        list: part?.querySelector('ul') != null,
+        actionLook: [...dialog.querySelectorAll('button')].at(-1)!.getAttribute('appbutton'),
+        actionWords: words([...dialog.querySelectorAll('button')].at(-1)),
+        heading: words(part?.querySelector('h3')),
+        rows: [...(part?.querySelectorAll('li') ?? [])].map(words),
+        lines: [...(part?.querySelectorAll('p') ?? [])].map(words),
+        focused: document.activeElement?.textContent?.trim(),
+      };
+      [...dialog.querySelectorAll<HTMLButtonElement>('button')][0]!.click();
+      await harness.fixture.whenStable();
+      harness.fixture.destroy();
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+      return said;
+    };
+
+    it('says who hears, the later-release line and the hidden line, and nothing when nobody hears; Cancel keeps first focus', async () => {
+      const ship = await open(RELEASE_25_CUSTOMERS);
+      expect(ship.title).toBe('Ship 2.5?');
+      expect(ship.heading).toBe('They hear their request is solved');
+      // After the unfinished part.
+      expect(ship.after).toBe(true);
+      expect(ship.rows).toEqual([
+        'Northwind DSP-260 Lena P. Request 14, Route export leaves out the last stop',
+        'Saltmarsh DSP-261 No one at Saltmarsh Haulage gets the email Request 12, Driver app logs out every hour',
+      ]);
+      expect(ship.lines).toEqual([
+        'One email each, with a link to their request.',
+        'Customers whose fix is also in a later release hear it when that one ships.',
+        'Customers of requests you cannot see hear it too.',
+      ]);
+      expect(ship.focused).toBe('Cancel');
+      expect(ship.actionLook).toBe('ink');
+      expect(ship.actionWords).toBe('Ship 2.5');
+
+      // Nobody hears at this ship: no part at all, later-release line included.
+      const nobody = await open({
+        ...RELEASE_25_CUSTOMERS,
+        customers: CUSTOMERS_25.filter((one) => !['ship', 'nobody'].includes(one.hears)),
+        customersHidden: false,
+      });
+      expect(nobody.part).toBe(false);
+      expect(nobody.focused).toBe('Cancel');
+
+      // Only hidden ones: the hidden line alone under its heading, no empty rows (Review Focus 5).
+      const hidden = await open({ ...RELEASE_25_CUSTOMERS, customers: [], customersHidden: true });
+      expect(hidden.heading).toBe('They hear their request is solved');
+      expect(hidden.rows).toEqual([]);
+      expect(hidden.list).toBe(false);
+      expect(hidden.lines).toEqual(['Customers of requests you cannot see hear it too.']);
+
+      // Cut (by environments) does not change.
+      const cut = await open(
+        { ...RELEASE_25, customers: CUSTOMERS_25, customersHidden: true },
+        RELEASES,
+      );
+      expect(cut.title).toBe('Cut 2.5?');
+      expect(cut.part).toBe(false);
+    });
+
+    it('a customer with nobody to mail is listed with nobody named', async () => {
+      const ship = await open({
+        ...RELEASE_25_CUSTOMERS,
+        customers: [CUSTOMERS_25[1]!],
+        customersHidden: false,
+      });
+      expect(ship.rows).toEqual([
+        'Saltmarsh DSP-261 No one at Saltmarsh Haulage gets the email Request 12, Driver app logs out every hour',
+      ]);
+      // No email goes, so no line about one.
+      expect(ship.lines).toEqual([]);
+    });
   });
 
   it('Cut 2.5 opens the dialog with the planned issues not on staging, "Move to 2.6" chosen; Cut sends the real name', async () => {

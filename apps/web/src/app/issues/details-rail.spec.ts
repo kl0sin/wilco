@@ -1103,4 +1103,101 @@ describe('DetailsRail, on an idea', () => {
       'None joins the next release when Done',
     );
   });
+
+  // Solved-when-shipped design, "Details' Release row": a request in no release says where its fix is.
+  it('says None · its fix, DSP-255, is in 2.5 on a request in no release', async () => {
+    const lena = { id: '019aa0c0-0000-7000-8000-000000000911', name: 'Lena P.', image: null };
+    const request = (fix: NonNullable<Issue['request']>['fix']): NonNullable<Issue['request']> => ({
+      number: 14,
+      kind: 'Something is broken',
+      state: 'with_team',
+      requester: lena,
+      company: {
+        id: '019aa0c0-0000-7000-8000-000000000990',
+        name: 'Northwind Logistics',
+        mark: 'Northwind',
+      },
+      emailed: [lena],
+      seenBy: [lena],
+      sentAt: '2026-12-01T09:20:00.000Z',
+      follows: null,
+      followedBy: [],
+      clock: null,
+      waitingSince: null,
+      waitingBy: null,
+      firstReplyDueAt: null,
+      firstRepliedAt: null,
+      firstReplyMinutes: null,
+      firstReplyTargetMinutes: null,
+      solveDueAt: null,
+      solveMinutes: null,
+      solveTargetMinutes: null,
+      dayMinutes: 480,
+      live: true,
+      done: false,
+      toldAt: null,
+      toldWith: null,
+      solvedWhen: 'ships',
+      fix,
+    });
+    const inRelease = {
+      key: 'DSP-255',
+      self: false,
+      release: { name: '2.5', target: '2026-12-11', project: null },
+      environment: null,
+    };
+    const row = async (fix: NonNullable<Issue['request']>['fix'], canUpdate: boolean) => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([]),
+          { provide: NOW, useValue: () => CODE_NOW },
+          { provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } },
+        ],
+      });
+      const fixture = TestBed.createComponent(DetailsRail);
+      fixture.componentRef.setInput('issue', { ...issue, request: request(fix) });
+      fixture.componentRef.setInput('project', FLEET);
+      fixture.componentRef.setInput('people', [ANNA_REF, PIOTR]);
+      fixture.componentRef.setInput('canUpdate', canUpdate);
+      fixture.componentRef.setInput('environments', {
+        ...DSP_247_WHERE,
+        environments: DSP_247_WHERE.environments.slice(0, 1),
+        release: null,
+        suggestion: null,
+      });
+      await fixture.whenStable();
+      const el = fixture.nativeElement as HTMLElement;
+      const said = tidy(
+        seen(
+          [...el.querySelectorAll('dt')].find((dt) => dt.textContent?.trim() === 'Release')!
+            .nextElementSibling,
+        ),
+      );
+      fixture.destroy();
+      return said;
+    };
+    // The picker's trigger for a person who plans, the words for one who reads.
+    expect(await row([inRelease], true)).toBe('None · its fix, DSP-255, is in 2.5');
+    expect(await row([inRelease], false)).toBe('None · its fix, DSP-255, is in 2.5');
+    expect(await row([{ hidden: true }], false)).toBe(
+      'None · its fix is in work in another project',
+    );
+    expect(
+      await row(
+        [
+          inRelease,
+          {
+            key: 'DPF-31',
+            self: false,
+            release: { name: '1.4', target: null, project: 'Depot floor' },
+            environment: null,
+          },
+        ],
+        true,
+      ),
+    ).toBe('None · its fix, DSP-255 and DPF-31, is in 2.5 and Depot floor 1.4');
+    // A fix not in any release, and an issue that is no request: None alone.
+    expect(await row([{ ...inRelease, release: null, environment: 'dev' }], false)).toBe('None');
+  });
 });

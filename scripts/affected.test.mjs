@@ -92,6 +92,7 @@ test('an API service runs its folder’s e2e specs and flows, and no styleguide'
   assert.deepEqual(choice.flows, [
     'flows/code.spec.ts',
     'flows/code-rules.spec.ts',
+    'flows/release-customers.spec.ts',
     'flows/releases.spec.ts',
   ]);
   assert.deepEqual(choice.api, [

@@ -1,15 +1,17 @@
 import { DIALOG_DATA, Dialog, DialogRef } from '@angular/cdk/dialog';
 import { Component, Injectable, Injector, LOCALE_ID, inject, signal } from '@angular/core';
-import type { CodeRelease, CodeReleaseShip } from '@wilco/contracts';
+import type { CodeRelease, CodeReleaseCustomer, CodeReleaseShip } from '@wilco/contracts';
 import { firstValueFrom } from 'rxjs';
 import { ToastService } from '../toasts/toast.service';
 import { ButtonDirective } from '../ui/atoms/button';
 import { IssueKey } from '../ui/atoms/issue-key';
 import { refocusAfterRender } from '../ui/atoms/refocus';
 import { RadioDirective } from '../ui/atoms/radio';
+import { RequestMark } from '../ui/atoms/request-mark';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { DialogCard, openDialogCard } from '../ui/molecules/confirm-dialog';
 import { CodeStore } from './code.store';
+import { nobodyWords, peopleWords } from './release-customers';
 import { nextReleaseName, shipVerb, targetDay } from './release-words';
 
 type Choice = CodeReleaseShip['unfinished'];
@@ -23,6 +25,10 @@ export interface ShipAsk {
   move: string;
   moveNote: string;
   outNote: string;
+  /** By Done, the requests whose hold this ship ends (solved-when-shipped design): those whose customers hear, and those with nobody left to mail; whether one waits for a later release too, and whether some are of requests the reader cannot read. */
+  customers: readonly CodeReleaseCustomer[];
+  customersLater: boolean;
+  customersHidden: boolean;
   run: (choice: Choice) => Promise<void>;
 }
 
@@ -34,56 +40,89 @@ const REFUSED: Readonly<Record<string, string>> = {
 };
 
 /**
- * Ship (by Done) or Cut (by environments) with unfinished work (release planning design, "Ship and Cut with unfinished work"; the prototype's `dialogHtml`), on the End sprint pattern: the question, what happens, the planned issues it leaves behind as rows, then "Where they go": "Move to 2.6" (chosen) or "Take out of any release". Without unfinished issues, the sentence alone. Cancel has first focus; the action is in ink (orange stays on the page's button); it stays busy with Escape held until the answer. Under 640 the actions stack (the dialog card).
+ * Ship (by Done) or Cut (by environments) with unfinished work (release planning design, "Ship and Cut with unfinished work"; the prototype's `dialogHtml`), on the End sprint pattern: the question, what happens, the planned issues it leaves behind as rows, then "Where they go": "Move to 2.6" (chosen) or "Take out of any release". Without unfinished issues, the sentence alone. By Done, after them, "They hear their request is solved" (solved-when-shipped design): a row per request this ship tells (the company mark, the key, who gets the mail, "Request 14, Route export leaves out the last stop"), "One email each, with a link to their request.", and lines for a customer whose fix is in a later release too and for requests the reader cannot read; absent when nobody hears. Cancel has first focus; the action is in ink (orange stays on the page's button); it stays busy with Escape held until the answer. Under 640 the actions stack (the dialog card).
  */
 @Component({
   selector: 'app-ship-dialog',
-  imports: [ButtonDirective, DialogCard, IssueKey, RadioDirective, StatusGlyph],
+  imports: [ButtonDirective, DialogCard, IssueKey, RadioDirective, RequestMark, StatusGlyph],
   template: `
     <app-dialog-card [heading]="data.heading">
       {{ data.body }}
-      @if (data.unfinished.length) {
+      @let hears = data.customers.length > 0 || data.customersHidden;
+      @if (data.unfinished.length || hears) {
         <div cardExtra>
-          <ul class="rows">
-            @for (issue of data.unfinished; track issue.key) {
-              <li>
-                <app-status-glyph [color]="issue.status.color" /><app-issue-key
-                  [key]="issue.key"
-                /><span class="title">{{ issue.title }}</span>
-              </li>
-            }
-          </ul>
-          <fieldset>
-            <legend i18n>Where they go</legend>
-            <label class="choice">
-              <input
-                type="radio"
-                appRadio
-                name="unfinished"
-                value="move"
-                [checked]="choice() === 'move'"
-                (change)="choice.set('move')"
-              />
-              <span
-                >{{ data.move }}&ngsp;<small>{{ data.moveNote }}</small></span
-              >
-            </label>
-            <label class="choice">
-              <input
-                type="radio"
-                appRadio
-                name="unfinished"
-                value="out"
-                [checked]="choice() === 'out'"
-                (change)="choice.set('out')"
-              />
-              <span
-                ><ng-container i18n>Take out of any release</ng-container>&ngsp;<small>{{
-                  data.outNote
-                }}</small></span
-              >
-            </label>
-          </fieldset>
+          @if (data.unfinished.length) {
+            <ul class="rows">
+              @for (issue of data.unfinished; track issue.key) {
+                <li>
+                  <app-status-glyph [color]="issue.status.color" /><app-issue-key
+                    [key]="issue.key"
+                  /><span class="title">{{ issue.title }}</span>
+                </li>
+              }
+            </ul>
+            <fieldset>
+              <legend i18n>Where they go</legend>
+              <label class="choice">
+                <input
+                  type="radio"
+                  appRadio
+                  name="unfinished"
+                  value="move"
+                  [checked]="choice() === 'move'"
+                  (change)="choice.set('move')"
+                />
+                <span
+                  >{{ data.move }}&ngsp;<small>{{ data.moveNote }}</small></span
+                >
+              </label>
+              <label class="choice">
+                <input
+                  type="radio"
+                  appRadio
+                  name="unfinished"
+                  value="out"
+                  [checked]="choice() === 'out'"
+                  (change)="choice.set('out')"
+                />
+                <span
+                  ><ng-container i18n>Take out of any release</ng-container>&ngsp;<small>{{
+                    data.outNote
+                  }}</small></span
+                >
+              </label>
+            </fieldset>
+          }
+          @if (hears) {
+            <section class="customers" aria-labelledby="ship-customers">
+              <h3 id="ship-customers" i18n>They hear their request is solved</h3>
+              @if (data.customers.length) {
+                <ul class="rows">
+                  @for (one of data.customers; track one.key) {
+                    <li class="customer">
+                      <app-request-mark [mark]="one.company.mark" />&ngsp;<app-issue-key
+                        [key]="one.key"
+                      />&ngsp;<span class="who"
+                        ><span class="title">{{ who(one) }}</span
+                        >&ngsp;<small i18n>Request {{ one.number }}, {{ one.title }}</small></span
+                      >
+                    </li>
+                  }
+                </ul>
+              }
+              @if (mailed()) {
+                <p i18n>One email each, with a link to their request.</p>
+              }
+              @if (data.customersLater) {
+                <p i18n>
+                  Customers whose fix is also in a later release hear it when that one ships.
+                </p>
+              }
+              @if (data.customersHidden) {
+                <p i18n>Customers of requests you cannot see hear it too.</p>
+              }
+            </section>
+          }
         </div>
       }
       <button
@@ -157,9 +196,42 @@ const REFUSED: Readonly<Record<string, string>> = {
       font-weight: var(--fw-regular);
       color: var(--text2);
     }
+    .customers {
+      margin-block-start: var(--space-16);
+    }
+    h3 {
+      margin: 0;
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+      font-weight: var(--fw-semibold);
+    }
+    .customers .rows {
+      margin-block-start: var(--space-4);
+    }
+    li.customer {
+      grid-template-columns: auto var(--space-72) minmax(0, 1fr);
+      padding-block: var(--space-8);
+    }
+    .who {
+      display: grid;
+      gap: var(--space-2);
+      min-inline-size: 0;
+    }
+    .customers p {
+      margin: var(--space-8) 0 0;
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      color: var(--text2);
+    }
     @media (width < 640px) {
       li {
         grid-template-columns: var(--space-14) var(--space-56) minmax(0, 1fr);
+      }
+      li.customer {
+        grid-template-columns: auto minmax(0, 1fr);
+      }
+      li.customer .who {
+        grid-column: 1 / -1;
       }
     }
   `,
@@ -169,6 +241,14 @@ export class ShipDialog {
   protected readonly ref = inject<DialogRef<boolean>>(DialogRef);
   protected readonly choice = signal<Choice>('move');
   protected readonly busy = signal(false);
+  private readonly locale = inject(LOCALE_ID);
+  /** An email goes to someone: "One email each" says how. */
+  protected readonly mailed = () => this.data.customers.some((one) => one.people.length > 0);
+
+  /** Who gets the mail, or "No one at Northwind Logistics gets the email". */
+  protected who(one: CodeReleaseCustomer): string {
+    return one.people.length ? peopleWords(one.people, this.locale) : nobodyWords(one);
+  }
 
   protected async act(): Promise<void> {
     if (this.busy()) return;
@@ -270,6 +350,12 @@ export class ShipRelease {
         : customerService
           ? $localize`They join a release again when they are Done (a customer’s request when code names it), or when someone plans them.`
           : $localize`They join a release again when they are Done, or when someone plans them.`,
+      // By environments, customers hear when the release reaches its last environment, not at the cut: the Cut dialog names none.
+      customers: env
+        ? []
+        : release.customers.filter((one) => one.hears === 'ship' || one.hears === 'nobody'),
+      customersLater: !env && release.customers.some((one) => one.hears === 'later'),
+      customersHidden: !env && release.customersHidden,
       run: () => Promise.resolve(),
     };
   }

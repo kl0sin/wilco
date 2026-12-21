@@ -39,7 +39,7 @@ import { CustomerFace } from '../ui/atoms/customer-face';
 import { Icon } from '../ui/atoms/icon';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { requestStateWords } from '../ui/format/request-time';
-import { previewOf, seenByWords } from './request-line';
+import { namesWords, previewOf, seenByWords } from './request-line';
 import { PriorityLabel } from '../ui/atoms/priority-label';
 import { SizeChip } from '../ui/atoms/size-chip';
 import { SizeLabel } from '../ui/atoms/size-label';
@@ -515,7 +515,7 @@ export class DetailsRail {
       {
         value: null,
         name: $localize`None`,
-        label: $localize`None`,
+        label: this.noneWords(),
         // In a release, None takes it out for good (an exclusion), as the command menu's No release says; in none, it says how it joins.
         hint: where.release
           ? $localize`stays out until someone plans it`
@@ -524,6 +524,33 @@ export class DetailsRail {
             : $localize`joins the next release when Done`,
       },
     ];
+  });
+  /** The Release row of an issue in no release (solved-when-shipped design, "Details' Release row"): on a request whose fix is in a release, "None · its fix, DSP-55, is in 1.1" ("None · its fix is in work in another project" when only what the reader cannot read holds it); else "None". */
+  protected readonly noneWords = computed(() => {
+    const keys: string[] = [];
+    const releases: string[] = [];
+    let hidden = false;
+    for (const one of this.issue().request?.fix ?? []) {
+      if ('hidden' in one) hidden = true;
+      else if (one.self || !one.release) continue;
+      else if ('hidden' in one.release) hidden = true;
+      else {
+        keys.push(one.key);
+        const name =
+          one.release.project === null
+            ? one.release.name
+            : `${one.release.project} ${one.release.name}`;
+        if (!releases.includes(name)) releases.push(name);
+      }
+    }
+    if (releases.length) {
+      const where = namesWords([
+        ...releases,
+        ...(hidden ? [$localize`work in another project`] : []),
+      ]);
+      return $localize`None · its fix, ${namesWords(keys)}:keys:, is in ${where}:releases:`;
+    }
+    return hidden ? $localize`None · its fix is in work in another project` : $localize`None`;
   });
   /** "Kept in 2.6 by you, though its code is on staging. A new branch or pull request naming DSP-247 would ask again." */
   protected keptWords(one: CodeReleaseSuggestion): string {

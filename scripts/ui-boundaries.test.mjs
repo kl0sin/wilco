@@ -87,6 +87,7 @@ const STYLEGUIDE_SHOWS = [
   'code/code-section.ts',
   'code/where-card.ts',
   'code/release-suggestion.ts',
+  'code/release-customers.ts',
   'code/release-issues.ts',
   'code/ship-dialog.ts',
   // The epic's branch as its page draws it (epic branch design).

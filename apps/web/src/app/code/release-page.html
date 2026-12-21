@@ -275,6 +275,9 @@
             }
           </div>
         </app-description-card>
+        @if (release.customers.length || release.customersHidden) {
+          <app-release-customers [release]="release" />
+        }
         @if (pending().length && release.cutFrom) {
           <section aria-labelledby="release-suggestions">
             <div class="head">

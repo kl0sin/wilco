@@ -2,14 +2,14 @@
 title: Plan and ship a release
 summary: Name the next release, give it a target date, put issues in it, watch how far it has got, and ship it.
 for: Project Members and Admins. Viewers see the same pages and change nothing.
-also: version, fix version, milestone, release notes, changelog, ship, cut, target date, roadmap
+also: version, fix version, milestone, release notes, changelog, ship, cut, target date, roadmap, customers waiting, customers it reached
 ---
 
 # Plan and ship a release
 
 A release is a set of issues that go out together, such as **1.1**. Every project always has one **next release**, and you can plan more after it.
 
-Open **Releases** in the project's sidebar.
+Open **Releases** in the sidebar.
 
 ![The Releases page of Dispatch: the next release 1.1 with its target and share bar, the later releases 1.2 and 1.3, and the shipped 1.0.](../images/release-releases-page.png)
 
@@ -18,16 +18,16 @@ Open **Releases** in the project's sidebar.
 
 ## How an issue gets into a release
 
-- **Someone plans it.** A planned issue stays in its release until a person moves it or takes it out. It stays there if it is reopened.
+- **Someone plans it.** A planned issue stays in its release until a person moves it or takes it out, even if it is reopened.
 - **It joins by itself.** An issue in no release joins the next release when it is Done, and its **Release** row names it. Reopened before the ship, it leaves.
 
 ## Give the next release a target and a line
 
 1. On **Releases**, click the next release's name, such as **1.1**.
 2. In **Details**, click the **Target** value and pick a day.
-3. Under **Description**, click **Edit** (or press E), write one line on what the release brings, and save. To start from the issues' titles instead, see [Write the release notes](#write-the-release-notes).
+3. Under **Description**, click **Edit** (or press E), write one line on what the release brings, and save. Or start from the issues: see [Write the release notes](#write-the-release-notes).
 
-You can rename a release the same way, in **Details**, while it is planned. Its address changes with the name.
+You can rename a planned release the same way, in **Details**. Its address changes with the name.
 
 ## Put issues in a release
 
@@ -50,7 +50,7 @@ Each change says what it did, with **Undo**.
 
 ## See how far it has got
 
-The bar under the release's name shows how much is done and how much is in progress. wilco shows no counts.
+The bar under the release's name shows how much is done and in progress. wilco shows no counts.
 
 The issues are grouped **Not started**, **In progress** and **Done**. Each row says how the issue came in:
 
@@ -81,7 +81,7 @@ A release that has shipped keeps its issues as they went out. Only planned relea
 3. **Target** is optional.
 4. Click **Plan 1.4**.
 
-Later releases are listed in the order they were planned. A later release becomes the next one when the one before it ships. A release cannot be deleted: rename it, or leave it empty.
+Later releases are listed in the order planned. A later release becomes the next one when the one before it ships. A release cannot be deleted: rename it, or leave it empty.
 
 ## Ship the release
 
@@ -95,6 +95,8 @@ Later releases are listed in the order they were planned. A later release become
 
 The release takes every Done issue planned for it and every Done issue in no release. wilco says "Shipped 1.1. 1.2 is the next release now." Only the next release can be shipped.
 
+With Customer Service on, the dialog names the customers who hear it: [who hears](../issues/tell-a-customer-it-is-solved.md#on-the-release-page).
+
 ## Write the release notes
 
 While a release has no description, its page offers two buttons under **Description**:
@@ -102,7 +104,7 @@ While a release has no description, its page offers two buttons under **Descript
 - **Draft from the issues** fills the editor with the issues' titles under **New** and **Fixes**. Add the first line, edit, and save.
 - **Copy line for assistant** copies "Write the release notes for Dispatch 1.1 from its issues in wilco." Paste it into an assistant connected to wilco. See [Connect Claude or another assistant](../assistants/connect-an-assistant.md).
 
-**Copy as Markdown** copies the notes to paste into a changelog or a message.
+**Copy as Markdown** copies the notes for a changelog or a message.
 
 ## When the project has environments
 
@@ -114,7 +116,7 @@ Until then, **Releases** ends with a link to add them. With two environments, su
 
 ## With an assistant
 
-An assistant connected with **Read and change issues** can do all of this for you. Ask, for example:
+An assistant connected with **Read and change issues** can do all of this. Ask, for example:
 
 - "Put DSP-12 and DSP-15 in the next release of Dispatch."
 - "How far is Dispatch 1.1, and what has not started?"

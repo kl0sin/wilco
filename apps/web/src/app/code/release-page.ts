@@ -37,6 +37,7 @@ import { ShareBar } from '../ui/molecules/share-bar';
 import { CodeGlyph } from './code-glyph';
 import { CodeStore } from './code.store';
 import { codeTime, names, readState } from './code-words';
+import { ReleaseCustomers } from './release-customers';
 import { ReleaseIssues } from './release-issues';
 import { ReleaseSuggestion } from './release-suggestion';
 import { ahead, riskWords, shipVerb, targetDay, today } from './release-words';
@@ -54,7 +55,7 @@ export const releaseMarkdown = (project: string, name: string, text: string): st
   `## ${project} ${name}\n\n${text.trim()}\n`;
 
 /**
- * A release (release planning design, "The release page"): the issue's reading layout, centred within the reading width (the agreed second width) at 1920. The key line "Release of Dispatch", the name as the title; its state ("Next release" or "Planned" with the target and the risk word; "Open, ships to production" with the orange dot; "Shipped Mon 16:10"), the share bar, "Cut 2.5" or "Ship 2.5" in the accent on the next release, "Copy as Markdown" and "Compare" once cut. Details: Name and Target in place while planned (Enter keeps, Escape leaves; a rename follows the release to its new address), Planned by, Target set, Cut from and Ships to; once cut, the cut's rows. The main column: the description ("Draft from the issues", "Copy line for assistant"), the code's suggestions (by environments), the warnings, then the Issues grouped by status category (`app-release-issues`). A project Member or Admin plans and writes; everyone who reads the project reads it.
+ * A release (release planning design, "The release page"): the issue's reading layout, centred within the reading width (the agreed second width) at 1920. The key line "Release of Dispatch", the name as the title; its state ("Next release" or "Planned" with the target and the risk word; "Open, ships to production" with the orange dot; "Shipped Mon 16:10"), the share bar, "Cut 2.5" or "Ship 2.5" in the accent on the next release, "Copy as Markdown" and "Compare" once cut. Details: Name and Target in place while planned (Enter keeps, Escape leaves; a rename follows the release to its new address), Planned by, Target set, Cut from and Ships to; once cut, the cut's rows. The main column: the description ("Draft from the issues", "Copy line for assistant"), the customers it names (`app-release-customers`, solved-when-shipped design), the code's suggestions (by environments), the warnings, then the Issues grouped by status category (`app-release-issues`). A project Member or Admin plans and writes; everyone who reads the project reads it.
  */
 @Component({
   selector: 'app-release-page',
@@ -70,6 +71,7 @@ export const releaseMarkdown = (project: string, name: string, text: string): st
     PageHeader,
     PageState,
     PersonLabel,
+    ReleaseCustomers,
     ReleaseIssues,
     ReleaseSuggestion,
     RouterLink,

@@ -12,6 +12,7 @@ import type {
   CodeProject,
   CodePullRequest,
   CodeRelease,
+  CodeReleaseCustomer,
   CodeReleaseHow,
   CodeReleaseIssue,
   CodeReleaseSuggestion,
@@ -690,6 +691,69 @@ export const RELEASE_25_BY_DONE = planned(
     from: null,
   },
 );
+
+const NORTHWIND = { name: 'Northwind Logistics', mark: 'Northwind' };
+const customer = (
+  key: string,
+  number: number,
+  title: string,
+  more: Partial<CodeReleaseCustomer> = {},
+): CodeReleaseCustomer => ({
+  key,
+  title,
+  number,
+  company: NORTHWIND,
+  people: ['Lena P.'],
+  fixedBy: ['DSP-242'],
+  self: false,
+  hears: 'ship',
+  later: null,
+  toldAt: null,
+  ...more,
+});
+/** The customers waiting for 2.5 (solved-when-shipped design, "The release page and the Ship dialog"), one of each: hears at the ship, nobody left to mail (the request itself in 2.5), also waits for 2.6, its fix in progress, its fix Done and the request not, its project tells at Done. */
+export const CUSTOMERS_25: CodeReleaseCustomer[] = [
+  customer('DSP-260', 14, 'Route export leaves out the last stop'),
+  customer('DSP-261', 12, 'Driver app logs out every hour', {
+    company: { name: 'Saltmarsh Haulage', mark: 'Saltmarsh' },
+    people: [],
+    fixedBy: [],
+    self: true,
+    hears: 'nobody',
+  }),
+  customer('DSP-262', 15, 'Van list sorts by plate', {
+    people: ['Lena P.', 'Marek D.'],
+    hears: 'later',
+    later: '2.6',
+  }),
+  customer('DSP-263', 16, 'Stop times show in the wrong zone', {
+    fixedBy: ['DSP-241'],
+    hears: 'fix_open',
+  }),
+  customer('DSP-264', 17, 'Signature pad freezes on the last stop', { hears: 'request_open' }),
+  customer('DPF-31', 3, 'Depot gate list is out of date', { hears: 'at_done' }),
+];
+/** 2.5 by Done with its customers, and some of a project the reader cannot read. */
+export const RELEASE_25_CUSTOMERS: CodeRelease = {
+  ...RELEASE_25_BY_DONE,
+  customers: CUSTOMERS_25,
+  customersHidden: true,
+};
+/** Who a shipped 2.4 reached: Lena P. at its ship, and a request nobody was left to mail. */
+export const CUSTOMERS_24_REACHED: CodeReleaseCustomer[] = [
+  customer('DSP-260', 14, 'Route export leaves out the last stop', {
+    fixedBy: ['DSP-221'],
+    hears: 'told',
+    toldAt: at(0, '11:38'),
+  }),
+  customer('DSP-261', 12, 'Driver app logs out every hour', {
+    company: { name: 'Saltmarsh Haulage', mark: 'Saltmarsh' },
+    people: [],
+    fixedBy: ['DSP-221'],
+    hears: 'told',
+    toldAt: at(0, '11:38'),
+  }),
+];
 
 const summary = (release: CodeRelease, firstLine: string | null = null) => ({
   name: release.name,

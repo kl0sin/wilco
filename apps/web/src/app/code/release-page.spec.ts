@@ -12,14 +12,18 @@ import { NOW } from '../ui/format/now';
 import { ReleasePage, releaseMarkdown } from './release-page';
 import {
   CODE_NOW,
+  CUSTOMERS_24_REACHED,
+  CUSTOMERS_25,
   DRAFT_24,
   RELEASE_24,
   RELEASE_24_BY_DONE,
   RELEASE_24_SHIPPED,
   RELEASE_24_WRITTEN,
   RELEASE_25,
+  RELEASE_25_CUSTOMERS,
   RELEASE_26,
   RELEASES,
+  RELEASES_BY_DONE,
   SUGGESTION_247,
   SUGGESTION_250,
 } from './testing';
@@ -156,6 +160,111 @@ describe('ReleasePage', () => {
     const off = await render(routes);
     expect(off.el.querySelector('app-release-issues')).not.toBeNull();
     expect(off.el.querySelector('.joins')).toBeNull();
+  });
+
+  // Solved-when-shipped design, "The release page and the Ship dialog".
+  describe('its customers', () => {
+    const URL_25 = '/projects/DSP/releases/2.5';
+    const card = async (release: object, list: object = RELEASES_BY_DONE) => {
+      const page = await render(
+        {
+          'GET /projects/DSP/releases': ok(list),
+          'GET /projects/DSP/releases/2.5': ok(release),
+          'GET /projects/DSP/releases/2.5/draft': ok(DRAFT_24),
+          [`GET ${BASE}`]: ok(release),
+          [`GET ${BASE}/draft`]: ok(DRAFT_24),
+        },
+        'Member',
+        'name' in release && release.name === '2.4' ? BASE : URL_25,
+        true,
+      );
+      const section = page.el.querySelector('app-release-customers');
+      return {
+        ...page,
+        section,
+        heading: page.text(section?.querySelector('h2')),
+        lead: page.text(section?.querySelector('.lead')),
+        rows: [...(section?.querySelectorAll('li') ?? [])].map((row) => page.text(row)),
+        hidden: page.text(section?.querySelector('.hidden')),
+      };
+    };
+    const reset = (harness: { fixture: { destroy(): void } }) => {
+      harness.fixture.destroy();
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+    };
+
+    it('lists Customers waiting for it between Description and Issues, each with what it waits for, absent when empty', async () => {
+      const waiting = await card({ ...RELEASE_25_CUSTOMERS, customersHidden: false });
+      expect(
+        waiting.el.querySelector('app-description-card + app-release-customers'),
+      ).not.toBeNull();
+      expect(
+        waiting.el.querySelector('app-release-customers ~ div app-release-issues'),
+      ).not.toBeNull();
+      expect(waiting.heading).toBe('Customers waiting for it');
+      expect(waiting.lead).toBe(
+        'Requests whose fix is in 2.5. Each customer hears it is solved when 2.5 ships.',
+      );
+      expect(waiting.rows).toEqual([
+        'Northwind DSP-260 Route export leaves out the last stop Request 14 · fixed by DSP-242 Lena P. hears it is solved at the ship',
+        'Saltmarsh DSP-261 Driver app logs out every hour Request 12 No one at Saltmarsh Haulage gets the email',
+        'Northwind DSP-262 Van list sorts by plate Request 15 · fixed by DSP-242 Also waits for 2.6',
+        'Northwind DSP-263 Stop times show in the wrong zone Request 16 · fixed by DSP-241 Its fix is in progress',
+        'Northwind DSP-264 Signature pad freezes on the last stop Request 17 · fixed by DSP-242 Its fix is Done; the request is not Done yet',
+        'Northwind DPF-31 Depot gate list is out of date Request 3 · fixed by DSP-242 Lena P. hears it when DPF-31 is Done',
+      ]);
+      expect(waiting.section?.querySelector('li a')?.getAttribute('href')).toBe('/issues/DSP-260');
+      expect(waiting.hidden).toBe('');
+      reset(waiting.harness);
+
+      // Two people hear; a release by environments tells at its last environment; a fix in work the reader cannot read is named as such.
+      const environments = await card(
+        {
+          ...RELEASE_25,
+          customers: [
+            { ...CUSTOMERS_25[0]!, people: ['Lena P.', 'Marek D.'] },
+            { ...CUSTOMERS_25[2]!, later: null },
+          ],
+        },
+        RELEASES,
+      );
+      expect(environments.lead).toBe(
+        'Requests whose fix is in 2.5. Each customer hears it is solved when 2.5 reaches production.',
+      );
+      expect(environments.rows).toEqual([
+        'Northwind DSP-260 Route export leaves out the last stop Request 14 · fixed by DSP-242 Lena P. and Marek D. hear it is solved at the ship',
+        'Northwind DSP-262 Van list sorts by plate Request 15 · fixed by DSP-242 Also waits for work in another project',
+      ]);
+      reset(environments.harness);
+
+      const empty = await card(RELEASE_25, RELEASES);
+      expect(empty.el.querySelector('app-description-card')).not.toBeNull();
+      expect(empty.section?.querySelector('h2') ?? null).toBeNull();
+    });
+
+    it('a shipped release lists Customers it reached, with when each heard', async () => {
+      const shipped = await card({ ...RELEASE_24_SHIPPED, customers: CUSTOMERS_24_REACHED });
+      expect(shipped.heading).toBe('Customers it reached');
+      expect(shipped.lead).toBe('Requests whose fix went out with 2.4.');
+      expect(shipped.rows).toEqual([
+        'Northwind DSP-260 Route export leaves out the last stop Request 14 · fixed by DSP-221 Lena P. heard it is solved Thu 11:38',
+        'Saltmarsh DSP-261 Driver app logs out every hour Request 12 · fixed by DSP-221 No one at Saltmarsh Haulage got the email',
+      ]);
+    });
+
+    it('says the hidden line, and no count', async () => {
+      const waiting = await card(RELEASE_25_CUSTOMERS);
+      expect(waiting.hidden).toBe('Customers of requests you cannot see wait for it too.');
+      expect(waiting.text(waiting.section)).not.toMatch(/\d+ (customers|requests)/);
+      reset(waiting.harness);
+
+      // Only hidden ones: the line alone under the heading, no empty rows.
+      const reached = await card({ ...RELEASE_24_SHIPPED, customers: [], customersHidden: true });
+      expect(reached.heading).toBe('Customers it reached');
+      expect(reached.rows).toEqual([]);
+      expect(reached.hidden).toBe('It reached customers of requests you cannot see too.');
+    });
   });
 
   it('drafts from the issues into the editor under the hinted line, and saves it', async () => {
