@@ -9,7 +9,7 @@ also: sprint, iteration, scrum, sprint planning, start sprint, complete sprint, 
 
 A sprint is a stretch of one to four weeks in which the team works on a chosen set of issues, such as **Sprint 3**. Sprints follow each other without a gap: each one begins the day after the one before it ends. There is no button to start a sprint. A sprint is active from its first day and ends after its last.
 
-Sprints are on the right of **Backlog**, in the project's sidebar.
+Sprints are on the right of **Backlog**, in the project's sidebar. A project from the **Simple** template has none: a project Admin turns them on in the project's **Settings**, under **General**. See [Create a project](../admin/create-a-project.md#sprints-on-or-off).
 
 ![The Sprints pane of Dispatch's backlog: Sprint 1 ended, Sprint 2 active with 10 working days left, Sprint 3 planned with its dates, goal, issues and sizes, and Plan next sprint.](../images/sprint-sprints-pane.png)
 
@@ -73,6 +73,7 @@ A sprint whose last day has passed ends the next time anyone opens the project. 
 - Sprints cannot overlap or leave a gap between them.
 - A sprint cannot be deleted. Leave a planned sprint empty, or end the active one.
 - wilco has no story points. Sizes (XS to XL) are tallied per sprint instead.
+- In a project with sprints off, nothing can be put in a sprint, here, from an assistant or from the terminal: each says, for example, "Depot floor does not use sprints. A project Admin turns them on in Settings." Sprints cannot be turned off while one is running.
 
 ## With an assistant
 

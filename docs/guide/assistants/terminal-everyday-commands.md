@@ -107,7 +107,7 @@ A link is `blocks`, `blocked-by`, `duplicates`, `duplicated-by`, `relates`, `del
 | A project's own ideas            | `wilco idea list --project DSP`                              |
 | Post a status update on an idea  | `wilco idea update IDEA-3 at-risk "Waiting on the depot"`    |
 | See your projects                | `wilco project list` (or `wilco projects`)                   |
-| A project's statuses and fields  | `wilco project view DSP`                                     |
+| A project's statuses, fields and sprints (or "Sprints: off") | `wilco project view DSP`                                     |
 | Find someone                     | `wilco user find maja`                                       |
 | Search wilco's guide             | `wilco docs search "ship a release"`, then `wilco docs view PATH` |
 

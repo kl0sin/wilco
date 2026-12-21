@@ -41,6 +41,7 @@ Where several roles reach a project, the highest one counts.
 | Create, edit, move and comment on issues; attach files           | Yes   | Yes    |        |
 | Plan sprints, the backlog, epics and releases                    | Yes   | Yes    |        |
 | Change settings: statuses, types, workflow, fields, code, rules  | Yes   |        |        |
+| Turn sprints on or off                                           | Yes   |        |        |
 | Put back a rule's move                                           | Yes   | Yes    |        |
 | Set an epic's branch by hand                                     | Yes   | Yes    |        |
 | Write internal notes and replies to customers on requests        | Yes   | Yes    |        |

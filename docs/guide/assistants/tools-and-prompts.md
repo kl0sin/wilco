@@ -48,7 +48,7 @@ These come only with **Read and change issues**.
 | `delete_issue`              | Deletes an issue, for a project's Admins only. They restore it in Settings › Deleted issues.                |
 | `transition_issue`          | Moves an issue to another status, with a resolution where the status needs one.                               |
 | `start_issue`               | Takes an issue: assigns it to you, moves it to in progress and answers its brief.                              |
-| `move_issues_to_sprint`     | Puts issues in a sprint or the backlog, at the top, the bottom or next to another issue.                       |
+| `move_issues_to_sprint`     | Puts issues in a sprint or the backlog: top, bottom or next to another issue. Refused with sprints off. |
 | `set_parent`                | Puts issues into an epic, or takes them out.                                                                   |
 | `link_issues`               | Links two issues: blocked by, blocks, duplicates, duplicated by, relates, delivers or delivered by.            |
 | `unlink_issues`             | Removes the link between two issues.                                                                           |

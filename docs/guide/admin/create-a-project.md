@@ -2,7 +2,7 @@
 title: Create a project
 summary: Start a project for a team from a template, choose who sees it, and give it the key every issue starts with.
 for: Organisation Owners and Admins. Members do not see New project.
-also: new project, space, board, template, key, private, workspace, team, scrum, kanban
+also: new project, space, board, template, key, private, workspace, team, scrum, kanban, sprints off, no sprints
 ---
 
 # Create a project
@@ -12,8 +12,8 @@ A project holds the issues of one team, such as Dispatch (DSP). Its template giv
 1. Open **Projects** in the sidebar, under **Workspace**.
 2. Click **New project**.
 3. Under **Template**, pick one:
-   - **Software team**: Task, Bug and Epic. Work moves To do, In progress, Code review, Ready for QA, In QA, Done and Closed.
-   - **Simple**: Tasks only, To do, In progress and Done. Any move is allowed.
+   - **Software team**: Task, Bug and Epic. Work moves To do, In progress, Code review, Ready for QA, In QA, Done and Closed. Sprints on the backlog and the board.
+   - **Simple**: Tasks only, To do, In progress and Done. Any move is allowed. No sprints: one backlog, one board.
    - **Ideas**: the organisation's Ideas board, where the business puts ideas in and follows them to delivery. See [Start the Ideas board](start-the-ideas-board.md).
 4. Under **Who sees it**, pick **Everyone in the organisation** or **Private**. See the table below.
 5. Type a **Name**. wilco suggests a **Key** from it, and shows what your issues will be called. Change the key if you like.
@@ -33,6 +33,12 @@ You land on the project's issue list, which says **Start with the first issue**.
 | **Everyone in the organisation reads it; its members change it** | Everyone who signs in.                                       | Its Members and Admins. Offered for Ideas, and later in Settings for any project. |
 
 Whichever you choose, you become the project's first member, as its Admin. In a private project, add the others on its **Members** page: see [Give people a role in a project](give-people-a-role.md). You can change who sees it later in the project's **Settings**, under **General**.
+
+## Sprints on or off
+
+A project from **Software team** plans its work in sprints; one from **Simple** has none. A project Admin changes this later: in the project's **Settings**, under **General**, turn **Sprints** on or off and click **Save**. An Ideas board never has sprints.
+
+With sprints off, the project shows no sprint anywhere: the backlog is one list of every open issue across the page, the board shows every open issue with no sprint switch, an issue's Details have no **Sprint** row, and Issues has no **Sprint** filter. Nothing is deleted. Issues keep the sprint they were in, and planned sprints stay as they were, so turning sprints on again brings them back. Sprints cannot be turned off while one is running: Settings says, for example, "End Sprint 14 first." See [Plan a sprint](../plan/plan-a-sprint.md).
 
 ## The key
 
