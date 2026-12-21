@@ -1723,6 +1723,32 @@ describe('For you in the text (get_for_you, get_issue)', () => {
     ]);
   });
 
+  // A week to answer: a customer's message on a done request says when it came (solved-when-shipped design, "For you").
+  it('says a customer wrote after it was solved, after it was closed, or while its fix is on its way', () => {
+    const LENA = { id: '00000000-0000-4000-8000-0000000000a5', name: 'Lena P.', image: null };
+    const said = (after?: 'fixed' | 'solved' | 'closed') =>
+      forYouLines(
+        {
+          readAt: '2026-11-30T09:00:00.000Z',
+          look: null,
+          needs: [
+            item('DSP-42', 'Route export leaves out the last stop', {
+              acts: [act('commented', LENA, { viaPortal: true, ...(after ? { after } : {}) })],
+            }),
+          ],
+          follow: [],
+          older: { needs: false, follow: false },
+        },
+        ANNA.id,
+      ).split('\n')[1];
+    expect(said('solved')).toBe(
+      'DSP-42 Route export leaves out the last stop: Lena P. wrote after it was solved (2026-11-30 08:52 UTC)',
+    );
+    expect(said('closed')).toContain('Lena P. wrote after it was closed');
+    expect(said('fixed')).toContain('Lena P. wrote while its fix is on its way');
+    expect(said()).toContain('Lena P. commented');
+  });
+
   // The desk's parts (2026-12-21 For you home design, "What MCP returns"; plan delivery 1, Task 1.6).
   const MAJA = { id: '00000000-0000-4000-8000-0000000000a4', name: 'Maja W.', image: null };
   const NO_WORK = { progress: [], next: [], waiting: [], blocked: [], done: [] };
@@ -3023,6 +3049,51 @@ describe('a request told solved, in the text', () => {
     expect(
       requestSaid({ ...issue({ state: 'with_team', done: false }), resolvedAt: null }).join('\n'),
     ).not.toMatch(/Fixed|Solved/);
+  });
+
+  // A week to answer (solved-when-shipped design, "What MCP and the CLI show"): a customer's message after Done comes first while it waits; a solved request says until when its customer can still write.
+  it('says a request written on after solved first, and until when a solved one takes a message', () => {
+    const wrote = {
+      state: 'with_team' as const,
+      toldAt: '2026-12-24T15:00:00.000Z',
+      waitingSince: '2026-12-28T07:15:00.000Z',
+      waitingBy: 'Lena P.',
+      writeUntil: '2026-12-31T15:00:00.000Z',
+      fix: [],
+    };
+    expect(requestSaid(issue(wrote))[0]).toBe(
+      'Lena P. wrote after it was solved; it waits for the team since 2026-12-28 07:15 UTC.',
+    );
+    expect(requestSaid({ ...issue(wrote), resolution: "Won't do" })[0]).toBe(
+      'Lena P. wrote after it was closed; it waits for the team since 2026-12-28 07:15 UTC.',
+    );
+    // Written while held: the message came before the tell, or there was none yet.
+    expect(requestSaid(issue({ ...wrote, toldAt: null, writeUntil: null }))[0]).toBe(
+      'Lena P. wrote while its fix is on its way; it waits for the team since 2026-12-28 07:15 UTC.',
+    );
+    expect(requestSaid(issue({ ...wrote, toldAt: '2026-12-29T09:00:00.000Z' }))[0]).toBe(
+      'Lena P. wrote while its fix is on its way; it waits for the team since 2026-12-28 07:15 UTC.',
+    );
+    expect(requestSaid(issue({ ...wrote, waitingBy: null }))[0]).toBe(
+      'The customer wrote after it was solved; it waits for the team since 2026-12-28 07:15 UTC.',
+    );
+    expect(
+      requestSaid(
+        issue({
+          state: 'solved',
+          toldAt: '2026-12-24T15:00:00.000Z',
+          toldWith: { name: '1.1', target: '2026-12-24', project: null },
+          writeUntil: '2026-12-31T15:00:00.000Z',
+          fix: [],
+        }),
+      )[0],
+    ).toBe(
+      'Solved: Lena P. was told 2026-12-24 15:00 UTC, with 1.1, and can write on it until 2026-12-31 15:00 UTC.',
+    );
+    // After the week: when it was told, nothing more.
+    expect(
+      requestSaid(issue({ state: 'solved', toldAt: '2026-12-24T15:00:00.000Z', fix: [] }))[0],
+    ).toBe('Solved: Lena P. was told 2026-12-24 15:00 UTC.');
   });
 
   it('says who hears after a move into done, and nothing on an open request', () => {

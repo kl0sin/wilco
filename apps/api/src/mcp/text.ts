@@ -387,11 +387,26 @@ function toldLine(request: IssueRequest): string | null {
     const head = request.state === 'solved' ? 'Solved' : 'Closed';
     const release = releaseName(request.toldWith);
     const with_ = release === null ? '' : `, with ${release}`;
+    const until =
+      request.writeUntil === null ? '' : `, and can write on it until ${when(request.writeUntil)}`;
     return names.length === 0
       ? `${head} ${when(request.toldAt)}${with_}: ${nobodyMailed(request)}`
-      : `${head}: ${verb(names, 'was', 'were')} told ${when(request.toldAt)}${with_}.`;
+      : `${head}: ${verb(names, 'was', 'were')} told ${when(request.toldAt)}${with_}${until}.`;
   }
   return null;
+}
+
+/** A done request whose customer wrote after Done and waits for the team (a week to answer): "Lena P. wrote after it was solved; it waits for the team since 2026-12-28 07:15 UTC.", "… after it was closed", "… while its fix is on its way" when the message came before the tell; null otherwise. */
+function wroteLine(issue: Issue, request: IssueRequest): string | null {
+  if (!request.done || request.state !== 'with_team' || request.waitingSince === null) return null;
+  const after =
+    request.toldAt !== null && request.waitingSince >= request.toldAt
+      ? issue.resolution === null
+        ? 'solved'
+        : 'closed'
+      : 'fixed';
+  const who = request.waitingBy === null ? 'The customer' : oneLine(request.waitingBy);
+  return `${who} wrote ${AFTER_WORDS[after]}; it waits for the team since ${when(request.waitingSince)}.`;
 }
 
 /** `transition_issue`'s added sentence on a request it put in done (solved-when-shipped design, "What MCP and the CLI show"): who hears it is solved, and when; null on an open request. */
@@ -417,7 +432,7 @@ export function hearSentence(request: IssueRequest): string | null {
 export function requestSaid(issue: Issue): string[] {
   const request = issue.request;
   if (!request) return [];
-  const told = request.done ? toldLine(request) : null;
+  const told = request.done ? (wroteLine(issue, request) ?? toldLine(request)) : null;
   const by = request.requester === null ? '' : `, raised by ${oneLine(request.requester.name)}`;
   const due = [
     ...(request.firstReplyDueAt !== null && request.firstReplyMinutes === null
@@ -708,6 +723,13 @@ const PRIORITY_NAME: Readonly<Record<string, string>> = {
   lowest: 'Lowest',
 };
 
+// When a customer's message on a done request came, as For you and get_issue say it.
+const AFTER_WORDS = {
+  solved: 'after it was solved',
+  closed: 'after it was closed',
+  fixed: 'while its fix is on its way',
+} as const;
+
 // One act as a verb phrase without its subject, the web's words for each kind (session/for-you-words.ts); null for a kind not told.
 function forYouPhrase(act: ForYouAct): string | null {
   const name = (who: ForYouAct['person']) => (who ? oneLine(who.name) : '');
@@ -729,7 +751,7 @@ function forYouPhrase(act: ForYouAct): string | null {
     case 'answered':
       return 'answered you';
     case 'commented':
-      return 'commented';
+      return act.after === undefined ? 'commented' : `wrote ${AFTER_WORDS[act.after]}`;
     case 'updated':
     case 'health':
       return act.health ? `set it to ${HEALTH[act.health]}` : 'posted an update';

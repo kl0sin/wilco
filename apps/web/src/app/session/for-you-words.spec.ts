@@ -240,6 +240,16 @@ describe('For you words: a late request', () => {
       '**Lena P.** wrote',
     );
   });
+
+  // A week to answer (solved-when-shipped design, "For you"): a customer's message on a done request says when it came.
+  it('says wrote after it was solved, after it was closed, and while its fix is on its way', () => {
+    const lena = { id: '019aa0c0-0000-7000-8000-000000000901', name: 'Lena P.', image: null };
+    const wrote = (after: 'fixed' | 'solved' | 'closed') =>
+      read(reasonOf(item([act('commented', lena, { viaPortal: true, after })]), ME));
+    expect(wrote('solved')).toBe('**Lena P.** wrote after it was solved');
+    expect(wrote('closed')).toBe('**Lena P.** wrote after it was closed');
+    expect(wrote('fixed')).toBe('**Lena P.** wrote while its fix is on its way');
+  });
 });
 
 describe('For you words: the joiners', () => {

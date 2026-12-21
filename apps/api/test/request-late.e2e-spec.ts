@@ -5,6 +5,7 @@ import { type Desk, startDesk } from './support/customers.js';
 import { one, rows } from './support/db.js';
 import { forYou, rowOf } from './support/for-you.js';
 import { client } from './support/http.js';
+import { seedIssue } from './support/links.js';
 
 // Late requests (Customer Service design, "Late"): one entry per target ever, by nobody, in For you for the assignee and the project's watchers only, never in the history.
 describe('late requests', () => {
@@ -93,6 +94,71 @@ describe('late requests', () => {
     const after = rowOf(await forYou(d.app, d.piotr), key)?.item.acts.at(-1);
     expect(after).toMatchObject({ kind: 'commented', actor: { name: 'Anna K.' } });
     expect(after).not.toHaveProperty('viaPortal');
+  });
+
+  // A week to answer (solved-when-shipped design, "For you"): a customer's message on a done request says when it came, by the stamps of its current Done.
+  it('says a customer wrote after it was solved, or while its fix was on its way', async () => {
+    const as = client(d.app, d.anna);
+    const move = async (key: string, name: string, resolution?: string) => {
+      const { version } = issueSchema.parse((await as.get(`/issues/${key}`).expect(200)).body);
+      await as
+        .post(`/issues/${key}/transition`, {
+          version,
+          toStatusId: d.dsp.statuses.find((status) => status.name === name)!.id,
+          ...(resolution ? { resolution } : {}),
+        })
+        .expect(200);
+    };
+    const mine = async (key: string) => {
+      const { version } = issueSchema.parse((await as.get(`/issues/${key}`).expect(200)).body);
+      await as.patch(`/issues/${key}`, { version, assigneeId: d.anna.userId }).expect(200);
+    };
+    const write = async (key: string, text: string) =>
+      d
+        .portal(d.lena)
+        .post(`/requests/${await numberOf(key)}/replies`, { text })
+        .expect(201);
+    const lastAct = async (key: string) =>
+      rowOf(await forYou(d.app, d.anna), key)?.item.acts.findLast(
+        (act) => act.kind === 'commented',
+      );
+
+    const open = await raise('Driver app shows yesterday’s tour');
+    await mine(open.key);
+    await write(open.key, 'Still there this morning.');
+    expect(await lastAct(open.key)).not.toHaveProperty('after');
+
+    const solved = await raise('Tour sheet has no depot phone');
+    await mine(solved.key);
+    await move(solved.key, 'Done');
+    await write(solved.key, 'Thanks, it is there now.');
+    expect(await lastAct(solved.key)).toMatchObject({ viaPortal: true, after: 'solved' });
+
+    const closed = await raise('Old gate code still shown');
+    await mine(closed.key);
+    await move(closed.key, 'Closed', "Won't do");
+    await write(closed.key, 'Why was this closed?');
+    expect(await lastAct(closed.key)).toMatchObject({ after: 'closed' });
+
+    // Held: a blocker in the next release; written while held, then told by the ship, then written again.
+    const held = await raise('Depot list misses the Gdańsk depot');
+    const fix = await seedIssue('DSP', 'Depot list reads the new depots', d.anna.userId);
+    await as.post(`/issues/${fix.key}/links`, { as: 'blocks', other: held.key }).expect(201);
+    await as.put('/projects/DSP/release-issues', { release: 'next', keys: [fix.key] }).expect(200);
+    await mine(held.key);
+    await move(held.key, 'Done');
+    await write(held.key, 'Will the old exports be right too?');
+    expect(await lastAct(held.key)).toMatchObject({ after: 'fixed' });
+    await move(fix.key, 'Done');
+    const next = (await as.get('/projects/DSP/releases/next').expect(200)).body as { name: string };
+    await as.post(`/projects/DSP/releases/${next.name}/ship`, { unfinished: 'move' }).expect(200);
+    await write(held.key, 'They are, thank you.');
+    const acts = (rowOf(await forYou(d.app, d.anna), held.key)?.item.acts ?? []).filter(
+      (act) => act.kind === 'commented',
+    );
+    expect(acts.map((act) => act.after)).toEqual(['fixed', 'solved']);
+    // The open request still waits for its first reply: its late entry is written here, so the passes below count only their own.
+    await watch.run(later());
   });
 
   it('writes one entry when two passes run together, and none for a request answered in time', async () => {

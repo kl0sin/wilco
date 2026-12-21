@@ -285,6 +285,7 @@ export function shown(
                   state: issue.request.state,
                   toldAt: issue.request.toldAt,
                   toldWith: releaseName(issue.request.toldWith),
+                  writeUntil: issue.request.writeUntil,
                   said: requestSaid(issue),
                 }
               : null,

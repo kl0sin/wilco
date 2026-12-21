@@ -52,6 +52,7 @@ const act = (over: Partial<ActRow> = {}): ActRow => ({
   status_color: 'lavender',
   status_category: 'in_progress',
   customer: null,
+  after: null,
   late_target: null,
   ...over,
 });

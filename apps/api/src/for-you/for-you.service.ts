@@ -101,7 +101,12 @@ export class ForYouService {
             t.name as type_name, t.icon as type_icon,
             st.name as status_name, st.color as status_color, st.category as status_category,
             (select coalesce(cc.short_name, cc.name) from service_request sr join customer_company cc on cc.id = sr.company_id
-              where sr.issue_id = r.id) as customer
+              where sr.issue_id = r.id) as customer,
+            -- A customer's message on the request after its current Done: after the tell of that Done (solved, or closed with a resolution), else while its fix was on its way (solved-when-shipped design, "For you").
+            case when a.kind = 'commented' and a.via_portal and a.on_id = r.id and a.at > r.resolved_at then (
+              select case when sr.told_at >= r.resolved_at and a.at >= sr.told_at
+                then case when r.resolution is null then 'solved' else 'closed' end else 'fixed' end
+              from service_request sr where sr.issue_id = r.id) end as after
           from picked a
           join per_row w on w.row_id = a.row_id and w.part = a.part
           join issue r on r.id = a.row_id

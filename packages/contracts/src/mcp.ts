@@ -451,6 +451,7 @@ export const getIssueOutput = z.object({
         state: portalStateSchema,
         toldAt: z.nullable(z.string()),
         toldWith: z.nullable(z.string()),
+        writeUntil: z.nullable(z.string()),
         // The request's own lines of the text (who raised it, due times, the wait, follow-ups), for a client that prints only this part.
         said: z.array(z.string()),
       }),
@@ -720,6 +721,7 @@ const mcpForYouItem = z.object({
       blocker: z.optional(z.object({ key: mcpKey })),
       health: z.optional(ideaHealthSchema),
       delivery: z.optional(z.object({ key: mcpKey })),
+      after: z.optional(z.enum(['fixed', 'solved', 'closed'])),
     }),
   ),
   more: z.boolean(),

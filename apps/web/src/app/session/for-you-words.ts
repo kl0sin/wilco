@@ -76,7 +76,10 @@ function phrase(act: ForYouAct): string | null {
     case 'answered':
       return $localize`answered you`;
     case 'commented':
-      // A customer writes in the portal; a colleague comments.
+      // A customer writes in the portal; a colleague comments. On a done request, when it came (solved-when-shipped design, "For you").
+      if (act.after === 'solved') return $localize`wrote after it was solved`;
+      if (act.after === 'closed') return $localize`wrote after it was closed`;
+      if (act.after === 'fixed') return $localize`wrote while its fix is on its way`;
       return act.viaPortal ? $localize`wrote` : $localize`commented`;
     case 'updated':
     case 'health':

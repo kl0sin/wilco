@@ -50,6 +50,7 @@ export const forYouActSchema = z.strictObject({
   health: z.optional(ideaHealthSchema),
   delivery: z.optional(keyRef),
   target: z.optional(z.enum(['reply', 'solve'])), // a `late` act's: the first reply or the solve
+  after: z.optional(z.enum(['fixed', 'solved', 'closed'])), // a customer's message on a done request (solved-when-shipped design, "For you"): after it was solved or closed, or while its fix is on its way
 });
 export type ForYouAct = z.infer<typeof forYouActSchema>;
 

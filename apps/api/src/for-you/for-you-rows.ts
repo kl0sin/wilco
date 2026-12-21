@@ -70,6 +70,8 @@ export type ActRow = {
   late_target: 'reply' | 'solve' | null;
   /** A request's company mark (Customer Service design); null on a team issue. */
   customer: string | null;
+  /** A customer's message on a done request: after it was solved or closed, or while its fix was on its way; null otherwise. */
+  after: 'fixed' | 'solved' | 'closed' | null;
 };
 
 const person = (id: string | null, name: string | null, image: string | null): PersonRef | null =>
@@ -99,6 +101,8 @@ function actOf(row: ActRow): ForYouAct {
       return { ...act, delivery: { key: row.on_key } };
     case 'late':
       return row.late_target === null ? act : { ...act, target: row.late_target };
+    case 'commented':
+      return row.after === null ? act : { ...act, after: row.after };
     case 'health':
     case 'updated':
       return row.health === null ? act : { ...act, health: row.health };
