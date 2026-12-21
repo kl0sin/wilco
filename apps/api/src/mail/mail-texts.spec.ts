@@ -171,6 +171,7 @@ describe('mail texts', () => {
     for (const mail of [solved, closed]) {
       expect(mail.text).not.toContain('Raise a new request');
       for (const raw of ['**', '](', '#', '<']) expect(mail.text).not.toContain(raw);
+      expect(mail.html).not.toMatch(/\*\*|\]\(|^#/m);
     }
   });
 

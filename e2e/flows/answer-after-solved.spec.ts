@@ -173,6 +173,16 @@ test('a customer writes after solved; the team says there is nothing to answer, 
     await acts.getByRole('button', { name: 'Reopen' }).click();
     await expect(page.getByRole('menuitem').first()).toBeFocused();
     await page.keyboard.press('Escape');
+    // Nothing to answer from the request page: the toast with Undo, the buttons gone, focus on the status.
+    await acts.getByRole('button', { name: 'Nothing to answer' }).click();
+    const settled = page.getByRole('status').filter({ hasText: `Nothing to answer on ${key}.` });
+    await expect(settled).toBeVisible();
+    await expect(acts).toHaveCount(0);
+    await expect(page.locator('app-status-control button.pill:focus')).toHaveCount(1);
+    // Its Undo puts the wait back, and the three buttons with it.
+    await settled.getByRole('button', { name: 'Undo' }).click();
+    await expect(acts.getByRole('button')).toHaveCount(3);
+    await expect(page.locator('app-status-control button.pill:focus')).toHaveCount(1);
     // Reply: the composer in Reply mode, focused.
     await acts.getByRole('button', { name: `Reply to ${LENA.name}` }).click();
     const reply = page.getByRole('textbox', { name: 'Reply to customer' });
