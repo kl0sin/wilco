@@ -39,6 +39,7 @@ const STATUS = {
   closed: { name: 'Closed', color: 'st-closed', category: 'done' },
   idea: { name: 'Exploring', color: 'st-progress', category: 'in_progress' },
   worked: { name: 'Being worked out', color: 'st-todo', category: 'todo' },
+  fresh: { name: 'New, waiting to be looked at', color: 'st-todo', category: 'todo' },
 } as const;
 
 let quoteId = 700;

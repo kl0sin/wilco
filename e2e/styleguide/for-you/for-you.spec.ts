@@ -137,6 +137,34 @@ for (const width of [1440, 390]) {
         await expect(passed.locator('.big')).toHaveCSS('color', await token('--text'));
       });
 
+      test('a status on two lines starts on the row’s line, its glyph beside the first line', async ({
+        page,
+      }) => {
+        test.skip(width < 1000, 'the stacked row puts the status under the title');
+        const row = parts(page).locator('.frame.whole tr[data-for-you="IDEA-15"]');
+        await expect(row.locator('.state .name')).toHaveText('New, waiting to be looked at');
+        const at = await row.evaluate((tr) => {
+          // The text's own line boxes: the name is a flex item, one box however many lines it takes.
+          const lines = (el: Element) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return [...range.getClientRects()].filter((rect) => rect.width > 0);
+          };
+          const name = lines(tr.querySelector('.state .name')!);
+          const glyph = tr.querySelector('.state svg')!.getBoundingClientRect();
+          return {
+            lines: new Set(name.map((rect) => Math.round(rect.top))).size,
+            name: name[0]!,
+            title: lines(tr.querySelector('.title')!)[0]!,
+            glyph: glyph.top + glyph.height / 2,
+          };
+        });
+        expect(at.lines).toBe(2);
+        expect(Math.abs(at.name.top - at.title.top)).toBeLessThanOrEqual(1);
+        expect(at.glyph).toBeGreaterThan(at.name.top);
+        expect(at.glyph).toBeLessThan(at.name.bottom);
+      });
+
       test('the desk stacks under 720 px of card and moves the plan under the title under 1000', async ({
         page,
       }) => {

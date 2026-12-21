@@ -28,7 +28,7 @@ const WAITING = '019aa0c0-0000-7000-8000-0000000007c9';
 
 const MONDAY_NINE = fyAt(25, 9, 0);
 
-/** Anna K.'s Monday on the desk: every group; a mention waiting with Nothing to answer; a Needs-you row with its fact line; an idea with its place; a request due soon and one late; Review Focus 4's long title, company and fact line; Done lately and Moved quiet. */
+/** Anna K.'s Monday on the desk: every group; a mention waiting with Nothing to answer; a Needs-you row with its fact line; an idea with its place, and one whose stage wraps to two lines; a request due soon and one late; Review Focus 4's long title, company and fact line; Done lately and Moved quiet. */
 const DESK: ForYou = fyMonday({
   needs: [
     {
@@ -44,6 +44,12 @@ const DESK: ForYou = fyMonday({
       },
     },
     ...FY_NEEDS,
+    fyItem(
+      'IDEA-15',
+      'Drivers swap shifts in the app',
+      [fyAct('assigned_you', FY_PIOTR, fyAt(27, 18, 20))],
+      { status: 'fresh' },
+    ),
     fyItem(
       'DSP-1215',
       'Audit trail for manual ETA overrides',

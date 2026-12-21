@@ -20,13 +20,19 @@ td:last-child {
 .key {
   margin-inline-end: var(--space-4);
 }
+/* A status on two lines starts on the row's line: the name gives the cell its baseline, and the glyph stands in the first line's height, centred on it. */
 .state {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-8);
 }
 .state > :first-child {
   flex: none;
+  block-size: var(--lh-body);
+  align-items: center;
+}
+.state > .name {
+  align-self: baseline;
 }
 .title {
   color: var(--text);
