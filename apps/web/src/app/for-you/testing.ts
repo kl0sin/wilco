@@ -180,11 +180,11 @@ const fyWork = (
 
 const SPRINT_2 = { sprint: 'Sprint 2', release: '1.1' };
 
-/** A request of Northwind whose first reply is due today at 13:00, soon from 12:00. */
+/** A request of Northwind whose first reply is due today at 13:00, soon since 09:00. */
 export const FY_REPLY_DUE: RequestMark = {
   company: 'Northwind',
   state: 'with_team',
-  clock: { kind: 'due', target: 'reply', at: fyAt(30, 13, 0), soonAt: fyAt(30, 12, 0) },
+  clock: { kind: 'due', target: 'reply', at: fyAt(30, 13, 0), soonAt: fyAt(30, 9, 0) },
 };
 
 /** Anna's work on Monday (2026-12-21 For you home design): two In progress (one an idea), five Next (one reopened by Maja W., one a request with a reply due), one Waiting on a review, one Blocked, one Done lately. */
