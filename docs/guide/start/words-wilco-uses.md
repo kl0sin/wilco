@@ -50,7 +50,7 @@ Each word as wilco uses it on screen and in this guide. Where Jira uses another 
 
 | wilco          | What it is                                                                                       | In Jira                       |
 | -------------- | ------------------------------------------------------------------------------------------------ | ----------------------------- |
-| For you        | Your page of what needs you and what moved on what you follow.                                   | Notifications, Your work      |
+| For you        | Your desk: what needs you, your work, what is coming and what moved on what you follow.          | Notifications, Your work      |
 | Follow         | Get news of an issue on **For you**.                                                              | Watch                         |
 | Mention        | @ and a name in a comment or description, which tells that person.                               | Mention                       |
 | Filters        | The choices above a list, such as Type and Label, kept in the page's address.                    | Filter, JQL                   |
