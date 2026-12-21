@@ -1,4 +1,12 @@
-import { groupOf, mergeScope, modeOf, nextReleaseName, stateOf } from './release-scope.js';
+import {
+  type FixFact,
+  fixStateOf,
+  groupOf,
+  mergeScope,
+  modeOf,
+  nextReleaseName,
+  stateOf,
+} from './release-scope.js';
 import { asksAgain, strengthOf } from './suggestions.js';
 
 const at = (iso: string) => new Date(iso);
@@ -44,6 +52,33 @@ describe('a release’s scope', () => {
   it('names by the rule', () => {
     expect(nextReleaseName('2.7')).toBe('2.8');
     expect(nextReleaseName(undefined)).toBe('1.0');
+  });
+});
+
+// Solved-when-shipped design, "Its fix, and when it ships": each issue of a request's fix is out, on its way, or holds nothing.
+describe('a request’s fix', () => {
+  const fact = (more: Partial<FixFact>): FixFact => ({
+    stored: null,
+    inNextByFact: false,
+    environment: 'none',
+    ...more,
+  });
+
+  it('is out once a shipped release holds it, or the last environment has it', () => {
+    expect(fixStateOf(fact({ stored: { shipped: true } }))).toBe('out');
+    expect(fixStateOf(fact({ environment: 'last' }))).toBe('out');
+    // A cherry-pick to production is out though its release has not shipped.
+    expect(fixStateOf(fact({ stored: { shipped: false }, environment: 'last' }))).toBe('out');
+  });
+
+  it('is on its way in a planned or open release, in the next release by fact, or on an environment before the last', () => {
+    expect(fixStateOf(fact({ stored: { shipped: false } }))).toBe('on_its_way');
+    expect(fixStateOf(fact({ inNextByFact: true }))).toBe('on_its_way');
+    expect(fixStateOf(fact({ environment: 'before_last' }))).toBe('on_its_way');
+  });
+
+  it('holds nothing in no release and on no environment, or taken out', () => {
+    expect(fixStateOf(fact({}))).toBe('nothing');
   });
 });
 
