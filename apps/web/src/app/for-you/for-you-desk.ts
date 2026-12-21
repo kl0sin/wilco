@@ -123,11 +123,11 @@ const anyComing = (coming: ForYouComing | undefined) =>
   styles: `
     :host {
       display: block;
-      /* The columns' text widths (prototype C), with their cells' padding: the cells are border-box. */
-      --col-status: calc(11rem + var(--space-32));
-      --col-issue: calc(32% + var(--space-24));
-      --col-plan: calc(8.5rem + var(--space-24));
-      --col-when: calc(7.5rem + var(--space-32));
+      /* The columns' text widths (prototype C); the header cells are content-box, so their padding adds to them (a calc of a percentage and a length would make a table column auto). */
+      --col-status: 11rem;
+      --col-issue: 32%;
+      --col-plan: 8.5rem;
+      --col-when: 7.5rem;
     }
     .desk-card {
       container: desk / inline-size;
@@ -140,6 +140,7 @@ const anyComing = (coming: ForYouComing | undefined) =>
       border-spacing: 0;
     }
     thead th {
+      box-sizing: content-box;
       padding: var(--space-10) var(--space-12);
       font-size: var(--fs-caption);
       line-height: var(--lh-caption);
@@ -194,9 +195,13 @@ const anyComing = (coming: ForYouComing | undefined) =>
     .strip td {
       padding: var(--space-16) var(--space-20) var(--space-8);
     }
+    /* The plan's column folds to nothing rather than going: the group headings span five columns, and a missing one would come back empty after Last move. */
     @container desk (width < 1000px) {
-      .plan {
-        display: none;
+      thead .plan {
+        inline-size: 0;
+        padding-inline: 0;
+        overflow: hidden;
+        visibility: hidden;
       }
     }
     @container desk (width < 720px) {

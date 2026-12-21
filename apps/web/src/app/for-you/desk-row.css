@@ -115,9 +115,13 @@ td:last-child {
   color: var(--text3);
   white-space: nowrap;
 }
+/* Narrower, the plan goes under the title; its cell folds with the desk's Plan column, one line high, read by the title's description only. */
 @container desk (width < 1000px) {
   .plan {
-    display: none;
+    padding-inline: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    visibility: hidden;
   }
   .plan-under {
     display: block;
@@ -159,5 +163,7 @@ td:last-child {
   }
   .plan {
     display: block;
+    white-space: normal;
+    visibility: visible;
   }
 }
