@@ -61,8 +61,8 @@ describe('For you, the read', () => {
         actor: expect.objectContaining({ name: 'Piotr' }),
       }),
     ]);
-    // In Needs you only the acts that need the person are told: the take-off is in the issue's Activity.
-    expect(await reached(f.app, tom, born.key)).toEqual(['needs', ['created_assigned_you']]);
+    // Given on to Jan, Tom's creation assigned no longer needs him (call 5 of the 2026-12-21 For you home design): he hears the take-off once.
+    expect(await reached(f.app, tom, born.key)).toEqual(['follow', ['took_off_you']]);
     expect(await reached(f.app, jan, born.key)).toEqual(['needs', ['assigned_you']]);
     expect(rowOf(read, taken.key)?.part).toBe('follow');
     expect(rowOf(read, taken.key)?.item.acts).toEqual([
@@ -76,6 +76,19 @@ describe('For you, the read', () => {
         kind: 'took_off_you',
         person: expect.objectContaining({ name: 'Piotr' }),
       }),
+    ]);
+  });
+
+  it('leaves an assignment out of Needs you once the issue was given to someone else, and needs the person again when it comes back (call 5)', async () => {
+    const given = await create({ title: 'Depot gate keypad codes' }, f.piotr);
+    await assign(f.piotr, given.key, tom);
+    await assign(f.piotr, given.key, jan);
+    expect(await reached(f.app, tom, given.key)).toEqual(['follow', ['took_off_you']]);
+    expect(await reached(f.app, jan, given.key)).toEqual(['needs', ['assigned_you']]);
+    await assign(f.piotr, given.key, tom);
+    expect(await reached(f.app, tom, given.key)).toEqual([
+      'needs',
+      ['assigned_you', 'assigned_you'],
     ]);
   });
 
@@ -718,6 +731,20 @@ describe('For you, the read', () => {
       await lookAt(f.app, olek);
       const next = await forYou(f.app, olek);
       expect([rowOf(next, born.key), rowOf(next, later.key)]).toEqual([null, null]);
+    });
+
+    it('tells the description mention of a creation assigned to the person on its own once the issue was given to someone else (call 5)', async () => {
+      const born = await create(
+        {
+          title: 'Pallet wrap rolls',
+          description: `For ${named(olek)} to read.`,
+          assigneeId: olek.userId,
+        },
+        f.piotr,
+      );
+      expect(await reached(f.app, olek, born.key)).toEqual(['needs', ['created_assigned_you']]);
+      await assign(f.piotr, born.key, tom);
+      expect(await reached(f.app, olek, born.key)).toEqual(['needs', ['mentioned_in_description']]);
     });
 
     it('reaches with an edit that adds the mention; never once the comment is deleted or edited away, nor a description edited away', async () => {

@@ -98,8 +98,8 @@ export function classified(
         -- P's own act: only one made with P's token on P's work, which P should look at.
         when x.actor_id = ${me} then
           case when x.via = 'mcp' and f.assigned then 'needs' else 'never' end
-        -- An assignment of an issue that is done by now needs nothing: the work is finished (flow scan 2026-12-18). A reopen makes it count again.
-        when k.kind in ('assigned_you', 'created_assigned_you') and x.resolved_at is not null then 'never'
+        -- An assignment of an issue that is done by now needs nothing: the work is finished (flow scan 2026-12-18). A reopen makes it count again. Nor one given on to someone else since (call 5 of the 2026-12-21 For you home design): the take-off is heard once below; given back, it needs the person again.
+        when k.kind in ('assigned_you', 'created_assigned_you') and (x.resolved_at is not null or not f.assigned) then 'never'
         when k.kind in ('assigned_you', 'created_assigned_you', 'answered', 'mentioned', 'mentioned_in_description') then 'needs'
         when k.kind in ('commented', 'updated', 'health') and f.assigned then 'needs'
         when k.kind = 'health' and f.idea and f.reported then 'needs'
@@ -164,10 +164,10 @@ export function classified(
       select case
         when x.kind = 'request_late' then 'late'
         when x.actor_id is null or x.via = 'import' or x.link_id is not null then null
-        -- A mention, while its text still names P; one in a description that came with a creation assigned to P is told as that.
+        -- A mention, while its text still names P; one in a description that came with a creation assigned to P is told as that while P still has it, and on its own once it was given on (call 5).
         when mn.source <> 'description' and cm.names_me then 'mentioned'
         when mn.source = 'description' and dn.names_me
-          and not (x.kind = 'created' and born.person is not distinct from ${meText}) then 'mentioned_in_description'
+          and not (x.kind = 'created' and born.person is not distinct from ${meText} and f.assigned) then 'mentioned_in_description'
         when x.field_key in ('rank', 'resolution')
           or x.kind not in ('created', 'field_changed', 'transitioned', 'commented', 'restored') then null
         when x.kind = 'transitioned' then 'moved'
