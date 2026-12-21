@@ -34,6 +34,7 @@ When you upgrade, first change the tag in `WILCO_IMAGE` in `.env` to the new min
 - The time zone picker writes the time on the 24-hour clock.
 - `get_for_you` and `wilco for-you` also say your work across projects (in progress, next, waiting on someone else, blocked, done lately), where each of your issues stands (its blocker, the review its pull request waits for, the customer's turn, the work that builds your idea), its plan, and what is coming: your running sprints, the releases holding your work and your requests' reply and solve times. "On what you follow" is "Moved on what you follow" there, and an empty **Needs you** says "Nothing new since your last look." ([Tools and prompts](docs/guide/assistants/tools-and-prompts.md), [Everyday commands](docs/guide/assistants/terminal-everyday-commands.md)).
 - An issue that was given on to someone else leaves **Needs you**; you hear once, under what you follow, that it was taken off you.
+- **For you** is your desk: one table of what needs you and your work across projects, each issue once with its status, where it stands and what it is held to, and what is coming above it: your running sprints, the releases holding your work and your requests' due times. Next shows its first four rows, with **Show all your next work** for the rest; what moved on the issues you follow is the table's last group, and a move on your own issue shows on its row instead. With the pane open the row you clicked stays where it was ([See what needs you](docs/guide/start/see-what-needs-you.md)).
 
 ### Fixed
 
