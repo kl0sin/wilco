@@ -197,6 +197,22 @@ for (const width of [1440, 390]) {
         }
       });
 
+      test('a request’s company is one piece: its glyph never ends a line without the name', async ({
+        page,
+      }) => {
+        const splits = await parts(page).evaluate((host) =>
+          [...host.querySelectorAll('.company')].map((company) => {
+            const glyph = company.querySelector('app-icon')!.getBoundingClientRect();
+            const text = [...company.childNodes].find((node) => node.nodeType === Node.TEXT_NODE)!;
+            const range = document.createRange();
+            range.selectNodeContents(text);
+            return Math.abs(range.getClientRects()[0]!.top - glyph.top);
+          }),
+        );
+        expect(splits.length).toBeGreaterThan(0);
+        for (const split of splits) expect(split).toBeLessThanOrEqual(4);
+      });
+
       test('the desk stacks under 720 px of card and moves the plan under the title under 1000', async ({
         page,
       }) => {

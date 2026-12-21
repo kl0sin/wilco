@@ -54,6 +54,8 @@ td:last-child {
   color: var(--text2);
 }
 .company {
+  /* One piece: the glyph never ends a line without the name; a long name still wraps inside. */
+  display: inline-block;
   font-weight: var(--fw-semibold);
 }
 .company app-icon {
