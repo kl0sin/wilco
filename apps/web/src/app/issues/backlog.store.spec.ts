@@ -173,6 +173,32 @@ describe('BacklogStore', () => {
     expect(store.state()).toBe('ready');
   });
 
+  it('holds one backlog of every open issue in a project with sprints off, a hidden sprint’s issues too, and forgets that on a change of project (sprints switch design)', async () => {
+    const held = gate();
+    const { store, server, keys } = setup(
+      {
+        'GET /projects/FLT': ok({ ...FLEET, sprints: false }),
+        // The API's answers for an off project: no sprint, and the backlog lists FLT-4 and FLT-5 of the hidden Sprint 14.
+        'GET /projects/FLT/sprints': ok({ ...SPRINTS, sprints: [] } satisfies SprintList),
+        [BACKLOG]: page(list('FLT-1', 'FLT-2', 'FLT-3', 'FLT-4', 'FLT-5')),
+        'GET /projects/HRB': ok({ ...FLEET, key: 'HRB', name: 'Harbour' }),
+        'GET /projects/HRB/sprints': ok({ ...SPRINTS, sprints: [] }),
+        'GET /projects/HRB/issues?sprint=backlog': page(list('HRB-1')),
+      },
+      { 'GET /projects/HRB': held.promise },
+    );
+    await store.load('FLT');
+    expect(store.usesSprints()).toBe(false);
+    expect([...store.lists().keys()]).toEqual(['backlog']);
+    expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-4', 'FLT-5']);
+    expect(server.calls.some((call) => /sprint=\d/.test(call.path))).toBe(false);
+    const next = store.load('HRB');
+    expect(store.usesSprints()).toBeNull();
+    held.open();
+    await next;
+    expect(store.usesSprints()).toBe(true);
+  });
+
   it('says missing for a project it cannot see and failed for anything else', async () => {
     const missing = setup({ 'GET /projects/FLT': refused(404, 'project_not_found') });
     await missing.store.load('FLT');
