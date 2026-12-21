@@ -310,6 +310,15 @@ Defaults taken where neither the owner nor the brief decided, each with its reas
 - The queue's waiting chip says "Waiting 1 h"; the whole sentence is its tip and accessible name.
 - By environments (not drawn): held until production, the release page's "reaches production", the Cut dialog unchanged.
 
+## Settled after the builder check
+
+The controller's calls on the four points a builder could not plan without. Where an earlier line of this document says otherwise, these win.
+
+1. **"Wrote after it was solved" is read from the messages, not from `waiting_since` alone.** A Done request waits on the team only when `waiting_since` is set **and** a customer message is newer than the request's current `resolved_at`. Entering Done does not clear `waiting_since`, so an Undo of a mistaken Done keeps the customer's wait; a wait from before Done is answered by the Done itself (the telling). So the migration floods nothing: a Done request whose customer last wrote before Done reads as today, and the "Waiting …, since" line on a Done request shows only for a message after Done. `portalState`, the queue's SQL and `openRequest` use this one condition.
+2. **"Code names it" counts only code that reached a branch that matters**: a merged pull request naming the request's issue, or a commit naming it that is on the repository's default branch or on an environment's branch (`code_branch_commit`). A commit on an unmerged or abandoned feature branch does not put a request into a release's fact set.
+3. **A held request moved to a won't-do status is told at once**: the "closed" mail goes with the move (no 10-minute wait, since nothing holds a won't-do request) and `told_at` is stamped, so the portal's finish and the week to answer start then. A move between two done statuses sends nothing only when the customer was already told for the current Done (`told_at >= resolved_at`), as today.
+4. **A release or blocker the reader cannot read is never named, by key, version or project.** Every line that would name it says the readable part only and, for the hidden part, "work in another project": the hear line ("Lena P. hears when work in another project ships."), the Move panel, the queue note, Details, `IssueRequest.fix` (the hidden part has no key or version, only `hidden: true`), `get_issue` and `transition_issue`'s answer. The release page and the Ship dialog keep their own hidden line as written above.
+
 ## Open questions
 
 What gets built unless the owner says otherwise: each recommendation. Most important first.
