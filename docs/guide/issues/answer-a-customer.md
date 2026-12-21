@@ -49,7 +49,7 @@ Everyone at the company sees the reply in the portal, even those who got no emai
 
 ## The company mark and the time
 
-Every request carries its company's short name as a small quiet mark, such as "Northwind", on the board card, the backlog row, the issue list row, the issue page and **For you**. A request also shows one time, so it cannot be lost among your own work:
+Every request carries its company's short name as a small quiet mark, such as "Northwind", on the board card, the backlog row, the issue list row, the issue page and **For you**. A request also shows one time, so it cannot be lost among your own work (on **For you** it is the time itself, such as "Reply by 13:00" or "Reply late"):
 
 - Without response targets, how long it has waited: "Waiting 2 days". It counts from the oldest customer message you have not answered with a reply, and goes away while the team spoke last. Internal notes and status moves do not stop it, and the customer's next message starts it again.
 - With targets, the one that is due: "Reply due in 3 h", then "Solve by Thu 16:00". In its last quarter it turns orange, as something is about to happen. Once past it reads "Reply 2 h late" or "Solve 5 h late".

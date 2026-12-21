@@ -35,7 +35,7 @@ The columns:
 - **Plan**: the sprint and release ("Sprint 2 · 1.1"), or a request's due time ("Reply by 13:00"; "Reply late" in red).
 - **Last move**: the newest move's time, or the day the issue reached its status.
 
-A row in bold is one you have not opened since its news.
+A **Needs you** row is bold until you open it, and while a mention in it waits.
 
 ## What is coming
 
@@ -81,7 +81,7 @@ A stop holds until you follow the issue again. A new mention still reaches you u
 - With the pane open, press R to write a comment there.
 - On a mention that waits for you, press X or click **Nothing to answer** when it needs no reply. wilco says so on the row, with **Undo**.
 
-Beside the pane the plan moves under the title, and on a narrow screen each row stacks; the row you clicked stays where it was.
+Beside the pane the rows stack; on a wide screen they keep their columns. The row you clicked stays where it was.
 
 The rows stay in their places while you are on the page, even after you act on them. A row you answered says what you did, such as "You commented at 09:41"; an issue you moved shows its new status, and moves to its new group when you reload or next open wilco.
 
