@@ -412,6 +412,52 @@ describe('requests told when their fix ships', () => {
       { release: shipped.name, people: ['Lena P.'], closed: false },
     ]);
     expect(await toldOf(d.jan)).toEqual([{ release: null, people: ['Lena P.'], closed: false }]);
+    // The request page's told line: the release by name to a reader of Depot floor, hidden to Jan.
+    const toldWithOf = async (who: Person) =>
+      issueSchema.parse((await as(who).get(`/issues/${request.key}`).expect(200)).body).request
+        ?.toldWith;
+    expect(await toldWithOf(d.anna)).toEqual({
+      name: shipped.name,
+      target: shipped.target,
+      project: 'Depot floor',
+    });
+    expect(await toldWithOf(d.jan)).toEqual({ hidden: true });
+  });
+
+  it('reads a request Done over an older customer message as solved, out of the queue', async () => {
+    const request = await raise('Pallet scanner beeps twice');
+    const number = await numberOf(request);
+    await as(d.anna)
+      .post(`/issues/${request.key}/comments`, {
+        body: 'Which scanner is it?',
+        visibility: 'public',
+      })
+      .expect(201);
+    await d
+      .portal(d.lena)
+      .post(`/requests/${number}/replies`, { text: 'The one at gate 2.' })
+      .expect(201);
+    await move(request.key, 'Done');
+    // The wait from before Done stays stamped; the Done answers it.
+    expect(
+      await one(
+        sql<{
+          waiting: boolean;
+        }>`select waiting_since is not null as waiting from service_request where issue_id = ${request.id}::uuid`,
+      ),
+    ).toEqual({ waiting: true });
+    expect(await mails(request.id)).toHaveLength(1);
+    expect((await portalOf(d.lena, request)).request).toMatchObject({
+      state: 'solved',
+      finishedAt: expect.any(String),
+    });
+    const read = await queue(d.anna);
+    expect([...read.waiting, ...read.fixed, ...read.replied].map((row) => row.key)).not.toContain(
+      request.key,
+    );
+    expect(
+      issueSchema.parse((await as(d.anna).get(`/issues/${request.key}`).expect(200)).body).request,
+    ).toMatchObject({ state: 'solved' });
   });
 
   it('holds by environments until production has the fix, and tells when the release ships there', async () => {

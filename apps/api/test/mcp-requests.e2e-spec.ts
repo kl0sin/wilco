@@ -314,6 +314,36 @@ describe('requests over MCP', () => {
         `Fixed, not out yet: Lena P. hears it is solved when Depot floor ${releases.next.name} ships.`,
       );
 
+      // Anna ships Depot floor's release: Jan reads that work in another project told it, Anna its name.
+      const anna = client(d.app, d.anna);
+      const dpf = (await anna.get('/projects/DPF').expect(200)).body as {
+        statuses: { id: string; name: string }[];
+      };
+      const { version } = (await anna.get(`/issues/${blocker.key}`).expect(200)).body as {
+        version: number;
+      };
+      await anna
+        .post(`/issues/${blocker.key}/transition`, {
+          version,
+          toStatusId: dpf.statuses.find((status) => status.name === 'Done')!.id,
+        })
+        .expect(200);
+      await anna
+        .post(`/projects/DPF/releases/${releases.next.name}/ship`, { unfinished: 'move' })
+        .expect(200);
+      const shipped = await callTool(jan, 'get_issue', { key: held });
+      expect(shipped.structured?.request).toMatchObject({
+        state: 'solved',
+        toldAt: expect.any(String),
+        // MCP's toldWith is the release's name, or null where the token cannot read it.
+        toldWith: null,
+      });
+      expect(shipped.text).not.toContain(releases.next.name);
+      expect(JSON.stringify(shipped.structured)).not.toContain(releases.next.name);
+      expect((await callTool(mcp, 'get_issue', { key: held })).structured?.request).toMatchObject({
+        toldWith: `Depot floor ${releases.next.name}`,
+      });
+
       // Nothing holds it: the mail goes with the move.
       const plain = await raiseOne('Gate 5 printer jams');
       const told = await doneOf(jan, plain);
