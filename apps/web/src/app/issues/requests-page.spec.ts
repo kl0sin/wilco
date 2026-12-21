@@ -131,6 +131,7 @@ describe('RequestsPage (Customer Service plan, Task 9)', () => {
       watchers: [] as { id: string; name: string; image: null }[],
       watching: false,
       mailReady: true,
+      solvedWhen: 'ships',
       dayMinutes: 1440,
       pace: null,
       version: 1,
@@ -297,6 +298,198 @@ describe('RequestsPage (Customer Service plan, Task 9)', () => {
       'Gate 3 scanner offline',
       'Holiday routes do not open',
     ]);
+  });
+
+  // Solved-when-shipped design, "The queue": the held requests' group, its notes and Goes out.
+  const held = (key: string, title: string, more: Partial<QueueRow> = {}): QueueRow =>
+    row(key, title, {
+      clock: null,
+      waitingSince: null,
+      waitingBy: null,
+      replied: true,
+      done: true,
+      note: { kind: 'fixed', by: ['FLT-255'], hidden: false, doneAt: '2026-12-15T14:00:00.000Z' },
+      goesOut: {
+        releases: [{ name: '1.1', target: '2026-12-24', project: null }],
+        environment: null,
+      },
+      ...more,
+    });
+  const sections = (el: HTMLElement, text: (node: Element | null) => string | undefined) =>
+    [...el.querySelectorAll('section h2')].map((h2) => text(h2));
+  const lastCells = (el: HTMLElement, text: (node: Element | null) => string | undefined) =>
+    [...el.querySelectorAll('section[aria-labelledby="requests-fixed"] tbody tr')].map((tr) => {
+      const cell = tr.querySelector('td.due')!.cloneNode(true) as HTMLElement;
+      cell.querySelectorAll('.short').forEach((node) => node.remove());
+      return text(cell);
+    });
+
+  it('draws Fixed, not out yet between the two groups, absent when empty, with Goes out', async () => {
+    const { el, text } = await render('/projects/FLT/requests', {
+      'GET /projects/FLT/requests': ok({
+        ...QUEUE,
+        fixed: [
+          held('FLT-242', 'Route export leaves out the last stop'),
+          held('FLT-243', 'Driver app logs out every hour', {
+            goesOut: {
+              releases: [{ name: '1.1', target: null, project: null }],
+              environment: null,
+            },
+          }),
+          held('FLT-244', 'Wrong depot on van WX 4420', {
+            goesOut: {
+              releases: [
+                { name: '1.1', target: '2026-12-24', project: null },
+                { name: '1.2', target: '2027-01-15', project: null },
+              ],
+              environment: null,
+            },
+          }),
+          held('FLT-245', 'Gate 3 scanner offline', {
+            goesOut: {
+              releases: [{ name: '2.0', target: null, project: 'Depot floor' }],
+              environment: null,
+            },
+          }),
+          held('FLT-246', 'Can a driver swap vans?', {
+            goesOut: { releases: [], environment: 'dev' },
+          }),
+          // A release of a project the reader cannot read is never named.
+          held('FLT-247', 'Holiday routes do not open', {
+            goesOut: { releases: [{ hidden: true }], environment: null },
+          }),
+        ],
+      }),
+    });
+    expect(sections(el, text)).toEqual([
+      'Waiting for the team',
+      'Fixed, not out yet',
+      'The team replied',
+    ]);
+    expect(text(el.querySelector('section[aria-labelledby="requests-fixed"] .lead'))).toBe(
+      'Done, with a fix not shipped yet. The customer hears it is solved when the fix ships.',
+    );
+    expect(text(el.querySelector('section[aria-labelledby="requests-fixed"] th:last-child'))).toBe(
+      'Goes out',
+    );
+    expect(lastCells(el, text)).toEqual([
+      'Goes out with 1.1, Thu 24 Dec',
+      'Goes out with 1.1',
+      'Goes out with 1.1 and 1.2',
+      'Goes out with Depot floor 2.0',
+      'Its fix is on dev',
+      'Goes out with work in another project',
+    ]);
+    expect(el.textContent).not.toMatch(/\b6 (requests|fixed)\b/);
+    TestBed.resetTestingModule();
+    const empty = await render('/projects/FLT/requests', {
+      'GET /projects/FLT/requests': ok(QUEUE),
+    });
+    expect(sections(empty.el, empty.text)).toEqual(['Waiting for the team', 'The team replied']);
+  });
+
+  it('notes a row by the first that applies: wrote, follows, fixed', async () => {
+    const wrote = (after: 'fixed' | 'solved' | 'closed', text: string) =>
+      ({ kind: 'wrote', after, text }) as const;
+    const waitingDone = { done: true, clock: null, replied: true };
+    const { el, text } = await render('/projects/FLT/requests', {
+      'GET /projects/FLT/requests': ok({
+        ...QUEUE,
+        waiting: [
+          row('FLT-250', 'Route export leaves out the last stop', {
+            ...waitingDone,
+            note: wrote('fixed', 'Is it in the next update…'),
+          }),
+          row('FLT-251', 'Driver app logs out every hour', {
+            ...waitingDone,
+            note: wrote('solved', 'One van still misses its last stop…'),
+          }),
+          row('FLT-252', 'Gate 3 scanner offline', {
+            ...waitingDone,
+            note: wrote('closed', 'Thank you, we will tell the drivers.'),
+          }),
+          row('FLT-253', 'Wrong depot is back on van WX 4420', {
+            note: { kind: 'follows', number: 10, key: 'DSP-54', solvedAt: null },
+          }),
+        ],
+        fixed: [
+          held('FLT-254', 'Holiday routes do not open', {
+            note: {
+              kind: 'fixed',
+              by: ['FLT-255', 'FLT-256'],
+              hidden: false,
+              doneAt: '2026-12-15T14:00:00.000Z',
+            },
+          }),
+          // Nothing else blocks it, or what blocks it the reader cannot read: when it was Done alone.
+          held('FLT-257', 'Can a driver swap vans?', {
+            note: { kind: 'fixed', by: [], hidden: false, doneAt: '2026-12-15T14:00:00.000Z' },
+          }),
+          held('FLT-258', 'Invoice export misses the VAT number', {
+            note: { kind: 'fixed', by: [], hidden: true, doneAt: '2026-12-08T14:00:00.000Z' },
+          }),
+        ],
+      }),
+    });
+    const notes = (section: string) =>
+      [...el.querySelectorAll(`section[aria-labelledby="${section}"] td.title`)].map((td) =>
+        text(td.querySelector('.note')),
+      );
+    expect(notes('requests-waiting')).toEqual([
+      'Wrote while its fix is on its way: “Is it in the next update…”',
+      'Wrote after it was solved: “One van still misses its last stop…”',
+      'Wrote after it was closed: “Thank you, we will tell the drivers.”',
+      'Follows DSP-54',
+    ]);
+    expect(notes('requests-fixed')).toEqual([
+      'Fixed by FLT-255 and FLT-256, Done Tue',
+      'Done Tue',
+      'Done Tue 8 Dec',
+    ]);
+    // Only a follow-up's note carries the link glyph.
+    expect(
+      [...el.querySelectorAll('td.title .note')].map((note) => !!note.querySelector('app-icon')),
+    ).toEqual([false, false, false, true, false, false, false]);
+  });
+
+  it('a done waiting row shows Waiting <time> in its due cell from waitingSince, never Replied <date>, first reply or not', async () => {
+    const since = '2026-12-17T09:00:00.000Z';
+    const { el, text } = await render('/projects/FLT/requests', {
+      'GET /projects/FLT/requests': ok({
+        ...QUEUE,
+        waiting: [
+          row('FLT-260', 'Route export leaves out the last stop', {
+            done: true,
+            clock: null,
+            replied: true,
+            waitingSince: since,
+          }),
+          row('FLT-261', 'Driver app logs out every hour', {
+            done: true,
+            clock: null,
+            replied: false,
+            waitingSince: since,
+          }),
+        ],
+      }),
+    });
+    const at = new Intl.DateTimeFormat('en-US', {
+      timeZone: VIEWER_ZONE,
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).format(new Date(since));
+    const cells = [
+      ...el.querySelectorAll('section[aria-labelledby="requests-waiting"] tbody td.due'),
+    ];
+    for (const cell of cells) {
+      expect(text(cell.querySelector('app-request-time .full'))).toBe('Waiting 1 h');
+      expect(cell.querySelector('app-request-time')?.getAttribute('title')).toBe(
+        `Waiting 1 h, since Lena P.’s message at ${at}`,
+      );
+      expect(text(cell)).not.toMatch(/Replied/);
+    }
+    expect(cells).toHaveLength(2);
   });
 
   it('says nothing waits, and is not found while the project has Customer Service off', async () => {

@@ -8,10 +8,13 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import type { Status } from '@wilco/contracts';
 import { ButtonDirective } from '../ui/atoms/button';
+import { Icon } from '../ui/atoms/icon';
 import { InputDirective } from '../ui/atoms/input';
 import { IssueKey } from '../ui/atoms/issue-key';
+import { LinkDirective } from '../ui/atoms/link';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { FormField } from '../ui/molecules/form-field';
 import { RadioTile, RadioTiles } from '../ui/molecules/radio-tiles';
@@ -26,8 +29,11 @@ const WRITE_WHY = $localize`Write why first`;
   imports: [
     StatusGlyph,
     ButtonDirective,
+    Icon,
     InputDirective,
     IssueKey,
+    LinkDirective,
+    RouterLink,
     FormField,
     RadioTiles,
     RadioTile,
@@ -52,6 +58,20 @@ const WRITE_WHY = $localize`Write why first`;
       font-size: var(--fs-emphasis);
       line-height: var(--lh-emphasis);
       font-weight: var(--fw-strong);
+    }
+    /* Who hears and when: the mail glyph beside words in ink that wrap under themselves, the setting's link at their end. */
+    .hear {
+      display: flex;
+      align-items: start;
+      gap: var(--space-8);
+      margin: 0 0 var(--space-18);
+      line-height: var(--lh-long);
+    }
+    .hear app-icon {
+      flex: none;
+      align-items: center;
+      block-size: 1lh;
+      color: var(--text3);
     }
     /* Frame 12's compact tiles: the resolution's name alone, 12/14 padding, 10 apart, an 18 px dot. */
     app-radio-tiles {
@@ -98,6 +118,11 @@ export class MovePanel {
   readonly noteLabel = input<string | null>(null);
   /** The note must be written: Move stays unavailable while it is blank and says "Write why first" once when it is tried. */
   readonly noteRequired = input(false);
+  /** On a request moved to a done status (solved-when-shipped design): who hears and when, and the project's setting while the fix would hold it. */
+  readonly hear = input<{
+    text: string;
+    setting: { label: string; link: readonly string[] } | null;
+  } | null>(null);
   readonly confirmed = output<{ resolution?: string; note?: string }>();
   readonly cancelled = output<void>();
   /** The chosen resolution, `''` while none is. */

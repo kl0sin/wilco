@@ -42,7 +42,7 @@ In the activity, a reply says "replied to the customer" with **Customer sees thi
 ## Who gets the email
 
 - A reply is emailed to the person who raised the request and to everyone at the company who has written on it. The email carries your name and the reply's text, and a link to the request in the portal.
-- When the request is solved, the same people get one email that names nobody and quotes nothing. It is sent each time the request enters Done from outside it, whatever moved it: you, a rule, or a merge.
+- When the request is solved, the same people get one email that names nobody and quotes nothing. By default it goes when its fix ships: see [Tell a customer it is solved](tell-a-customer-it-is-solved.md).
 - No email carries an internal note or a team member's address.
 
 Everyone at the company sees the reply in the portal, even those who got no email.
@@ -53,7 +53,7 @@ Every request carries its company's short name as a small quiet mark, such as "N
 
 - Without response targets, how long it has waited: "Waiting 2 days". It counts from the oldest customer message you have not answered with a reply, and goes away while the team spoke last. Internal notes and status moves do not stop it, and the customer's next message starts it again.
 - With targets, the one that is due: "Reply due in 3 h", then "Solve by Thu 16:00". In its last quarter it turns orange, as something is about to happen. Once past it reads "Reply 2 h late" or "Solve 5 h late".
-- A met target shows nothing on cards. The issue page says "Replied in 2 h, target 4 h", and once solved "Solved in 2 days, target 2 days", with nothing due or late.
+- A met target shows nothing on cards. The issue page says "Replied in 2 h, target 4 h", and once Done "Solved in 2 days, target 2 days", with nothing due or late.
 
 On a board card the mark is on the key line and the time is a chip. On a full line the labels give way first, then the time takes its short form, such as "By Thu 16:00". The mark and the time never go.
 
@@ -62,9 +62,10 @@ On a board card the mark is on the key line and the time is a chip. On a full li
 - **From customers** is a filter at the end of the filter bar on **Issues**, **Backlog** and **Board**. It finds every request of the project, solved ones too.
 - **Customer requests**, in the project's sidebar beside **Issues**, **Backlog** and **Board**, is the page to open in the morning. It shows only while the project has Customer Service on.
 
-The queue lists open requests in two groups:
+The queue lists open requests in up to three groups:
 
 - **Waiting for the team**: late ones first, then by when they are due, or for a request without a time by how long it has waited.
+- **Fixed, not out yet**: Done, their fix not shipped yet. **Goes out** says when.
 - **The team replied**: the newest activity first.
 
 Each row has the key, the title, the company, who raised it, who has it and the time. The **Company** filter narrows the list to one company. Solved requests leave the queue. **Notify me about requests** is in its header.
@@ -85,5 +86,6 @@ When a request passes a target, the people on the project's **Who hears about re
 ## Related
 
 - [Run Customer Service](../admin/run-customer-service.md)
+- [Tell a customer it is solved](tell-a-customer-it-is-solved.md)
 - [Comment and mention people](comment-and-mention-people.md)
 - [Work on the board](../views/work-on-the-board.md)

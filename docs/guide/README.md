@@ -29,6 +29,7 @@ New here? Start with [Sign in and find your way](start/sign-in-and-find-your-way
 - [Move an issue through the workflow](issues/move-an-issue-through-the-workflow.md)
 - [Comment and mention people](issues/comment-and-mention-people.md)
 - [Answer a customer](issues/answer-a-customer.md): notes and replies, the company mark, the Customer requests queue.
+- [Tell a customer it is solved](issues/tell-a-customer-it-is-solved.md): at Done or when its fix ships, and Fixed, not out yet.
 - [Attach files](issues/attach-files.md)
 - [Link issues](issues/link-issues.md): blocked by, blocks, duplicates, relates to.
 - [Preview an issue without leaving the list](issues/preview-an-issue.md)

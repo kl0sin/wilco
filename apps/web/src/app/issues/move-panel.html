@@ -11,6 +11,18 @@
       >
     }
   </h2>
+  @if (hear(); as hear) {
+    <!-- On a request, who hears and when (solved-when-shipped design, support F8), above the note. -->
+    <p class="hear">
+      <app-icon name="mail" [size]="14" />
+      <span
+        >{{ hear.text }}
+        @if (hear.setting; as setting) {
+          <a appLink [routerLink]="setting.link">{{ setting.label }}</a>
+        }
+      </span>
+    </p>
+  }
   @if (status().resolutions.length > 0) {
     <app-radio-tiles
       legend="Resolution"

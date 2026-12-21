@@ -10,20 +10,28 @@ import { IssueKey } from '../ui/atoms/issue-key';
 import { LinkDirective } from '../ui/atoms/link';
 import { RequestMark } from '../ui/atoms/request-mark';
 import { RequestTime, type RequestTimeWords } from '../ui/atoms/request-time';
+import { formatDay } from '../ui/atoms/sprint-meter';
 import { DatePipe } from '../ui/format/date';
 import { NOW } from '../ui/format/now';
 import { paceWords } from '../ui/format/pace';
-import { VIEWER_ZONE, dayWords, requestTimeWords, waitWords } from '../ui/format/request-time';
+import {
+  VIEWER_ZONE,
+  dayWords,
+  nearDay,
+  requestTimeWords,
+  waitWords,
+} from '../ui/format/request-time';
 import { Page } from '../ui/layout/page';
 import { FilterMenu } from '../ui/molecules/filter-menu';
 import { FilterPill } from '../ui/molecules/filter-pill';
 import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
 import { NotifyRequests } from './notify-requests';
+import { namesWords } from './request-line';
 import { RequestsStore } from './requests.store';
 
 /**
- * Customer requests (Customer Service design, "The Customer requests queue"; prototype screen 13): the page a team opens in the morning. The header's context is the pace line; the filter line holds the company filter (in the address, `?company=<id>`) and "Notify me about requests". "Waiting for the team" in the API's order (late first, then the soonest due, then the longest waiting) and "The team replied" newest first, each a table of the key, title, company mark, who raised it, who has it and its time. Once the first reply is in, a waiting row shows "Waiting 1 h" beside its due time, the whole sentence its tip and name, and a follow-up a quiet note under its title (solved-when-shipped design, "The queue"). Solved requests are not here. No count anywhere. With Customer Service off the page is not found.
+ * Customer requests (Customer Service design, "The Customer requests queue"; prototype screen 13): the page a team opens in the morning. The header's context is the pace line; the filter line holds the company filter (in the address, `?company=<id>`) and "Notify me about requests". "Waiting for the team" in the API's order (late first, then the soonest due, then the longest waiting) and "The team replied" newest first, each a table of the key, title, company mark, who raised it, who has it and its time. Once the first reply is in, a waiting row shows "Waiting 1 h" beside its due time, the whole sentence its tip and name, and a quiet note under its title; between the two, "Fixed, not out yet": the held requests, with when each goes out (solved-when-shipped design, "The queue"). Solved requests are not here. No count anywhere. With Customer Service off the page is not found.
  */
 @Component({
   selector: 'app-requests-page',
@@ -123,6 +131,27 @@ import { RequestsStore } from './requests.store';
               <p class="none" i18n>Nothing waits for the team.</p>
             }
           </section>
+          @if (queue.fixed.length) {
+            <!-- Held requests (solved-when-shipped design, "The queue"): Done, their customer told when the fix ships; oldest Done first. -->
+            <section aria-labelledby="requests-fixed">
+              <h2 id="requests-fixed" i18n>Fixed, not out yet</h2>
+              <p class="lead" i18n>
+                Done, with a fix not shipped yet. The customer hears it is solved when the fix
+                ships.
+              </p>
+              <ng-container
+                *ngTemplateOutlet="
+                  rows;
+                  context: {
+                    $implicit: queue.fixed,
+                    label: 'requests-fixed',
+                    head: goesOutHead,
+                    fixed: true,
+                  }
+                "
+              />
+            </section>
+          }
           <section aria-labelledby="requests-replied">
             <h2 id="requests-replied" i18n>The team replied</h2>
             @if (queue.replied.length) {
@@ -147,7 +176,7 @@ import { RequestsStore } from './requests.store';
       }
     </app-page>
 
-    <ng-template #rows let-rows let-label="label" let-head="head">
+    <ng-template #rows let-rows let-label="label" let-head="head" let-fixed="fixed">
       <div class="wl-card table">
         <table [attr.aria-labelledby]="label">
           <colgroup>
@@ -175,7 +204,12 @@ import { RequestsStore } from './requests.store';
                 <td class="title">
                   <a #link class="row-link" [routerLink]="['/issues', row.key]">{{ row.title }}</a>
                   @if (noteOf(row); as note) {
-                    <span class="note"><app-icon name="link" [size]="12" />{{ note }}</span>
+                    <span class="note">
+                      @if (row.note?.kind === 'follows') {
+                        <app-icon name="link" [size]="12" />
+                      }
+                      {{ note }}</span
+                    >
                   }
                 </td>
                 <td class="company"><app-request-mark [mark]="row.company.mark" /></td>
@@ -199,9 +233,15 @@ import { RequestsStore } from './requests.store';
                   }
                 </td>
                 <td class="due">
-                  @if (timeOf(row); as time) {
+                  @let time = timeOf(row);
+                  @let wait = waitOf(row);
+                  @if (fixed) {
+                    @if (goesOutOf(row); as goes) {
+                      <app-request-time [time]="{ text: goes, short: null, tone: 'plain' }" />
+                    }
+                  } @else if (time || wait) {
                     <span class="times">
-                      @if (waitOf(row); as wait) {
+                      @if (wait) {
                         <app-request-time
                           class="wait"
                           role="img"
@@ -211,7 +251,9 @@ import { RequestsStore } from './requests.store';
                           (click)="link.click()"
                         />
                       }
-                      <app-request-time [time]="time" />
+                      @if (time) {
+                        <app-request-time [time]="time" />
+                      }
                     </span>
                   } @else {
                     <span class="quiet" i18n
@@ -245,6 +287,12 @@ import { RequestsStore } from './requests.store';
     }
     section + section {
       margin-block-start: var(--space-32);
+    }
+    .lead {
+      margin: calc(-1 * var(--space-6)) 0 var(--space-12);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      color: var(--text2);
     }
     h2 {
       margin: 0 0 var(--space-12);
@@ -460,6 +508,7 @@ export class RequestsPage {
   protected readonly pace = computed(() => paceWords(this.store.queue()?.pace ?? null));
   protected readonly waitingHead = $localize`Waiting and due`;
   protected readonly dueHead = $localize`Due`;
+  protected readonly goesOutHead = $localize`Goes out`;
 
   constructor() {
     effect(() => {
@@ -486,20 +535,55 @@ export class RequestsPage {
     return rows;
   }
 
-  /** Once the first reply is in, how long the customer has waited and since whose message; none while the clock already says it (no targets) or before the first reply ("Reply due in …" says it). */
+  /** How long the customer has waited and since whose message: once the first reply is in, and on a done request whose customer wrote after Done, first reply or not (its clock is gone); none while the clock already says it (no targets) or before the first reply ("Reply due in …" says it). */
   protected waitOf(row: QueueRow): { lead: string; text: string } | null {
-    if (!row.replied || !row.waitingSince || row.clock?.kind === 'waiting') return null;
+    if (!row.waitingSince) return null;
+    if (!row.done && (!row.replied || row.clock?.kind === 'waiting')) return null;
     return waitWords(row.waitingSince, row.waitingBy, this.now(), VIEWER_ZONE, this.locale);
   }
 
-  /** "Follows DSP-54, solved Tue 15 Dec"; "Follows request 10" when the reader cannot see its project. */
+  /** The quiet line under the title, as the read chose it (solved-when-shipped design, "The queue"): "Wrote after it was solved: “…”", "Follows DSP-54, solved Tue 15 Dec" ("Follows request 10" when the reader cannot see its project), "Fixed by DSP-55, Done Tue" ("Done Tue" when nothing readable blocks it). */
   protected noteOf(row: QueueRow): string | null {
     const note = row.note;
-    if (note?.kind !== 'follows') return null;
+    if (note === null) return null;
+    if (note.kind === 'wrote') {
+      const text = note.text;
+      if (note.after === 'fixed')
+        return $localize`Wrote while its fix is on its way: “${text}:text:”`;
+      return note.after === 'closed'
+        ? $localize`Wrote after it was closed: “${text}:text:”`
+        : $localize`Wrote after it was solved: “${text}:text:”`;
+    }
+    if (note.kind === 'fixed') {
+      const day = nearDay(note.doneAt, this.now(), VIEWER_ZONE, this.locale);
+      return note.by.length
+        ? $localize`Fixed by ${namesWords(note.by)}:keys:, Done ${day}:day:`
+        : $localize`Done ${day}:day:`;
+    }
     if (note.key === null) return $localize`Follows request ${note.number}:number:`;
     return note.solvedAt === null
       ? $localize`Follows ${note.key}:key:`
       : $localize`Follows ${note.key}:key:, solved ${dayWords(note.solvedAt, VIEWER_ZONE, this.locale)}:day:`;
+  }
+
+  /** In Fixed, not out yet: "Goes out with 1.1, Thu 24 Dec" (its target, when it has one), "Goes out with 1.1 and 1.2", "Goes out with Depot floor 2.0", "Goes out with work in another project", "Its fix is on dev" when only an environment holds it. */
+  protected goesOutOf(row: QueueRow): string | null {
+    const goes = row.goesOut;
+    if (!goes) return null;
+    const names = goes.releases.map((release) =>
+      'hidden' in release
+        ? $localize`work in another project`
+        : release.project === null
+          ? release.name
+          : `${release.project} ${release.name}`,
+    );
+    const [one] = goes.releases;
+    if (names.length === 1 && one && !('hidden' in one) && one.target)
+      return $localize`Goes out with ${names[0]}:release:, ${formatDay(one.target, this.locale)}:target:`;
+    if (names.length) return $localize`Goes out with ${namesWords([...new Set(names)])}:releases:`;
+    return goes.environment === null
+      ? null
+      : $localize`Its fix is on ${goes.environment}:environment:`;
   }
 
   /** The request's time in the viewer's zone; null for a replied one with nothing due, which says when the team replied instead. */

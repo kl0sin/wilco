@@ -1,16 +1,18 @@
 import { Component, LOCALE_ID, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { IssueRequest } from '@wilco/contracts';
+import type { FixRelease, IssueRequest } from '@wilco/contracts';
 import { CustomerFace } from '../ui/atoms/customer-face';
 import { Icon } from '../ui/atoms/icon';
 import { LinkDirective } from '../ui/atoms/link';
 import { RequestTime, type RequestTimeWords } from '../ui/atoms/request-time';
+import { formatDay } from '../ui/atoms/sprint-meter';
 import { NOW } from '../ui/format/now';
 import { durationWords } from '../ui/format/pace';
 import {
   VIEWER_ZONE,
   clockWords,
   dayWords,
+  nearDay,
   requestTimeWords,
   waitWords,
 } from '../ui/format/request-time';
@@ -28,12 +30,12 @@ function dayAndTime(at: string, locale: string): string {
 }
 
 /**
- * The targets line of a request (Customer Service plan, Task 7): "First reply due in 40 min · Solve by Wed 23 Dec, 15:20", the part that is the request's time now a chip (orange in its last quarter, the danger tint once late: "First reply 2 h late"); after the first reply "Replied in 2 h, target 4 h · Solve by …", and while the customer waits again "Replied in 1 h 25 min, target 4 h · Waiting 1 h, since Lena P.’s message at 07:50 · Solve by …" (solved-when-shipped design); once solved "Solved in 2 days, target 2 days" and nothing due or late; without targets how long the customer has waited ("Waiting 19 h"); nothing once the request is no longer live or nothing is due and nobody waits.
+ * The targets line of a request (Customer Service plan, Task 7): "First reply due in 40 min · Solve by Wed 23 Dec, 15:20", the part that is the request's time now a chip (orange in its last quarter, the danger tint once late: "First reply 2 h late"); after the first reply "Replied in 2 h, target 4 h · Solve by …", and while the customer waits again "Replied in 1 h 25 min, target 4 h · Waiting 1 h, since Lena P.’s message at 07:50 · Solve by …" (solved-when-shipped design); once Done "Solved in 2 days, target 2 days" and nothing due or late, its fix shipped or not, and while its customer waits after Done "Solved in 3 days, target 5 days · Waiting 1 h, since Lena P.’s message at 08:15"; without targets how long the customer has waited ("Waiting 19 h"); nothing once the request is no longer live or nothing is due and nobody waits.
  */
 export function targetParts(request: IssueRequest, now: Date, locale: string): TargetPart[] {
   if (!request.live) return [];
-  // Solved or closed: nothing is due any more and nothing is late (team review I2).
-  const finished = request.state === 'solved' || request.state === 'closed';
+  // Done: nothing is due any more and nothing is late (team review I2), whether its customer has heard yet or not.
+  const finished = request.done;
   const clock = request.clock;
   // The request's one time is told by `requestTimeWords`, as on every row and card: its tone here too. A target already past is late whichever target the clock shows.
   const time = clock ? requestTimeWords(clock, now, VIEWER_ZONE, locale) : null;
@@ -62,13 +64,18 @@ export function targetParts(request: IssueRequest, now: Date, locale: string): T
       tone: toneOf('reply', request.firstReplyDueAt),
     });
   }
-  // Once the first reply is in, how long the customer has waited since their message (before it, "First reply due in …" says the same). Not on a finished request.
-  if (request.firstRepliedAt && request.waitingSince && !finished)
-    parts.push({
-      ...waitWords(request.waitingSince, request.waitingBy, now, VIEWER_ZONE, locale),
-      tone: null,
-    });
-  if (request.state === 'solved' && request.solveMinutes !== null) {
+  // How long the customer has waited since their message: once the first reply is in (before it, "First reply due in …" says the same), and on a done request whose customer wrote after Done, after its solve time. `requestClock` answers null once Done, so this reads the wait itself.
+  const wait =
+    request.waitingSince &&
+    (finished ? request.state === 'with_team' : request.firstRepliedAt !== null)
+      ? {
+          ...waitWords(request.waitingSince, request.waitingBy, now, VIEWER_ZONE, locale),
+          tone: null,
+        }
+      : null;
+  if (wait && !finished) parts.push(wait);
+  // Closed: nothing of the solve.
+  if (finished && request.state !== 'closed' && request.solveMinutes !== null) {
     const took = durationWords(request.solveMinutes, day);
     parts.push({
       text:
@@ -87,6 +94,7 @@ export function targetParts(request: IssueRequest, now: Date, locale: string): T
       tone: toneOf('solve', request.solveDueAt),
     });
   }
+  if (wait && finished) parts.push(wait);
   if (!parts.length && !finished && clock?.kind === 'waiting' && time)
     parts.push({ text: time.text, tone: null });
   return parts;
@@ -141,6 +149,142 @@ export function followWords(
   };
 }
 
+/** A release that holds a request's fix by the name the team reads: "1.1", "Depot floor 2.0" for another project's; null for one the reader cannot read. */
+function releaseName(release: FixRelease): string | null {
+  if ('hidden' in release) return null;
+  return release.project === null ? release.name : `${release.project} ${release.name}`;
+}
+
+/** What the reader cannot read, wherever it would be named (solved-when-shipped design, settled 4). */
+const elsewhere = () => $localize`work in another project`;
+
+/** The readable releases that hold a request's fix, each with its target and the keys of its issues there, and whether a part of the fix is work the reader cannot read. */
+function holders(fix: IssueRequest['fix']) {
+  const releases = new Map<string, { name: string; target: string | null; keys: string[] }>();
+  let hidden = false;
+  for (const issue of fix) {
+    if ('hidden' in issue) hidden = true;
+    else if (issue.release) {
+      const name = releaseName(issue.release);
+      if (name === null || 'hidden' in issue.release) hidden = true;
+      else {
+        const held = releases.get(name) ?? { name, target: issue.release.target, keys: [] };
+        held.keys.push(issue.key);
+        releases.set(name, held);
+      }
+    }
+  }
+  return { releases: [...releases.values()], hidden };
+}
+
+/** Who gets the request's mail, by its own rule: "Lena P." and the verb for one or more, or null when nobody is left to mail. */
+function mailed(request: IssueRequest): { who: string; one: boolean } | null {
+  const names = request.emailed.map((person) => person.name);
+  return names.length ? { who: namesWords(names), one: names.length === 1 } : null;
+}
+
+const nobody = (request: IssueRequest) =>
+  $localize`No one at ${request.company.name}:company: gets the email.`;
+const UNTIL = () => $localize`Until then the portal says “Fixed, on its way”.`;
+
+/** A told time: "Thu 16:00" within six days, else "Tue 1 Dec, 16:00". */
+function toldWhen(at: string, now: Date, locale: string): string {
+  const day = nearDay(at, now, VIEWER_ZONE, locale);
+  const time = clockWords(at, VIEWER_ZONE, locale);
+  return day.includes(' ') ? `${day}, ${time}` : `${day} ${time}`;
+}
+
+/**
+ * When the customer hears (solved-when-shipped design, "The request page"), one line with the mail glyph; the names are the mail's own (`emailed`). Open: "Lena P. hears it is solved when its fix ships. DSP-55 is in 1.1, target Thu 24 Dec." (the second sentence while a release holds its fix), or "… when it is Done." by the project's setting; held: "Lena P. hears it is solved when 1.1 ships, Thu 24 Dec. Until then the portal says “Fixed, on its way”."; told: "Lena P. heard it is solved Thu 16:00, when 1.1 shipped." or "… Tue 14:40."; "Lena P. hears when work in another project ships." when only what the reader cannot read holds it; "No one at Northwind gets the email."; null once the request is not live, and on a told one its customer wrote on after (delivery 4 says that one).
+ */
+export function hearWords(request: IssueRequest, now: Date, locale: string): string | null {
+  if (!request.live) return null;
+  const to = mailed(request);
+  if (!to) return nobody(request);
+  const { who } = to;
+  const hear = to.one ? $localize`hears` : $localize`hear`;
+  if (request.done && request.toldAt !== null) {
+    const when = toldWhen(request.toldAt, now, locale);
+    if (request.state === 'closed')
+      return $localize`${who}:names: heard it is closed ${when}:when:.`;
+    if (request.state !== 'solved') return null;
+    if (request.toldWith === null)
+      return $localize`${who}:names: heard it is solved ${when}:when:.`;
+    const release = releaseName(request.toldWith) ?? elsewhere();
+    return $localize`${who}:names: heard it is solved ${when}:when:, when ${release}:release: shipped.`;
+  }
+  const { releases, hidden } = holders(request.fix);
+  if (request.done) {
+    // Held: a closed request is told at once, so a done one not told waits for its fix.
+    if (!releases.length && hidden)
+      return $localize`${who}:names: ${hear}:hear: when work in another project ships.`;
+    const names = [...releases.map((release) => release.name), ...(hidden ? [elsewhere()] : [])];
+    const one = names.length === 1 ? releases[0]! : null;
+    const head = !names.length
+      ? $localize`${who}:names: ${hear}:hear: it is solved when its fix ships.`
+      : one?.target
+        ? $localize`${who}:names: ${hear}:hear: it is solved when ${one.name}:release: ships, ${formatDay(one.target, locale)}:target:.`
+        : one
+          ? $localize`${who}:names: ${hear}:hear: it is solved when ${one.name}:release: ships.`
+          : $localize`${who}:names: ${hear}:hear: it is solved when ${namesWords(names)}:releases: ship.`;
+    return `${head} ${UNTIL()}`;
+  }
+  if (request.solvedWhen === 'done')
+    return $localize`${who}:names: ${hear}:hear: it is solved when it is Done.`;
+  return [
+    $localize`${who}:names: ${hear}:hear: it is solved when its fix ships.`,
+    ...releases.map((release) => {
+      const keys = namesWords(release.keys);
+      const be = release.keys.length === 1 ? $localize`is` : $localize`are`;
+      return release.target
+        ? $localize`${keys}:keys: ${be}:be: in ${release.name}:release:, target ${formatDay(release.target, locale)}:target:.`
+        : $localize`${keys}:keys: ${be}:be: in ${release.name}:release:.`;
+    }),
+  ].join(' ');
+}
+
+/** Whether a move to a done status would hold the request until its fix ships (the read answers its fix as if the request were Done): its project says "When its fix ships", the move does not close it, and something of its fix is on its way. */
+export function holdsAtDone(request: IssueRequest, closed: boolean): boolean {
+  return !closed && !request.done && request.solvedWhen === 'ships' && request.fix.length > 0;
+}
+
+/**
+ * The Move panel's line on a move to a done status (solved-when-shipped design, support F8): "Lena P. hears request 14 is solved when 1.1 ships, the release with its fix DSP-55 (target Thu 24 Dec). Until then the portal says “Fixed, on its way”." while something would hold it; "Lena P. gets an email now that request 14 is solved." when nothing would, "… is closed." to a status that closes it; "No one at Northwind gets the email."; null once not live, or on a done request the move tells nothing new.
+ */
+export function moveHearWords(
+  request: IssueRequest,
+  closed: boolean,
+  locale = 'en-US',
+): string | null {
+  if (!request.live) return null;
+  // Already Done: only closing one still held tells anything.
+  if (request.done && (!closed || request.toldAt !== null)) return null;
+  const to = mailed(request);
+  if (!to) return nobody(request);
+  const { who } = to;
+  const n = request.number;
+  if (!holdsAtDone(request, closed)) {
+    const get = to.one ? $localize`gets` : $localize`get`;
+    return closed
+      ? $localize`${who}:names: ${get}:get: an email now that request ${n}:number: is closed.`
+      : $localize`${who}:names: ${get}:get: an email now that request ${n}:number: is solved.`;
+  }
+  const hear = to.one ? $localize`hears` : $localize`hear`;
+  const { releases, hidden } = holders(request.fix);
+  const names = [...releases.map((release) => release.name), ...(hidden ? [elsewhere()] : [])];
+  const one = names.length === 1 && releases.length === 1 ? releases[0]! : null;
+  const head = one
+    ? one.target
+      ? $localize`${who}:names: ${hear}:hear: request ${n}:number: is solved when ${one.name}:release: ships, the release with its fix ${namesWords(one.keys)}:keys: (target ${formatDay(one.target, locale)}:target:).`
+      : $localize`${who}:names: ${hear}:hear: request ${n}:number: is solved when ${one.name}:release: ships, the release with its fix ${namesWords(one.keys)}:keys:.`
+    : names.length === 1
+      ? $localize`${who}:names: ${hear}:hear: request ${n}:number: is solved when ${names[0]}:release: ships.`
+      : names.length
+        ? $localize`${who}:names: ${hear}:hear: request ${n}:number: is solved when ${namesWords(names)}:releases: ship.`
+        : $localize`${who}:names: ${hear}:hear: request ${n}:number: is solved when its fix ships.`;
+  return `${head} ${UNTIL()}`;
+}
+
 /** "Lena P.", "Lena P. and Marek D.", "Lena P., Marek D. and Ola S.". */
 export function namesWords(names: readonly string[]): string {
   if (names.length < 2) return names[0] ?? '';
@@ -164,7 +308,7 @@ export function previewOf(request: IssueRequest): string {
   return `/support/requests/${request.number}?preview=${encodeURIComponent(request.company.id)}${person}`;
 }
 
-/** Under a request's title (Customer Service design, "The issue page of a request"): who raised it, for which company, through support; then its targets line. "View as customer" is in the Details rail, with the request's rows. */
+/** Under a request's title (Customer Service design, "The issue page of a request"): who raised it, for which company, through support; its follow-ups; its targets line; then when its customer hears (solved-when-shipped design). "View as customer" is in the Details rail, with the request's rows. */
 @Component({
   selector: 'app-request-line',
   imports: [CustomerFace, Icon, LinkDirective, RequestTime, RouterLink],
@@ -225,6 +369,12 @@ export function previewOf(request: IssueRequest): string {
         }
       </p>
     }
+    @if (hear(); as hear) {
+      <p class="hear">
+        <app-icon name="mail" [size]="14" />
+        <span class="words">{{ hear }}</span>
+      </p>
+    }
   `,
   styles: `
     :host {
@@ -260,12 +410,14 @@ export function previewOf(request: IssueRequest): string {
     .targets app-icon {
       color: var(--text3);
     }
-    /* A follow-up: one quiet line, the link glyph beside words that wrap under themselves (as the customer line). */
-    .follow {
+    /* A follow-up, and when the customer hears: one quiet line each, the glyph beside words that wrap under themselves (as the customer line). */
+    .follow,
+    .hear {
       flex-wrap: nowrap;
       align-items: start;
     }
-    .follow app-icon {
+    .follow app-icon,
+    .hear app-icon {
       flex: none;
       margin-block-start: var(--space-2);
       color: var(--text3);
@@ -325,6 +477,7 @@ export class RequestLine {
     const { follows, followedBy } = followWords(this.request(), this.locale);
     return [follows, followedBy].filter((line) => line !== null);
   });
+  protected readonly hear = computed(() => hearWords(this.request(), this.now(), this.locale));
   /** A part drawn as the request's time chip, with its own clock. */
   protected readonly chip = (part: TargetPart) => !!part.tone && part.tone !== 'plain';
 }

@@ -63,7 +63,7 @@ import { IssueEditor, type EditResult } from './issue-editor';
 import { FOOT_LINES } from '../session/for-you.client';
 import { followSaid, releaseWords } from '../session/for-you-words';
 import { IssueHeader, type HeaderIssue } from './issue-header';
-import { RequestLine, namesWords } from './request-line';
+import { RequestLine, holdsAtDone, moveHearWords, namesWords } from './request-line';
 import type { IssueSeed } from '../commands/issue-seed';
 import { IssueSkeleton } from './issue-skeleton';
 import {
@@ -812,6 +812,27 @@ export class IssueWork {
     return first?.id === target.id
       ? { label: $localize`What changed for customers?`, required: false }
       : { label: $localize`Why not? Everyone on the board reads this.`, required: true };
+  };
+  /** On a request, a move to a done status says who hears and when (solved-when-shipped design, support F8), with the project's setting while its fix would hold it; null for every other move. */
+  protected readonly moveHear = (
+    target: Status,
+  ): { text: string; setting: { label: string; link: readonly string[] } | null } | null => {
+    const request = this.store.issue()?.request;
+    const project = this.store.project();
+    if (!request || !project || target.category !== 'done') return null;
+    const closed = target.resolutions.length > 0;
+    const text = moveHearWords(request, closed, this.locale);
+    if (text === null) return null;
+    return {
+      text,
+      setting:
+        holdsAtDone(request, closed) && request.emailed.length > 0
+          ? {
+              label: $localize`${project.name}:project:’s setting`,
+              link: ['/projects', project.key, 'settings', 'service'],
+            }
+          : null,
+    };
   };
   protected readonly whyHeading = $localize`Why it matters, and for whom`;
   protected readonly whyHint = $localize`The first paragraph is the pitch on the list.`;

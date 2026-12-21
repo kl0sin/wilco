@@ -147,6 +147,7 @@
   ],
   "apps/web/src/app/issues/request": [
     "issues/answer-a-customer.md",
+    "issues/tell-a-customer-it-is-solved.md",
     "images/request-queue.png"
   ],
   "apps/web/src/app/issues/notify-requests.ts": [
@@ -205,6 +206,10 @@
   "apps/web/src/app/settings/service": [
     "admin/run-customer-service.md",
     "images/service-settings.png"
+  ],
+  "apps/web/src/app/settings/solved-when-part.ts": [
+    "issues/tell-a-customer-it-is-solved.md",
+    "admin/run-customer-service.md"
   ],
   "apps/web/src/app/settings/kinds-editor.ts": [
     "admin/run-customer-service.md",
@@ -654,7 +659,8 @@
   ],
   "apps/api/src/service/": [
     "admin/run-customer-service.md",
-    "issues/answer-a-customer.md"
+    "issues/answer-a-customer.md",
+    "issues/tell-a-customer-it-is-solved.md"
   ],
   "apps/api/src/for-you/": [
     "start/see-what-needs-you.md"

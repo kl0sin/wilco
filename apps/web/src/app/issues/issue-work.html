@@ -160,6 +160,7 @@
               [status]="target"
               [noteLabel]="ideaNote(target)?.label ?? null"
               [noteRequired]="ideaNote(target)?.required ?? false"
+              [hear]="moveHear(target)"
               (confirmed)="move(target, $event)"
               (cancelled)="closeMove()"
             />

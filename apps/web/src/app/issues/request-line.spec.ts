@@ -3,7 +3,15 @@ import { provideRouter } from '@angular/router';
 import type { IssueRequest } from '@wilco/contracts';
 import { NOW } from '../ui/format/now';
 import { VIEWER_ZONE } from '../ui/format/request-time';
-import { RequestLine, followWords, previewOf, seenByWords, targetParts } from './request-line';
+import {
+  RequestLine,
+  followWords,
+  hearWords,
+  moveHearWords,
+  previewOf,
+  seenByWords,
+  targetParts,
+} from './request-line';
 
 const NOW_AT = new Date('2026-12-17T10:00:00.000Z');
 const id = (n: number) => `019aa0c0-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -84,6 +92,7 @@ describe('targetParts', () => {
     const later = new Date('2026-12-30T10:00:00.000Z');
     const solved = {
       state: 'solved' as const,
+      done: true,
       clock: null,
       firstRepliedAt: '2026-12-17T09:50:00.000Z',
       firstReplyMinutes: 30,
@@ -112,6 +121,178 @@ describe('targetParts', () => {
       ['First reply 2 h late', 'late'],
       ['Solve 40 min late', 'late'],
     ]);
+  });
+});
+
+describe('a done request’s targets (solved-when-shipped design)', () => {
+  const later = new Date('2026-12-30T10:00:00.000Z');
+  const fixed = {
+    state: 'fixed' as const,
+    done: true,
+    clock: null,
+    firstRepliedAt: '2026-12-17T09:50:00.000Z',
+    firstReplyMinutes: 30,
+    firstReplyTargetMinutes: 60,
+    solveDueAt: '2026-12-21T14:00:00.000Z',
+    solveMinutes: 960,
+    solveTargetMinutes: 1440,
+  };
+
+  it('keeps the solve target from reading late on a fixed request', () => {
+    const parts = words(fixed, later).map(([text]) => text);
+    expect(parts).toEqual(['Replied in 30 min, target 1 h', 'Solved in 2 days, target 3 days']);
+    expect(parts.join(' ')).not.toMatch(/late|Solve by/);
+  });
+
+  it('on a done request whose customer waits, says Solved in 3 days, target 5 days · Waiting 1 h, since Lena P.’s message at 08:15', () => {
+    const since = '2026-12-30T09:00:00.000Z';
+    const at = new Intl.DateTimeFormat('en-US', {
+      timeZone: VIEWER_ZONE,
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).format(new Date(since));
+    const waits = {
+      ...fixed,
+      state: 'with_team' as const,
+      solveMinutes: 1440,
+      solveTargetMinutes: 2400,
+      waitingSince: since,
+      waitingBy: 'Lena P.',
+    };
+    expect(words(waits, later).map(([text]) => text)).toEqual([
+      'Replied in 30 min, target 1 h',
+      'Solved in 3 days, target 5 days',
+      `Waiting 1 h, since Lena P.’s message at ${at}`,
+    ]);
+    // Solved before any reply: the wait all the same.
+    expect(
+      words({ ...waits, firstRepliedAt: null, firstReplyMinutes: null }, later).map(
+        ([text]) => text,
+      ),
+    ).toEqual(['Solved in 3 days, target 5 days', `Waiting 1 h, since Lena P.’s message at ${at}`]);
+    // Solved and nobody waits: no wait.
+    expect(words({ ...waits, state: 'solved' }, later)).toHaveLength(2);
+  });
+});
+
+describe('when the customer hears', () => {
+  const clock = (at: string) =>
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: VIEWER_ZONE,
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).format(new Date(at));
+  const IN_11 = { name: '1.1', target: '2026-12-24', project: null };
+  const BLOCKER = { key: 'DSP-55', self: false, release: IN_11, environment: null };
+  const hear = (request: Partial<IssueRequest>) =>
+    hearWords({ ...REQUEST, ...request }, NOW_AT, 'en-US');
+  const move = (request: Partial<IssueRequest>, closed = false) =>
+    moveHearWords({ ...REQUEST, ...request }, closed);
+  const TOLD = '2026-12-15T12:00:00.000Z';
+
+  it('says when the customer hears, by the setting and the stamps', () => {
+    // Open, by the project's setting.
+    expect(hear({ fix: [BLOCKER] })).toBe(
+      'Lena P. hears it is solved when its fix ships. DSP-55 is in 1.1, target Thu 24 Dec.',
+    );
+    expect(hear({ fix: [] })).toBe('Lena P. hears it is solved when its fix ships.');
+    expect(
+      hear({
+        fix: [
+          BLOCKER,
+          { key: 'DSP-56', self: false, release: IN_11, environment: null },
+          {
+            key: 'DSP-42',
+            self: true,
+            release: { name: '2.0', target: null, project: 'Depot floor' },
+            environment: null,
+          },
+        ],
+      }),
+    ).toBe(
+      'Lena P. hears it is solved when its fix ships. DSP-55 and DSP-56 are in 1.1, target Thu 24 Dec. DSP-42 is in Depot floor 2.0.',
+    );
+    expect(hear({ solvedWhen: 'done', fix: [BLOCKER] })).toBe(
+      'Lena P. hears it is solved when it is Done.',
+    );
+    // Held: Done, its fix on its way.
+    const held = { done: true, state: 'fixed' as const, clock: null };
+    expect(hear({ ...held, fix: [BLOCKER] })).toBe(
+      'Lena P. hears it is solved when 1.1 ships, Thu 24 Dec. Until then the portal says “Fixed, on its way”.',
+    );
+    expect(
+      hear({
+        ...held,
+        fix: [
+          BLOCKER,
+          {
+            key: 'DSP-56',
+            self: false,
+            release: { ...IN_11, name: '1.2', target: null },
+            environment: null,
+          },
+        ],
+      }),
+    ).toBe(
+      'Lena P. hears it is solved when 1.1 and 1.2 ship. Until then the portal says “Fixed, on its way”.',
+    );
+    // What the reader cannot read is never named.
+    expect(hear({ ...held, fix: [{ hidden: true }] })).toBe(
+      'Lena P. hears when work in another project ships.',
+    );
+    expect(hear({ ...held, fix: [BLOCKER, { hidden: true }] })).toBe(
+      'Lena P. hears it is solved when 1.1 and work in another project ship. Until then the portal says “Fixed, on its way”.',
+    );
+    // Told: with the release whose ship told it, or at Done.
+    const told = { done: true, state: 'solved' as const, clock: null, toldAt: TOLD };
+    expect(hear({ ...told, toldWith: IN_11 })).toBe(
+      `Lena P. heard it is solved Tue ${clock(TOLD)}, when 1.1 shipped.`,
+    );
+    expect(hear({ ...told, toldWith: { hidden: true } })).toBe(
+      `Lena P. heard it is solved Tue ${clock(TOLD)}, when work in another project shipped.`,
+    );
+    expect(hear(told)).toBe(`Lena P. heard it is solved Tue ${clock(TOLD)}.`);
+    expect(hear({ ...told, state: 'closed' })).toBe(
+      `Lena P. heard it is closed Tue ${clock(TOLD)}.`,
+    );
+    expect(hear({ ...told, toldAt: '2026-12-01T12:00:00.000Z' })).toBe(
+      `Lena P. heard it is solved Tue 1 Dec, ${clock('2026-12-01T12:00:00.000Z')}.`,
+    );
+    // The names are the mail's own; nobody to mail is said; nothing once the request is not live.
+    expect(
+      hear({
+        solvedWhen: 'done',
+        emailed: [
+          { id: id(1), name: 'Lena P.', image: null },
+          { id: id(3), name: 'Kasia W.', image: null },
+        ],
+      }),
+    ).toBe('Lena P. and Kasia W. hear it is solved when it is Done.');
+    expect(hear({ emailed: [] })).toBe('No one at Northwind Logistics gets the email.');
+    expect(hear({ live: false })).toBeNull();
+  });
+
+  it('says in the Move panel who hears and when, as if the request were Done', () => {
+    expect(move({ fix: [BLOCKER] })).toBe(
+      'Lena P. hears request 14 is solved when 1.1 ships, the release with its fix DSP-55 (target Thu 24 Dec). Until then the portal says “Fixed, on its way”.',
+    );
+    expect(move({ fix: [{ ...BLOCKER, release: { ...IN_11, target: null } }] })).toBe(
+      'Lena P. hears request 14 is solved when 1.1 ships, the release with its fix DSP-55. Until then the portal says “Fixed, on its way”.',
+    );
+    expect(move({ fix: [{ hidden: true }] })).toBe(
+      'Lena P. hears request 14 is solved when work in another project ships. Until then the portal says “Fixed, on its way”.',
+    );
+    expect(move({ fix: [] })).toBe('Lena P. gets an email now that request 14 is solved.');
+    expect(move({ solvedWhen: 'done', fix: [BLOCKER] })).toBe(
+      'Lena P. gets an email now that request 14 is solved.',
+    );
+    expect(move({ fix: [BLOCKER] }, true)).toBe(
+      'Lena P. gets an email now that request 14 is closed.',
+    );
+    expect(move({ emailed: [] })).toBe('No one at Northwind Logistics gets the email.');
+    expect(move({ live: false })).toBeNull();
   });
 });
 
@@ -161,7 +342,9 @@ describe('the wait and the follow-ups', () => {
     // The team spoke last, or the request is solved: no wait.
     expect(words({ ...replied, waitingSince: null, waitingBy: null })).toHaveLength(2);
     expect(
-      words({ ...replied, state: 'solved', clock: null, solveMinutes: 960 }).map(([text]) => text),
+      words({ ...replied, state: 'solved', done: true, clock: null, solveMinutes: 960 }).map(
+        ([text]) => text,
+      ),
     ).toEqual(['Replied in 1 h, target 4 h', 'Solved in 2 days']);
   });
 
@@ -256,13 +439,18 @@ describe('the wait and the follow-ups', () => {
     expect([...el.querySelectorAll('.follow a')].map((a) => a.getAttribute('href'))).toEqual([
       '/issues/DSP-54',
     ]);
-    // Right under the customer line, before the targets.
+    // Right under the customer line, before the targets; when the customer hears last, with the mail glyph.
     expect([...el.children].map((child) => child.className.split(' ')[0])).toEqual([
       'raised',
       'follow',
       'follow',
       'targets',
+      'hear',
     ]);
+    expect(el.querySelector('.hear app-icon')?.getAttribute('name')).toBe('mail');
+    expect(el.querySelector('.hear')?.textContent?.trim()).toBe(
+      'Lena P. hears it is solved when its fix ships.',
+    );
     // The wait's first words in ink.
     expect(el.querySelector('.targets b')?.textContent).toBe('Waiting 1 h');
   });

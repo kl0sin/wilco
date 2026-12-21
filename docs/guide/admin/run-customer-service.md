@@ -28,7 +28,7 @@ Owners and Admins do this under **Organisation › Customers**, apart from **Peo
 
 A team member's address or an open invitation's cannot be a customer's, and a customer belongs to one company only.
 
-**Short name** on the company's page is optional. It is the small mark the team sees on a company's requests ("Northwind"), and the company's name when empty.
+**Short name** on the company's page is the mark the team sees on its requests ("Northwind"), and its name when empty.
 
 Click **⋯** on a person for **Disable Lena P.…**, **Enable Lena P.** or **Remove from Northwind Logistics…**. A disabled or removed person cannot sign in, and what they wrote keeps their name. **Archive** takes away a whole company: its people cannot sign in and its requests stay with the team. Each asks first and says what the customers lose.
 
@@ -67,6 +67,10 @@ Under **Response targets**, both are optional and empty at first:
 - Customers never see targets. **Support hours** tells them when to expect an answer.
 
 Above the targets, a line says how the team is doing: the middle times of the last 30 days' requests. [Answer a customer](../issues/answer-a-customer.md) shows it.
+
+## Tell the customer it is solved
+
+See [Tell a customer it is solved](../issues/tell-a-customer-it-is-solved.md).
 
 ## Choose who hears about requests
 

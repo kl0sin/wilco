@@ -139,7 +139,10 @@ class MentionSample {
       />
     </div>
 
-    <h3 i18n>Move panel, with resolutions and without</h3>
+    <h3 i18n>
+      Move panel, with resolutions and without, and to Done on a customer's request, saying who
+      hears and when
+    </h3>
     <ul class="row">
       @for (target of targets; track target.id) {
         <li>
@@ -159,6 +162,7 @@ class MentionSample {
     @if (moving(); as target) {
       <app-move-panel
         [status]="target"
+        [hear]="target.resolutions.length === 0 && target.category === 'done' ? hear : null"
         (cancelled)="moving.set(null)"
         (confirmed)="moving.set(null)"
       />
@@ -754,7 +758,12 @@ export class IssueParts {
     sprint: { number: 15, name: 'Sprint 15' },
   });
   protected readonly empty = fleetIssue({ type: type('Task'), priority: 'lowest' });
-  protected readonly targets: Status[] = [status('Closed'), status('In progress')];
+  protected readonly targets: Status[] = [status('Closed'), status('In progress'), status('Done')];
+  /** Request 14's move to Done while its fix, FLT-455, waits in 2.4 (solved-when-shipped design, support F8). */
+  protected readonly hear = {
+    text: 'Lena P. hears request 14 is solved when 2.4 ships, the release with its fix FLT-455 (target Thu 24 Dec). Until then the portal says “Fixed, on its way”.',
+    setting: { label: 'Fleet’s setting', link: ['/projects', 'FLT', 'settings', 'service'] },
+  };
   protected readonly moving = signal<Status | null>(null);
   protected readonly conflicts = signal(0);
   /** What a person typed into the labels field: data, not a sentence to translate. */

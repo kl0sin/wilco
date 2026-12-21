@@ -36,6 +36,14 @@ export function dayWords(at: string, zone: string, locale: string): string {
   return `${part({ weekday: 'short' })} ${part({ day: 'numeric' })} ${part({ month: 'short' })}`;
 }
 
+/** "Tue" within the six days before `now`, else "Tue 15 Dec" (solved-when-shipped design: the queue's "Done Tue", the hear line's "Thu 16:00"). */
+export function nearDay(at: string, now: Date, zone: string, locale: string): string {
+  const days = dayNumber(now, zone) - dayNumber(new Date(at), zone);
+  return days >= 0 && days <= 6
+    ? new Intl.DateTimeFormat(locale, { timeZone: zone, weekday: 'short' }).format(new Date(at))
+    : dayWords(at, zone, locale);
+}
+
 /** "07:50" in the zone and locale. */
 export function clockWords(at: string, zone: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, {
