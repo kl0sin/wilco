@@ -369,4 +369,106 @@ describe('requests over MCP', () => {
       await jan.close();
     }
   });
+
+  // The release knows its customers (solved-when-shipped design, "What MCP and the CLI show"): get_release names who waits, ship_release who was told, and a token limited to Depot floor never reads a Dispatch request, only that some exist.
+  it('ship_release names who was told, and get_release who waits, never a request the token cannot read', async () => {
+    const raiseIn = async (project: { id: string; key: string }, title: string) => {
+      const kinds = (await d.service(project.key)).kinds;
+      const { number } = (
+        await d
+          .portal(d.lena)
+          .post('/requests', {
+            project: project.id,
+            kind: kinds[0]!.id,
+            title,
+            message: `${title}.`,
+          })
+          .expect(201)
+      ).body as { number: number };
+      const { key } = await one(
+        sql<{
+          key: string;
+        }>`select p.key || '-' || i.number as key from service_request r join issue i on i.id = r.issue_id join project p on p.id = i.project_id where r.number = ${number} and r.company_id = ${d.northwind}::uuid`,
+      );
+      return { key, number };
+    };
+    const done = async (key: string) => {
+      const project = key.startsWith('DPF') ? d.dpf : d.dsp;
+      const { version } = (await client(d.app, d.anna).get(`/issues/${key}`).expect(200)).body as {
+        version: number;
+      };
+      await client(d.app, d.anna)
+        .post(`/issues/${key}/transition`, {
+          version,
+          toStatusId: project.statuses.find((s) => s.name === 'Done')!.id,
+        })
+        .expect(200);
+    };
+    const own = await raiseIn(d.dpf, 'Forklift checklist prints blank');
+    const across = await raiseIn(d.dsp, 'Depot gate list is out of date');
+    const forms = await seedIssue('DPF', 'Checklist template reads the forklift', d.anna.userId);
+    const gates = await seedIssue('DPF', 'Gate list reads the depot roster', d.anna.userId);
+    for (const [blocker, request] of [
+      [forms.key, own.key],
+      [gates.key, across.key],
+    ])
+      await client(d.app, d.anna)
+        .post(`/issues/${blocker}/links`, { as: 'blocks', other: request })
+        .expect(201);
+    const { name } = (await client(d.app, d.anna).get('/projects/DPF/releases/next').expect(200))
+      .body as { name: string };
+    await client(d.app, d.anna)
+      .put('/projects/DPF/release-issues', { release: name, keys: [forms.key, gates.key] })
+      .expect(200);
+    for (const key of [forms.key, gates.key, own.key, across.key]) await done(key);
+
+    const line = `${own.key}, request ${own.number} of Northwind Logistics: Lena P. hears it is solved at the ship.`;
+    const dpfOnly = await mcpClient(
+      d.app,
+      (await tokenFor(d.app, d.anna, { scope: 'issues:write', projectIds: [d.dpf.id] })).secret,
+      'modern',
+    );
+    try {
+      const waits = await callTool(dpfOnly, 'get_release', { project: 'DPF', name: 'next' });
+      expect(waits.structured).toMatchObject({
+        customers: [{ key: own.key, number: own.number, company: 'Northwind Logistics', line }],
+        customersHidden: true,
+      });
+      expect(waits.text).toContain(
+        `Customers waiting for it:\n- ${line}\nCustomers of requests you cannot see wait for it too.`,
+      );
+      expect(JSON.stringify(waits)).not.toMatch(new RegExp(`${across.key}|Depot gate list`));
+      // Anna's own token reads Dispatch too.
+      const both = (await callTool(mcp, 'get_release', { project: 'DPF', name: 'next' }))
+        .structured as { customers: { key: string; line: string }[]; customersHidden: boolean };
+      expect(both.customersHidden).toBe(false);
+      expect(both.customers.find((c) => c.key === across.key)?.line).toBe(
+        `${across.key}, request ${across.number} of Northwind Logistics: Lena P. hears it is solved at the ship.`,
+      );
+
+      const shipped = await callTool(dpfOnly, 'ship_release', {
+        project: 'DPF',
+        name,
+        unfinished: 'move',
+      });
+      expect(shipped.isError).toBe(false);
+      expect(shipped.structured).toMatchObject({
+        told: [
+          { key: own.key, number: own.number, company: 'Northwind Logistics', people: ['Lena P.'] },
+        ],
+        toldHidden: true,
+      });
+      expect(shipped.text).toContain(
+        `Told that their request is solved: Lena P. (request ${own.number} of Northwind Logistics, ${own.key}). Customers of requests you cannot see were told too.`,
+      );
+      expect(JSON.stringify(shipped)).not.toMatch(new RegExp(`${across.key}|Depot gate list`));
+      expect((await callTool(mcp, 'get_release', { project: 'DPF', name })).text).toMatch(
+        new RegExp(
+          `Customers it reached:\\n- ${own.key}, request ${own.number} of Northwind Logistics: Lena P\\. heard it is solved \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2} UTC\\.`,
+        ),
+      );
+    } finally {
+      await dpfOnly.close();
+    }
+  });
 });

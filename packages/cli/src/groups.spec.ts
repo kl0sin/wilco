@@ -149,11 +149,29 @@ const ANSWERS: Record<string, (args: Record<string, unknown>) => object> = {
     suggestions: [suggestion],
     warnings: [],
     notes: '## Fixes\n- Uploads retry',
+    customers: [
+      {
+        key: 'DSP-42',
+        number: 14,
+        company: 'Northwind Logistics',
+        line: 'DSP-42, request 14 of Northwind Logistics: Lena P. hears it is solved at the ship.',
+      },
+    ],
+    customersHidden: true,
   }),
   create_release: () => ({ release }),
   update_release: () => ({ release }),
   set_release: () => ({ moved: ['DSP-12'], release: '2.4' }),
-  ship_release: () => ({ release, unfinished: ['DSP-12'], movedTo: '2.5', next: '' }),
+  ship_release: () => ({
+    release,
+    unfinished: ['DSP-12'],
+    movedTo: '2.5',
+    next: '',
+    told: [{ key: 'DSP-42', number: 14, company: 'Northwind Logistics', people: ['Lena P.'] }],
+    toldHidden: false,
+    toldLine:
+      'Told that their request is solved: Lena P. (request 14 of Northwind Logistics, DSP-42).',
+  }),
   set_release_notes: () => ({ release }),
   answer_release_suggestion: () => ({ suggestion }),
   search_help: () => ({
@@ -530,10 +548,34 @@ describe('what the commands print', () => {
       '',
       'The code suggests moves: wilco release suggestions DSP 2.4',
       '',
+      'Customers waiting for it',
+      '',
+      'DSP-42, request 14 of Northwind Logistics: Lena P. hears it is solved at the',
+      '  ship.',
+      'Customers of requests you cannot see wait for it too.',
+      '',
       'Notes',
       '',
       'Fixes',
       '- Uploads retry',
+    ]);
+  });
+
+  it('a ship says who was told that their request is solved', async () => {
+    const { result } = await run([
+      'release',
+      'ship',
+      'DSP',
+      '2.4',
+      '--unfinished',
+      'move',
+      '--yes',
+    ]);
+    expect(result.lines).toEqual([
+      'Shipped 2.4.',
+      'DSP-12 moved to 2.5.',
+      'Told that their request is solved: Lena P. (request 14 of Northwind Logistics,',
+      '  DSP-42).',
     ]);
   });
 

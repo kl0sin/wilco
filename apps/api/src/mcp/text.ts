@@ -4,6 +4,7 @@ import {
   type CodeIssueEnvironments,
   type CodeReachedHow,
   type CodeReleaseAdded,
+  type CodeReleaseCustomer,
   type CodeReleaseEvidence,
   type CodeReleaseState,
   type CodeReleaseSuggestion,
@@ -648,7 +649,49 @@ const ADDED_WORDS: Record<CodeReleaseAdded, string> = {
   carried: 'carried over',
 };
 
-/** get_release: its line, its issues grouped (each with how it came in), the suggestions with their evidence, the warnings, then the notes. No counts. */
+/** A customer a release names, get_release's line (solved-when-shipped design, "What MCP and the CLI show"): "DSP-42, request 14 of Northwind Logistics: Lena P. hears it is solved at the ship." */
+export function customerLine(c: CodeReleaseCustomer): string {
+  const names = c.people.map(oneLine);
+  const company = oneLine(c.company.name);
+  const nobody = `No one at ${company} gets the email.`;
+  const said = {
+    told:
+      names.length === 0
+        ? `No one at ${company} got the email.`
+        : `${andList(names)} heard it is solved${c.toldAt === null ? '' : ` ${when(c.toldAt)}`}.`,
+    at_done:
+      names.length === 0 ? nobody : `${verb(names, 'hears', 'hear')} it when ${c.key} is Done.`,
+    fix_open: 'Its fix is in progress.',
+    request_open: 'Its fix is Done; the request is not Done yet.',
+    later: `Also waits for ${c.later === null ? 'work in another project' : oneLine(c.later)}.`,
+    nobody,
+    ship: `${verb(names, 'hears', 'hear')} it is solved at the ship.`,
+  }[c.hears];
+  return `${c.key}, request ${c.number} of ${company}: ${said}`;
+}
+
+/** ship_release's sentence on who was told (solved-when-shipped design, "What MCP and the CLI show"), the CLI's `release ship` too: "Told that their request is solved: Lena P. (request 14 of Northwind Logistics, DSP-42)."; a request nobody was left to mail in its own sentence; '' when the ship told nobody. */
+export function toldWords(
+  told: readonly { key: string; number: number; company: string; people: readonly string[] }[],
+  hidden: boolean,
+): string {
+  const which = (one: { number: number; company: string }) =>
+    `request ${one.number} of ${oneLine(one.company)}`;
+  const mailed = told.filter((one) => one.people.length > 0);
+  return [
+    ...(mailed.length === 0
+      ? []
+      : [
+          `Told that their request is solved: ${andList(mailed.map((one) => `${andList(one.people.map(oneLine))} (${which(one)}, ${one.key})`))}.`,
+        ]),
+    ...told
+      .filter((one) => one.people.length === 0)
+      .map((one) => `No one got the email for ${which(one)} (${one.key}).`),
+    ...(hidden ? ['Customers of requests you cannot see were told too.'] : []),
+  ].join(' ');
+}
+
+/** get_release: its line, the customers it names (and that others exist the caller cannot read), its issues grouped (each with how it came in), the suggestions with their evidence, the warnings, then the notes. No counts. */
 export function releaseLines(r: {
   release: ReleaseLine & { next: boolean };
   issues: readonly {
@@ -663,8 +706,25 @@ export function releaseLines(r: {
   suggestions: readonly CodeReleaseSuggestion[];
   warnings: readonly CodeReleaseWarning[];
   notes: string;
+  customers: readonly { line: string }[];
+  customersHidden: boolean;
 }): string {
   const head = `Release ${releaseWords(r.release)}${r.release.next ? ' (the next release)' : ''}.`;
+  const reached = r.release.state === 'shipped';
+  const customers =
+    r.customers.length === 0 && !r.customersHidden
+      ? []
+      : [
+          reached ? 'Customers it reached:' : 'Customers waiting for it:',
+          ...r.customers.map((c) => `- ${c.line}`),
+          ...(r.customersHidden
+            ? [
+                reached
+                  ? 'It reached customers of requests you cannot see too.'
+                  : 'Customers of requests you cannot see wait for it too.',
+              ]
+            : []),
+        ];
   const groups = (['not_started', 'in_progress', 'done'] as const).flatMap((group) => {
     const rows = r.issues.filter((i) => i.group === group);
     return rows.length === 0
@@ -691,6 +751,7 @@ export function releaseLines(r: {
   );
   return [
     head,
+    ...customers,
     ...(groups.length === 0 ? ['No issues yet.'] : groups),
     ...(suggestions.length === 0
       ? []

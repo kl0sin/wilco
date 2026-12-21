@@ -780,6 +780,11 @@ export const getReleaseOutput = z.object({
   suggestions: z.array(codeReleaseSuggestionSchema),
   warnings: z.array(codeReleaseWarningSchema),
   notes: z.string(),
+  // The customers it names (solved-when-shipped design, "What MCP and the CLI show"), each in one line of words; a request outside what the caller reads only said to exist.
+  customers: z.array(
+    z.object({ key: mcpKey, number: z.int(), company: z.string(), line: z.string() }),
+  ),
+  customersHidden: z.boolean(),
 });
 export const createReleaseInput = z.strictObject({
   project: projectInput,
@@ -812,12 +817,24 @@ export const shipReleaseInput = z.strictObject({
   name: codeReleaseNameSchema,
   unfinished: z.enum(['move', 'out']),
 });
+const toldRequest = z.object({
+  key: mcpKey,
+  number: z.int(),
+  company: z.string(),
+  people: z.array(z.string()),
+});
 export const shipReleaseOutput = z.object({
   release: releaseLine,
   unfinished: z.array(mcpKey),
   movedTo: z.nullable(z.string()),
   next: z.string(),
+  // The requests the ship told that they are solved, those outside what the caller reads only said to exist.
+  told: z.array(toldRequest),
+  toldHidden: z.boolean(),
+  // The same in words, the answer's text and what the CLI prints: '' when the ship told nobody.
+  toldLine: z.string(),
 });
+
 export const setReleaseNotesInput = z.strictObject({
   project: projectInput,
   name: releaseInput,

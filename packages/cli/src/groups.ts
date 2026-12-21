@@ -569,6 +569,9 @@ export const GROUP_COMMANDS: Record<string, Command> = {
       const issues = structured['issues'] as { key: string; title: string; status: string }[];
       const suggestions = structured['suggestions'] as Suggestion[];
       const notes = plainText(structured['notes'] as string);
+      const customers = (structured['customers'] ?? []) as { line: string }[];
+      const hidden = structured['customersHidden'] === true;
+      const reached = release.state === 'shipped';
       return {
         data: structured,
         lines: [
@@ -596,6 +599,23 @@ export const GROUP_COMMANDS: Record<string, Command> = {
           ...(suggestions.some((each) => each.answer === null)
             ? ['', `The code suggests moves: wilco release suggestions ${project} ${release.name}`]
             : []),
+          // The customers it names (solved-when-shipped design, "What MCP and the CLI show").
+          ...(customers.length === 0 && !hidden
+            ? []
+            : [
+                '',
+                ctx.style.bold(reached ? 'Customers it reached' : 'Customers waiting for it'),
+                '',
+                ...customers.flatMap((each) => wrap(each.line, ctx.width, 2)),
+                ...(hidden
+                  ? wrap(
+                      reached
+                        ? 'It reached customers of requests you cannot see too.'
+                        : 'Customers of requests you cannot see wait for it too.',
+                      ctx.width,
+                    )
+                  : []),
+              ]),
           ...(notes === ''
             ? []
             : ['', ctx.style.bold('Notes'), '', ...paragraphs(notes, ctx.width)]),
@@ -734,6 +754,8 @@ export const GROUP_COMMANDS: Record<string, Command> = {
         unfinished,
       });
       const left = structured['unfinished'] as string[];
+      // Who the ship told that their request is solved, in the tool's words.
+      const told = typeof structured['toldLine'] === 'string' ? structured['toldLine'] : '';
       return {
         data: structured,
         lines: [
@@ -745,6 +767,7 @@ export const GROUP_COMMANDS: Record<string, Command> = {
                   ? `${listed(left)} moved to ${String(structured['movedTo'])}.`
                   : `${listed(left)} left the release.`,
               ]),
+          ...(told === '' ? [] : wrap(told, ctx.width, 2)),
           ...wrap(String(structured['next'] ?? ''), ctx.width).filter(Boolean),
         ],
       };

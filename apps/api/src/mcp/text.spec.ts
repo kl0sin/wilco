@@ -2,6 +2,7 @@ import type {
   Board,
   BoardCard,
   CodeIssue,
+  CodeReleaseCustomer,
   Comment,
   ForYou,
   ForYouItem,
@@ -25,6 +26,7 @@ import {
   briefText,
   cleanClientName,
   codeLines,
+  customerLine,
   evidenceWords,
   whereLines,
   releaseListLines,
@@ -46,11 +48,13 @@ import {
   parentLines,
   placedLines,
   projectLines,
+  releaseLines,
   hearSentence,
   requestSaid,
   schemaLines,
   sliceText,
   SLICE,
+  toldWords,
 } from './text.js';
 
 type SchemaOutput = z.infer<typeof getProjectSchemaOutput>;
@@ -2692,6 +2696,95 @@ describe('releases in the text', () => {
     ).toBe(
       'commit aaaaaaa on dev, now on staging (the key in its message: "Tidy the stop list, prepares DSP-250")',
     );
+  });
+
+  // The release knows its customers (solved-when-shipped design, "What MCP and the CLI show").
+  it('lists the customers waiting for a release, and the hidden line', () => {
+    const customer = (more: Partial<CodeReleaseCustomer>): CodeReleaseCustomer => ({
+      key: 'DSP-42',
+      title: 'Route export leaves out the last stop',
+      number: 14,
+      company: { name: 'Northwind Logistics', mark: 'Northwind' },
+      people: ['Lena P.'],
+      fixedBy: ['DSP-55'],
+      self: false,
+      hears: 'ship',
+      later: null,
+      toldAt: null,
+      ...more,
+    });
+    expect(
+      [
+        customer({}),
+        customer({ people: ['Lena P.', 'Marek D.'] }),
+        customer({ hears: 'later', later: '1.2' }),
+        customer({ hears: 'later', later: null }),
+        customer({ hears: 'fix_open' }),
+        customer({ hears: 'request_open' }),
+        customer({ hears: 'at_done' }),
+        customer({ hears: 'nobody', people: [] }),
+        customer({ hears: 'told', toldAt: '2026-12-24T15:00:00.000Z' }),
+        customer({ hears: 'told', people: [], toldAt: '2026-12-24T15:00:00.000Z' }),
+      ].map(customerLine),
+    ).toEqual([
+      'DSP-42, request 14 of Northwind Logistics: Lena P. hears it is solved at the ship.',
+      'DSP-42, request 14 of Northwind Logistics: Lena P. and Marek D. hear it is solved at the ship.',
+      'DSP-42, request 14 of Northwind Logistics: Also waits for 1.2.',
+      'DSP-42, request 14 of Northwind Logistics: Also waits for work in another project.',
+      'DSP-42, request 14 of Northwind Logistics: Its fix is in progress.',
+      'DSP-42, request 14 of Northwind Logistics: Its fix is Done; the request is not Done yet.',
+      'DSP-42, request 14 of Northwind Logistics: Lena P. hears it when DSP-42 is Done.',
+      'DSP-42, request 14 of Northwind Logistics: No one at Northwind Logistics gets the email.',
+      'DSP-42, request 14 of Northwind Logistics: Lena P. heard it is solved 2026-12-24 15:00 UTC.',
+      'DSP-42, request 14 of Northwind Logistics: No one at Northwind Logistics got the email.',
+    ]);
+    const release = (state: 'planned' | 'shipped') => ({
+      name: '1.1',
+      state,
+      target: null,
+      share: null,
+      risk: null,
+      cutAt: state === 'shipped' ? '2026-12-24T15:00:00.000Z' : null,
+      shippedAt: state === 'shipped' ? '2026-12-24T15:00:00.000Z' : null,
+      next: state === 'planned',
+    });
+    const line = {
+      key: 'DSP-42',
+      number: 14,
+      company: 'Northwind Logistics',
+      line: 'DSP-42: a line.',
+    };
+    const read = (state: 'planned' | 'shipped', customers: (typeof line)[], hidden: boolean) =>
+      releaseLines({
+        release: release(state),
+        issues: [],
+        suggestions: [],
+        warnings: [],
+        notes: '',
+        customers,
+        customersHidden: hidden,
+      });
+    expect(read('planned', [line], true)).toContain(
+      'Customers waiting for it:\n- DSP-42: a line.\nCustomers of requests you cannot see wait for it too.\n',
+    );
+    expect(read('shipped', [line], false)).toContain('Customers it reached:\n- DSP-42: a line.\n');
+    expect(read('shipped', [], true)).toContain(
+      'Customers it reached:\nIt reached customers of requests you cannot see too.\n',
+    );
+    expect(read('planned', [], false)).not.toContain('Customers');
+    // ship_release's answer: who was told, never a request the caller cannot read.
+    expect(
+      toldWords(
+        [
+          { key: 'DSP-42', number: 14, company: 'Northwind Logistics', people: ['Lena P.'] },
+          { key: 'DSP-46', number: 12, company: 'Oakline Freight', people: [] },
+        ],
+        true,
+      ),
+    ).toBe(
+      'Told that their request is solved: Lena P. (request 14 of Northwind Logistics, DSP-42). No one got the email for request 12 of Oakline Freight (DSP-46). Customers of requests you cannot see were told too.',
+    );
+    expect(toldWords([], false)).toBe('');
   });
 
   it('lists releases with shares only, never a count, and the risk word on the next one', () => {
