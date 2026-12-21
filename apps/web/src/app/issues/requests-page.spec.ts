@@ -421,12 +421,21 @@ describe('RequestsPage (Customer Service plan, Task 9)', () => {
               doneAt: '2026-12-15T14:00:00.000Z',
             },
           }),
-          // Nothing else blocks it, or what blocks it the reader cannot read: when it was Done alone.
+          // Nothing else blocks it: when it was Done alone.
           held('FLT-257', 'Can a driver swap vans?', {
             note: { kind: 'fixed', by: [], hidden: false, doneAt: '2026-12-15T14:00:00.000Z' },
           }),
+          // What blocks it the reader cannot read is "work in another project", never its key.
           held('FLT-258', 'Invoice export misses the VAT number', {
             note: { kind: 'fixed', by: [], hidden: true, doneAt: '2026-12-08T14:00:00.000Z' },
+          }),
+          held('FLT-259', 'Depot gate list is out of date', {
+            note: {
+              kind: 'fixed',
+              by: ['FLT-260'],
+              hidden: true,
+              doneAt: '2026-12-15T14:00:00.000Z',
+            },
           }),
         ],
       }),
@@ -444,12 +453,13 @@ describe('RequestsPage (Customer Service plan, Task 9)', () => {
     expect(notes('requests-fixed')).toEqual([
       'Fixed by FLT-255 and FLT-256, Done Tue',
       'Done Tue',
-      'Done Tue 8 Dec',
+      'Fixed by work in another project, Done Tue 8 Dec',
+      'Fixed by FLT-260 and work in another project, Done Tue',
     ]);
     // Only a follow-up's note carries the link glyph.
     expect(
       [...el.querySelectorAll('td.title .note')].map((note) => !!note.querySelector('app-icon')),
-    ).toEqual([false, false, false, true, false, false, false]);
+    ).toEqual([false, false, false, true, false, false, false, false]);
   });
 
   it('a done waiting row shows Waiting <time> in its due cell from waitingSince, never Replied <date>, first reply or not', async () => {

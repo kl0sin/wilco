@@ -552,7 +552,7 @@ export class RequestsPage {
     return waitWords(row.waitingSince, row.waitingBy, this.now(), VIEWER_ZONE, this.locale);
   }
 
-  /** The quiet line under the title, as the read chose it (solved-when-shipped design, "The queue"): "Wrote after it was solved: “…”", "Follows DSP-54, solved Tue 15 Dec" ("Follows request 10" when the reader cannot see its project), "Fixed by DSP-55, Done Tue" ("Done Tue" when nothing readable blocks it). */
+  /** The quiet line under the title, as the read chose it (solved-when-shipped design, "The queue"): "Wrote after it was solved: “…”", "Follows DSP-54, solved Tue 15 Dec" ("Follows request 10" when the reader cannot see its project), "Fixed by DSP-55, Done Tue" ("Fixed by work in another project, Done Tue" for what the reader cannot read, "Done Tue" when nothing else blocks it). */
   protected noteOf(row: QueueRow): string | null {
     const note = row.note;
     if (note === null) return null;
@@ -566,8 +566,10 @@ export class RequestsPage {
     }
     if (note.kind === 'fixed') {
       const day = nearDay(note.doneAt, this.now(), VIEWER_ZONE, this.locale);
-      return note.by.length
-        ? $localize`Fixed by ${namesWords(note.by)}:keys:, Done ${day}:day:`
+      // What blocks it in a project the reader cannot read is named only as such (settled 4).
+      const by = note.hidden ? [...note.by, $localize`work in another project`] : note.by;
+      return by.length
+        ? $localize`Fixed by ${namesWords(by)}:keys:, Done ${day}:day:`
         : $localize`Done ${day}:day:`;
     }
     if (note.key === null) return $localize`Follows request ${note.number}:number:`;
