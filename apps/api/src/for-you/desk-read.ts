@@ -226,7 +226,7 @@ export async function readDesk(
       back.id as back_id, back.name as back_name, back.image as back_image,
       sprint.id as sprint_id, sprint.name as sprint_name,
       sprint.start_date::text as sprint_start, sprint.end_date::text as sprint_end,
-      rel.id as release_id, rel.name as release_name, rel.target as release_target, rel.shipped as release_shipped,
+      rel.id as release_id, rel.name as release_name, rel.target_date::text as release_target, rel.shipped_at is not null as release_shipped,
       coalesce(req_company.short_name, req_company.name) as req_mark,
       ${requestLive} as req_live,
       req.created_at as req_created_at, req.waiting_since as req_waiting_since,
@@ -276,12 +276,9 @@ export async function readDesk(
         and exists (select from status os where os.id = (mv.old_v)::uuid and os.category in ('in_progress', 'done'))
       limit 1
     ) back on true
-    -- Its stored release (code_release_issue.issue_id is unique); the next release by fact is read after.
-    left join lateral (
-      select r.id, r.name, r.target_date::text as target, r.shipped_at is not null as shipped
-      from code_release_issue ri join code_release r on r.id = ri.release_id
-      where ri.issue_id = issue.id limit 1
-    ) rel on true
+    -- Its stored release (code_release_issue.issue_id is unique, so plain joins); the next release by fact is read after.
+    left join code_release_issue rel_issue on rel_issue.issue_id = issue.id
+    left join code_release rel on rel.id = rel_issue.release_id
     -- The newest live blocks link from a live, open, readable issue (the rule of visibleLinkEvent). Here and in the delivering work the readable set is one array, built once, not a semi-join per row.
     left join lateral (
       select bp.key || '-' || b.number as key, bs.name as status, b.assignee_id,
