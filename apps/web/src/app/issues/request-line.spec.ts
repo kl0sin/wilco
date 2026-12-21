@@ -238,6 +238,10 @@ describe('when the customer hears', () => {
     ).toBe(
       'Lena P. hears it is solved when 1.1 and 1.2 ship. Until then the portal says “Fixed, on its way”.',
     );
+    // The customer wrote while held: the portal says With the team, so no "Until then".
+    expect(hear({ ...held, state: 'with_team', fix: [BLOCKER] })).toBe(
+      'Lena P. hears it is solved when 1.1 ships, Thu 24 Dec.',
+    );
     // What the reader cannot read is never named.
     expect(hear({ ...held, fix: [{ hidden: true }] })).toBe(
       'Lena P. hears when work in another project ships.',

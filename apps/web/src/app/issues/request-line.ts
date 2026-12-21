@@ -227,7 +227,8 @@ export function hearWords(request: IssueRequest, now: Date, locale: string): str
         : one
           ? $localize`${who}:names: ${hear}:hear: it is solved when ${one.name}:release: ships.`
           : $localize`${who}:names: ${hear}:hear: it is solved when ${namesWords(names)}:releases: ship.`;
-    return `${head} ${UNTIL()}`;
+    // A customer who wrote while held sees "With the team" on the portal, not "Fixed, on its way".
+    return request.state === 'fixed' ? `${head} ${UNTIL()}` : head;
   }
   if (request.solvedWhen === 'done')
     return $localize`${who}:names: ${hear}:hear: it is solved when it is Done.`;
