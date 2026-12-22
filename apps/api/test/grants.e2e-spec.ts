@@ -476,6 +476,7 @@ describe('the rights of the application role', () => {
           'project_id',
           'public_name',
           'solve_target_minutes',
+          'solved_when',
           'support_hours',
           'time_zone',
           'working_hours',
@@ -488,6 +489,7 @@ describe('the rights of the application role', () => {
           'link',
           'public_name',
           'solve_target_minutes',
+          'solved_when',
           'support_hours',
           'time_zone',
           'version',
@@ -500,7 +502,7 @@ describe('the rights of the application role', () => {
       },
       project_repository: { table: ['DELETE', 'SELECT'], INSERT: ['project_id', 'repository_id'] },
       role_binding: { table: ['DELETE', 'INSERT', 'SELECT'], UPDATE: ['role'] },
-      // A request's row is written once at arrival; afterwards only its clocks move (0040). Its words are the issue's since 0041.
+      // A request's row is written once at arrival; afterwards only its clocks and its telling move (0040, 0045). Its words are the issue's since 0041.
       service_request: {
         table: ['SELECT'],
         INSERT: [
@@ -517,9 +519,12 @@ describe('the rights of the application role', () => {
         UPDATE: [
           'first_replied_at',
           'first_reply_minutes',
+          'hold_ended_at',
           'late_notified',
           'solve_minutes',
           'solved_at',
+          'told_at',
+          'told_release_id',
           'waiting_since',
         ],
       },
