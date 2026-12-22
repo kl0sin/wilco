@@ -30,8 +30,10 @@
           <div class="rail wl-card">
             <span class="rail-heading wl-skeleton">
             <div class="summary">
-              <span class="wl-skeleton" style="--w: 82%;">
-              <span class="wl-skeleton" style="--w: 46%;">
+              <span class="wl-skeleton" style="--w: 55px;">
+              <span class="wl-skeleton" style="--w: 74px;">
+              <span class="wl-skeleton" style="--w: 49px;">
+              <span class="wl-skeleton" style="--w: 72px;">
             <div class="rows">
               <div class="row">
                 <span class="term wl-skeleton">
@@ -72,6 +74,9 @@
               <span class="line wl-skeleton" style="--w: 92%;">
               <span class="line wl-skeleton" style="--w: 84%;">
               <span class="line wl-skeleton" style="--w: 60%;">
+            <div class="links">
+              <span class="activity-heading wl-skeleton">
+              <span class="line wl-skeleton" style="--w: 52%;">
             <div class="activity">
               <span class="activity-heading wl-skeleton">
               <span class="lead wl-skeleton">
