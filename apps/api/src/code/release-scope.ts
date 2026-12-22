@@ -168,16 +168,18 @@ export async function factSetOf(
 
 /* ===== A request's fix (solved-when-shipped design, "Its fix, and when it ships") ===== */
 
-/** What one issue of a request's fix has: its stored row's release, shipped or not; whether it is in its project's next release by fact; by environments, whether it reached the last environment or one before it (by Done always `none`). */
+/** What one issue of a request's fix has: its stored row's release, shipped or not; whether it is in its project's next release by fact; by environments, whether it reached the last environment or one before it (by Done always `none`); whether it is a blocker reopened after the request's Done. */
 export type FixFact = {
   stored: { shipped: boolean } | null;
   inNextByFact: boolean;
   environment: 'none' | 'before_last' | 'last';
+  reopened: boolean;
 };
 export type FixState = 'on_its_way' | 'out' | 'nothing';
 
-/** Out once a shipped release holds it or the last environment has it; on its way while a release not shipped holds it (stored, or the next release by fact) or it is on an environment before the last; else it holds nothing. */
+/** A blocker reopened after the request's Done is on its way until it is Done again, whatever its release or environment says (owner, 2026-12-22). Else out once a shipped release holds it or the last environment has it; on its way while a release not shipped holds it (stored, or the next release by fact) or it is on an environment before the last; else it holds nothing. */
 export function fixStateOf(fact: FixFact): FixState {
+  if (fact.reopened) return 'on_its_way';
   if (fact.stored?.shipped || fact.environment === 'last') return 'out';
   if (fact.stored || fact.inNextByFact || fact.environment === 'before_last') return 'on_its_way';
   return 'nothing';
@@ -192,6 +194,8 @@ export type FixIssue = {
   self: boolean;
   done: boolean;
   state: FixState;
+  /** A blocker not done now that left the done category after the request's current Done: it holds the request until it is Done again, and has no release or environment to name. */
+  reopened: boolean;
   /** The release that holds it: its stored row's, else its project's next release while it is in its fact set. */
   release: {
     id: string;
@@ -212,7 +216,7 @@ function joinsWhenDone(db: Kysely<DB>, projectId: string, ids: readonly string[]
     .where(codeNamesIssue('i'));
 }
 
-/** Each request's fix: its own issue and every live issue that blocks it through a live `blocks` link, each with its state. `asIfDone`: the request counts as Done for its project's fact set by Done (the Move panel's question, and the request page's). The one place the rule lives: every read and the telling call it, inside their transaction. */
+/** Each request's fix: its own issue and every live issue that blocks it through a live `blocks` link, each with its state. `asIfDone`: the request counts as Done for its project's fact set by Done (the Move panel's question, and the request page's). The one place the rule lives: every read and the telling call it, inside their transaction. A blocker is reopened for a request when it is not done now and its history has a move out of the done category (any writer: a move, a board drop, a code rule, an Undo, a retired status) after the request's current `resolved_at`; a blocker open at the request's Done still holds nothing (call 2), and a request not Done has none reopened. */
 export async function fixOf(
   db: Kysely<DB>,
   requestIds: readonly string[],
@@ -228,10 +232,18 @@ export async function fixOf(
     key: string;
     self: boolean;
     done: boolean;
+    reopened: boolean;
   }>`
     select r.issue_id as request_id, x.id as issue_id, x.project_id, p.name as project_name,
-      p.key || '-' || x.number as key, x.id = r.issue_id as self, s.category = 'done' as done
+      p.key || '-' || x.number as key, x.id = r.issue_id as self, s.category = 'done' as done,
+      (x.id <> r.issue_id and s.category <> 'done' and exists (
+        select from issue_event e
+        join status os on os.id::text = e.old_value #>> '{}' and os.category = 'done'
+        join status ns on ns.id::text = e.new_value #>> '{}' and ns.category <> 'done'
+        where e.issue_id = x.id and e.kind = 'transitioned' and e.field_key = 'status'
+          and e.occurred_at > ri.resolved_at)) as reopened
     from service_request r
+    join issue ri on ri.id = r.issue_id
     cross join lateral (
       select r.issue_id as id
       union
@@ -317,16 +329,19 @@ export async function fixOf(
       stored: row ? { shipped: row.shipped } : null,
       inNextByFact: inNext.has(c.issue_id),
       environment: env?.where ?? 'none',
+      reopened: c.reopened,
     });
-    const release = row
-      ? {
-          id: row.id,
-          name: row.name,
-          target: row.target,
-          projectId: row.project_id,
-          projectName: row.project_name,
-        }
-      : (inNext.get(c.issue_id) ?? null);
+    const release = c.reopened
+      ? null
+      : row
+        ? {
+            id: row.id,
+            name: row.name,
+            target: row.target,
+            projectId: row.project_id,
+            projectName: row.project_name,
+          }
+        : (inNext.get(c.issue_id) ?? null);
     const list = fixes.get(c.request_id) ?? [];
     list.push({
       requestId: c.request_id,
@@ -336,8 +351,10 @@ export async function fixOf(
       self: c.self,
       done: c.done,
       state,
+      reopened: c.reopened,
       release,
-      environment: state === 'on_its_way' && release === null ? (env?.name ?? null) : null,
+      environment:
+        state === 'on_its_way' && release === null && !c.reopened ? (env?.name ?? null) : null,
     });
     fixes.set(c.request_id, list);
   }

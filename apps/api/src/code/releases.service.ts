@@ -1580,7 +1580,7 @@ async function toldOf(
 }
 
 /**
- * The customers a release names (solved-when-shipped design, "The release page and the Ship dialog"): on a planned or open release, the requests not told yet for their current Done whose fix (the request and the live issues that block it) has an issue in it; on a shipped one, the requests it told (`told_release_id`, so a request told again with another release leaves it). A request of a project the reader cannot read is left out and only said to exist; an archived project's tells nobody, so it is not listed. `hears` comes from the same `fixOf` the telling reads, so `ship` and `nobody` are exactly the requests this ship tells as the unfinished issues move on: none of its fix in this release left behind (`unfinished`), the request Done, and nothing of its fix on its way outside this release. `whenOut` is what it tells when they are taken out instead (by Done): taken out and not Done, they hold nothing, so a `fix_open` request Done with nothing on its way elsewhere is told too, by the ship while another issue of its fix goes out with it (the ship tells the requests its finished issues fix), else by the minute pass. `hiddenHear` says the same of the requests left out, where someone gets the mail. Names, never counts.
+ * The customers a release names (solved-when-shipped design, "The release page and the Ship dialog"): on a planned or open release, the requests not told yet for their current Done whose fix (the request and the live issues that block it) has an issue in it; on a shipped one, the requests it told (`told_release_id`, so a request told again with another release leaves it). A request of a project the reader cannot read is left out and only said to exist; an archived project's tells nobody, so it is not listed. `hears` comes from the same `fixOf` the telling reads, so `ship` and `nobody` are exactly the requests this ship tells as the unfinished issues move on: none of its fix in this release left behind (`unfinished`), the request Done, and nothing of its fix on its way outside this release. `whenOut` is what it tells when they are taken out instead (by Done): taken out and not Done, they hold nothing, so a `fix_open` request Done with nothing on its way elsewhere is told too, by the ship while another issue of its fix goes out with it (the ship tells the requests its finished issues fix), else by the minute pass. `hiddenHear` says the same of the requests left out, where someone gets the mail. A blocker open again since the request's Done holds it whatever the ship or a take-out does: no `whenOut`, and `reopened` names it when it is elsewhere and readable. Names, never counts.
  */
 async function customersOf(
   db: Kysely<DB>,
@@ -1675,6 +1675,9 @@ async function customersOf(
           ? issue.environment
           : null;
     const later = elsewhere.map(laterName).find((name) => name !== null) ?? null;
+    // A blocker open again since the request's Done holds it whatever this ship or a take-out does (owner, 2026-12-22): it waits for that first, named only to a reader of its project.
+    const reopened =
+      elsewhere.find((issue) => issue.reopened && readable.has(issue.projectId))?.key ?? null;
     const people = release.shipped
       ? (row.told_people ?? [])
       : row.live
@@ -1698,7 +1701,7 @@ async function customersOf(
                 ? 'nobody'
                 : 'ship';
     const whenOut: CodeReleaseCustomer['whenOut'] =
-      release.shipped || !release.byDone
+      release.shipped || !release.byDone || fix.some((issue) => issue.reopened)
         ? null
         : hears === 'ship' || hears === 'nobody'
           ? 'ship'
@@ -1727,6 +1730,7 @@ async function customersOf(
       hears,
       whenOut,
       later: release.shipped || elsewhere.length === 0 ? null : later,
+      reopened: release.shipped ? null : reopened,
       toldAt: release.shipped ? iso(row.told_at) : null,
     });
   }

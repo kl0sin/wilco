@@ -40,7 +40,7 @@ export function messageStart(markdown: string): string {
   return `${flat.slice(0, space > 0 ? space : NOTE - 1).replace(/[\s,;:.]+$/, '')}…`;
 }
 
-// What holds a request's fix, as the reader reads it: the releases (oldest target first, a hidden one once), else the furthest environment its fix reached.
+// What holds a request's fix, as the reader reads it: the releases (oldest target first, a hidden one once), else the furthest environment its fix reached; and the readable blockers open again since its Done (one the reader cannot read is the hidden release).
 function goesOutOf(
   fix: readonly FixIssue[],
   ownProjectId: string,
@@ -55,8 +55,12 @@ function goesOutOf(
   );
   const shown = sorted.filter((release) => readable.has(release.projectId));
   const named: FixRelease[] = shown.map((release) => fixReleaseOf(release, ownProjectId, readable));
+  const reopened = onWay.filter((issue) => issue.reopened);
+  const hidden =
+    shown.length < sorted.length || reopened.some((issue) => !readable.has(issue.projectId));
   return {
-    releases: shown.length < sorted.length ? [...named, { hidden: true }] : named,
+    releases: hidden ? [...named, { hidden: true }] : named,
+    reopened: reopened.filter((issue) => readable.has(issue.projectId)).map((issue) => issue.key),
     environment:
       releases.size === 0
         ? (onWay.find((issue) => issue.environment !== null && readable.has(issue.projectId))
@@ -336,7 +340,10 @@ export class QueueService {
           solvedAt: row.follows_solved_at?.toISOString() ?? null,
         };
       if (!inFixed || row.resolved_at === null) return null;
-      const blockers = (fixes.get(row.issue_id) ?? []).filter((issue) => !issue.self);
+      // A blocker open again since the request's Done is not its fix yet: Goes out says it waits for it.
+      const blockers = (fixes.get(row.issue_id) ?? []).filter(
+        (issue) => !issue.self && !issue.reopened,
+      );
       return {
         kind: 'fixed',
         by: blockers.filter((issue) => readable.has(issue.projectId)).map((issue) => issue.key),

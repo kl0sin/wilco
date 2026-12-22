@@ -2711,6 +2711,7 @@ describe('releases in the text', () => {
       hears: 'ship',
       whenOut: 'ship',
       later: null,
+      reopened: null,
       toldAt: null,
       ...more,
     });
@@ -2720,6 +2721,7 @@ describe('releases in the text', () => {
         customer({ people: ['Lena P.', 'Marek D.'] }),
         customer({ hears: 'later', later: '1.2' }),
         customer({ hears: 'later', later: null }),
+        customer({ hears: 'later', later: '1.2', reopened: 'DSP-55' }),
         customer({ hears: 'fix_open' }),
         customer({ hears: 'request_open' }),
         customer({ hears: 'at_done' }),
@@ -2732,6 +2734,7 @@ describe('releases in the text', () => {
       'DSP-42, request 14 of Northwind Logistics: Lena P. and Marek D. hear it is solved at the ship.',
       'DSP-42, request 14 of Northwind Logistics: Also waits for 1.2.',
       'DSP-42, request 14 of Northwind Logistics: Also waits for work in another project.',
+      'DSP-42, request 14 of Northwind Logistics: Also waits for DSP-55, open again.',
       'DSP-42, request 14 of Northwind Logistics: Its fix is in progress.',
       'DSP-42, request 14 of Northwind Logistics: Its fix is Done; the request is not Done yet.',
       'DSP-42, request 14 of Northwind Logistics: Lena P. hears it when DSP-42 is Done.',
@@ -3068,6 +3071,7 @@ describe('a request told solved, in the text', () => {
         self: false,
         release: { name: '1.1', target: '2026-12-24', project: null },
         environment: null,
+        reopened: false,
       },
     ],
     writeUntil: null,
@@ -3131,11 +3135,38 @@ describe('a request told solved, in the text', () => {
               self: false,
               release: { name: '2.0', target: null, project: 'Depot floor' },
               environment: null,
+              reopened: false,
             },
           ],
         }),
       )[0],
     ).toBe('Fixed, not out yet: Lena P. hears it is solved when Depot floor 2.0 ships.');
+    // A blocker open again since its Done (owner, 2026-12-22): it waits for that one to be done again, alone or after a release; hidden, it stays work in another project.
+    const again = { key: 'DSP-55', self: false, release: null, environment: null, reopened: true };
+    expect(requestSaid(issue({ fix: [again] }))[0]).toBe(
+      'Fixed, not out yet: Lena P. hears it is solved when DSP-55 is done again and ships.',
+    );
+    expect(
+      requestSaid(
+        issue({
+          fix: [
+            {
+              key: 'DSP-56',
+              self: false,
+              release: { name: '1.1', target: null, project: null },
+              environment: null,
+              reopened: false,
+            },
+            again,
+          ],
+        }),
+      )[0],
+    ).toBe(
+      'Fixed, not out yet: Lena P. hears it is solved when 1.1 ships and DSP-55 is done again.',
+    );
+    expect(requestSaid(issue({ fix: [again, { ...again, key: 'DSP-57' }] }))[0]).toBe(
+      'Fixed, not out yet: Lena P. hears it is solved when DSP-55 and DSP-57 are done again and ship.',
+    );
     const hidden = requestSaid(issue({ fix: [{ hidden: true }] }));
     expect(hidden[0]).toBe('Fixed, not out yet: Lena P. hears when work in another project ships.');
     expect(hidden.join('\n')).not.toMatch(/DPF|2\.0|Depot/);

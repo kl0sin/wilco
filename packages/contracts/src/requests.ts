@@ -82,7 +82,7 @@ export const issueRequestSchema = z.object({
   solveTargetMinutes: z.nullable(z.int()),
   dayMinutes: z.int(),
   live: z.boolean(),
-  // Solved-when-shipped design: whether it is in the done category; when its customer was told it is finished for its current Done, and the release whose ship told it (null when told at Done, or hidden); the project's setting; and the issues of its fix (the request and those that block it) that are on their way, as if the request were Done, each with what holds it (a release, else by environments the furthest environment reached), one of a project the reader cannot read only `hidden`.
+  // Solved-when-shipped design: whether it is in the done category; when its customer was told it is finished for its current Done, and the release whose ship told it (null when told at Done, or hidden); the project's setting; and the issues of its fix (the request and those that block it) that are on their way, as if the request were Done, each with what holds it (a release, else by environments the furthest environment reached; `reopened`: a blocker that left done after the request's Done, which holds it until it is Done again, with neither), one of a project the reader cannot read only `hidden`.
   done: z.boolean(),
   toldAt: z.nullable(at),
   toldWith: z.nullable(fixReleaseSchema),
@@ -94,6 +94,7 @@ export const issueRequestSchema = z.object({
         self: z.boolean(),
         release: z.nullable(fixReleaseSchema),
         environment: z.nullable(z.string()),
+        reopened: z.boolean(),
       }),
       z.object({ hidden: z.literal(true) }),
     ]),

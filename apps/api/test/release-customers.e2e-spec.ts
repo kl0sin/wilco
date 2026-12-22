@@ -126,6 +126,7 @@ describe('the customers of a release', () => {
     // What the ship tells under "Take out": what it tells anyway, unless a case says otherwise.
     whenOut: (rest.hears ?? 'ship') === 'ship' || rest.hears === 'nobody' ? 'ship' : null,
     later: null,
+    reopened: null,
     toldAt: null,
     ...rest,
   });

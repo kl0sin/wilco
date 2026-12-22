@@ -123,7 +123,7 @@ export const queueRowSchema = z.object({
   replied: z.boolean(),
   // Whether it is in the done category (a done request waits here only while its customer wrote after Done).
   done: z.boolean(),
-  // The one quiet line under the title, the first that applies (solved-when-shipped design, "The queue"): the customer wrote after Done (`after`: while its fix was on its way, or after it was solved or closed; `text` the start of the newest message in whole words); the request it follows (its key only for a reader of that project, `solvedAt` once that one is solved); in Fixed, not out yet, the readable issues that block it (`hidden`: one more the reader cannot read) and when it was Done.
+  // The one quiet line under the title, the first that applies (solved-when-shipped design, "The queue"): the customer wrote after Done (`after`: while its fix was on its way, or after it was solved or closed; `text` the start of the newest message in whole words); the request it follows (its key only for a reader of that project, `solvedAt` once that one is solved); in Fixed, not out yet, the readable issues that block it (`hidden`: one more the reader cannot read), never one open again since its Done, and when it was Done.
   note: z.nullable(
     z.discriminatedUnion('kind', [
       z.object({
@@ -145,9 +145,13 @@ export const queueRowSchema = z.object({
       }),
     ]),
   ),
-  // In Fixed, not out yet: the releases holding its fix, else (by environments) the furthest environment its fix reached.
+  // In Fixed, not out yet: the releases holding its fix, else (by environments) the furthest environment its fix reached; `reopened`: the readable blockers open again since its Done, which hold it until they are Done again (one the reader cannot read is a `hidden` release).
   goesOut: z.nullable(
-    z.object({ releases: z.array(fixReleaseSchema), environment: z.nullable(z.string()) }),
+    z.object({
+      releases: z.array(fixReleaseSchema),
+      environment: z.nullable(z.string()),
+      reopened: z.array(z.string()),
+    }),
   ),
 });
 export type QueueRow = z.infer<typeof queueRowSchema>;

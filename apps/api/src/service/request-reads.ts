@@ -100,6 +100,7 @@ export function fixWords(
       self: issue.self,
       release: issue.release && fixReleaseOf(issue.release, ownProjectId, readable),
       environment: issue.environment,
+      reopened: issue.reopened,
     }));
   return onWay.some((issue) => !readable.has(issue.projectId))
     ? [...shown, { hidden: true as const }]

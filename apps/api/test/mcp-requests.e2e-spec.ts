@@ -471,4 +471,70 @@ describe('requests over MCP', () => {
       await dpfOnly.close();
     }
   });
+
+  // A blocker reopened after the request's Done holds it until it is Done again (owner, 2026-12-22): get_issue and get_release say it waits for that blocker, open again, by key only to a token that reads its project.
+  it('says a request waits for a blocker open again, and never names one the token cannot read', async () => {
+    const anna = client(d.app, d.anna);
+    const kinds = (await d.service('DSP')).kinds;
+    const { number } = (
+      await d
+        .portal(d.lena)
+        .post('/requests', {
+          project: d.dsp.id,
+          kind: kinds[0]!.id,
+          title: 'Depot clock runs an hour late',
+          message: 'Depot clock runs an hour late.',
+        })
+        .expect(201)
+    ).body as { number: number };
+    const { key: held } = await one(
+      sql<{
+        key: string;
+      }>`select p.key || '-' || i.number as key from service_request r join issue i on i.id = r.issue_id join project p on p.id = i.project_id where r.number = ${number} and r.company_id = ${d.northwind}::uuid`,
+    );
+    const blocker = await seedIssue('DPF', 'Depot clock reads the depot zone', d.anna.userId);
+    await anna.post(`/issues/${blocker.key}/links`, { as: 'blocks', other: held }).expect(201);
+    const { name: next } = (await anna.get('/projects/DSP/releases/next').expect(200)).body as {
+      name: string;
+    };
+    await anna.put('/projects/DSP/release-issues', { release: next, keys: [held] }).expect(200);
+    const moveTo = async (key: string, name: string) => {
+      const project = key.startsWith('DPF') ? d.dpf : d.dsp;
+      const { version } = (await anna.get(`/issues/${key}`).expect(200)).body as {
+        version: number;
+      };
+      await anna
+        .post(`/issues/${key}/transition`, {
+          version,
+          toStatusId: project.statuses.find((s) => s.name === name)!.id,
+        })
+        .expect(200);
+    };
+    await moveTo(blocker.key, 'Done');
+    await moveTo(held, 'Done');
+    await moveTo(blocker.key, 'In progress');
+
+    expect((await callTool(mcp, 'get_issue', { key: held })).text).toContain(
+      `Fixed, not out yet: Lena P. hears it is solved when ${next} ships and ${blocker.key} is done again.`,
+    );
+    const line = (await callTool(mcp, 'get_release', { project: 'DSP', name: 'next' })).text;
+    expect(line).toContain(
+      `${held}, request ${number} of Northwind Logistics: Also waits for ${blocker.key}, open again.`,
+    );
+    const jan = await mcpClient(d.app, (await tokenFor(d.app, d.jan)).secret, 'modern');
+    try {
+      const read = await callTool(jan, 'get_issue', { key: held });
+      expect(read.text).toContain(
+        `Fixed, not out yet: Lena P. hears it is solved when ${next} and work in another project ship.`,
+      );
+      const release = await callTool(jan, 'get_release', { project: 'DSP', name: 'next' });
+      expect(release.text).toContain(
+        `${held}, request ${number} of Northwind Logistics: Also waits for work in another project.`,
+      );
+      for (const said of [read, release])
+        expect(JSON.stringify(said)).not.toMatch(new RegExp(`${blocker.key}|Depot floor`));
+    } finally {
+      await jan.close();
+    }
+  });
 });

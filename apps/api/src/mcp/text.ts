@@ -357,21 +357,30 @@ export const releaseName = (release: FixRelease | null): string | null =>
     ? null
     : oneLine(release.project === null ? release.name : `${release.project} ${release.name}`);
 
-/** What a held request waits for, as the reader reads its fix (solved-when-shipped design, settled 4): "1.1 ships", "Depot floor 2.0 ships", "1.1 and work in another project ship", "its fix ships" with no release; null when only work the reader cannot read holds it. */
+/** What a held request waits for, as the reader reads its fix (solved-when-shipped design, settled 4): "1.1 ships", "Depot floor 2.0 ships", "1.1 and work in another project ship", "its fix ships" with no release; with a blocker open again since its Done, "DSP-55 is done again and ships" or "1.1 ships and DSP-55 is done again"; null when only work the reader cannot read holds it. */
 function shipsWords(fix: IssueRequest['fix']): string | null {
   const names = new Set<string>();
+  const again: string[] = [];
   let hidden = false;
   for (const issue of fix) {
     if ('hidden' in issue) hidden = true;
+    else if (issue.reopened) again.push(issue.key);
     else if (issue.release !== null) {
       const name = releaseName(issue.release);
       if (name === null) hidden = true;
       else names.add(name);
     }
   }
-  if (names.size === 0) return hidden ? null : 'its fix ships';
   const all = [...names, ...(hidden ? ['work in another project'] : [])];
-  return `${andList(all)} ${all.length === 1 ? 'ships' : 'ship'}`;
+  const ships = `${andList(all)} ${all.length === 1 ? 'ships' : 'ship'}`;
+  if (again.length > 0) {
+    const be = again.length === 1 ? 'is' : 'are';
+    return all.length === 0
+      ? `${andList(again)} ${be} done again and ${again.length === 1 ? 'ships' : 'ship'}`
+      : `${ships} and ${andList(again)} ${be} done again`;
+  }
+  if (names.size === 0) return hidden ? null : 'its fix ships';
+  return ships;
 }
 
 /** Where a done request stands for its customer, `requestSaid`'s first line: "Fixed, not out yet: Lena P. hears it is solved when 1.1 ships.", "Solved: Lena P. was told 2026-12-24 15:00 UTC, with 1.1.". */
@@ -663,7 +672,10 @@ export function customerLine(c: CodeReleaseCustomer): string {
       names.length === 0 ? nobody : `${verb(names, 'hears', 'hear')} it when ${c.key} is Done.`,
     fix_open: 'Its fix is in progress.',
     request_open: 'Its fix is Done; the request is not Done yet.',
-    later: `Also waits for ${c.later === null ? 'work in another project' : oneLine(c.later)}.`,
+    later:
+      c.reopened !== null
+        ? `Also waits for ${c.reopened}, open again.`
+        : `Also waits for ${c.later === null ? 'work in another project' : oneLine(c.later)}.`,
     nobody,
     ship: `${verb(names, 'hears', 'hear')} it is solved at the ship.`,
   }[c.hears];

@@ -9,6 +9,7 @@ import {
   portalRequestListSchema,
   portalRequestSchema,
   projectDetailSchema,
+  projectSettingsSchema,
   queueSchema,
 } from '@wilco/contracts';
 import { sql } from 'kysely';
@@ -810,5 +811,197 @@ describe('requests told when their fix ships', () => {
     const jansRequest = await requestOf(d.jan);
     expect(jansRequest?.fix).toEqual([{ hidden: true }]);
     expect(JSON.stringify(jansRequest)).not.toMatch(/rc-depot|Depot floor|DPF/);
+  });
+
+  // A blocker reopened after the request's Done holds it until it is Done again (owner, 2026-12-22: "hhmm, w takim razie wypadałoby to nieco poprawić"); one open at the request's Done still holds nothing (call 2).
+  describe('a blocker reopened after the request’s Done', () => {
+    const requestRead = async (who: Person, item: Item) =>
+      issueSchema.parse((await as(who).get(`/issues/${item.key}`).expect(200)).body).request;
+    const fixedRow = async (who: Person, item: Item) =>
+      (await queue(who)).fixed.find((row) => row.key === item.key);
+    const releaseRead = async (who: Person) =>
+      codeReleaseSchema.parse((await as(who).get('/projects/DSP/releases/next').expect(200)).body);
+    const undo = (key: string, move: string) =>
+      as(d.anna).post('/projects/DSP/undo', { key, move }).expect(200);
+    // A request held Done by one blocker in the next release by fact (by Done, the blocker Done first).
+    const heldByFact = async (title: string, key = 'DSP') => {
+      const request = await raise(title);
+      const fix = await team(`Fix: ${title}`, key);
+      await link(fix, request);
+      await move(fix.key, 'Done');
+      await move(request.key, 'Done');
+      expect(await mails(request.id)).toEqual([]);
+      return { request, fix };
+    };
+
+    it('holds the request through the pass until the blocker is Done again, then tells it once at the ship', async () => {
+      const { request, fix } = await heldByFact('Yard tablets show last week’s gates');
+      await move(fix.key, 'In progress');
+      const now = new Date();
+      await watch.holds(now);
+      await watch.holds(minutesFrom(now, 11));
+      expect(await mails(request.id)).toEqual([]);
+      expect(await told(request.id)).toMatchObject({ told_at: null, hold_ended_at: null });
+      // Every read says it waits for that blocker, open again, and none names it as the fix.
+      expect(await fixedRow(d.anna, request)).toMatchObject({
+        note: { kind: 'fixed', by: [], hidden: false },
+        goesOut: { releases: [], environment: null, reopened: [fix.key] },
+      });
+      expect((await requestRead(d.anna, request))?.fix).toEqual([
+        { key: fix.key, self: false, release: null, environment: null, reopened: true },
+      ]);
+
+      await move(fix.key, 'Done');
+      const next = await nextName('DSP');
+      expect((await fixedRow(d.anna, request))?.goesOut).toMatchObject({
+        releases: [{ name: next }],
+        reopened: [],
+      });
+      await watch.holds(minutesFrom(now, 30));
+      expect(await mails(request.id)).toEqual([]);
+      const shipped = await ship('DSP');
+      expect(await mails(request.id)).toHaveLength(1);
+      expect((await told(request.id)).told_release_id).toBe(await releaseId('DSP', shipped.name));
+      await watch.holds(minutesFrom(new Date(), 11));
+      expect(await mails(request.id)).toHaveLength(1);
+    });
+
+    it('still tells at Done when the blocker was never Done and is in no release (call 2)', async () => {
+      const request = await raise('Van WX 4430 shows two drivers');
+      await link(await team('Driver list drops old shifts'), request);
+      await move(request.key, 'Done');
+      expect(await mails(request.id)).toHaveLength(1);
+      const stamps = await told(request.id);
+      expect(stamps.told_at).toEqual(stamps.resolved_at);
+    });
+
+    it('tells at Done when the blocker was reopened before it', async () => {
+      const request = await raise('Gate 4 shows the night shift');
+      const fix = await team('Shift list reads the gate roster');
+      await link(fix, request);
+      await move(fix.key, 'Done');
+      await move(fix.key, 'In progress');
+      await move(request.key, 'Done');
+      expect(await mails(request.id)).toHaveLength(1);
+      const stamps = await told(request.id);
+      expect(stamps.told_at).toEqual(stamps.resolved_at);
+    });
+
+    it('sends nothing when the reopen is undone within the 10 minutes, and the release holds it again', async () => {
+      const { request, fix } = await heldByFact('Route sheet skips the ferry');
+      const reopen = await move(fix.key, 'In progress');
+      const now = new Date();
+      await watch.holds(now);
+      expect(await told(request.id)).toMatchObject({ told_at: null, hold_ended_at: null });
+      await undo(fix.key, reopen);
+      await watch.holds(minutesFrom(now, 11));
+      expect(await mails(request.id)).toEqual([]);
+      expect(await told(request.id)).toMatchObject({ told_at: null, hold_ended_at: null });
+      expect((await fixedRow(d.anna, request))?.goesOut).toMatchObject({
+        releases: [{ name: await nextName('DSP') }],
+        reopened: [],
+      });
+    });
+
+    it('counts a retired status that takes the blocker out of done as a reopen', async () => {
+      const settings = async () =>
+        projectSettingsSchema.parse(
+          (await as(d.anna).get('/projects/DSP/settings').expect(200)).body,
+        ).project;
+      await as(d.anna)
+        .post('/projects/DSP/statuses', {
+          version: (await settings()).configVersion,
+          name: 'Checked',
+          category: 'done',
+          color: 'st-done',
+        })
+        .expect(200);
+      const checked = (await settings()).statuses.find((one) => one.name === 'Checked')!.id;
+      const request = await raise('Scale at gate 2 reads in pounds');
+      const fix = await team('Scale reads the depot’s units');
+      await link(fix, request);
+      const { version } = issueSchema.parse((await as(d.anna).get(`/issues/${fix.key}`)).body);
+      await as(d.anna)
+        .post(`/issues/${fix.key}/transition`, { version, toStatusId: checked })
+        .expect(200);
+      await move(request.key, 'Done');
+      expect(await mails(request.id)).toEqual([]);
+      await as(d.anna)
+        .post(`/projects/DSP/statuses/${checked}/retire`, {
+          version: (await settings()).configVersion,
+          moveTo: status('DSP', 'In progress'),
+        })
+        .expect(200);
+      const now = new Date();
+      await watch.holds(now);
+      await watch.holds(minutesFrom(now, 11));
+      expect(await mails(request.id)).toEqual([]);
+      expect(await told(request.id)).toMatchObject({ told_at: null, hold_ended_at: null });
+      expect((await fixedRow(d.anna, request))?.goesOut).toMatchObject({ reopened: [fix.key] });
+    });
+
+    it('leaves the request out of a ship that holds its own issue, and lists it as waiting for that blocker', async () => {
+      const request = await raise('Depot list sorts by the wrong name');
+      const fix = await team('Depot names sort by the city');
+      await link(fix, request);
+      await plan('DSP', 'next', [request.key]);
+      await move(fix.key, 'Done');
+      await move(request.key, 'Done');
+      await move(fix.key, 'In progress');
+      // Neither as the unfinished issues move on nor as they are taken out does this ship tell it.
+      expect(
+        (await releaseRead(d.anna)).customers.find((c) => c.key === request.key),
+      ).toMatchObject({
+        self: true,
+        hears: 'later',
+        whenOut: null,
+        reopened: fix.key,
+      });
+      const shipped = await ship('DSP');
+      expect(await mails(request.id)).toEqual([]);
+      expect((await told(request.id)).told_at).toBeNull();
+      expect(shipped.customers.map((c) => c.key)).not.toContain(request.key);
+    });
+
+    it('never names a reopened blocker of a project the reader cannot read', async () => {
+      const request = await raise('Depot keys list a closed depot');
+      const fix = await team('Depot keys read the open depots', 'DPF');
+      await link(fix, request);
+      await plan('DSP', 'next', [request.key]);
+      await move(fix.key, 'Done');
+      await move(request.key, 'Done');
+      await move(fix.key, 'In progress');
+      const next = await nextName('DSP');
+      // Anna reads Depot floor: the blocker by its key, open again.
+      expect(await fixedRow(d.anna, request)).toMatchObject({
+        note: { kind: 'fixed', by: [], hidden: false },
+        goesOut: { releases: [{ name: next }], reopened: [fix.key] },
+      });
+      expect((await requestRead(d.anna, request))?.fix).toEqual([
+        expect.objectContaining({ key: request.key, self: true, reopened: false }),
+        { key: fix.key, self: false, release: null, environment: null, reopened: true },
+      ]);
+      expect(
+        (await releaseRead(d.anna)).customers.find((c) => c.key === request.key),
+      ).toMatchObject({
+        hears: 'later',
+        reopened: fix.key,
+      });
+      // Jan cannot: work in another project, never its key or its project.
+      const jans = await fixedRow(d.jan, request);
+      expect(jans).toMatchObject({
+        note: { kind: 'fixed', by: [], hidden: false },
+        goesOut: { releases: [{ name: next }, { hidden: true }], reopened: [] },
+      });
+      const jansRequest = await requestRead(d.jan, request);
+      expect(jansRequest?.fix).toEqual([
+        expect.objectContaining({ key: request.key, self: true }),
+        { hidden: true },
+      ]);
+      const jansRelease = (await releaseRead(d.jan)).customers.find((c) => c.key === request.key);
+      expect(jansRelease).toMatchObject({ hears: 'later', later: null, reopened: null });
+      for (const read of [jans, jansRequest, jansRelease])
+        expect(JSON.stringify(read)).not.toMatch(new RegExp(`${fix.key}|Depot floor|DPF`));
+    });
   });
 });

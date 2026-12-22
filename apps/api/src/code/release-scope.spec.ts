@@ -61,6 +61,7 @@ describe('a request’s fix', () => {
     stored: null,
     inNextByFact: false,
     environment: 'none',
+    reopened: false,
     ...more,
   });
 
@@ -79,6 +80,13 @@ describe('a request’s fix', () => {
 
   it('holds nothing in no release and on no environment, or taken out', () => {
     expect(fixStateOf(fact({}))).toBe('nothing');
+  });
+
+  // Owner, 2026-12-22: a blocker reopened after the request's Done holds it until it is Done again, whatever its release or environment says.
+  it('is on its way while reopened after the request’s Done, whatever holds it or not', () => {
+    expect(fixStateOf(fact({ reopened: true }))).toBe('on_its_way');
+    expect(fixStateOf(fact({ reopened: true, stored: { shipped: true } }))).toBe('on_its_way');
+    expect(fixStateOf(fact({ reopened: true, environment: 'last' }))).toBe('on_its_way');
   });
 });
 
