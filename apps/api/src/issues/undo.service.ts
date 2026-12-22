@@ -375,8 +375,8 @@ export class UndoService {
         if (release) await undoRelease(trx, current.id, project.id, release, by, undoes);
 
         if (status) {
-          // A done issue stays in its sprint when the sprint ends, and an ended sprint's issue is in the backlog: leaving done there would not put it back in the list it left.
-          if (to === 'done' && from !== 'done') {
+          // A done issue stays in its sprint when the sprint ends, and an ended sprint's issue is in the backlog: leaving done there would not put it back in the list it left. With sprints off the project has one list, every open issue, so the issue goes back to it, and no refusal names a hidden sprint (sprints switch design).
+          if (to === 'done' && from !== 'done' && locked.sprints) {
             const inSprint = await sprintOf(current.sprint_id);
             if (inSprint && inSprint.ended_at !== null) throw refuse.sprintEnded(inSprint.name);
           }

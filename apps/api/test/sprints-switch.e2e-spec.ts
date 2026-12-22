@@ -240,6 +240,51 @@ describe('the sprints switch', () => {
     expect((await sprintsOf('DSN')).sprints).toEqual([]);
   });
 
+  it('an Undo of a move into Done puts it back once its sprint ended, sprints off', async () => {
+    await as(f.anna)
+      .post('/projects', { key: 'DSP', name: 'Dispatch', template: 'software' })
+      .expect(201);
+    const dispatch = await read('DSP');
+    const id = (category: 'todo' | 'done') =>
+      dispatch.statuses.find((status) => status.category === category)?.id;
+    const drop = async (key: string, from: 'todo' | 'done', to: 'todo' | 'done') =>
+      (
+        await as(f.anna)
+          .post('/projects/DSP/board/move', { key, fromStatusId: id(from), toStatusId: id(to) })
+          .expect(200)
+      ).body.move as string;
+    const early = await make('DSP', 'Route board printout');
+    const late = await make('DSP', 'Driver rota');
+    await as(f.anna)
+      .post('/projects/DSP/sprints', { startDate: await day(0) })
+      .expect(201);
+    await as(f.anna)
+      .post('/projects/DSP/order', { keys: [early, late], sprint: 1 })
+      .expect(200);
+    // Done in the running sprint, which then ends: `early` is put back after the switch; `late` is opened again (in the backlog, its sprint ended) and moved to Done on the board while sprints are off.
+    const before = await drop(early, 'todo', 'done');
+    await drop(late, 'todo', 'done');
+    await as(f.anna).post('/projects/DSP/sprints/1/end').expect(200);
+    await drop(late, 'done', 'todo');
+    await turn(false, (await read('DSP')).configVersion, f.anna, 'DSP').expect(200);
+    const after = await drop(late, 'todo', 'done');
+    // With sprints off the project has one list, every open issue: the issue goes back to it, and nothing names the hidden sprint.
+    for (const [key, move] of [
+      [early, before],
+      [late, after],
+    ] as const)
+      await as(f.anna).post('/projects/DSP/undo', { key, move }).expect(200);
+    const backlog = issueListSchema.parse(
+      (await as(f.anna).get('/projects/DSP/issues?sprint=backlog').expect(200)).body,
+    );
+    expect(backlog.items.map((issue) => [issue.key, issue.status.category]).sort()).toEqual(
+      [
+        [early, 'todo'],
+        [late, 'todo'],
+      ].sort(),
+    );
+  });
+
   describe('a project that ran sprints, switched off', () => {
     let yard: ProjectDetail;
     const keys: Record<'planned' | 'loose' | 'done', string> = { planned: '', loose: '', done: '' };
