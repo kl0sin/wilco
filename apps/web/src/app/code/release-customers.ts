@@ -28,7 +28,10 @@ export function customerWords(customer: CodeReleaseCustomer, now: Date, locale =
       const day = nearDay(at, now, VIEWER_ZONE, locale);
       const time = clockWords(at, VIEWER_ZONE, locale);
       const when = day.includes(' ') ? `${day}, ${time}` : `${day} ${time}`;
-      return $localize`${who}:names: heard it is solved ${when}:when:`;
+      // A won't-do request was told it is closed, as its mail said (CS D2 review, minor 6).
+      return customer.closed
+        ? $localize`${who}:names: heard it is closed ${when}:when:`
+        : $localize`${who}:names: heard it is solved ${when}:when:`;
     }
     case 'at_done':
       if (!customer.people.length) return nobodyWords(customer);

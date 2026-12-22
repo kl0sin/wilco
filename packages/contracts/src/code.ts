@@ -617,7 +617,7 @@ export const codeReleaseSuggestionSchema = z.strictObject({
 });
 export type CodeReleaseSuggestion = z.infer<typeof codeReleaseSuggestionSchema>;
 
-/** A customer's request a release names (solved-when-shipped design, "The release page and the Ship dialog"): on a planned or open release, a request not told yet whose fix has an issue in it; on a shipped one, a request it told (`told_release_id`). `mark`: the company's short name, else its name. `people`: who gets the mail by its own rule (none once the request is not live); on a shipped release, who got it. `fixedBy`: the issues of its fix in this release, the request itself left out (`self`: it is in it). `hears`, the first that applies: `told` (a shipped release), `at_done` (its project tells at Done), `fix_open` (an issue of its fix in this release is not Done), `request_open`, `later` (another release, `later` by name, or work the reader cannot read, null; `reopened`: the key of a readable blocker open again since the request's Done, which it waits for first), `nobody` (no one to mail), `ship`; `hears` reads as if the unfinished issues move on (the Ship dialog's default). `whenOut`, by Done on a release not shipped: whether the ship tells it when they are taken out of any release instead, `ship` (by its own telling) or `pass` (taken out, they hold nothing, so the minute pass tells it about 10 minutes later), null when it still waits. `toldAt`: when it was told, on a shipped release. */
+/** A customer's request a release names (solved-when-shipped design, "The release page and the Ship dialog"): on a planned or open release, a request not told yet whose fix has an issue in it; on a shipped one, a request it told (`told_release_id`). `mark`: the company's short name, else its name. `people`: who gets the mail by its own rule (none once the request is not live); on a shipped release, who got it. `fixedBy`: the issues of its fix in this release, the request itself left out (`self`: it is in it). `hears`, the first that applies: `told` (a shipped release), `at_done` (its project tells at Done), `fix_open` (an issue of its fix in this release is not Done), `request_open`, `later` (another release, `later` by name, or work the reader cannot read, null; `reopened`: the key of a readable blocker open again since the request's Done, which it waits for first), `nobody` (no one to mail), `ship`; `hears` reads as if the unfinished issues move on (the Ship dialog's default). `whenOut`, by Done on a release not shipped: whether the ship tells it when they are taken out of any release instead, `ship` (by its own telling) or `pass` (taken out, they hold nothing, so the minute pass tells it about 10 minutes later), null when it still waits. `laterEnvironment`: `later` names an environment (another project's, after its name), not a release. `toldAt`: when it was told, on a shipped release; `closed`: it was told as closed (a won't-do request). */
 export const codeReleaseCustomerSchema = z.strictObject({
   key: issueKey,
   title: z.string(),
@@ -629,8 +629,10 @@ export const codeReleaseCustomerSchema = z.strictObject({
   hears: z.enum(['ship', 'later', 'fix_open', 'request_open', 'at_done', 'nobody', 'told']),
   whenOut: z.nullable(z.enum(['ship', 'pass'])),
   later: z.nullable(z.string()),
+  laterEnvironment: z.boolean(),
   reopened: z.nullable(issueKey),
   toldAt: z.nullable(dbDateTime),
+  closed: z.boolean(),
 });
 export type CodeReleaseCustomer = z.infer<typeof codeReleaseCustomerSchema>;
 

@@ -127,8 +127,10 @@ describe('the customers of a release', () => {
     // What the ship tells under "Take out": what it tells anyway, unless a case says otherwise.
     whenOut: (rest.hears ?? 'ship') === 'ship' || rest.hears === 'nobody' ? 'ship' : null,
     later: null,
+    laterEnvironment: false,
     reopened: null,
     toldAt: null,
+    closed: false,
     ...rest,
   });
 
@@ -538,6 +540,8 @@ describe('the customers of a release', () => {
     expect(at(await release('DSP', name))).toMatchObject({
       hears: 'later',
       later: 'Yard check dev',
+      // An environment, never called a later release in the Ship dialog (CS D2 review, minor 4).
+      laterEnvironment: true,
     });
     const jans = await release('DSP', name, d.jan);
     expect(at(jans)).toMatchObject({ hears: 'later', later: null, fixedBy: [here.key] });

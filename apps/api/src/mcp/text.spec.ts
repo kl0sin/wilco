@@ -2711,8 +2711,10 @@ describe('releases in the text', () => {
       hears: 'ship',
       whenOut: 'ship',
       later: null,
+      laterEnvironment: false,
       reopened: null,
       toldAt: null,
+      closed: false,
       ...more,
     });
     expect(
@@ -2729,6 +2731,8 @@ describe('releases in the text', () => {
         customer({ hears: 'nobody', people: [] }),
         customer({ hears: 'told', toldAt: '2026-12-24T15:00:00.000Z' }),
         customer({ hears: 'told', people: [], toldAt: '2026-12-24T15:00:00.000Z' }),
+        // Told as closed (a won't-do request), as its mail said (CS D2 review, minor 6).
+        customer({ hears: 'told', closed: true, toldAt: '2026-12-24T15:00:00.000Z' }),
       ].map(customerLine),
     ).toEqual([
       'DSP-42, request 14 of Northwind Logistics: Lena P. hears it is solved at the ship.',
@@ -2744,6 +2748,7 @@ describe('releases in the text', () => {
       'DSP-42, request 14 of Northwind Logistics: No one at Northwind gets the email.',
       'DSP-42, request 14 of Northwind Logistics: Lena P. heard it is solved 2026-12-24 15:00 UTC.',
       'DSP-42, request 14 of Northwind Logistics: No one at Northwind got the email.',
+      'DSP-42, request 14 of Northwind Logistics: Lena P. heard it is closed 2026-12-24 15:00 UTC.',
     ]);
     const release = (state: 'planned' | 'shipped') => ({
       name: '1.1',

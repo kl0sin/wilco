@@ -1,5 +1,6 @@
 import type { Client } from '@modelcontextprotocol/client';
 import { sql } from 'kysely';
+import { mailSite } from '../src/mail/outbox.js';
 import { type Desk, startDesk } from './support/customers.js';
 import { one, rows } from './support/db.js';
 import { client } from './support/http.js';
@@ -492,11 +493,31 @@ describe('requests over MCP', () => {
         `Told that their request is solved: Lena P. (request ${own.number} of Northwind Logistics, ${own.key}). Told that their request is closed: Lena P. (request ${closed.number} of Northwind Logistics, ${closed.key}). Customers of requests you cannot see were told too.`,
       );
       expect(JSON.stringify(shipped)).not.toMatch(new RegExp(`${across.key}|Depot gate list`));
-      expect((await callTool(mcp, 'get_release', { project: 'DPF', name })).text).toMatch(
+      const reached = (await callTool(mcp, 'get_release', { project: 'DPF', name })).text;
+      expect(reached).toMatch(
         new RegExp(
           `Customers it reached:\\n- ${own.key}, request ${own.number} of Northwind Logistics: Lena P\\. heard it is solved \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2} UTC\\.`,
         ),
       );
+      // Told as closed, as its mail said (CS D2 review, minor 6).
+      expect(reached).toMatch(
+        new RegExp(
+          `- ${closed.key}, request ${closed.number} of Northwind Logistics: Lena P\\. heard it is closed \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2} UTC\\.`,
+        ),
+      );
+      // Mail taken away afterwards: nobody would get an email now, yet Lena was told then (CS D2 review, minor 1).
+      mailSite.ready = false;
+      try {
+        const read = (await client(d.app, d.anna).get(`/issues/${own.key}`).expect(200)).body as {
+          request: { emailed: unknown[]; toldTo: string[] };
+        };
+        expect(read.request).toMatchObject({ emailed: [], toldTo: ['Lena P.'] });
+        expect((await callTool(mcp, 'get_issue', { key: own.key })).text).toMatch(
+          /Solved: Lena P\. was told \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC/,
+        );
+      } finally {
+        mailSite.ready = true;
+      }
     } finally {
       await dpfOnly.close();
     }

@@ -711,8 +711,10 @@ const customer = (
   // Taken out, the ship tells what it tells anyway.
   whenOut: (more.hears ?? 'ship') === 'ship' || more.hears === 'nobody' ? 'ship' : null,
   later: null,
+  laterEnvironment: false,
   reopened: null,
   toldAt: null,
+  closed: false,
   ...more,
 });
 /** The customers waiting for 2.5 (solved-when-shipped design, "The release page and the Ship dialog"), one of each: hears at the ship, nobody left to mail (the request itself in 2.5), also waits for 2.6, its fix in progress (the request itself in 2.5 and Done, so the ship tells it when DSP-241 is taken out), its fix Done and the request not, its project tells at Done. */

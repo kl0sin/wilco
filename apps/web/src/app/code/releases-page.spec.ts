@@ -400,6 +400,21 @@ describe('ReleasesPage', () => {
         'One email each, with a link to their request.',
         'Customers whose fix also waits for work in another project hear it when that work ships.',
       ]);
+      // Another project's environment is no later release (CS D2 review, minor 4).
+      const environment = await open({
+        ...RELEASE_25_CUSTOMERS,
+        customers: CUSTOMERS_25.map((one) =>
+          one.hears === 'later'
+            ? { ...one, later: 'Yard check dev', laterEnvironment: true, reopened: null }
+            : one,
+        ),
+        customersHidden: false,
+        hiddenHear: { move: false, out: false },
+      });
+      expect(environment.lines).toEqual([
+        'One email each, with a link to their request.',
+        'Customers whose fix also waits for work in another project hear it when that work ships.',
+      ]);
 
       // Nobody hears at this ship: no part at all, later-release line included.
       const nobody = await open({

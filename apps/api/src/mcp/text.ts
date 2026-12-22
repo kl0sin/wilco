@@ -666,7 +666,7 @@ export function customerLine(c: CodeReleaseCustomer): string {
     told:
       names.length === 0
         ? `No one at ${oneLine(c.company.mark)} got the email.`
-        : `${andList(names)} heard it is solved${c.toldAt === null ? '' : ` ${when(c.toldAt)}`}.`,
+        : `${andList(names)} heard it is ${c.closed ? 'closed' : 'solved'}${c.toldAt === null ? '' : ` ${when(c.toldAt)}`}.`,
     at_done:
       names.length === 0 ? nobody : `${verb(names, 'hears', 'hear')} it when ${c.key} is Done.`,
     fix_open: 'Its fix is in progress.',

@@ -36,7 +36,7 @@ export interface ShipAsk {
   /** By Done, the customers the release names (solved-when-shipped design), each with what this ship does for it as the unfinished issues move on (`hears`) and as they are taken out (`whenOut`); whether one waits for a later release too; whether someone hears among the requests the reader cannot read, under each choice. The Cut names none. */
   customers: readonly CodeReleaseCustomer[];
   customersLater: boolean;
-  /** One waits for work the reader cannot read (a later release or a blocker open again): never called a later release. */
+  /** One waits for work the reader cannot read (a later release or a blocker open again), or for another project's environment: never called a later release. */
   customersElsewhere: boolean;
   /** One waits for a blocker open again since its request's Done (owner, 2026-12-22). */
   customersReopened: boolean;
@@ -396,12 +396,20 @@ export class ShipRelease {
       customersLater:
         !env &&
         release.customers.some(
-          (one) => one.hears === 'later' && one.reopened === null && one.later !== null,
+          (one) =>
+            one.hears === 'later' &&
+            one.reopened === null &&
+            one.later !== null &&
+            !one.laterEnvironment,
         ),
       customersElsewhere:
         !env &&
         release.customers.some(
-          (one) => one.hears === 'later' && one.reopened === null && one.later === null,
+          // Work the reader cannot read, or another project's environment: no release to name (CS D2 review, minor 4).
+          (one) =>
+            one.hears === 'later' &&
+            one.reopened === null &&
+            (one.later === null || one.laterEnvironment),
         ),
       customersReopened:
         !env && release.customers.some((one) => one.hears === 'later' && one.reopened !== null),

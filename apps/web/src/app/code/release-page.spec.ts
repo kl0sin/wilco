@@ -253,12 +253,20 @@ describe('ReleasePage', () => {
     });
 
     it('a shipped release lists Customers it reached, with when each heard', async () => {
-      const shipped = await card({ ...RELEASE_24_SHIPPED, customers: CUSTOMERS_24_REACHED });
+      const shipped = await card({
+        ...RELEASE_24_SHIPPED,
+        customers: [
+          ...CUSTOMERS_24_REACHED,
+          // Told as closed (a won't-do request), as its mail said (CS D2 review, minor 6).
+          { ...CUSTOMERS_24_REACHED[0]!, key: 'DSP-262', number: 15, closed: true },
+        ],
+      });
       expect(shipped.heading).toBe('Customers it reached');
       expect(shipped.lead).toBe('Requests whose fix went out with 2.4.');
       expect(shipped.rows).toEqual([
         'Northwind DSP-260 Route export leaves out the last stop Request 14 · fixed by DSP-221 Lena P. heard it is solved Thu 11:38',
         'Saltmarsh DSP-261 Driver app logs out every hour Request 12 · fixed by DSP-221 No one at Saltmarsh got the email',
+        'Northwind DSP-262 Route export leaves out the last stop Request 15 · fixed by DSP-221 Lena P. heard it is closed Thu 11:38',
       ]);
     });
 

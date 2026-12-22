@@ -642,10 +642,11 @@ describe('requests told when their fix ships', () => {
       ).project.configVersion;
     const rowFor = async (who: Person) =>
       (await queue(who)).fixed.find((row) => row.key === request.key);
+    // Another project's environment after that project's name, as the release page says it (CS D2 review, minor 4).
     expect((await rowFor(d.anna))?.goesOut).toEqual({
       releases: [],
       reopened: [],
-      environment: 'dev',
+      environment: 'Yard check dev',
     });
     await as(d.anna)
       .patch('/projects/YRD', { version: await yard(), visibility: 'private' })
@@ -673,7 +674,7 @@ describe('requests told when their fix ships', () => {
       expect(besideEnvironment?.goesOut).toEqual({
         releases: [{ hidden: true }],
         reopened: [],
-        environment: 'dev',
+        environment: 'Yard south dev',
       });
       expect(JSON.stringify(besideEnvironment)).not.toMatch(/YRD|Yard check/);
     } finally {

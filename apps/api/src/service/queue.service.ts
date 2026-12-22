@@ -62,11 +62,17 @@ function goesOutOf(
   const shown = sorted.filter((release) => readable.has(release.projectId));
   const named: FixRelease[] = shown.map((release) => fixReleaseOf(release, ownProjectId, readable));
   const reopened = onWay.filter((issue) => issue.reopened);
-  const environment =
+  const reached =
     releases.size === 0
-      ? (onWay.find((issue) => issue.environment !== null && readable.has(issue.projectId))
-          ?.environment ?? null)
-      : null;
+      ? onWay.find((issue) => issue.environment !== null && readable.has(issue.projectId))
+      : undefined;
+  // Another project's environment after that project's name, as the release page says it ("Yard check dev").
+  const environment =
+    reached?.environment == null
+      ? null
+      : reached.projectId === ownProjectId
+        ? reached.environment
+        : `${reached.projectName} ${reached.environment}`;
   // Anything on its way the reader cannot read (an environment of another project too) is "work in another project", beside what they read, as the request page's fix says (review cs1 I1).
   const hidden =
     shown.length < sorted.length ||

@@ -1630,6 +1630,7 @@ async function customersOf(
     live: boolean;
     told_at: Date | null;
     told_people: string[] | null;
+    told_closed: boolean | null;
   }>`
     select r.issue_id, i.project_id, p.key || '-' || i.number as key, i.title, r.number, r.company_id,
       c.name as company_name, coalesce(c.short_name, c.name) as company_mark, i.requester_id,
@@ -1638,7 +1639,10 @@ async function customersOf(
         select from customer_company_project a where a.company_id = r.company_id and a.project_id = i.project_id)) as live,
       (select array(select jsonb_array_elements_text(e.meta -> 'people')) from issue_event e
         where e.issue_id = r.issue_id and e.kind = 'request_told' and e.new_value #>> '{}' = ${release.id}
-        order by e.occurred_at desc, e.id desc limit 1) as told_people
+        order by e.occurred_at desc, e.id desc limit 1) as told_people,
+      (select (e.meta ->> 'closed')::boolean from issue_event e
+        where e.issue_id = r.issue_id and e.kind = 'request_told' and e.new_value #>> '{}' = ${release.id}
+        order by e.occurred_at desc, e.id desc limit 1) as told_closed
     from service_request r
     join issue i on i.id = r.issue_id and i.deleted_at is null
     join project p on p.id = i.project_id and p.archived_at is null
@@ -1680,7 +1684,8 @@ async function customersOf(
         : readable.has(issue.projectId) && issue.environment !== null
           ? named(issue.projectId, issue.projectName, issue.environment)
           : null;
-    const later = elsewhere.map(laterName).find((name) => name !== null) ?? null;
+    const laterIssue = elsewhere.find((issue) => laterName(issue) !== null);
+    const later = laterIssue ? laterName(laterIssue) : null;
     // A blocker open again since the request's Done holds it whatever this ship, an arrival or a take-out does, in this release or not (owner, 2026-12-22): it waits for that first, named only to a reader of its project.
     const open = fix.filter((issue) => issue.reopened);
     const reopened = open.find((issue) => readable.has(issue.projectId))?.key ?? null;
@@ -1736,8 +1741,11 @@ async function customersOf(
       hears,
       whenOut,
       later: release.shipped || elsewhere.length === 0 ? null : later,
+      // An environment is no release: the Ship dialog never calls it a later one (CS D2 review, minor 4).
+      laterEnvironment: !release.shipped && laterIssue !== undefined && laterIssue.release === null,
       reopened: release.shipped ? null : reopened,
       toldAt: release.shipped ? iso(row.told_at) : null,
+      closed: release.shipped && row.told_closed === true,
     });
   }
   return { customers, customersHidden: customers.length < rows.length, hiddenHear };
