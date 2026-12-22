@@ -189,6 +189,8 @@ export type FixIssue = {
   requestId: string;
   issueId: string;
   projectId: string;
+  /** Its project's name, for a reader of it in another project ("Depot floor staging"). */
+  projectName: string;
   key: string;
   /** The request's own issue. */
   self: boolean;
@@ -348,6 +350,7 @@ export async function fixOf(
       requestId: c.request_id,
       issueId: c.issue_id,
       projectId: c.project_id,
+      projectName: c.project_name,
       key: c.key,
       self: c.self,
       done: c.done,

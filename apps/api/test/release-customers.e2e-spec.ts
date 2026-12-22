@@ -534,7 +534,11 @@ describe('the customers of a release', () => {
     await move(here.key, 'Done');
     await move(r.envHidden.key, 'Done');
     const at = (one: CodeRelease) => one.customers.find((c) => c.key === r.envHidden!.key);
-    expect(at(await release('DSP', name))).toMatchObject({ hears: 'later', later: 'dev' });
+    // Another project's environment after that project's name, as a later release of it is.
+    expect(at(await release('DSP', name))).toMatchObject({
+      hears: 'later',
+      later: 'Yard check dev',
+    });
     const jans = await release('DSP', name, d.jan);
     expect(at(jans)).toMatchObject({ hears: 'later', later: null, fixedBy: [here.key] });
     expect(JSON.stringify(jans)).not.toMatch(/Yard check|YRD-/);

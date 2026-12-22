@@ -1660,19 +1660,19 @@ async function customersOf(
   for (const row of rows) {
     const fix = fixes.get(row.issue_id) ?? [];
     const here = fix.filter((issue) => inThis.has(issue.issueId));
-    // Its fix's other issues on their way: a later release by name (another project's after that project's name), else the furthest environment; null when the reader cannot read it.
+    // Its fix's other issues on their way: a later release by name, else the furthest environment, each of another project after that project's name; null when the reader cannot read it.
     const elsewhere = fix.filter(
       (issue) => issue.state === 'on_its_way' && !inThis.has(issue.issueId),
     );
+    const named = (projectId: string, projectName: string, name: string) =>
+      projectId === release.projectId ? name : `${projectName} ${name}`;
     const laterName = (issue: (typeof fix)[number]): string | null =>
       issue.release
         ? readable.has(issue.release.projectId)
-          ? issue.release.projectId === release.projectId
-            ? issue.release.name
-            : `${issue.release.projectName} ${issue.release.name}`
+          ? named(issue.release.projectId, issue.release.projectName, issue.release.name)
           : null
-        : readable.has(issue.projectId)
-          ? issue.environment
+        : readable.has(issue.projectId) && issue.environment !== null
+          ? named(issue.projectId, issue.projectName, issue.environment)
           : null;
     const later = elsewhere.map(laterName).find((name) => name !== null) ?? null;
     // A blocker open again since the request's Done holds it whatever this ship, an arrival or a take-out does, in this release or not (owner, 2026-12-22): it waits for that first, named only to a reader of its project.
