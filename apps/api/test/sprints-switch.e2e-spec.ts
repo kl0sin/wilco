@@ -262,6 +262,23 @@ describe('the sprints switch', () => {
       });
     });
 
+    it('placing an issue in the hidden sprint is refused, and it stays in the one list', async () => {
+      const { body } = await as(f.anna)
+        .post('/projects/YRD/order', { keys: [keys.loose], sprint: 2 })
+        .expect(409);
+      expect(body).toMatchObject({
+        code: 'sprints_off',
+        message: 'Yard check does not use sprints. A project Admin turns them on in Settings.',
+      });
+      expect(
+        await oneRow(
+          sql<{
+            sprint: string | null;
+          }>`select sprint_id as sprint from issue where project_id = ${yard.id}::uuid and title = 'Fence by bay 7'`,
+        ),
+      ).toEqual({ sprint: null });
+    });
+
     it('placing an issue of a hidden sprint in the one list keeps its sprint', async () => {
       const { body } = await as(f.anna)
         .post('/projects/YRD/order', { keys: [keys.planned], sprint: null, at: 'bottom' })
