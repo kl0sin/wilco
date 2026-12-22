@@ -21,6 +21,7 @@ import { SkeletonWords } from './skeleton-words';
         [last]="shape.last"
         [reader]="!!shape.reader"
         [words]="shape.words ?? null"
+        [post]="shape.post !== false"
       />
     } @else {
       <div class="key">

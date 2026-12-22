@@ -340,9 +340,10 @@ describe('IssueSkeleton', () => {
         ideaShapeOf(row({}, null), board).last,
       ]).toEqual(['sentence', 'set', 'alone']);
     });
-    it('a done idea: never "Not in delivery yet", and its last line from its done words, not its updates', () => {
+    it('a done idea: never "Not in delivery yet", its last line from its done words, not its updates, and no Post an update in it (an open one’s has it)', () => {
+      expect(ideaShapeOf(row({}, 'x'), board).post).toBe(true);
       const done = (status: object, note: string | null | undefined, attached = false) =>
-        (({ share, last }) => ({ share, last }))(
+        (({ share, last, post }) => ({ share, last, post }))(
           ideaShapeOf(
             row({ attached }, 'An old update.', {
               status: status as IdeaRow['status'],
@@ -359,12 +360,12 @@ describe('IssueSkeleton', () => {
         done(NOT_DOING, null),
         done(NOT_DOING, undefined),
       ]).toEqual([
-        { share: null, last: 'sentence' },
-        { share: null, last: 'signed' },
-        { share: null, last: 'signed' },
-        { share: 'bar', last: 'sentence' },
-        { share: null, last: 'signed' },
-        { share: null, last: null },
+        { share: null, last: 'sentence', post: false },
+        { share: null, last: 'signed', post: false },
+        { share: null, last: 'signed', post: false },
+        { share: 'bar', last: 'sentence', post: false },
+        { share: null, last: 'signed', post: false },
+        { share: null, last: null, post: false },
       ]);
     });
   });

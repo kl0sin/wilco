@@ -13,6 +13,8 @@ export interface IdeaShape {
   details?: IdeaDetailsShape;
   /** The person is not on a live board: the header ends in the reader's line ("You can read everything here; …"). */
   reader?: boolean;
+  /** The last line ends in "Post an update" (a person on a live board, an open idea), as the drawn line does. Left out, it does. */
+  post?: boolean;
   /** The stage, the title, the pitch and the last line's sentence as the Ideas list's row says them ('' for none): each takes its own lines. Left out, a short stage, a title of two lines, a pitch of two and a sentence of one (two under 640). */
   words?: { stage: string; title: string; pitch: string; say: string };
 }
@@ -76,7 +78,7 @@ export function ideaShapeOf(
       : template.summary,
   };
   const reader = !!you && !you.onBoard && !you.archived;
-  if (!row) return { share: 'not-yet', last: 'sentence', details, reader };
+  if (!row) return { share: 'not-yet', last: 'sentence', details, reader, post: may };
   const done = row.status.category === 'done';
   const first = board?.statuses.find((status) => status.category === 'done');
   const shipped = done && (first ? first.id === row.status.id : true);
@@ -103,6 +105,7 @@ export function ideaShapeOf(
         : null,
     details,
     reader,
+    post: may && !done,
     words: {
       stage: row.status.name,
       title: row.title,
@@ -113,7 +116,7 @@ export function ideaShapeOf(
   };
 }
 
-/** The skeleton of an idea's header (ideas design, "The web: the idea's page"), drawn under the crumbs by `app-issue-skeleton-head` when the key is known to be an idea's: the key line with the stage, a display title of two lines, the follow line, the pitch of two lines, the Raised-by line, the share over its hairline with its line or "Not in delivery yet", and the last line (the latest update, or a done idea's words) with its sentence, then the reader's line for a person not on the board (`ideaShapeOf`; under 640 a line more for the title, the pitch and the reader's line, not in a frame, and two for the sentence, as a phone's column wraps them), each on the drawn part's own line, so nothing under it jumps when a typical idea arrives. Its own part only to keep each part's style under its budget. */
+/** The skeleton of an idea's header (ideas design, "The web: the idea's page"), drawn under the crumbs by `app-issue-skeleton-head` when the key is known to be an idea's: the key line with the stage, a display title of two lines, the follow line, the pitch of two lines, the Raised-by line, the share over its hairline with its line or "Not in delivery yet", and the last line (the latest update, or a done idea's words) with its sentence, then the reader's line for a person not on the board (`ideaShapeOf`; under 640 a line more for the title, the pitch and the reader's line, not in a frame, and two for the sentence, as a phone's column wraps them), each on the drawn part's own line, so nothing under it jumps when a typical idea arrives. When the Ideas list's row is known (`words`), the stage, the title, the pitch and the update's sentence take their own lines instead, in the drawn type (`app-skeleton-stage`, `app-skeleton-words`). Its own part only to keep each part's style under its budget. */
 @Component({
   selector: 'app-idea-skeleton-head',
   imports: [SkeletonStage, SkeletonWords],
@@ -168,7 +171,7 @@ export function ideaShapeOf(
         <span class="wl-skeleton health" [style.--w]="'77px'"></span
         ><span class="wl-skeleton face"></span
         ><span class="wl-skeleton signer" [style.--w]="'86px'"></span>
-        @if (!reader()) {
+        @if (post()) {
           <span class="wl-skeleton post" [style.--w]="'99px'"></span>
         }
       </div>
@@ -377,4 +380,5 @@ export class IdeaSkeletonHead {
   readonly words = input<IdeaShape['words'] | null>(null);
   readonly last = input<IdeaShape['last']>('sentence');
   readonly reader = input(false);
+  readonly post = input(true);
 }
