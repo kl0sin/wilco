@@ -550,6 +550,46 @@ describe('PeoplePage', () => {
     expect(sorted()).toEqual(['Projects', 'descending', ['Tom R.', 'Anna K.', 'Jan S.', 'Piotr']]);
   });
 
+  // Minors line 10: stacked under 960 px the headers go; the table's own Sort, as the Ideas list's, takes their place.
+  it('sorts the stacked table by its Sort menu, the header’s columns in words; the chosen one again turns it round', async () => {
+    const { names, el, settle } = await render({ 'GET /users': ok(WITH_FACTS) });
+    const sort = el.querySelector<HTMLButtonElement>('app-people-table .sorting button')!;
+    const said = () => sort.textContent?.replace(/\s+/g, ' ').trim();
+    const pick = async (column: string) => {
+      sort.click();
+      await settle();
+      const items = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+      expect(items.map((item) => item.textContent?.trim())).toEqual([
+        'Person',
+        'Role',
+        'Last seen',
+        'Assistant',
+        'Projects',
+        'Joined',
+      ]);
+      items.find((item) => item.textContent?.trim() === column)!.click();
+      await settle();
+    };
+    expect(said()).toBe('Sort: Last seen, most recent first');
+    await pick('Person');
+    expect([said(), names()]).toEqual([
+      'Sort: Person, A to Z',
+      ['Anna K.', 'Jan S.', 'Piotr', 'Tom R.'],
+    ]);
+    await pick('Person');
+    expect([said(), names()]).toEqual([
+      'Sort: Person, Z to A',
+      ['Tom R.', 'Piotr', 'Jan S.', 'Anna K.'],
+    ]);
+    // The wide table's header says the same sort.
+    expect(el.querySelector('th[aria-sort]')?.getAttribute('aria-sort')).toBe('descending');
+    await pick('Joined');
+    expect([said(), names()]).toEqual([
+      'Sort: Joined, newest first',
+      ['Piotr', 'Tom R.', 'Anna K.', 'Jan S.'],
+    ]);
+  });
+
   it('narrows the table with the chips, and a chip that keeps nobody says so with Show everyone', async () => {
     const { el, names, button, settle, type } = await render({ 'GET /users': ok(WITH_FACTS) });
     const press = async (chip: string) => {

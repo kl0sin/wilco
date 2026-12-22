@@ -59,6 +59,32 @@ test('people: an Owner changes a role, disables and enables; a Member reads the 
       'aria-sort',
       'descending',
     );
+    // Minors line 10: stacked under 960 px the headers go and the table's own Sort takes their place, used by keyboard; at 1440 it is not there to tab to.
+    const sortBy = page.getByRole('button', { name: /^Sort: / });
+    await expect(sortBy).toBeHidden();
+    const wide = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByRole('columnheader')).toHaveCount(0);
+    await expect(sortBy).toHaveText('Sort: Last seen, most recent first');
+    const target = await sortBy.boundingBox();
+    expect(Math.min(target!.width, target!.height)).toBeGreaterThanOrEqual(24);
+    await sortBy.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menuitemradio', { name: 'Person' })).toBeFocused();
+    await checkAccessibility(page, 'the stacked people table, its Sort open');
+    await page.keyboard.press('Enter');
+    await expect(sortBy).toHaveText('Sort: Person, A to Z');
+    const people = await page
+      .locator('app-people-table tbody tr:not(.invited) .name')
+      .allTextContents();
+    expect(people).toEqual([...people].sort((a, b) => a.localeCompare(b)));
+    await checkAccessibility(page, 'the stacked people table');
+    if (wide) await page.setViewportSize(wide);
+    await expect(sortBy).toBeHidden();
+    await expect(page.getByRole('columnheader', { name: 'Person' })).toHaveAttribute(
+      'aria-sort',
+      'ascending',
+    );
     const janRow = page.getByRole('row').filter({ hasText: JAN.email });
     const cell = (n: number) => janRow.getByRole('cell').nth(n);
     await expect(cell(2)).toHaveText('Today');
