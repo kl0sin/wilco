@@ -67,13 +67,11 @@ function goesOutOf(
       ? (onWay.find((issue) => issue.environment !== null && readable.has(issue.projectId))
           ?.environment ?? null)
       : null;
-  // Held only by what the reader cannot read (an environment of another project): "work in another project", never nothing.
+  // Anything on its way the reader cannot read (an environment of another project too) is "work in another project", beside what they read, as the request page's fix says (review cs1 I1).
   const hidden =
     shown.length < sorted.length ||
     reopened.some((issue) => !readable.has(issue.projectId)) ||
-    (releases.size === 0 &&
-      environment === null &&
-      onWay.some((issue) => !readable.has(issue.projectId)));
+    onWay.some((issue) => !readable.has(issue.projectId));
   return {
     releases: hidden ? [...named, { hidden: true }] : named,
     reopened: reopened.filter((issue) => readable.has(issue.projectId)).map((issue) => issue.key),

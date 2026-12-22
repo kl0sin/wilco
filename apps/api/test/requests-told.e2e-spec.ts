@@ -565,21 +565,75 @@ describe('requests told when their fix ships', () => {
     });
   });
 
-  // Held only by an environment of a project the reader cannot read: Goes out names "work in another project", never nothing (review d2 minor). Yard check releases by environments since the test above.
-  it('says Goes out with work in another project when only an environment the reader cannot read holds the fix', async () => {
+  // Held by an environment of a project the reader cannot read: Goes out names "work in another project", never nothing (review d2 minor), and beside what the reader sees too, as the request page and MCP say (review cs1 I1). Yard check releases by environments since the test above.
+  it('says Goes out with work in another project whenever an environment the reader cannot read holds the fix', async () => {
+    const onDev = async (issue: Item) => {
+      await sendWebhook(
+        d.app,
+        'push',
+        pushEvent(DISPATCH_WEB, 'main', [
+          { sha: sha(`${issue.key}-dev`), message: `${issue.key} on dev` },
+        ]),
+      ).expect(200);
+      await move(issue.key, 'Done');
+    };
     const request = await raise('Gate list skips the night shift');
     const fix = await team('Gate list reads the night shift', 'YRD');
     await link(fix, request);
-    await sendWebhook(
-      d.app,
-      'push',
-      pushEvent(DISPATCH_WEB, 'main', [
-        { sha: sha('night-shift-dev'), message: `${fix.key} night shift` },
-      ]),
-    ).expect(200);
-    await move(fix.key, 'Done');
+    await onDev(fix);
     await move(request.key, 'Done');
     expect(await mails(request.id)).toEqual([]);
+    // Beside a release the reader sees: Dispatch's next.
+    const withRelease = await raise('Gate list skips the late shift');
+    const inRelease = await team('Gate list reads the late shift');
+    await link(inRelease, withRelease);
+    await plan('DSP', 'next', [inRelease.key]);
+    await move(inRelease.key, 'Done');
+    const hiddenBeside = await team('Gate list sorts the late shift', 'YRD');
+    await link(hiddenBeside, withRelease);
+    await onDev(hiddenBeside);
+    await move(withRelease.key, 'Done');
+    const next = await nextName('DSP');
+    // Beside an environment the reader sees: Yard south, by environments on the same repository.
+    await as(d.anna)
+      .post('/projects', { key: 'YDS', name: 'Yard south', template: 'software' })
+      .expect(201);
+    projects.YDS = projectDetailSchema.parse(
+      (await as(d.anna).get('/projects/YDS').expect(200)).body,
+    );
+    const south = async () =>
+      codeProjectSchema.parse((await as(d.anna).get('/projects/YDS/code').expect(200)).body);
+    const repository = (await south()).repositories.find(
+      (repo) => repo.fullName === DISPATCH_WEB.fullName,
+    )!.id;
+    await as(d.anna)
+      .put('/projects/YDS/code/repositories', {
+        version: (await south()).version,
+        repositoryIds: [repository],
+      })
+      .expect(200);
+    // Three, as Yard check: a release is cut from staging, so what is only on dev is held by its environment alone.
+    for (const [name, branch] of [
+      ['dev', 'main'],
+      ['staging', 'release/staging'],
+      ['production', 'production'],
+    ])
+      await as(d.anna)
+        .post('/projects/YDS/environments', {
+          version: (await south()).version,
+          name,
+          repositoryId: repository,
+          branch,
+        })
+        .expect(201);
+    const withEnvironment = await raise('Gate list skips the early shift');
+    const seen = await team('Gate list reads the early shift', 'YDS');
+    await link(seen, withEnvironment);
+    await onDev(seen);
+    const hiddenToo = await team('Gate list sorts the early shift', 'YRD');
+    await link(hiddenToo, withEnvironment);
+    await onDev(hiddenToo);
+    await move(withEnvironment.key, 'Done');
     const yard = async () =>
       (
         (await as(d.anna).get('/projects/YRD/settings').expect(200)).body as {
@@ -604,6 +658,24 @@ describe('requests told when their fix ships', () => {
         environment: null,
       });
       expect(JSON.stringify(jans)).not.toMatch(/YRD|Yard|"dev"/);
+      // "Goes out with 1.1 and work in another project", as the hear line says.
+      const besideRelease = (await queue(d.jan)).fixed.find((row) => row.key === withRelease.key);
+      expect(besideRelease?.goesOut).toEqual({
+        releases: [expect.objectContaining({ name: next, project: null }), { hidden: true }],
+        reopened: [],
+        environment: null,
+      });
+      expect(JSON.stringify(besideRelease)).not.toMatch(/YRD|Yard check/);
+      // "Goes out with work in another project", not "Its fix is on dev".
+      const besideEnvironment = (await queue(d.jan)).fixed.find(
+        (row) => row.key === withEnvironment.key,
+      );
+      expect(besideEnvironment?.goesOut).toEqual({
+        releases: [{ hidden: true }],
+        reopened: [],
+        environment: 'dev',
+      });
+      expect(JSON.stringify(besideEnvironment)).not.toMatch(/YRD|Yard check/);
     } finally {
       await as(d.anna)
         .patch('/projects/YRD', { version: await yard(), visibility: 'organisation' })
@@ -745,16 +817,20 @@ describe('requests told when their fix ships', () => {
     const zone = new Date().getUTCHours() >= 11 ? 'Pacific/Kiritimati' : 'Etc/GMT+12';
     await zoneOf('DSP', zone);
     const request = await raise('Scanner app forgets the depot');
-    await move(request.key, 'Done');
-    const { told_at } = await told(request.id);
-    const day = lastDayOf(told_at!, zone);
-    expect(day).not.toBe(lastDayOf(told_at!));
-    expect((await portalOf(d.lena, request)).request.writeUntil).toBe(day);
-    expect(
-      issueSchema.parse((await as(d.anna).get(`/issues/${request.key}`).expect(200)).body).request
-        ?.writeUntil,
-    ).toBe(day);
-    await zoneOf('DSP', null);
+    let day: string;
+    try {
+      await move(request.key, 'Done');
+      const { told_at } = await told(request.id);
+      day = lastDayOf(told_at!, zone);
+      expect(day).not.toBe(lastDayOf(told_at!));
+      expect((await portalOf(d.lena, request)).request.writeUntil).toBe(day);
+      expect(
+        issueSchema.parse((await as(d.anna).get(`/issues/${request.key}`).expect(200)).body).request
+          ?.writeUntil,
+      ).toBe(day);
+    } finally {
+      await zoneOf('DSP', null);
+    }
     const [mail] = await mails(request.id);
     const line = `Still something wrong? Answer on the request until ${mailDay(day)}.`;
     expect(mail!.text).toContain(line);
@@ -767,44 +843,49 @@ describe('requests told when their fix ships', () => {
   it('takes a reply all through the last day in the project’s zone and refuses it the day after', async () => {
     const zone = 'Asia/Tokyo';
     await zoneOf('DSP', zone);
-    const stamp = async (item: Item, at: RawBuilder<Date>) => {
-      await rows(sql`update issue set resolved_at = ${at} where id = ${item.id}::uuid`);
-      await rows(sql`update service_request set told_at = ${at} where issue_id = ${item.id}::uuid`);
-    };
-    const today = (
-      await one(sql<{ day: string }>`select ((now() at time zone ${zone})::date)::text as day`)
-    ).day;
+    try {
+      const stamp = async (item: Item, at: RawBuilder<Date>) => {
+        await rows(sql`update issue set resolved_at = ${at} where id = ${item.id}::uuid`);
+        await rows(
+          sql`update service_request set told_at = ${at} where issue_id = ${item.id}::uuid`,
+        );
+      };
+      const today = (
+        await one(sql<{ day: string }>`select ((now() at time zone ${zone})::date)::text as day`)
+      ).day;
 
-    const last = await raise('Depot clock runs a minute late');
-    await move(last.key, 'Done');
-    await stamp(
-      last,
-      sql<Date>`(((now() at time zone ${zone})::date - 7)::timestamp at time zone ${zone})`,
-    );
-    expect((await portalOf(d.lena, last)).request).toMatchObject({
-      state: 'solved',
-      writeUntil: today,
-    });
-    expect(
-      issueSchema.parse((await as(d.anna).get(`/issues/${last.key}`).expect(200)).body).request
-        ?.writeUntil,
-    ).toBe(today);
-    await write(last, 'Still a minute late.').then((answer) => expect(answer.status).toBe(201));
+      const last = await raise('Depot clock runs a minute late');
+      await move(last.key, 'Done');
+      await stamp(
+        last,
+        sql<Date>`(((now() at time zone ${zone})::date - 7)::timestamp at time zone ${zone})`,
+      );
+      expect((await portalOf(d.lena, last)).request).toMatchObject({
+        state: 'solved',
+        writeUntil: today,
+      });
+      expect(
+        issueSchema.parse((await as(d.anna).get(`/issues/${last.key}`).expect(200)).body).request
+          ?.writeUntil,
+      ).toBe(today);
+      await write(last, 'Still a minute late.').then((answer) => expect(answer.status).toBe(201));
 
-    const after = await raise('Depot clock runs two minutes late');
-    await move(after.key, 'Done');
-    await stamp(
-      after,
-      sql<Date>`(((now() at time zone ${zone})::date - 7)::timestamp at time zone ${zone}) - interval '1 minute'`,
-    );
-    expect((await portalOf(d.lena, after)).request).toMatchObject({
-      state: 'solved',
-      writeUntil: null,
-    });
-    const refused = await write(after, 'Two minutes now.');
-    expect(refused.status).toBe(409);
-    expect(refused.body).toMatchObject({ code: 'request_solved' });
-    await zoneOf('DSP', null);
+      const after = await raise('Depot clock runs two minutes late');
+      await move(after.key, 'Done');
+      await stamp(
+        after,
+        sql<Date>`(((now() at time zone ${zone})::date - 7)::timestamp at time zone ${zone}) - interval '1 minute'`,
+      );
+      expect((await portalOf(d.lena, after)).request).toMatchObject({
+        state: 'solved',
+        writeUntil: null,
+      });
+      const refused = await write(after, 'Two minutes now.');
+      expect(refused.status).toBe(409);
+      expect(refused.body).toMatchObject({ code: 'request_solved' });
+    } finally {
+      await zoneOf('DSP', null);
+    }
   });
 
   it('gives a closed request its week', async () => {
