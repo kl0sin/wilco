@@ -744,7 +744,6 @@ describe('BoardPage', () => {
       (HTMLElement.prototype as { animate?: unknown }).animate = slid;
     });
     afterEach(() => {
-      vi.useRealTimers();
       delete (HTMLElement.prototype as { animate?: unknown }).animate;
     });
 

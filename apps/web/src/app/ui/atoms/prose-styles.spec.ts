@@ -9,18 +9,14 @@ describe('linkProse', () => {
     links()[0]?.dispatchEvent(new Event('error'));
     await earlier;
     vi.useFakeTimers();
-    try {
-      const first = linkProse();
-      const stalled = links()[0];
-      await vi.advanceTimersByTimeAsync(2000);
-      await first;
-      expect(stalled?.isConnected).toBe(false);
-      void linkProse();
-      expect(links()).toHaveLength(1);
-      expect(links()[0]).not.toBe(stalled);
-    } finally {
-      vi.useRealTimers();
-    }
+    const first = linkProse();
+    const stalled = links()[0];
+    await vi.advanceTimersByTimeAsync(2000);
+    await first;
+    expect(stalled?.isConnected).toBe(false);
+    void linkProse();
+    expect(links()).toHaveLength(1);
+    expect(links()[0]).not.toBe(stalled);
   });
 
   it('takes a failed sheet away, so the next ask links it again', async () => {

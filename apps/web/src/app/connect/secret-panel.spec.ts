@@ -204,7 +204,6 @@ describe('SecretPanel', () => {
     );
     await settle();
     vi.advanceTimersByTime(ANNOUNCE_DELAY_MS);
-    vi.useRealTimers();
     expect(region()).toBe('');
     // The line itself is not a live region.
     expect(

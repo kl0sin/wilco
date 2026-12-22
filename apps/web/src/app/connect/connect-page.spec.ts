@@ -65,7 +65,6 @@ async function revokeRow(page: Awaited<ReturnType<typeof render>>, row: HTMLElem
 
 describe('ConnectPage', () => {
   afterEach(() => {
-    vi.useRealTimers();
     localStorage.removeItem('wilco.connect.client');
     localStorage.removeItem(USE_KEY);
     vi.restoreAllMocks();

@@ -108,7 +108,6 @@ describe('flip (live updates design, "How a change looks")', () => {
     await vi.advanceTimersByTimeAsync(400);
     expect(change).toHaveBeenCalledTimes(1);
     await drawn;
-    vi.useRealTimers();
   });
 });
 
