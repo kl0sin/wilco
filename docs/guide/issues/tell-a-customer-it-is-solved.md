@@ -16,7 +16,7 @@ A request is solved for the team when it is Done. The customer hears it when the
 - An issue that blocks it, reopened after the request's Done, holds the email while it is open: "Waits for DSP-55, open again". Once it is Done again, the email waits for its release if that has not shipped, else goes about 10 minutes later.
 - A request closed with a resolution such as Won't do is told at once that it is closed.
 
-Taking the issue out of its release, removing the link or deleting the issue that blocks it lets the email go about 10 minutes later, when nothing else holds it. Put it back within those 10 minutes, or undo, and nothing is sent. Undoing a reopen, or restoring a deleted request, sends nothing again. A request reopened and moved to Done again is a new Done: its customer hears again.
+Taking the issue out of its release, removing the link or deleting the issue that blocks it lets the email go about 10 minutes later if nothing else holds it. Put it back within those 10 minutes, or undo, and nothing is sent. Undoing a reopen, or restoring a deleted request, sends nothing again. A request reopened and moved to Done again is a new Done: its customer hears again.
 
 The customer may still write while the fix is on its way. Their message brings the request back to **Waiting for the team**, and it stays there through the ship until you answer.
 
@@ -47,16 +47,16 @@ The **Move** panel to Done says it of that move before you press **Move**: "Lena
 
 ## In the Customer requests queue
 
-Between **Waiting for the team** and **The team replied**, the group **Fixed, not out yet** lists the requests that wait for their fix, the oldest Done first: "Done, with a fix not shipped yet. The customer hears it is solved when the fix ships." It is absent when nothing waits.
+The group **Fixed, not out yet** lists the requests that wait for their fix, the oldest Done first: "Done, with a fix not shipped yet. The customer hears it is solved when the fix ships." It is absent when nothing waits.
 
 - Under the title: "Fixed by DSP-55, Done Tue".
 - Its last column, **Goes out**: "Goes out with 1.1, Thu 24 Dec", "Goes out with 1.1 and 1.2", "Goes out with Depot floor 2.0", or "Its fix is on dev" when only an environment has it.
 
-A Done request whose customer wrote after it stays under **Waiting for the team**, with how long they have waited and the start of their message: "Wrote while its fix is on its way: “…”", or "Wrote after it was solved: “…”".
+A Done request whose customer wrote after it stays under **Waiting for the team**, with the start of their message: "Wrote while its fix is on its way: “…”", or "Wrote after it was solved: “…”".
 
 ## When the customer writes after "solved"
 
-Until midnight on the seventh day after hearing a request is solved or closed, in the project's time zone, the customer can still write on it. The portal says: "Still something wrong? Tell us here until Thu 31 Dec. The team gets it back." The email names that day too. After it, the portal offers **Raise a new request**.
+Until the end of the seventh day after hearing a request is solved or closed, the customer can still write on it. The day ends in the time zone of the project's **Response targets**, else the organisation's. Changing it moves the last day of requests already told by up to one. The portal says: "Still something wrong? Tell us here until Thu 31 Dec. The team gets it back." The email names that day too. After it, the portal offers **Raise a new request**.
 
 Their message brings the request back to **Waiting for the team**, and its status stays Done. On the request's page, the mail line says "Lena P. wrote after it was solved and can write until Thu 31 Dec.", with three buttons under it:
 
@@ -87,7 +87,7 @@ On a request in no release, the **Release** row in **Details** says where its fi
 
 ## Limits
 
-- A release nobody ships keeps its customers on "Fixed, on its way". **Fixed, not out yet** keeps them in sight. Ship it, take the issue out of it, or choose **When it is Done**.
+- A release nobody ships keeps its customers on "Fixed, on its way". Ship it, take the issue out of it, or choose **When it is Done**.
 - An issue that blocks the request, open at its Done and in no release, holds nothing.
 
 ## Related

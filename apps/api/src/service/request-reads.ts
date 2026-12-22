@@ -72,6 +72,7 @@ export const wroteAtAfterDone = (req = 'req', issue = 'issue'): RawBuilder<Date 
     order by e.occurred_at desc, e.id desc limit 1)`;
 
 // A week to answer (solved-when-shipped design, decision 3): a request its customer was told is finished for its current Done takes their messages until the end of the seventh day after the tell in its zone (`writeUntil`); that last day while it has not ended, else null. The portal's answers, its writes and the issue page read this one rule.
+// ponytail: the day is worked out from `told_at` and the zone as it is now, never stored, so a change of the project's or the organisation's zone during a request's last week moves its last day by up to one day from what the mail named (review cs1 B1, accepted). Store the day at the tell (`service_request.write_until`) if that ever matters.
 export function writeUntilOf(
   toldAt: Date | null,
   told: boolean,
