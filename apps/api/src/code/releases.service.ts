@@ -1675,9 +1675,9 @@ async function customersOf(
           ? issue.environment
           : null;
     const later = elsewhere.map(laterName).find((name) => name !== null) ?? null;
-    // A blocker open again since the request's Done holds it whatever this ship or a take-out does (owner, 2026-12-22): it waits for that first, named only to a reader of its project.
-    const reopened =
-      elsewhere.find((issue) => issue.reopened && readable.has(issue.projectId))?.key ?? null;
+    // A blocker open again since the request's Done holds it whatever this ship, an arrival or a take-out does, in this release or not (owner, 2026-12-22): it waits for that first, named only to a reader of its project.
+    const open = fix.filter((issue) => issue.reopened);
+    const reopened = open.find((issue) => readable.has(issue.projectId))?.key ?? null;
     const people = release.shipped
       ? (row.told_people ?? [])
       : row.live
@@ -1695,13 +1695,13 @@ async function customersOf(
           ? 'fix_open'
           : !row.done
             ? 'request_open'
-            : elsewhere.length > 0
+            : elsewhere.length > 0 || open.length > 0
               ? 'later'
               : people.length === 0
                 ? 'nobody'
                 : 'ship';
     const whenOut: CodeReleaseCustomer['whenOut'] =
-      release.shipped || !release.byDone || fix.some((issue) => issue.reopened)
+      release.shipped || !release.byDone || open.length > 0
         ? null
         : hears === 'ship' || hears === 'nobody'
           ? 'ship'

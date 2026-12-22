@@ -963,6 +963,58 @@ describe('requests told when their fix ships', () => {
       expect(shipped.customers.map((c) => c.key)).not.toContain(request.key);
     });
 
+    it('promises no mail on a take-out while a blocker in the release is open again', async () => {
+      const request = await raise('Dock 2 printer prints blank labels');
+      const fix = await team('Label printer reads the dock');
+      await link(fix, request);
+      await plan('DSP', 'next', [fix.key]);
+      await move(fix.key, 'Done');
+      await move(request.key, 'Done');
+      await move(fix.key, 'In progress');
+      expect(
+        (await releaseRead(d.anna)).customers.find((c) => c.key === request.key),
+      ).toMatchObject({ hears: 'fix_open', whenOut: null });
+      // Something Done goes out with it, so the ship takes something.
+      await move((await team('Dock labels print the bay')).key, 'Done');
+      await as(d.anna)
+        .post(`/projects/DSP/releases/${await nextName('DSP')}/ship`, { unfinished: 'out' })
+        .expect(200);
+      const now = new Date();
+      await watch.holds(now);
+      await watch.holds(minutesFrom(now, 11));
+      expect(await mails(request.id)).toEqual([]);
+      expect(await told(request.id)).toMatchObject({ told_at: null, hold_ended_at: null });
+    });
+
+    it('by environments, says a request waits for a blocker reopened on staging, not that the ship tells it', async () => {
+      const push = (branch: string, key: string, seed: string) =>
+        sendWebhook(
+          d.app,
+          'push',
+          pushEvent(DISPATCH_WEB, branch, [{ sha: sha(seed), message: `${key} ${seed}` }]),
+        ).expect(200);
+      const request = await raise('Gate barrier opens twice', 'YRD');
+      const fix = await team('Gate barrier reads one pass', 'YRD');
+      await link(fix, request);
+      await push('main', fix.key, 'barrier-dev');
+      await push('release/staging', fix.key, 'barrier-staging');
+      await move(fix.key, 'Done');
+      await move(request.key, 'Done');
+      expect(await mails(request.id)).toEqual([]);
+      await move(fix.key, 'In progress');
+      const next = codeReleaseSchema.parse(
+        (await as(d.anna).get('/projects/YRD/releases/next').expect(200)).body,
+      );
+      expect(next.customers.find((c) => c.key === request.key)).toMatchObject({
+        hears: 'later',
+        whenOut: null,
+        reopened: fix.key,
+      });
+      await push('production', fix.key, 'barrier-staging');
+      expect(await mails(request.id)).toEqual([]);
+      expect((await told(request.id)).told_at).toBeNull();
+    });
+
     it('never names a reopened blocker of a project the reader cannot read', async () => {
       const request = await raise('Depot keys list a closed depot');
       const fix = await team('Depot keys read the open depots', 'DPF');
