@@ -539,13 +539,14 @@ test('after a sign-out, the next person on the tab gets neither the last one’s
     const forgotten = await lanes();
     // Rosa signs in on the same tab and goes back through the history to Anna's issue, its read held.
     await signIn(page, run);
-    const sameTab = await page.evaluate(() => 'sameTab' in window);
     const release = await hold(page, (url) => url.pathname === `/api/v1/issues/${issue}`);
     for (let back = 0; back < 4 && !page.url().endsWith(`/issues/${issue}`); back++)
       await page.goBack();
     await expect(page).toHaveURL(new RegExp(`/issues/${issue}$`));
     await expect(page.locator('main app-issue-skeleton-head')).toBeAttached();
     const title = await page.locator('main app-issue-skeleton-head app-skeleton-words').count();
+    // Still the document Anna signed out of: the app's memory lived through it all.
+    const sameTab = await page.evaluate(() => 'sameTab' in window);
     await release();
     expect({ kept, forgotten, sameTab, title }).toEqual({
       kept: 1,
