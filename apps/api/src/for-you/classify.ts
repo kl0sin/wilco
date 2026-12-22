@@ -128,10 +128,10 @@ export function classified(
         end
       limit 1
     ) mn on true
-    -- A description mention reaches while the description still names P.
+    -- A description mention reaches while the description still names P. Limited as the other lookups: without it the planner pulled the lateral up into a hash join of every issue.
     left join lateral (
       select strpos(coalesce(d.description, ''), ${naming(user)}) > 0 as names_me
-      from issue d where mn.source = 'description' and d.id = x.issue_id
+      from issue d where mn.source = 'description' and d.id = x.issue_id limit 1
     ) dn on true
     -- P's hand choice on the row's issue, by its key.
     left join lateral (select hf.state from issue_follow hf where hf.user_id = ${me} and hf.issue_id = x.row_id limit 1) hf on true
