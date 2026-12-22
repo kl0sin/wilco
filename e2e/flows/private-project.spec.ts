@@ -28,20 +28,16 @@ test('a private project: hidden from a Member, read-only for a Viewer, hidden ag
     const piotr = await second.newPage();
     await signIn(piotr, `piotr.p.${run}@example.com`, PIOTR);
 
-    // A second Ideas board is refused, and the form says why, not "Try again" (flow scan 2026-12-18). The organisation's board first, as on every real database.
+    // With the organisation's Ideas board there (as on every real database), New project offers no second one (minors line 256): the card goes, the other templates stay.
     const board = await page.request.post('/api/v1/projects', {
       data: { key: 'IDEA', name: 'Ideas', template: 'ideas' },
       headers: { origin: new URL(page.url()).origin },
     });
     expect([201, 409]).toContain(board.status());
+    await page.reload();
     await page.locator('app-page-header').getByRole('link', { name: 'New project' }).click();
-    await page.getByLabel('Name', { exact: true }).fill(`More ideas ${run}`);
-    await page.getByRole('radio', { name: /^Ideas/ }).check();
-    await page.getByRole('button', { name: 'Create project' }).click();
-    await expect(
-      page.getByText('The organisation already has its Ideas board. Pick another template.'),
-    ).toBeVisible();
-    await expect(page.getByText('The project could not be created. Try again.')).toHaveCount(0);
+    await expect(page.getByRole('radio', { name: /^Software team/ })).toBeVisible();
+    await expect(page.getByRole('radio', { name: /^Ideas/ })).toHaveCount(0);
 
     // Anna creates it as private, with one issue.
     await page.getByRole('radio', { name: /^Software team/ }).check();
