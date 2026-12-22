@@ -940,6 +940,45 @@ describe('requests told when their fix ships', () => {
       expect((await fixedRow(d.anna, request))?.goesOut).toMatchObject({ reopened: [fix.key] });
     });
 
+    it('keeps the reopen when the done status it left is made a status in progress afterwards', async () => {
+      const settings = async () =>
+        projectSettingsSchema.parse(
+          (await as(d.anna).get('/projects/DSP/settings').expect(200)).body,
+        ).project;
+      await as(d.anna)
+        .post('/projects/DSP/statuses', {
+          version: (await settings()).configVersion,
+          name: 'Signed off',
+          category: 'done',
+          color: 'st-done',
+        })
+        .expect(200);
+      const signed = (await settings()).statuses.find((one) => one.name === 'Signed off')!.id;
+      const request = await raise('Bay 6 shows a van that left');
+      const fix = await team('Bay list drops vans that left');
+      await link(fix, request);
+      const { version } = issueSchema.parse((await as(d.anna).get(`/issues/${fix.key}`)).body);
+      await as(d.anna)
+        .post(`/issues/${fix.key}/transition`, { version, toStatusId: signed })
+        .expect(200);
+      await move(request.key, 'Done');
+      expect(await mails(request.id)).toEqual([]);
+      await move(fix.key, 'In progress');
+      await as(d.anna)
+        .patch(`/projects/DSP/statuses/${signed}`, {
+          version: (await settings()).configVersion,
+          category: 'in_progress',
+          color: 'st-progress',
+        })
+        .expect(200);
+      const now = new Date();
+      await watch.holds(now);
+      await watch.holds(minutesFrom(now, 11));
+      expect(await mails(request.id)).toEqual([]);
+      expect(await told(request.id)).toMatchObject({ told_at: null, hold_ended_at: null });
+      expect((await fixedRow(d.anna, request))?.goesOut).toMatchObject({ reopened: [fix.key] });
+    });
+
     it('leaves the request out of a ship that holds its own issue, and lists it as waiting for that blocker', async () => {
       const request = await raise('Depot list sorts by the wrong name');
       const fix = await team('Depot names sort by the city');
@@ -1013,6 +1052,32 @@ describe('requests told when their fix ships', () => {
       await push('production', fix.key, 'barrier-staging');
       expect(await mails(request.id)).toEqual([]);
       expect((await told(request.id)).told_at).toBeNull();
+    });
+
+    it('by environments, tells nothing when a cut release reaches production while its blocker is open again', async () => {
+      const push = (branch: string, key: string, seed: string) =>
+        sendWebhook(
+          d.app,
+          'push',
+          pushEvent(DISPATCH_WEB, branch, [{ sha: sha(seed), message: `${key} ${seed}` }]),
+        ).expect(200);
+      const request = await raise('Barrier log skips the night', 'YRD');
+      const fix = await team('Barrier log reads the night', 'YRD');
+      await link(fix, request);
+      await push('main', fix.key, 'night-dev');
+      await push('release/staging', fix.key, 'night-staging');
+      await move(fix.key, 'Done');
+      await move(request.key, 'Done');
+      expect(await mails(request.id)).toEqual([]);
+      expect((await ship('YRD')).state).toBe('open');
+      await move(fix.key, 'In progress');
+      await push('production', fix.key, 'night-staging');
+      expect(await mails(request.id)).toEqual([]);
+      const now = new Date();
+      await watch.holds(now);
+      await watch.holds(minutesFrom(now, 11));
+      expect(await mails(request.id)).toEqual([]);
+      expect(await told(request.id)).toMatchObject({ told_at: null, hold_ended_at: null });
     });
 
     it('never names a reopened blocker of a project the reader cannot read', async () => {

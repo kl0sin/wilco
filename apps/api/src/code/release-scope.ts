@@ -216,7 +216,7 @@ function joinsWhenDone(db: Kysely<DB>, projectId: string, ids: readonly string[]
     .where(codeNamesIssue('i'));
 }
 
-/** Each request's fix: its own issue and every live issue that blocks it through a live `blocks` link, each with its state. `asIfDone`: the request counts as Done for its project's fact set by Done (the Move panel's question, and the request page's). The one place the rule lives: every read and the telling call it, inside their transaction. A blocker is reopened for a request when it is not done now and its history has a move out of the done category (any writer: a move, a board drop, a code rule, an Undo, a retired status) after the request's current `resolved_at`; a blocker open at the request's Done still holds nothing (call 2), and a request not Done has none reopened. */
+/** Each request's fix: its own issue and every live issue that blocks it through a live `blocks` link, each with its state. `asIfDone`: the request counts as Done for its project's fact set by Done (the Move panel's question, and the request page's). The one place the rule lives: every read and the telling call it, inside their transaction. A blocker is reopened for a request when it is not done now and its history has a move out of the done category (any writer: a move, a board drop, a code rule, an Undo, a retired status; a move's `meta.resolvedAt` says so even after the status it left is made one not done) after the request's current `resolved_at`; a blocker open at the request's Done still holds nothing (call 2), and a request not Done has none reopened. */
 export async function fixOf(
   db: Kysely<DB>,
   requestIds: readonly string[],
@@ -238,10 +238,11 @@ export async function fixOf(
       p.key || '-' || x.number as key, x.id = r.issue_id as self, s.category = 'done' as done,
       (x.id <> r.issue_id and s.category <> 'done' and exists (
         select from issue_event e
-        join status os on os.id::text = e.old_value #>> '{}' and os.category = 'done'
-        join status ns on ns.id::text = e.new_value #>> '{}' and ns.category <> 'done'
+        left join status os on os.id::text = e.old_value #>> '{}'
+        left join status ns on ns.id::text = e.new_value #>> '{}'
         where e.issue_id = x.id and e.kind = 'transitioned' and e.field_key = 'status'
-          and e.occurred_at > ri.resolved_at)) as reopened
+          and e.occurred_at > ri.resolved_at
+          and (e.meta ? 'resolvedAt' or (os.category = 'done' and ns.category <> 'done')))) as reopened
     from service_request r
     join issue ri on ri.id = r.issue_id
     cross join lateral (
