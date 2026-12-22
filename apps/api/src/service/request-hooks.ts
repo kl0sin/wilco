@@ -50,17 +50,20 @@ async function liveRequests(trx: Kysely<DB>, issueIds: readonly string[]): Promi
   return rows;
 }
 
-// Who hears about a request, over a `user` aliased `u`: its requester and each person of its company who wrote on it, while they are still active people of that company. The issue page's "… get it by email" reads the same rule.
+// Who hears about a request, over a `user` aliased `u`: its requester and each person of its company who wrote on it, while they are still active people of that company; nobody on an install that cannot send mail (`send` queues none), so no screen names someone a mail will never reach (CS D3 review). The issue page's "… get it by email", the release page and the Ship dialog read the same rule.
 export const emailedAbout = (request: {
   company_id: string;
   issue_id: string;
   requester_id: string | null;
-}) => sql<boolean>`u.disabled_at is null
+}) =>
+  mailSite.ready
+    ? sql<boolean>`u.disabled_at is null
   and exists (select from customer_person p where p.user_id = u.id and p.company_id = ${request.company_id}::uuid)
   and (u.id = ${request.requester_id}::uuid or exists (
     select 1 from issue_comment c
     where c.issue_id = ${request.issue_id}::uuid and c.author_id = u.id
-      and c.visibility = 'public' and c.deleted_at is null))`;
+      and c.visibility = 'public' and c.deleted_at is null))`
+    : sql<boolean>`false`;
 
 // Whether a request's customer was told it is finished for its current Done (solved-when-shipped design, "Told, stored once"), over a `service_request` and its `issue`: a reopen and a new Done gives a newer `resolved_at`, so nothing clears the stamp; an Undo or a restore brings the earlier time back, and "told" with it. False while the issue is not done (no `resolved_at`, M3's invariant).
 export const requestTold = (req = 'req', issue = 'issue'): RawBuilder<boolean> =>

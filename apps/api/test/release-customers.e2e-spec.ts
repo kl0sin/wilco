@@ -8,6 +8,7 @@ import {
   projectDetailSchema,
 } from '@wilco/contracts';
 import { sql } from 'kysely';
+import { mailSite } from '../src/mail/outbox.js';
 import { LateWatch } from '../src/service/late-watch.js';
 import { type Desk, startDesk } from './support/customers.js';
 import { one, rows } from './support/db.js';
@@ -225,6 +226,29 @@ describe('the customers of a release', () => {
       }),
     ]);
     await setting('DPF', 'ships');
+  });
+
+  // An install whose mail is not set up sends nothing (CS D3 review): no screen names someone who would get the email.
+  it('names nobody as getting the email while the install cannot send mail', async () => {
+    const at = (one: CodeRelease, item: Item) => one.customers.find((c) => c.key === item.key);
+    const emailed = async (item: Item) =>
+      issueSchema
+        .parse((await as(d.anna).get(`/issues/${item.key}`).expect(200)).body)
+        .request?.emailed.map((person) => person.name);
+    expect(at(await release('DSP', 'rc-one'), r.held!)).toMatchObject({
+      people: ['Lena P.'],
+      hears: 'ship',
+    });
+    expect(await emailed(r.held!)).toEqual(['Lena P.']);
+    mailSite.ready = false;
+    try {
+      const next = await release('DSP', 'rc-one');
+      expect(at(next, r.held!)).toMatchObject({ people: [], hears: 'nobody', whenOut: 'ship' });
+      expect(at(next, r.self!)).toMatchObject({ people: [], hears: 'nobody' });
+      expect(await emailed(r.held!)).toEqual([]);
+    } finally {
+      mailSite.ready = true;
+    }
   });
 
   it('says Also waits for a later release for a fix in two releases, and the second ship tells it', async () => {
