@@ -20,6 +20,7 @@ import { CONFIG, type Config } from '../config/config.js';
 import { KYSELY } from '../db/db.module.js';
 import { apiError } from '../http/api-error.js';
 import { receiveUpload } from '../issues/attachment.service.js';
+import { mailSite } from '../mail/outbox.js';
 import { addCustomerComment, addCustomerFile, createRequestIssue } from '../issues/requests.js';
 import { afterCustomerMessage, requestTold, requestZone } from './request-hooks.js';
 import { writeUntilOf, wroteAfterDone } from './request-reads.js';
@@ -260,6 +261,7 @@ export class PortalService {
       organisation: { name: organisation.name },
       preview: portal.preview ? { cut: portal.cut } : null,
       maxBytes: this.maxBytes,
+      mail: mailSite.ready,
     };
   }
 

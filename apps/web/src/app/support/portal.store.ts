@@ -53,6 +53,8 @@ export class PortalStore {
   readonly mayWrite = computed(() => this.answer() !== null && this.preview() === null);
   /** The largest file the install takes, in bytes; null until the portal has answered. */
   readonly maxBytes = computed(() => this.answer()?.maxBytes ?? null);
+  /** Whether the install sends mail: without it no page promises an email (CS D2 review, I1). */
+  readonly mail = computed(() => this.answer()?.mail ?? false);
   /** Nobody else of the company can sign in: "Your requests", "Only you and <Org> see it". */
   readonly alone = computed(() => this.answer()?.company.alone ?? false);
   private readonly locale = inject(LOCALE_ID);

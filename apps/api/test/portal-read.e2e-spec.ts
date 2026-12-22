@@ -9,6 +9,7 @@ import {
   projectDetailSchema,
 } from '@wilco/contracts';
 import { sql } from 'kysely';
+import { mailSite } from '../src/mail/outbox.js';
 import request from 'supertest';
 import { signInAs } from './support/auth.js';
 import { seedCustomer, seedRequest } from './support/customers.js';
@@ -179,7 +180,15 @@ describe('portal reads', () => {
       organisation: { name: expect.any(String) },
       preview: null,
       maxBytes: expect.any(Number),
+      mail: true,
     });
+    // An install that sends no mail says so, and the portal promises none (CS D2 review, I1).
+    mailSite.ready = false;
+    try {
+      expect(portalMeSchema.parse((await portal(lena, '/me').expect(200)).body).mail).toBe(false);
+    } finally {
+      mailSite.ready = true;
+    }
     await portal(lena, '/requests?project=' + dsp).expect(200);
     await portal(lena, '/requests/2').expect(404);
     await portal(lena, '/requests/7').expect(404);

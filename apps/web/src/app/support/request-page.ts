@@ -496,7 +496,7 @@ export class PortalRequestPage implements ViewerFiles {
     const day = lastChange(at, now, this.locale);
     return solved ? $localize`Solved on ${day}:day:.` : $localize`Closed on ${day}:day:.`;
   });
-  /** "The team fixed it on Tue 22 Dec. It reaches you with the next update. We email you then.": while its fix is on its way, never which release or when (solved-when-shipped design, "The portal"); null otherwise. */
+  /** "The team fixed it on Tue 22 Dec. It reaches you with the next update. We email you then." ("… update." alone on an install that sends no mail): while its fix is on its way, never which release or when (solved-when-shipped design, "The portal"); null otherwise. */
   protected readonly fixedWords = computed(() => {
     const fixedAt = this.request()?.fixedAt;
     if (!fixedAt) return null;
@@ -509,7 +509,12 @@ export class PortalRequestPage implements ViewerFiles {
         : days === 1
           ? $localize`The team fixed it yesterday.`
           : $localize`The team fixed it on ${lastChange(at, now, this.locale)}:day:.`;
-    return `${fixed} ${$localize`It reaches you with the next update. We email you then.`}`;
+    // No email promised on an install that sends none (CS D2 review, I1).
+    return `${fixed} ${
+      this.store.mail()
+        ? $localize`It reaches you with the next update. We email you then.`
+        : $localize`It reaches you with the next update.`
+    }`;
   });
   /** Within the week, over the box: "Solved on Mon 14 Dec. The fix came with that day’s update." ("… today’s update" when told today), the update only when a ship told it; none once the customer wrote again, as the prototype's step 4 draws it. */
   protected readonly weekWords = computed(() => {

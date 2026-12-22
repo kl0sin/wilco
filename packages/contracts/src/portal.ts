@@ -37,6 +37,8 @@ export const portalMeSchema = z.object({
   preview: z.nullable(z.object({ cut: z.boolean() })),
   // The largest file the install takes (ATTACHMENT_MAX_MB), in bytes: the forms check a chosen file against it before anything is sent.
   maxBytes: z.int(),
+  // Whether the install sends mail: without it the portal never promises an email (CS D2 review, I1).
+  mail: z.boolean(),
 });
 export type PortalMe = z.infer<typeof portalMeSchema>;
 

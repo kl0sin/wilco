@@ -139,6 +139,18 @@ describe('New request', () => {
     vi.restoreAllMocks();
     sessionStorage.clear();
   });
+  // An install that sends no mail promises none (CS D2 review, I1); one that does says when the email comes.
+  it('promises an email only on an install that sends mail', async () => {
+    const mailed = await open('/support/new');
+    expect(mailed.text()).toContain('We email you when the team answers.');
+    expect(mailed.text()).toContain('Someone answers here, in support hours. You get an email.');
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+    const { text } = await open('/support/new', { me: { ...LENA_ME, mail: false } });
+    expect(text()).toContain('The team answers here.');
+    expect(text()).toContain('Someone answers here, in support hours.');
+    expect(text()).not.toMatch(/email/i);
+  });
   it('refuses each missing part beside it, and focuses the first', async () => {
     const { harness, host, text, button, calls } = await open('/support/new');
     button('Send request')!.click();
@@ -567,6 +579,16 @@ describe('A request’s page', () => {
     expect(said.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(text()).toContain('Piotr replied. Write here if you need anything else.');
     expect(text()).not.toMatch(/Solved|1\.1|DSP-|release/);
+  });
+  it('a held request promises no email on an install that sends none', async () => {
+    const { host, text } = await open('/support/requests/14', {
+      ...held({}),
+      me: { ...LENA_ME, mail: false },
+    });
+    expect(text(host.querySelector('.on-way'))).toBe(
+      'The team fixed it on Mon 14 Dec. It reaches you with the next update.',
+    );
+    expect(text()).not.toMatch(/email/i);
   });
   it('keeps the fixed sentence while the customer’s message waits, the pill With the team', async () => {
     const { host, text } = await open('/support/requests/14', held({ state: 'with_team' }));

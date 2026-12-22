@@ -194,7 +194,12 @@ const DRAFT = 'portal-new-request';
           >
             Send request
           </button>
-          <p i18n>We email you when the team answers.</p>
+          <!-- No email promised on an install that sends none (CS D2 review, I1). -->
+          @if (store.mail()) {
+            <p i18n>We email you when the team answers.</p>
+          } @else {
+            <p i18n>The team answers here.</p>
+          }
         </div>
       </form>
       <aside class="wl-card side" aria-labelledby="portal-next">
@@ -207,7 +212,11 @@ const DRAFT = 'portal-new-request';
               <ng-container i18n>The team gets your request.</ng-container>
             }
           </li>
-          <li i18n>Someone answers here, in support hours. You get an email.</li>
+          @if (store.mail()) {
+            <li i18n>Someone answers here, in support hours. You get an email.</li>
+          } @else {
+            <li i18n>Someone answers here, in support hours.</li>
+          }
           <li>
             @if (store.alone()) {
               <ng-container i18n>Answer on the request’s page.</ng-container>
