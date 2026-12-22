@@ -259,9 +259,10 @@ test('a customer sees the company’s products and requests, and the team views 
     await lena.reload();
     await expect(lena.getByText('Solved today.')).toBeVisible();
     await expect(lena.getByLabel('Add a message')).toBeVisible();
+    // The day with no-break spaces: it never wraps inside itself (review cs1 minor 1).
     await expect(
       lena.getByText(
-        /^Still something wrong\? Tell us here until \w{3} \d{1,2} \w{3}\. The team gets it back\.$/,
+        /^Still something wrong\? Tell us here until \w{3}\u00a0\d{1,2}\u00a0\w{3}\. The team gets it back\.$/,
       ),
     ).toBeVisible();
     await expect(lena.getByRole('link', { name: 'Raise a new request' })).toHaveCount(0);

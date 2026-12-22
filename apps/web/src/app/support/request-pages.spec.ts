@@ -621,6 +621,10 @@ describe('A request’s page', () => {
     expect(text(host.querySelector('app-reply-box'))).toContain(
       'Still something wrong? Tell us here until Mon 21 Dec. The team gets it back.',
     );
+    // The day never wraps inside itself (review cs1 minor 1: "until Mon 21" / "Dec." at 390).
+    expect(host.querySelector('app-reply-box')?.textContent).toContain(
+      'until Mon\u00a021\u00a0Dec.',
+    );
     expect(text()).not.toContain('Raise a new request');
   });
   it.each([

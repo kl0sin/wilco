@@ -442,11 +442,11 @@ export class PortalRequestPage implements ViewerFiles {
   protected readonly done = computed(
     () => !!this.request()?.finishedAt && this.request()?.writeUntil === null,
   );
-  /** The last day the customer can still write on a finished request, "Thu 31 Dec", as the server names it (the request's zone, never the reader's); null outside the week (solved-when-shipped design, decision 3). */
+  /** The last day the customer can still write on a finished request, "Thu 31 Dec", as the server names it (the request's zone, never the reader's), with no-break spaces so it never wraps inside itself; null outside the week (solved-when-shipped design, decision 3). */
   protected readonly until = computed(() => {
     const request = this.request();
     return request?.finishedAt && request.writeUntil
-      ? formatDay(request.writeUntil, this.locale)
+      ? formatDay(request.writeUntil, this.locale).replaceAll(' ', '\u00a0')
       : null;
   });
   protected readonly product = computed(
