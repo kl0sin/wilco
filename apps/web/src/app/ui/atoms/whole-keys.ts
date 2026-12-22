@@ -1,13 +1,16 @@
 import { Component, computed, input } from '@angular/core';
+import { ISSUE_KEY } from '@wilco/contracts';
 
-// Issue numbers stop at seven digits, so a long run a customer typed is no key and may still break.
-const KEY = /\b[A-Z][A-Z0-9]{1,9}-[1-9][0-9]{0,6}\b/g;
+// The contracts' key, found inside words (its anchors dropped).
+const KEY = new RegExp(`\\b${ISSUE_KEY.source.slice(1, -1)}\\b`, 'g');
 
 /** `text` cut into runs, each issue key ("DSP-51") a run of its own. */
 export function keyRuns(text: string): { text: string; key: boolean }[] {
   const runs: { text: string; key: boolean }[] = [];
   let at = 0;
   for (const match of text.matchAll(KEY)) {
+    // Issue numbers stop at seven digits: a longer run a customer typed is no key, and may still break.
+    if (match[0].length - match[0].indexOf('-') > 8) continue;
     if (match.index > at) runs.push({ text: text.slice(at, match.index), key: false });
     runs.push({ text: match[0], key: true });
     at = match.index + match[0].length;
