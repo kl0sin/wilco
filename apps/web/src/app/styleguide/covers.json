@@ -51,6 +51,7 @@
   "apps/web/src/app/people/person-projects.css": ["controls"],
   "apps/web/src/app/people/people-table.css": ["controls"],
   "apps/web/src/app/people/more-button.css": ["controls"],
+  "apps/web/src/app/people/people-sort.css": ["controls"],
   "apps/web/src/app/people/row-actions.ts": ["controls"],
   "apps/web/src/app/live/": ["backlog", "board", "issue"],
   "apps/web/src/app/live/flip.ts": ["backlog", "board", "ideas", "issue"],
