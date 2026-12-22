@@ -167,6 +167,8 @@ const FEATURE_DOORS = [
   { from: 'issues/issue-work.ts', to: 'ideas/idea-page-state.ts' },
   // The loading skeleton counts an idea's Details with the idea's own function, outside its chunk, so its rows are the ones the idea draws (design system, the issue skeleton).
   { from: 'issues/idea-skeleton-head.ts', to: 'ideas/idea-rail.ts' },
+  // …and lays out an update's sentence as the idea says it, mentions and all (minors round 2, skeletons).
+  { from: 'issues/idea-skeleton-head.ts', to: 'ideas/idea-words.ts' },
   // An idea's two fixed ids take the container's prefix, as the issue's parts do (call 35).
   { from: 'ideas/delivered-by.ts', to: 'issues/id-prefix.ts' },
   { from: 'ideas/idea-sections.ts', to: 'issues/id-prefix.ts' },
