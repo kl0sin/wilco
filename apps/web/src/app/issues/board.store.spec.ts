@@ -120,6 +120,10 @@ async function setup(
   return { store, server, keys, sent, gets, entry, signIn };
 }
 
+/** A project's lanes as this browser keeps them for a person (minors round 2, review B1). */
+const lanesKey = (project: string, person = ANNA) =>
+  `wilco.board-lanes:${person.user.id}:${project}`;
+
 describe('BoardStore', () => {
   afterEach(() => vi.restoreAllMocks());
 
@@ -141,7 +145,7 @@ describe('BoardStore', () => {
   });
 
   it('knows the open lanes and a return before the board answers: what this browser drew of the project last time, then the project’s answer, kept for the next visit (minors round 2)', async () => {
-    localStorage.removeItem('wilco.board-lanes:FLT');
+    localStorage.removeItem(lanesKey('FLT'));
     const open = FLEET.statuses.filter((each) => each.category !== 'done').length;
     const board = gate();
     const { store } = await setup({}, { [BOARD_PATH]: board.promise });
@@ -151,14 +155,14 @@ describe('BoardStore', () => {
     const beforeBoard = store.state();
     board.open();
     await first;
-    const kept = localStorage.getItem('wilco.board-lanes:FLT');
+    const kept = localStorage.getItem(lanesKey('FLT'));
     // Another project's page entry starts from what that project drew last.
-    localStorage.setItem('wilco.board-lanes:DPF', '2');
+    localStorage.setItem(lanesKey('DPF'), '2');
     const missing = store.load('DPF', LOAD);
     const other = [store.openLanes(), store.returning()];
     await missing;
-    localStorage.removeItem('wilco.board-lanes:FLT');
-    localStorage.removeItem('wilco.board-lanes:DPF');
+    localStorage.removeItem(lanesKey('FLT'));
+    localStorage.removeItem(lanesKey('DPF'));
     // Drawn here before: the board will have a visit to compare with, and its since-line.
     expect([before, beforeBoard, kept, other]).toEqual([
       [0, false],
@@ -293,6 +297,24 @@ describe('BoardStore', () => {
     expect(gets().at(-1)?.path).toBe(`/projects/FLT/board${SINCE}`);
     expect(back.since()).toBe(BOARD.lastVisit);
     expect(back.board()?.cards.filter((card) => card.changed).length).toBe(4);
+  });
+
+  it('keeps one person’s lanes, and the return they tell, from another who signs in after them on the tab (review B1)', async () => {
+    localStorage.removeItem(lanesKey('FLT'));
+    const { store, entry, signIn } = await setup();
+    await store.load('FLT', LOAD);
+    const anna = localStorage.getItem(lanesKey('FLT'));
+    await signIn(PIOTR);
+    const piotr = entry();
+    const loading = piotr.load('FLT', LOAD);
+    const before = [piotr.openLanes(), piotr.returning()];
+    await loading;
+    localStorage.removeItem(lanesKey('FLT'));
+    localStorage.removeItem(lanesKey('FLT', PIOTR));
+    expect([anna, before]).toEqual([
+      String(FLEET.statuses.filter((each) => each.category !== 'done').length),
+      [0, false],
+    ]);
   });
 
   it('keeps one person’s visit from another who signs in after them', async () => {

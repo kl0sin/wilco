@@ -384,7 +384,8 @@ describe('BoardPage', () => {
   it('draws the skeleton as the board will stand: a column for each open lane once the project answered, and Done as its rail when the person folded it (minors round 2)', async () => {
     localStorage.setItem('wilco.board-done', 'folded');
     // A first visit in this browser (the boards drawn before this spec keep their lanes).
-    localStorage.removeItem('wilco.board-lanes:FLT');
+    for (const name of Object.keys(localStorage))
+      if (name.startsWith('wilco.board-lanes:')) localStorage.removeItem(name);
     const held = gate();
     const { el, fixture } = await render(
       {},

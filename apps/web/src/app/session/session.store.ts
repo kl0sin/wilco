@@ -7,8 +7,13 @@ import { SessionClient } from './session.client';
 
 export type SessionStatus = 'loading' | 'signedOut' | 'ready' | 'error';
 
-/** The recent issues' and projects' keys and the projects' last views (commands/recent-issues.ts, shell/recent-projects.ts), by prefix: their titles, names and habits stay on a browser only until someone signs out. */
-const RECENTS = ['wilco.recent-issues.', 'wilco.recent-projects.', 'wilco.project-views.'];
+/** The recent issues' and projects' keys, the projects' last views and the lanes their boards drew (commands/recent-issues.ts, shell/recent-projects.ts, issues/board.store.ts), by prefix: their titles, names and habits stay on a browser only until someone signs out. */
+const RECENTS = [
+  'wilco.recent-issues.',
+  'wilco.recent-projects.',
+  'wilco.project-views.',
+  'wilco.board-lanes:',
+];
 
 function forgetRecents(): void {
   try {

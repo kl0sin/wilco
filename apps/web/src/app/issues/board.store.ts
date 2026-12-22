@@ -18,6 +18,7 @@ import { ApiClient, type ApiResult, type Parser } from '../api/api-client';
 import { trackPending } from '../api/pending';
 import { OwnChanges } from '../live/own-changes';
 import { ForYouClient } from '../session/for-you.client';
+import { SessionStore } from '../session/session.store';
 import { cardsIn, lanesOf, moveOnBoard } from './board';
 import { BoardVisits } from './board-visits';
 import { FilterChoices } from './filter-choices';
@@ -89,10 +90,10 @@ const NO_BODY: Parser<null> = { safeParse: () => ({ success: true, data: null })
 
 const LANES_KEY = 'wilco.board-lanes:';
 
-/** The open lanes a project's board last drew in this browser (`wilco.board-lanes:<key>`), 0 when none is known or storage is blocked. */
+/** The open lanes a project's board last drew for this person in this browser (`wilco.board-lanes:<person>:<key>`, forgotten at sign-out), 0 when none is known or storage is blocked. */
 function lanesSeen(key: string): number {
   try {
-    const kept = Number(localStorage.getItem(LANES_KEY + key));
+    const kept = Number(localStorage.getItem(key));
     return Number.isInteger(kept) && kept > 0 ? kept : 0;
   } catch {
     return 0;
@@ -123,6 +124,7 @@ export class BoardStore {
   private readonly api = inject(ApiClient);
   private readonly tasks = inject(PendingTasks);
   private readonly visits = inject(BoardVisits);
+  private readonly session = inject(SessionStore);
   private readonly forYou = inject(ForYouClient);
   private readonly choices = new FilterChoices();
   private readonly projectValue = signal<ProjectDetail | null>(null);
@@ -211,7 +213,7 @@ export class BoardStore {
     this.stamped = false;
     this.readAt = null;
     this.choices.use(key);
-    this.lanesValue.set(lanesSeen(key));
+    this.lanesValue.set(lanesSeen(this.lanesKey()));
     const held = this.visits.since(key);
     this.sinceValue.set(held ?? null);
     this.returningValue.set(held === undefined ? this.lanesValue() > 0 : held !== null);
@@ -598,12 +600,17 @@ export class BoardStore {
     return { project: project.data, board, query, pages: read, since, lines };
   }
 
+  /** Keyed by the person too, as the visits are: another person on this browser never gets them (minors round 2, review B1). */
+  private lanesKey(): string {
+    return `${LANES_KEY}${this.session.person()?.id ?? ''}:${this.key}`;
+  }
+
   private show({ project, board, query, pages, since, lines }: Shown): void {
     this.projectValue.set(project);
     const lanes = lanesOf(project).open.length;
     this.lanesValue.set(lanes);
     try {
-      localStorage.setItem(LANES_KEY + this.key, String(lanes));
+      localStorage.setItem(this.lanesKey(), String(lanes));
     } catch {
       // Blocked storage: the next visit's skeleton knows the lanes once the project answers.
     }
