@@ -94,6 +94,17 @@ describe('Toasts', () => {
     await TestBed.inject(ApplicationRef).whenStable();
     expect(el.querySelector('[role="status"] p')?.textContent).toBe('FLT-449 moved to Done.');
   });
+  // "… on DSP-" / "51 …" at 390 (minors round review, minor 4): each key in a run that does not wrap.
+  it('keeps each issue key of its words in one piece', async () => {
+    const { el, toasts } = await setup();
+    toasts.show('Lena P. wrote again on DSP-51; it waits for the team.');
+    await TestBed.inject(ApplicationRef).whenStable();
+    const p = el.querySelector('[role="alert"] p');
+    expect([
+      p?.textContent,
+      [...(p?.querySelectorAll('app-whole-keys .key') ?? [])].map((key) => key.textContent),
+    ]).toEqual(['Lena P. wrote again on DSP-51; it waits for the team.', ['DSP-51']]);
+  });
   it('lets the failure Dismiss button close a confirmation too', async () => {
     const { el, toasts } = await setup();
     toasts.show('FLT-449 moved to Done.', 'done');
