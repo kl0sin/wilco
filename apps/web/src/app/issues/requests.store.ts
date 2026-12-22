@@ -13,6 +13,8 @@ export class RequestsStore {
   private readonly detail = signal<ProjectDetail | null>(null);
   /** The newest read: an older answer that lands after it is dropped. */
   private asked = 0;
+  /** The project the role was read for: a load of the same one (a company change, the reload after Nothing to answer or its Undo) does not read it again (review d4, minor 7). */
+  private readFor: string | null = null;
 
   readonly queue = this.answer.asReadonly();
   /** The project with the reader's role in it (for Nothing to answer); null until read, or when it could not be. */
@@ -24,13 +26,17 @@ export class RequestsStore {
   load(key: string, company: string | null): Promise<void> {
     const ask = ++this.asked;
     const query = company ? `?company=${encodeURIComponent(company)}` : '';
+    const known = this.readFor === key && this.detail() !== null;
     return trackPending(this.tasks, async () => {
       const [answer, project] = await Promise.all([
         this.api.get(`/projects/${encodeURIComponent(key)}/requests${query}`, queueSchema),
-        this.api.get(`/projects/${encodeURIComponent(key)}`, projectDetailSchema),
+        known ? null : this.api.get(`/projects/${encodeURIComponent(key)}`, projectDetailSchema),
       ]);
       if (ask !== this.asked) return;
-      this.detail.set(project.ok ? project.data : null);
+      if (project) {
+        this.readFor = key;
+        this.detail.set(project.ok ? project.data : null);
+      }
       if (answer.ok) {
         this.failed.set(null);
         this.answer.set(answer.data);

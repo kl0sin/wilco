@@ -621,6 +621,8 @@ describe('RequestsPage (Customer Service plan, Task 9)', () => {
     await harness.fixture.whenStable();
     expect(show).toHaveBeenCalledWith('Nothing waits on FLT-251 any more.');
     expect(server.calls.filter((call) => call.path === '/projects/FLT/requests')).toHaveLength(2);
+    // The project (the reader's role) is read once for the page, not again with the queue (review d4, minor 7).
+    expect(server.calls.filter((call) => call.path === '/projects/FLT')).toHaveLength(1);
   });
   // An Undo after the customer wrote again (review d4, minor 6): the refusal names who wrote, never "it moved".
   it('says who wrote again when an Undo comes too late, else that the request moved', () => {
