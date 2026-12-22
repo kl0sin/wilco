@@ -51,10 +51,20 @@ export class IssueHints {
     this.own();
     for (const row of rows) {
       const { key, title, status, type, assignee, priority, size, epicColor } = row;
-      const hint = {
-        ...this.hints.get(key),
-        ...known({ title, status, type, assignee, priority, size, epicColor, ...more?.(row) }),
-      } as IssueHint;
+      const before = this.hints.get(key);
+      const said = known({
+        title,
+        status,
+        type,
+        assignee,
+        priority,
+        size,
+        epicColor,
+        ...more?.(row),
+      });
+      const hint = { ...before, ...said } as IssueHint;
+      // Send to's status belongs to the status it was worked out from: a view that moves the row on without saying it (For you) leaves none.
+      if (before && before.status.name !== status.name && !('next' in said)) delete hint.next;
       this.hints.delete(key);
       this.hints.set(key, hint);
       if (this.hints.size > KEPT) this.hints.delete(this.hints.keys().next().value!);

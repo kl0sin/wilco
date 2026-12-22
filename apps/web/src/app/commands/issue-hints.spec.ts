@@ -73,32 +73,24 @@ describe('IssueHints', () => {
     ]);
   });
 
-  it('keeps what an earlier view said where a later one does not know it: For you names no assignee, priority or fields (minors round 2, review I2)', () => {
+  it('keeps what an earlier view said where a later one does not know it: For you names no assignee, priority or fields, and drops Send to’s status once the row says another status (minors round 2, review I2)', () => {
     const { hints } = setup();
+    const said = { type: TASK, assignee: ANNA, priority: 'medium' as const };
     hints.note(
       [
-        {
-          key: 'FLT-3',
-          title: 'Old',
-          status: TODO,
-          type: TASK,
-          assignee: ANNA,
-          priority: 'medium',
-        },
+        { key: 'FLT-3', title: 'Old', status: TODO, ...said },
+        { key: 'FLT-4', title: 'Yard gate', status: TODO, ...said },
       ],
       () => ({ fields: 2, may: true, next: DONE }),
     );
-    hints.note([{ key: 'FLT-3', title: 'Route export', status: DONE, type: TASK }]);
-    expect(hints.of('FLT-3')).toEqual({
-      title: 'Route export',
-      status: DONE,
-      type: TASK,
-      assignee: ANNA,
-      priority: 'medium',
-      fields: 2,
-      may: true,
-      next: DONE,
-    });
+    hints.note([
+      { key: 'FLT-3', title: 'Route export', status: DONE, type: TASK },
+      { key: 'FLT-4', title: 'Yard gate', status: TODO, type: TASK },
+    ]);
+    expect([hints.of('FLT-3'), hints.of('FLT-4')]).toEqual([
+      { title: 'Route export', status: DONE, ...said, fields: 2, may: true },
+      { title: 'Yard gate', status: TODO, ...said, fields: 2, may: true, next: DONE },
+    ]);
   });
 
   it('keeps only the signed-in person’s: after a sign-out and another sign-in on the tab nothing of the last person’s is there, and a sign-out forgets them (review B1)', () => {
