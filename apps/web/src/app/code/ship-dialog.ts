@@ -216,11 +216,16 @@ const REFUSED: Readonly<Record<string, string>> = {
       line-height: var(--lh-body);
       font-weight: var(--fw-semibold);
     }
+    /* One set of columns for every row (a subgrid): the keys and who gets the mail line up whatever the company's name. */
     .customers .rows {
+      display: grid;
+      grid-template-columns: auto var(--space-72) minmax(0, 1fr);
+      column-gap: var(--space-10);
       margin-block-start: var(--space-4);
     }
     li.customer {
-      grid-template-columns: auto var(--space-72) minmax(0, 1fr);
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
       padding-block: var(--space-8);
     }
     .who {
@@ -237,6 +242,9 @@ const REFUSED: Readonly<Record<string, string>> = {
     @media (width < 640px) {
       li {
         grid-template-columns: var(--space-14) var(--space-56) minmax(0, 1fr);
+      }
+      .customers .rows {
+        display: block;
       }
       li.customer {
         grid-template-columns: auto minmax(0, 1fr);

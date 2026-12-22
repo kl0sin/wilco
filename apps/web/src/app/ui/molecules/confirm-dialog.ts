@@ -55,10 +55,13 @@ let dialogs = 0;
     :host {
       display: block;
     }
+    /* A card taller than the screen scrolls inside itself (Ship with its issues and customers at 390 px), so its buttons stay in reach. */
     .card {
       box-sizing: border-box;
       inline-size: var(--dialog-width);
       max-inline-size: 100%;
+      max-block-size: calc(100dvh - 2 * var(--gutter-narrow));
+      overflow-y: auto;
       padding: var(--space-28);
       border-radius: var(--radius-card);
       background: var(--card);

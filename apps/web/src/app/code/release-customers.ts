@@ -124,8 +124,15 @@ let cards = 0;
       line-height: var(--lh-small);
       color: var(--text2);
     }
-    .rows .row {
+    /* One set of columns for every row (a subgrid): the keys and titles line up whatever the company's name. */
+    .rows {
+      display: grid;
       grid-template-columns: auto var(--space-72) minmax(0, 1fr) auto;
+      column-gap: var(--space-10);
+    }
+    .rows .row {
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
       padding-block: var(--space-10);
     }
     .row .words {
@@ -159,6 +166,9 @@ let cards = 0;
       box-shadow: var(--divider);
     }
     @media (width < 640px) {
+      .rows {
+        display: block;
+      }
       .rows .row {
         grid-template-columns: auto minmax(0, 1fr);
       }

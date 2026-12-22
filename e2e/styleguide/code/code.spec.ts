@@ -8,6 +8,9 @@ categoryChecks('code');
 // The issue's Code section in the styleguide (code-and-releases plan, delivery 2, task 7): what jsdom cannot measure. The head is one line of round 2's 56 px; the fold opens at once and only fades (nothing animates height); the empty state is one line; nothing scrolls sideways at 390. Light and dark.
 const sample = (page: Page, name: 'folded' | 'open' | 'draft' | 'empty') =>
   page.locator(`app-code-parts app-code-section.${name}`);
+/** Where each of these starts on the line, to the pixel. */
+const lefts = (locator: Locator) =>
+  locator.evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().left)));
 const style = (locator: Locator, property: string) =>
   locator.evaluate((node, name) => getComputedStyle(node).getPropertyValue(name), property);
 
@@ -138,6 +141,12 @@ for (const width of [1280, 390] as const)
     await expect(parts.locator('app-release-customers.reached h2')).toHaveText(
       'Customers it reached',
     );
+    // The rows share their columns: keys and titles start at one x whatever the company's name, Northwind or Saltmarsh (at 390 they stack).
+    if (width > 640)
+      for (const part of ['app-issue-key', '.title'])
+        expect(
+          new Set(await lefts(parts.locator(`app-release-customers.waiting li ${part}`))).size,
+        ).toBe(1);
     for (const target of await parts
       .locator('app-release-suggestion button, app-release-issues button, app-release-customers a')
       .all()) {
@@ -177,6 +186,9 @@ for (const width of [1280, 390] as const)
     await expect(ship.locator('.customers li').last()).toContainText(
       'About 10 minutes after the ship',
     );
+    if (width > 640)
+      for (const part of ['app-issue-key', '.who'])
+        expect(new Set(await lefts(ship.locator(`.customers li ${part}`))).size).toBe(1);
     const shipBox = await ship.boundingBox();
     expect(shipBox!.x + shipBox!.width).toBeLessThanOrEqual(width);
     await checkAccessibility(page, `the Ship dialog with its customers at ${width} px`);
