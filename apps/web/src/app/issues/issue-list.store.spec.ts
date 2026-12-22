@@ -41,9 +41,13 @@ async function setup(
   held: Record<string, Promise<void>> = {},
 ) {
   const server = fakeServer({ 'GET /projects/FLT': ok(FLEET), ...routes });
+  // Every request as it is sent, a held one too.
+  const sent: string[] = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    await held[`${(init?.method ?? 'GET').toUpperCase()} ${url.replace('/api/v1', '')}`];
+    const request = `${(init?.method ?? 'GET').toUpperCase()} ${url.replace('/api/v1', '')}`;
+    sent.push(request);
+    await held[request];
     return server.fetch(input, init);
   });
   TestBed.configureTestingModule({
@@ -62,7 +66,7 @@ async function setup(
   const store = TestBed.inject(IssueListStore);
   const gets = () => server.calls.filter((call) => call.method === 'GET').map((call) => call.path);
   const keys = () => store.items().map((item) => item.key);
-  return { store, server, gets, keys };
+  return { store, server, gets, keys, sent };
 }
 
 /** What needs the person on the list: FLT-449, assigned to them. */
@@ -144,29 +148,46 @@ describe('IssueListStore with filters', () => {
     ]);
   });
 
-  it('asks a sprint from the address only once the project says it uses sprints: with them off the first read is the whole list, never filtered rows (sprints switch review I1)', async () => {
-    const { store, gets, keys } = await setup({
-      'GET /projects/FLT': ok({ ...FLEET, sprints: false }),
-      'GET /projects/FLT/issues': page([bug, task, done]),
-      'GET /projects/FLT/issues?sprint=backlog': page([bug, task]),
-    });
-    await store.load('FLT', filters({ sprint: ['backlog'] }));
-    expect(gets().filter((path) => path.includes('/issues'))).toEqual(['/projects/FLT/issues']);
+  it('asks the list beside the project: a sprint from the address does not wait for it (sprints switch review I1)', async () => {
+    const project = gate();
+    const { store, keys, sent } = await setup(
+      { 'GET /projects/FLT/issues?sprint=backlog': page([bug, task]) },
+      { 'GET /projects/FLT': project.promise },
+    );
+    const loading = store.load('FLT', filters({ sprint: ['backlog'] }));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(sent.filter((request) => request.includes('/issues'))).toEqual([
+      'GET /projects/FLT/issues?sprint=backlog',
+    ]);
+    project.open();
+    await loading;
+    expect(keys()).toEqual(['FLT-449', 'FLT-450']);
+    expect(store.shown().sprint).toEqual(['backlog']);
+  });
+
+  it("asks an off project's list again without the address's sprint and draws only that answer (sprints switch review I1)", async () => {
+    const whole = gate();
+    const { store, gets, keys, sent } = await setup(
+      {
+        'GET /projects/FLT': ok({ ...FLEET, sprints: false }),
+        'GET /projects/FLT/issues': page([bug, task, done]),
+        'GET /projects/FLT/issues?sprint=backlog': page([bug, task]),
+      },
+      { 'GET /projects/FLT/issues': whole.promise },
+    );
+    const loading = store.load('FLT', filters({ sprint: ['backlog'] }));
+    await vi.waitFor(() => expect(sent).toContain('GET /projects/FLT/issues'));
+    // The sprint's rows are in, the whole list is not: nothing is drawn yet.
+    expect([store.state(), keys()]).toEqual(['loading', []]);
+    whole.open();
+    await loading;
+    expect(gets().filter((path) => path.includes('/issues'))).toEqual([
+      '/projects/FLT/issues?sprint=backlog',
+      '/projects/FLT/issues',
+    ]);
     expect(keys()).toEqual(['FLT-449', 'FLT-450', 'FLT-451']);
     // The rows answer the filters asked, which Show more and a live read page from.
     expect(store.shown()).toEqual(NO_FILTERS);
-  });
-
-  it('keeps a sprint from the address in a project that uses sprints', async () => {
-    const { store, gets, keys } = await setup({
-      'GET /projects/FLT/issues?sprint=backlog': page([bug, task]),
-    });
-    await store.load('FLT', filters({ sprint: ['backlog'] }));
-    expect(gets().filter((path) => path.includes('/issues'))).toEqual([
-      '/projects/FLT/issues?sprint=backlog',
-    ]);
-    expect(keys()).toEqual(['FLT-449', 'FLT-450']);
-    expect(store.shown().sprint).toEqual(['backlog']);
   });
 
   it('keeps the rows while a refresh runs and replaces them when it answers', async () => {

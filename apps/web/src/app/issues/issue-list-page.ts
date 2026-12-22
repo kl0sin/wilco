@@ -444,7 +444,9 @@ export class IssueListPage {
         }
         // Other filters for the list on screen: only the list is asked again, its rows kept until the answer.
         if (key === shownKey && this.store.state() === 'ready') {
-          void this.refresh(filters);
+          // The rows on screen already answer them (an off project's first load drops the address's sprint itself, review minor 6), with nothing else on its way.
+          const shown = filtersKey(filters) === filtersKey(this.store.shown());
+          if (!shown || this.store.refreshing() || this.updateFailed()) void this.refresh(filters);
           return;
         }
         shownKey = key;

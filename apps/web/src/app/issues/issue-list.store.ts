@@ -92,18 +92,18 @@ export class IssueListStore {
     this.refreshing.set(false);
     this.state.set('loading');
     return this.read(async () => {
-      const reading = this.api.get(`/projects/${encodeURIComponent(key)}`, projectDetailSchema);
-      // A sprint from the address waits for the project: with sprints off it is never asked (sprints switch design), so the first rows are the whole list, not filtered ones that a second read replaces (review I1).
-      let asked = filters;
-      if (filters.sprint.length > 0) {
-        const known = await reading;
-        if (known.ok && !known.data.sprints) asked = { ...filters, sprint: [] };
-      }
-      const [project, page, lines] = await Promise.all([
-        reading,
-        this.api.get(this.issues(key, asked), issueListSchema),
+      const [project, first, lines] = await Promise.all([
+        this.api.get(`/projects/${encodeURIComponent(key)}`, projectDetailSchema),
+        this.api.get(this.issues(key, filters), issueListSchema),
         this.forYou.forProject(key),
       ]);
+      // A sprint from the address in a project with sprints off: the list is asked again without it before any row is drawn, so its rows are the whole list, never a hidden sprint's (sprints switch design, review I1). Only this case waits for the project.
+      const asked =
+        project.ok && !project.data.sprints && filters.sprint.length > 0
+          ? { ...filters, sprint: [] }
+          : filters;
+      const page =
+        asked === filters ? first : await this.api.get(this.issues(key, asked), issueListSchema);
       // Another load began meanwhile: its answer wins.
       if (this.run !== run) return;
       if (!project.ok || !page.ok) {

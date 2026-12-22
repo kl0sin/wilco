@@ -978,6 +978,38 @@ describe('IssueListPage filters', () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('h1')));
   });
 
+  it('shows the rows of the filters the address went back to while another filter was on its way', async () => {
+    const late = gate();
+    const { fixture, rows } = await render(
+      {
+        'GET /projects/FLT/issues': page([loop, token]),
+        'GET /projects/FLT/issues?status=Done': page([token]),
+      },
+      { held: { 'GET /projects/FLT/issues?status=Done': late.promise } },
+    );
+    await TestBed.inject(Router).navigateByUrl('/?status=Done');
+    fixture.detectChanges();
+    await TestBed.inject(Router).navigateByUrl('/');
+    fixture.detectChanges();
+    late.open();
+    await fixture.whenStable();
+    expect([rows().length, TestBed.inject(Router).url]).toEqual([2, '/']);
+  });
+
+  it('takes Try again away when the address goes back to the filters on screen after a failed update', async () => {
+    const { fixture, rows, el } = await render({
+      'GET /projects/FLT/issues': page([loop, token]),
+      'GET /projects/FLT/issues?status=Done': { status: 500, body: '' },
+    });
+    await go(fixture, '/?status=Done');
+    await go(fixture, '/');
+    expect([
+      rows().length,
+      button(el, 'Try again'),
+      TestBed.inject(ToastService).message(),
+    ]).toEqual([2, undefined, null]);
+  });
+
   it('says "Added FLT-452. It is hidden by your filters." when the new issue does not match, and leaves it out', async () => {
     const created = fleetIssue({
       id: '019aa0c0-0000-7000-8000-000000000530',
@@ -1398,7 +1430,7 @@ describe('IssueListPage, a saved view open', () => {
       [...el.querySelectorAll('button')].find((each) => each.textContent?.trim() === name);
 
     it('ignores a sprint in the address: asks for every issue, done ones too, and says no filter is on', async () => {
-      const { el, rows, issueGets } = await render(
+      const { el, fixture, rows, issueGets } = await render(
         {
           'GET /projects/FLT': OFF,
           'GET /projects/FLT/views': { status: 200, body: [] },
@@ -1408,9 +1440,9 @@ describe('IssueListPage, a saved view open', () => {
         { url: '/?sprint=backlog' },
       );
       await vi.waitFor(() => expect(rows().length).toBe(2));
-      expect(issueGets().at(-1)).toBe('/projects/FLT/issues');
-      // Never asked with the sprint, so its filtered rows never show for a moment (review I1).
-      expect(issueGets().filter((path) => path.includes('sprint='))).toEqual([]);
+      await fixture.whenStable();
+      // Asked beside the project, then once more without the sprint, and no third time when the page's filters drop it too (review I1, minor 6).
+      expect(issueGets()).toEqual(['/projects/FLT/issues?sprint=backlog', '/projects/FLT/issues']);
       expect(el.querySelector('app-result-summary')?.textContent?.trim()).toBe(
         'Showing all issues.',
       );
