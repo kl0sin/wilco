@@ -71,6 +71,9 @@ test('people: an Owner changes a role, disables and enables; a Member reads the 
     await sortBy.focus();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('menuitemradio', { name: 'Person, A to Z' })).toBeFocused();
+    // Twelve items, and the menu still keeps inside the window (review m8).
+    const menu = (await page.getByRole('menu', { name: 'Sort' }).boundingBox())!;
+    expect([menu.y >= 0, menu.y + menu.height <= 844]).toEqual([true, true]);
     await checkAccessibility(page, 'the stacked people table, its Sort open');
     await page.keyboard.press('Enter');
     await expect(sortBy).toHaveText('Sort: Person, A to Z');
