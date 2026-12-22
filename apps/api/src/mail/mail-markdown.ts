@@ -10,6 +10,18 @@ export const escape = (value: string): string =>
 
 const WEB = /^(?:https?:|mailto:)/i;
 
+// The editor writes & < > outside code as entities (tiptap's encodeHtmlEntities): in plain words each is its character.
+const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+const words = (text: string): string =>
+  text.replace(
+    /&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-z]+));/g,
+    (entity, dec?: string, hex?: string, name?: string) => {
+      if (name) return NAMED[name] ?? entity;
+      const code = dec ? Number(dec) : parseInt(hex!, 16);
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : entity;
+    },
+  );
+
 const markdown = new Marked({
   gfm: true,
   breaks: true,
@@ -18,7 +30,8 @@ const markdown = new Marked({
     heading({ tokens }) {
       return `<p><strong>${this.parser.parseInline(tokens)}</strong></p>\n`;
     },
-    image: ({ text }) => escape(text),
+    // marked keeps an image's words raw, entities and all (a link's words come decoded): read them as words, then escape once.
+    image: ({ text }) => escape(words(text)),
     // A task's box as words: a mail draws no form control.
     checkbox: ({ checked }) => (checked ? '[x] ' : '[ ] '),
     link({ href, tokens }) {
@@ -36,18 +49,6 @@ export function markdownHtml(source: string): string {
     return `<p>${escape(source)}</p>`;
   }
 }
-
-// The editor writes & < > outside code as entities (tiptap's encodeHtmlEntities): in plain words each is its character.
-const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-const words = (text: string): string =>
-  text.replace(
-    /&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-z]+));/g,
-    (entity, dec?: string, hex?: string, name?: string) => {
-      if (name) return NAMED[name] ?? entity;
-      const code = dec ? Number(dec) : parseInt(hex!, 16);
-      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : entity;
-    },
-  );
 
 function inline(tokens: readonly Token[] = []): string {
   return tokens

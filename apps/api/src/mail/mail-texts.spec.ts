@@ -238,4 +238,18 @@ describe('mail texts', () => {
     expect(mail.text).toContain('- <script>alert(1)</script>\n- <b>raw</b>');
     expect(mail.text).toContain('- [ ] check the seal');
   });
+
+  it("escapes a picture's words once in the HTML, as the text part reads them", () => {
+    const mail = repliedMail({
+      org: ORG,
+      number: 1,
+      title: 't',
+      by: 'Piotr',
+      reply: '![Tom &amp; Jerry <b>at</b> the gate](/api/v1/attachments/x)',
+      link: LINK,
+    });
+    expect(mail.html).toContain('Tom &amp; Jerry &lt;b&gt;at&lt;/b&gt; the gate');
+    expect(mail.html).not.toContain('&amp;amp;');
+    expect(mail.text).toContain('Tom & Jerry <b>at</b> the gate');
+  });
 });
