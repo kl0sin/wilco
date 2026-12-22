@@ -1139,6 +1139,7 @@ describe('DetailsRail, on an idea', () => {
       toldWith: null,
       solvedWhen: 'ships',
       fix,
+      writeUntil: null,
     });
     const inRelease = {
       key: 'DSP-255',
