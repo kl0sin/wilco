@@ -333,7 +333,7 @@ describe('CodeSettingsSection', () => {
         settings: settingsAs('Admin'),
       });
       expect(created.words(1)).toBe(
-        'Anna K. or Jan S. has started; it is not installed yet. wilco never writes to GitHub.',
+        'Created on dispatch-team, not installed yet. Anna K. or Jan S. installs it. wilco never writes to GitHub.',
       );
       expect(created.el.querySelector('.act')).toBeNull();
       created.el.remove();
