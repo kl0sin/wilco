@@ -138,7 +138,7 @@ export function corpus(root) {
     holed = holed.slice(0, at) + HOLE + holed.slice(end + 1);
   }
   const lines = holed
-    .replace(/<[^>]*>|@\w+( ?\([^)]*\))?|['"`;{}]|\n\s*\n/g, CUT)
+    .replace(/<\/?[A-Za-z][^>]*>|@\w+( ?\([^)]*\))?|['"`;{}]|\n\s*\n/g, CUT)
     .replace(/\s+/g, ' ')
     .split(CUT)
     .map((line) => line.replace(/[‘’]/g, "'").trim())
