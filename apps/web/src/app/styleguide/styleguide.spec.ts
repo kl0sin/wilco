@@ -352,20 +352,23 @@ describe('Styleguide', () => {
   });
 
   it('the index links every category and draws no part; a category draws only its own sections', async () => {
-    const { el } = await render();
+    const { el, fixture: index } = await render();
     expect([...el.querySelectorAll('nav a')].map((a) => a.getAttribute('href'))).toEqual(
       CATEGORIES.map((each) => `/styleguide/${each.path}`),
     );
     expect(el.querySelectorAll('section').length).toBe(0);
+    // Each page goes once read: every render checks every page still there again, and fifteen of them took this test past its 20 s in the whole suite (2026-12-21).
+    index.destroy();
     const drawn: string[] = [];
     for (const { path } of CATEGORIES) {
-      const page = (await render(path)).el;
+      const { el: page, fixture } = await render(path);
       expect(page.querySelector('a[href="/styleguide"]')?.textContent?.trim()).toBe('Styleguide');
       drawn.push(
         ...[...page.querySelectorAll(':scope > section')].map(
           (section) => section.getAttribute('aria-labelledby') ?? '',
         ),
       );
+      fixture.destroy();
     }
     // Each of the one long page's 32 sections, and Connect's, Help's, the support portal's, Customer Service's three (request atoms, request parts, service settings) and For you's strip since, on exactly one category's page.
     expect([drawn.length, new Set(drawn).size]).toEqual([39, 39]);
