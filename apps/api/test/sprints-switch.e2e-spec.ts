@@ -240,6 +240,107 @@ describe('the sprints switch', () => {
     expect((await sprintsOf('DSN')).sprints).toEqual([]);
   });
 
+  it("switching off carries an overdue sprint's open issues into the next planned sprint, as a read would", async () => {
+    await as(f.anna)
+      .post('/projects', { key: 'DSQ', name: 'Dispatch queue', template: 'software' })
+      .expect(201);
+    const queue = await read('DSQ');
+    const open = await make('DSQ', 'Night route check');
+    await as(f.anna)
+      .post('/projects/DSQ/sprints', { startDate: await day(0) })
+      .expect(201);
+    await as(f.anna).post('/projects/DSQ/sprints', {}).expect(201);
+    await as(f.anna)
+      .post('/projects/DSQ/order', { keys: [open], sprint: 1 })
+      .expect(200);
+    // The version first, then the dates: Sprint 1 overdue, Sprint 2 planned to begin in two days.
+    const version = (await read('DSQ')).configVersion;
+    await rows(
+      sql`update sprint set start_date = ${await day(-7)}::date, end_date = ${await day(-1)}::date where project_id = ${queue.id}::uuid and number = 1`,
+    );
+    await rows(
+      sql`update sprint set start_date = ${await day(2)}::date, end_date = ${await day(15)}::date where project_id = ${queue.id}::uuid and number = 2`,
+    );
+    await turn(false, version, f.anna, 'DSQ').expect(200);
+    expect(
+      await rows(
+        sql<{
+          number: number;
+          ended: boolean;
+        }>`select number, ended_at is not null as ended from sprint where project_id = ${queue.id}::uuid order by number`,
+      ),
+    ).toEqual([
+      { number: 1, ended: true },
+      { number: 2, ended: false },
+    ]);
+    expect(
+      await rows(
+        sql<{
+          actor: string;
+          from: string | null;
+          to: string | null;
+        }>`select e.actor_kind as actor, e.old_display as from, e.new_display as to from issue_event e where e.project_id = ${queue.id}::uuid and e.field_key = 'sprint' and e.meta ? 'sprintEnded'`,
+      ),
+    ).toEqual([{ actor: 'system', from: 'Sprint 1', to: 'Sprint 2' }]);
+    // On again, Sprint 2 holds it, as the first read would have left it.
+    await turn(true, version + 1, f.anna, 'DSQ').expect(200);
+    const inSprint = issueListSchema.parse(
+      (await as(f.anna).get('/projects/DSQ/issues?sprint=2').expect(200)).body,
+    );
+    expect(inSprint.items.map((issue) => issue.key)).toEqual([open]);
+  });
+
+  it('an Undo of a move into Done is refused only when its sprint ended after the move', async () => {
+    await as(f.anna)
+      .post('/projects', { key: 'DSR', name: 'Dispatch returns', template: 'software' })
+      .expect(201);
+    const returns = await read('DSR');
+    const id = (category: 'todo' | 'done') =>
+      returns.statuses.find((status) => status.category === category)?.id;
+    const drop = async (key: string, from: 'todo' | 'done', to: 'todo' | 'done') =>
+      (
+        await as(f.anna)
+          .post('/projects/DSR/board/move', { key, fromStatusId: id(from), toStatusId: id(to) })
+          .expect(200)
+      ).body.move as string;
+    const undo = (key: string, move: string) =>
+      as(f.anna).post('/projects/DSR/undo', { key, move });
+    const kept = await make('DSR', 'Return van keys');
+    const again = await make('DSR', 'Pallet jack charger');
+    const between = await make('DSR', 'Gate log printout');
+    await as(f.anna)
+      .post('/projects/DSR/sprints', { startDate: await day(0) })
+      .expect(201);
+    await as(f.anna)
+      .post('/projects/DSR/order', { keys: [kept, again, between], sprint: 1 })
+      .expect(200);
+    const keptMove = await drop(kept, 'todo', 'done');
+    await drop(again, 'todo', 'done');
+    await drop(between, 'todo', 'done');
+    await as(f.anna).post('/projects/DSR/sprints/1/end').expect(200);
+    // Opened again after Sprint 1 ended: in the backlog when moved to Done.
+    await drop(again, 'done', 'todo');
+    await drop(between, 'done', 'todo');
+    // Done in Sprint 1, which ended after the move: the list it left is gone.
+    expect((await undo(kept, keptMove).expect(409)).body).toMatchObject({
+      code: 'sprint_ended',
+      message: 'Sprint 1 has ended.',
+    });
+    // Moved to Done from the backlog: it goes back there.
+    await undo(again, await drop(again, 'todo', 'done')).expect(200);
+    // Moved to Done while sprints were off, put back once they are on again (the review's P3b).
+    await turn(false, (await read('DSR')).configVersion, f.anna, 'DSR').expect(200);
+    const offMove = await drop(between, 'todo', 'done');
+    await turn(true, (await read('DSR')).configVersion, f.anna, 'DSR').expect(200);
+    await undo(between, offMove).expect(200);
+    const backlog = issueListSchema.parse(
+      (await as(f.anna).get('/projects/DSR/issues?sprint=backlog').expect(200)).body,
+    );
+    expect(
+      Object.fromEntries(backlog.items.map((issue) => [issue.key, issue.status.category])),
+    ).toEqual({ [again]: 'todo', [between]: 'todo' });
+  });
+
   it('an Undo of a move into Done puts it back once its sprint ended, sprints off', async () => {
     await as(f.anna)
       .post('/projects', { key: 'DSP', name: 'Dispatch', template: 'software' })

@@ -375,10 +375,18 @@ export class UndoService {
         if (release) await undoRelease(trx, current.id, project.id, release, by, undoes);
 
         if (status) {
-          // A done issue stays in its sprint when the sprint ends, and an ended sprint's issue is in the backlog: leaving done there would not put it back in the list it left. With sprints off the project has one list, every open issue, so the issue goes back to it, and no refusal names a hidden sprint (sprints switch design).
-          if (to === 'done' && from !== 'done' && locked.sprints) {
-            const inSprint = await sprintOf(current.sprint_id);
-            if (inSprint && inSprint.ended_at !== null) throw refuse.sprintEnded(inSprint.name);
+          // A done issue stays in its sprint when the sprint ends, and an ended sprint's issue is in the backlog: when the sprint ended after the move, leaving done would not put it back in the list it left. When it had ended before, the issue left the backlog and goes back there. With sprints off the project has one list, every open issue, so the issue goes back to it, and no refusal names a hidden sprint (sprints switch design).
+          if (to === 'done' && from !== 'done' && locked.sprints && current.sprint_id !== null) {
+            const endedSince = await trx
+              .selectFrom('sprint')
+              .select('name')
+              .where('id', '=', current.sprint_id)
+              // In SQL: the two times keep their microseconds.
+              .where('ended_at', '>', (eb) =>
+                eb.selectFrom('issue_event').select('occurred_at').where('id', '=', status.id),
+              )
+              .executeTakeFirst();
+            if (endedSince) throw refuse.sprintEnded(endedSince.name);
           }
           const back = resolution ? (resolution.old_value as string | null) : current.resolution;
           await applyTransition(
