@@ -354,10 +354,10 @@ describe('requests over MCP', () => {
         state: 'solved',
         toldAt: expect.any(String),
         toldWith: null,
-        writeUntil: expect.any(String),
+        writeUntil: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
       });
       expect(plainRead.text).toMatch(
-        /Solved: Lena P\. was told \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC, and can write on it until \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\./,
+        /Solved: Lena P\. was told \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC, and can write on it until the end of \d{4}-\d{2}-\d{2}\./,
       );
 
       // A team issue says nobody hears.
