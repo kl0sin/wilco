@@ -208,7 +208,7 @@ describe('ReleasePage', () => {
       );
       expect(waiting.rows).toEqual([
         'Northwind DSP-260 Route export leaves out the last stop Request 14 · fixed by DSP-242 Lena P. hears it is solved at the ship',
-        'Saltmarsh DSP-261 Driver app logs out every hour Request 12 No one at Saltmarsh Haulage gets the email',
+        'Saltmarsh DSP-261 Driver app logs out every hour Request 12 No one at Saltmarsh gets the email',
         'Northwind DSP-262 Van list sorts by plate Request 15 · fixed by DSP-242 Also waits for 2.6',
         'Northwind DSP-263 Stop times show in the wrong zone Request 16 · fixed by DSP-241 Its fix is in progress',
         'Northwind DSP-264 Signature pad freezes on the last stop Request 17 · fixed by DSP-242 Its fix is Done; the request is not Done yet',
@@ -252,7 +252,7 @@ describe('ReleasePage', () => {
       expect(shipped.lead).toBe('Requests whose fix went out with 2.4.');
       expect(shipped.rows).toEqual([
         'Northwind DSP-260 Route export leaves out the last stop Request 14 · fixed by DSP-221 Lena P. heard it is solved Thu 11:38',
-        'Saltmarsh DSP-261 Driver app logs out every hour Request 12 · fixed by DSP-221 No one at Saltmarsh Haulage got the email',
+        'Saltmarsh DSP-261 Driver app logs out every hour Request 12 · fixed by DSP-221 No one at Saltmarsh got the email',
       ]);
     });
 

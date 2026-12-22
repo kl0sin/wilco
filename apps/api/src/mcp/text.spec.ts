@@ -2738,9 +2738,9 @@ describe('releases in the text', () => {
       'DSP-42, request 14 of Northwind Logistics: Its fix is in progress.',
       'DSP-42, request 14 of Northwind Logistics: Its fix is Done; the request is not Done yet.',
       'DSP-42, request 14 of Northwind Logistics: Lena P. hears it when DSP-42 is Done.',
-      'DSP-42, request 14 of Northwind Logistics: No one at Northwind Logistics gets the email.',
+      'DSP-42, request 14 of Northwind Logistics: No one at Northwind gets the email.',
       'DSP-42, request 14 of Northwind Logistics: Lena P. heard it is solved 2026-12-24 15:00 UTC.',
-      'DSP-42, request 14 of Northwind Logistics: No one at Northwind Logistics got the email.',
+      'DSP-42, request 14 of Northwind Logistics: No one at Northwind got the email.',
     ]);
     const release = (state: 'planned' | 'shipped') => ({
       name: '1.1',
@@ -3252,7 +3252,7 @@ describe('a request told solved, in the text', () => {
       hearSentence(
         issue({ state: 'solved', toldAt: '2026-12-22T14:40:00.000Z', emailed: [] }).request!,
       ),
-    ).toBe('No one at Northwind Logistics gets the email.');
+    ).toBe('No one at Northwind gets the email.');
     expect(hearSentence(issue({ state: 'with_team', done: false }).request!)).toBeNull();
   });
 

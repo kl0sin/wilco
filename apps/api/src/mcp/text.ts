@@ -346,8 +346,9 @@ const requestRef = (r: { number: number; key: string | null }) =>
 /** Who gets a request's mail, by the mail's own rule, with the verb for one or more ("Lena P. hears", "Lena P. and Kasia W. hear"); none while the request is not live. */
 const mailedNames = (request: IssueRequest) =>
   request.live ? request.emailed.map((person) => oneLine(person.name)) : [];
+// By the company's short name, as the queue's company cell says it.
 const nobodyMailed = (request: IssueRequest) =>
-  `No one at ${oneLine(request.company.name)} gets the email.`;
+  `No one at ${oneLine(request.company.mark)} gets the email.`;
 const verb = (names: readonly string[], one: string, many: string) =>
   `${andList(names)} ${names.length === 1 ? one : many}`;
 
@@ -658,11 +659,11 @@ const ADDED_WORDS: Record<CodeReleaseAdded, string> = {
 export function customerLine(c: CodeReleaseCustomer): string {
   const names = c.people.map(oneLine);
   const company = oneLine(c.company.name);
-  const nobody = `No one at ${company} gets the email.`;
+  const nobody = `No one at ${oneLine(c.company.mark)} gets the email.`;
   const said = {
     told:
       names.length === 0
-        ? `No one at ${company} got the email.`
+        ? `No one at ${oneLine(c.company.mark)} got the email.`
         : `${andList(names)} heard it is solved${c.toldAt === null ? '' : ` ${when(c.toldAt)}`}.`,
     at_done:
       names.length === 0 ? nobody : `${verb(names, 'hears', 'hear')} it when ${c.key} is Done.`,

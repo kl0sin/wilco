@@ -199,8 +199,9 @@ function mailed(request: IssueRequest): { who: string; one: boolean } | null {
   return names.length ? { who: namesWords(names), one: names.length === 1 } : null;
 }
 
+/** By the company's short name, as the queue's company cell says it. */
 const nobody = (request: IssueRequest) =>
-  $localize`No one at ${request.company.name}:company: gets the email.`;
+  $localize`No one at ${request.company.mark}:company: gets the email.`;
 const UNTIL = () => $localize`Until then the portal says “Fixed, on its way”.`;
 
 /** A told time: "Thu 16:00" within six days, else "Tue 1 Dec, 16:00". */

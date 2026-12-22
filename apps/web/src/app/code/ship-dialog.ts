@@ -286,7 +286,7 @@ export class ShipDialog {
   /** An email goes to someone: "One email each" says how. */
   protected readonly mailed = computed(() => this.told().some((one) => one.people.length > 0));
 
-  /** Who gets the mail, or "No one at Northwind Logistics gets the email". */
+  /** Who gets the mail, or "No one at Northwind gets the email". */
   protected who(one: CodeReleaseCustomer): string {
     return one.people.length ? peopleWords(one.people, this.locale) : nobodyWords(one);
   }

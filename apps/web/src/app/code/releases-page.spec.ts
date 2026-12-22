@@ -362,7 +362,7 @@ describe('ReleasesPage', () => {
       expect(ship.after).toBe(true);
       expect(ship.rows).toEqual([
         'Northwind DSP-260 Lena P. Request 14, Route export leaves out the last stop',
-        'Saltmarsh DSP-261 No one at Saltmarsh Haulage gets the email Request 12, Driver app logs out every hour',
+        'Saltmarsh DSP-261 No one at Saltmarsh gets the email Request 12, Driver app logs out every hour',
       ]);
       expect(ship.lines).toEqual([
         'One email each, with a link to their request.',
@@ -436,7 +436,7 @@ describe('ReleasesPage', () => {
       };
       const told = [
         'Northwind DSP-260 Lena P. Request 14, Route export leaves out the last stop',
-        'Saltmarsh DSP-261 No one at Saltmarsh Haulage gets the email Request 12, Driver app logs out every hour',
+        'Saltmarsh DSP-261 No one at Saltmarsh gets the email Request 12, Driver app logs out every hour',
       ];
       const moved = await open(release);
       expect(moved.rows).toEqual(told);
@@ -478,7 +478,7 @@ describe('ReleasesPage', () => {
         hiddenHear: { move: false, out: false },
       });
       expect(ship.rows).toEqual([
-        'Saltmarsh DSP-261 No one at Saltmarsh Haulage gets the email Request 12, Driver app logs out every hour',
+        'Saltmarsh DSP-261 No one at Saltmarsh gets the email Request 12, Driver app logs out every hour',
       ]);
       // No email goes, so no line about one.
       expect(ship.lines).toEqual([]);

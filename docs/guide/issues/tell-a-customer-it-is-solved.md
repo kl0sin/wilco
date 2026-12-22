@@ -77,7 +77,7 @@ A release lists the requests it fixes under **Customers waiting for it**: the co
 | Its fix is in progress                       | An issue of its fix in this release is not Done yet.                   |
 | Its fix is Done; the request is not Done yet | Lena P. hears it when the request is Done and this release has shipped. |
 | Lena P. hears it when DSP-42 is Done         | The project tells customers at Done.                                   |
-| No one at Northwind Logistics gets the email | Nobody at the company is left to email.                                |
+| No one at Northwind gets the email | Nobody at the company is left to email.                                |
 
 Once shipped, it reads **Customers it reached**, with when each heard it. A last line says when customers of projects you cannot read wait too.
 

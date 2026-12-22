@@ -298,7 +298,7 @@ describe('when the customer hears', () => {
         ],
       }),
     ).toBe('Lena P. and Kasia W. hear it is solved when it is Done.');
-    expect(hear({ emailed: [] })).toBe('No one at Northwind Logistics gets the email.');
+    expect(hear({ emailed: [] })).toBe('No one at Northwind gets the email.');
     expect(hear({ live: false })).toBeNull();
   });
 
@@ -319,7 +319,7 @@ describe('when the customer hears', () => {
     expect(move({ fix: [BLOCKER] }, true)).toBe(
       'Lena P. gets an email now that request 14 is closed.',
     );
-    expect(move({ emailed: [] })).toBe('No one at Northwind Logistics gets the email.');
+    expect(move({ emailed: [] })).toBe('No one at Northwind gets the email.');
     expect(move({ live: false })).toBeNull();
   });
 });

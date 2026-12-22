@@ -11,9 +11,9 @@ export function peopleWords(people: readonly string[], locale = 'en-US'): string
   return new Intl.ListFormat(locale, { type: 'conjunction' }).format(people);
 }
 
-/** "No one at Northwind Logistics gets the email": a request with nobody left to mail. */
+/** "No one at Northwind gets the email", by the company's short name: a request with nobody left to mail. */
 export const nobodyWords = (customer: CodeReleaseCustomer): string =>
-  $localize`No one at ${customer.company.name}:company: gets the email`;
+  $localize`No one at ${customer.company.mark}:company: gets the email`;
 
 /** What a customer of a release waits for, at the row's end (solved-when-shipped design, "The release page and the Ship dialog"). */
 export function customerWords(customer: CodeReleaseCustomer, now: Date, locale = 'en-US'): string {
@@ -22,7 +22,7 @@ export function customerWords(customer: CodeReleaseCustomer, now: Date, locale =
   switch (customer.hears) {
     case 'told': {
       if (!customer.people.length)
-        return $localize`No one at ${customer.company.name}:company: got the email`;
+        return $localize`No one at ${customer.company.mark}:company: got the email`;
       // "Thu 16:00" within six days, else "Tue 1 Dec, 16:00", as the request page says it.
       const at = customer.toldAt ?? '';
       const day = nearDay(at, now, VIEWER_ZONE, locale);
