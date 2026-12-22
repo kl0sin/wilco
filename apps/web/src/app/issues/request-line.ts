@@ -347,15 +347,12 @@ export function namesWords(names: readonly string[]): string {
   return $localize`${names.slice(0, -1).join(', ')}:names: and ${names.at(-1)}:last:`;
 }
 
-/** Who reads a request in the portal (the Details rail's "Who sees it"): its company's people by name, past three "and the rest of <company>", never a number; once it is not live, only the team. */
+/** Who reads a request in the portal (the Details rail's "Visible to", details-request option A): everyone at its company while it is live, by its short name, never names or a count; nobody yet while the company has nobody active; once it is not live, only the team. */
 export function seenByWords(request: IssueRequest): string {
   if (!request.live) return $localize`Only the team`;
-  const names = request.seenBy.map((person) => person.name);
-  if (names.length > 3)
-    return $localize`${names.slice(0, 3).join(', ')}:names: and the rest of ${request.company.name}:company:`;
-  return names.length
-    ? namesWords(names)
-    : $localize`Nobody at ${request.company.name}:company: yet`;
+  return request.seenBy.length
+    ? $localize`Everyone at ${request.company.mark}:company:`
+    : $localize`Nobody at ${request.company.mark}:company: yet`;
 }
 
 /** The portal's preview of this request, as its company and the person who raised it see it (team review I3, as the prototype opens it). */

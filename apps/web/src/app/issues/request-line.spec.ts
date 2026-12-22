@@ -485,16 +485,15 @@ describe('the wait and the follow-ups', () => {
 
 describe('seenByWords and previewOf', () => {
   const person = (n: number, name: string) => ({ id: id(n), name, image: null });
-  it('names the company’s people, the rest of it past three, and only the team once not live', () => {
+  it('says everyone at the company by its short name, nobody yet when it has nobody active, and only the team once not live', () => {
     const seen = (seenBy: IssueRequest['seenBy'], live = true) =>
       seenByWords({ ...REQUEST, seenBy, live });
-    expect(seen([person(1, 'Lena P.')])).toBe('Lena P.');
-    expect(seen([person(1, 'Lena P.'), person(3, 'Marek D.'), person(4, 'Ola S.')])).toBe(
-      'Lena P., Marek D. and Ola S.',
-    );
+    expect(seen([person(1, 'Lena P.')])).toBe('Everyone at Northwind');
+    // Never names or a count, however many people the company has.
     expect(
       seen([person(1, 'Lena P.'), person(3, 'Marek D.'), person(4, 'Ola S.'), person(5, 'Ewa N.')]),
-    ).toBe('Lena P., Marek D., Ola S. and the rest of Northwind Logistics');
+    ).toBe('Everyone at Northwind');
+    expect(seen([])).toBe('Nobody at Northwind yet');
     expect(seen([], false)).toBe('Only the team');
   });
 

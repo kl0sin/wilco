@@ -55,12 +55,12 @@
       <div>
         <dt i18n>Reporter</dt>
         <dd>
-          @if (customerReporter(); as name) {
-            <!-- A customer who raised it through support is drawn as a customer, never as a colleague (Customer Service design). -->
+          @if (customerReporter(); as customer) {
+            <!-- A customer who raised it through support is drawn as a customer, never as a colleague (Customer Service design), their company's short name quietly after (details-request option A). -->
             <span class="value"
-              ><app-customer-face [name]="name" [size]="20" /><span class="said">{{
-                name
-              }}</span></span
+              ><app-customer-face [name]="customer.name" [size]="20" /><span class="said"
+                >{{ customer.name }} <span class="quiet">·&nbsp;{{ customer.mark }}</span></span
+              ></span
             >
           } @else {
             <span class="value"><app-person-label [person]="issue().reporter" [size]="20" /></span>
@@ -68,28 +68,25 @@
         </dd>
       </div>
       @if (issue().request; as request) {
-        <!-- A customer's request (Customer Service prototype, screen 8): who asked, its number, kind and state for its company, and who reads it in the portal; right under Reporter, before the project's fields can say otherwise (design review I2). -->
+        <!-- A customer's request (details-request option A): its state in the team's words with the kind its customer chose under it, and who reads it in the portal; right under Reporter, before the project's fields can say otherwise (design review I2). Its number is the key line's. -->
         <div class="group">
-          <dt i18n>Requested by</dt>
-          <dd>
-            <span class="value"
-              ><span class="said">{{ requestedBy(request) }}</span></span
-            >
-          </dd>
-        </div>
-        <div>
           <dt i18n>Request</dt>
           <dd>
-            <span class="value"
-              ><span class="said">{{ requestWords() }}</span></span
-            >
+            <span class="two"
+              ><span>{{ stateWords(request.state) }}</span>
+              @if (request.kind; as kind) {
+                <span class="quiet">{{ kind }}</span>
+              }
+            </span>
           </dd>
         </div>
         <div>
-          <dt i18n>Who sees it</dt>
+          <dt i18n>Visible to</dt>
           <dd>
             <span class="value"
-              ><span class="said">{{ seenBy(request) }}</span></span
+              ><app-icon class="glyph" name="eye" [size]="14" /><span class="said">{{
+                seenBy(request)
+              }}</span></span
             >
           </dd>
         </div>

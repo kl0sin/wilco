@@ -1,6 +1,12 @@
 import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
-import type { CodeIssueEnvironments, Issue, PersonRef, SprintList } from '@wilco/contracts';
+import type {
+  CodeIssueEnvironments,
+  Issue,
+  IssueRequest,
+  PersonRef,
+  SprintList,
+} from '@wilco/contracts';
 import { provideRouter } from '@angular/router';
 import {
   CODE_NOW,
@@ -186,7 +192,7 @@ describe('DetailsRail', () => {
     ]);
   });
 
-  it('draws a request’s customer as a customer and names who asked, the request and who sees it (review I3, I4)', async () => {
+  it('draws a request’s customer as a customer with the company’s short name, the request’s state and kind, and who sees it (details-request option A)', async () => {
     const lena = { id: '019aa0c0-0000-7000-8000-000000000911', name: 'Lena P.', image: null };
     const marek = { id: '019aa0c0-0000-7000-8000-000000000912', name: 'Marek D.', image: null };
     const request = {
@@ -226,36 +232,38 @@ describe('DetailsRail', () => {
       fix: [],
       writeUntil: null,
     };
-    const { el, rows, fixture } = await render(
+    const requestIssue = (shown: IssueRequest) =>
       fleetIssue({
         id: '019aa0c0-0000-7000-8000-000000000555',
         key: 'FLT-14',
         reporter: lena,
-        request,
-        customer: { company: 'Northwind', state: 'with_team', clock: null },
-      }),
-    );
+        request: shown,
+        customer: { company: 'Northwind', state: shown.state, clock: null },
+      });
+    const { el, rows, fixture } = await render(requestIssue(request));
     const viewed = vi.fn();
     fixture.componentInstance.viewedAs.subscribe(viewed);
-    // Right under Reporter, before Type and the project's fields (design review I2), with the kind its customer chose.
+    // Right under Reporter, in a group of their own before Type and the project's fields (design review I2). No "Requested by": the reporter is the customer who asked.
     const terms = rows().map(([term]) => term);
-    expect(terms.slice(terms.indexOf('Reporter'), terms.indexOf('Reporter') + 5)).toEqual([
+    expect(terms.slice(terms.indexOf('Reporter'), terms.indexOf('Reporter') + 4)).toEqual([
       'Reporter',
-      'Requested by',
       'Request',
-      'Who sees it',
+      'Visible to',
       'Type',
     ]);
     expect(rows()).toEqual(
       expect.arrayContaining([
-        // The dashed face's initial, then the name.
-        ['Reporter', 'L Lena P.'],
-        ['Requested by', 'Lena P., Northwind Logistics'],
-        ['Request', '14 · Something is broken · Waiting for the team'],
-        ['Who sees it', 'Lena P. and Marek D.'],
+        // The dashed face's initial, the name, then the company's short name.
+        ['Reporter', 'L Lena P. · Northwind'],
+        // The state in the team's words, the kind under it; the number is the key line's.
+        ['Request', 'Waiting for the team Something is broken'],
+        ['Visible to', 'Everyone at Northwind'],
       ]),
     );
-    // The customer's face, never a colleague's, in Reporter; Requested by names them, as screen 8 does.
+    expect(
+      [...el.querySelectorAll('dl > div.group')].map((row) => row.querySelector('dt')?.textContent),
+    ).toContain('Request');
+    // The customer's face, never a colleague's, in Reporter.
     expect(el.querySelectorAll('dd app-customer-face')).toHaveLength(1);
     const link = [...el.querySelectorAll('a')].find((a) =>
       a.textContent?.includes('View as customer'),
@@ -264,6 +272,16 @@ describe('DetailsRail', () => {
     link.addEventListener('click', (event) => event.preventDefault());
     link.click();
     expect(viewed).toHaveBeenCalledTimes(1);
+    // Without a kind the state stands alone; once it is not live only the team sees it.
+    const off = await render(
+      requestIssue({ ...request, kind: null, state: 'solved', live: false, seenBy: [] }),
+    );
+    expect(off.rows()).toEqual(
+      expect.arrayContaining([
+        ['Request', 'Solved'],
+        ['Visible to', 'Only the team'],
+      ]),
+    );
   });
 
   it('lists the rows in the mockup’s order with their values', async () => {

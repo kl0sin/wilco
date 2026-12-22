@@ -20,7 +20,6 @@ import type {
   CustomValue,
   EpicRef,
   Issue,
-  IssueRequest,
   Priority,
   PersonRef,
   ProjectDetail,
@@ -228,6 +227,19 @@ import { WhoTag } from '../ui/atoms/who-tag';
     .value > app-customer-face {
       margin-inline-end: var(--space-6);
     }
+    /* A glyph before a read-only value's words (Visible to's eye), quiet, as far from them as a type's icon (details-request option A). */
+    .value > .glyph {
+      flex: none;
+      margin-inline-end: var(--space-8);
+      color: var(--text3);
+    }
+    /* A value of two lines (Request: its state, the kind under it), the first beside its term as a one-line value sits. */
+    .two {
+      display: flex;
+      flex-direction: column;
+      padding: calc((var(--rail-row) - var(--lh-small)) / 2) var(--space-8);
+      overflow-wrap: anywhere;
+    }
     .said {
       min-inline-size: 0;
       overflow-wrap: anywhere;
@@ -335,27 +347,16 @@ export class DetailsRail {
   readonly project = input.required<ProjectDetail | null>();
   /** "View as customer" was followed: the page puts the composer back on the internal note. */
   readonly viewedAs = output();
-  /** The reporter's name when it is the customer who raised the request: drawn with the customer's face. */
+  /** The customer who raised the request, when they are its reporter: drawn with the customer's face and their company's short name. */
   protected readonly customerReporter = computed(() => {
-    const issue = this.issue();
-    const requester = issue.request?.requester;
-    return requester && issue.reporter?.id === requester.id ? requester.name : null;
+    const { reporter, request } = this.issue();
+    return request?.requester && reporter?.id === request.requester.id
+      ? { name: request.requester.name, mark: request.company.mark }
+      : null;
   });
-  /** "14 · Something is broken · Waiting for the team": the request's number for its company, the kind its customer chose, and its state. */
-  protected readonly requestWords = computed(() => {
-    const request = this.issue().request;
-    if (!request) return '';
-    return [request.number, request.kind, requestStateWords(request.state)]
-      .filter((part) => part !== null)
-      .join(' · ');
-  });
+  protected readonly stateWords = requestStateWords;
   protected readonly seenBy = seenByWords;
   protected readonly preview = previewOf;
-  protected requestedBy(request: IssueRequest): string {
-    return request.requester
-      ? `${request.requester.name}, ${request.company.name}`
-      : request.company.name;
-  }
   private readonly tags = inject(LIVE_TAGS, { optional: true });
   /** Who changed a field just now, by its history name (`status`, `assignee`, …): a list of one while the tag stands, so a tag shown again is drawn anew. */
   protected whoOf(field: string): Who[] {
