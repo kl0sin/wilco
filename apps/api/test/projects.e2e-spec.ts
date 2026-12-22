@@ -354,6 +354,13 @@ describe('projects', () => {
         assigneeId: ewa.userId,
       })
       .expect(201);
+    // A reader who holds a live issue too: listed once, as a reader (review m6).
+    await client(app, anna)
+      .post('/projects/YRD/issues', {
+        title: 'Yard lights stay on after the last shift',
+        assigneeId: piotr.userId,
+      })
+      .expect(201);
     const gone = (
       await client(app, anna)
         .post('/projects/YRD/issues', {
