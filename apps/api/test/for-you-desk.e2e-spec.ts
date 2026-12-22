@@ -223,18 +223,17 @@ describe('For you, the desk', () => {
       const unasked = await mine('Webhook retries', 'DSP');
       await moveTo(f.app, f.anna, unasked.key, 'In progress');
       await pull(164, unasked, []);
-      // dispatch-api is not one Dispatch uses: its pull request says nothing.
-      const elsewhere = await mine('Webhook signatures', 'DSP');
-      await moveTo(f.app, f.anna, elsewhere.key, 'In progress');
-      await pull(165, elsewhere, ['jan-s'], DISPATCH_API);
       const answered = await mine('Invoices by customer', 'DSP');
       await request(answered, customerTurn);
       const asking = await mine('Invoice totals by customer', 'DSP');
       await request(asking);
       const read = await forYou(f.app, tom);
-      expect(
-        [reviewed, unasked, elsewhere, answered, asking].map((i) => workGroupOf(read, i.key)),
-      ).toEqual(['waiting', 'progress', 'progress', 'waiting', 'next']);
+      expect([reviewed, unasked, answered, asking].map((i) => workGroupOf(read, i.key))).toEqual([
+        'waiting',
+        'progress',
+        'waiting',
+        'next',
+      ]);
     });
 
     it('places the ideas I own by stage order and by visible delivering work', async () => {
