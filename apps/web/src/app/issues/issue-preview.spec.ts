@@ -1203,6 +1203,9 @@ describe('IssuePreview, one “More” in a frame (polish 2, point 2)', () => {
     more.focus();
     await tick(0);
     expect(document.activeElement).toBe(more);
+    // The confirm closed before the test ends: its answer gives focus back while the view still lives.
+    dialogButton('Cancel')!.click();
+    await tick(0);
   });
 
   it('offers no Delete issue… and no separator to a Member: the head’s menu is the setting alone', async () => {
