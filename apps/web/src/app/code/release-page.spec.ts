@@ -144,6 +144,17 @@ describe('ReleasePage', () => {
       'DSP-230 Print the handover sheet from the tablet joined when Done yesterday',
       'DSP-219 Show when the stop list was last synced joined when Done yesterday',
     ]);
+    // A key of any length stays whole: its column grows past its width, at any width (CS D2 fix round).
+    const row = issues.querySelector('.row')!;
+    expect(declared(row, 'grid-template-columns')).toContain(
+      'minmax(var(--space-72), max-content)',
+    );
+    expect(declared(row, 'grid-template-columns', 'width < 640px')).toContain(
+      'minmax(var(--space-56), max-content)',
+    );
+    expect(declared(row.querySelector('app-issue-key')!, 'white-space')).toBe('nowrap');
+    // A long name with no break wraps inside Details.
+    expect(declared(el.querySelector('dl dd')!, 'overflow-wrap')).toBe('anywhere');
     expect(button('Draft from the issues')).toBeDefined();
     expect(button('Copy as Markdown')).toBeDefined();
   });
@@ -444,6 +455,7 @@ describe('ReleasePage', () => {
       'Ships to production',
     ]);
     expect(el.querySelectorAll('dd .value-btn').length).toBe(2);
+    expect(declared(el.querySelector('dd .value-btn')!, 'overflow-wrap')).toBe('anywhere');
     expect(button('Copy line for assistant')).toBeDefined();
     expect(text(el.querySelector('.why'))).toBe(
       '2.5 is cut from staging and ships when production gets it. Done issues go with it only once their code is on staging. At the cut, you choose where the rest go.',

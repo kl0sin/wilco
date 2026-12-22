@@ -102,6 +102,8 @@ dt {
 dd {
   margin: 0;
   min-inline-size: 0;
+  /* A long name with no break (up to 40 characters) wraps inside the card (CS D2 fix round). */
+  overflow-wrap: anywhere;
   color: var(--text);
   font-weight: var(--fw-medium);
 }
@@ -124,6 +126,8 @@ dd {
   color: var(--text);
 }
 .value-btn {
+  max-inline-size: calc(100% + 2 * var(--space-6));
+  overflow-wrap: anywhere;
   background: none;
   text-align: start;
   cursor: pointer;

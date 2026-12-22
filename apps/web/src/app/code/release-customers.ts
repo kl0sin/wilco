@@ -135,7 +135,7 @@ let cards = 0;
     /* One set of columns for every row (a subgrid): the keys and titles line up whatever the company's name. */
     .rows {
       display: grid;
-      grid-template-columns: auto var(--space-72) minmax(0, 1fr) auto;
+      grid-template-columns: auto minmax(var(--space-72), max-content) minmax(0, 1fr) auto;
       column-gap: var(--space-10);
     }
     .rows .row {
