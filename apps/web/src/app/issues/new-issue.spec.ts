@@ -253,6 +253,28 @@ describe('NewIssueButton and its dialog', () => {
     expect(document.activeElement).toBe(button());
   });
 
+  it('offers you right after Unassigned as “Anna K. (you)”, drawn and named; the pill names you as anyone', async () => {
+    const { open, fixture } = await render({
+      'GET /projects/FLT/people': ok([PEOPLE.anna, PEOPLE.piotr]),
+    });
+    const dialog = await open();
+    const pill = () => pills(dialog).find((each) => named(each).startsWith('Assignee:'));
+    pill()?.click();
+    await fixture.whenStable();
+    const options = [
+      ...document.querySelectorAll<HTMLElement>('.cdk-overlay-container [role="option"]'),
+    ];
+    expect(options.map((option) => squeeze(spoken(option)))).toEqual([
+      'Unassigned',
+      'Anna K. (you)',
+      'Piotr',
+    ]);
+    expect(squeeze(options[1]?.querySelector('.drawn')?.textContent ?? '')).toBe('Anna K. (you)');
+    options[1]?.click();
+    await fixture.whenStable();
+    expect(named(pill())).toBe('Assignee: Anna K.');
+  });
+
   describe('the Parent pill (epics design, "The web: New issue and the command menu")', () => {
     const choose = async (
       dialog: HTMLElement,
