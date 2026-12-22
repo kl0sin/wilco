@@ -63,9 +63,11 @@
 .step:not(.current) .body > b {
   color: var(--text2);
 }
+/* No word left alone on a step's last line (the created step's sentence at 1920). */
 .words {
   margin: 0;
   color: var(--text2);
+  text-wrap: pretty;
 }
 .body > .act {
   margin-block-start: var(--space-16);
