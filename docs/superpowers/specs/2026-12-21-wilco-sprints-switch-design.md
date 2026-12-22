@@ -28,7 +28,7 @@ Only the board already hides its sprint switch in a project that has never had a
    - **MCP**: issue texts and project reads leave the sprint out of an off project and say "Sprints: off" where the project's setup is read; `move_issues_to_sprint` and a sprint given to create or edit an issue refuse with the same sentence. "backlog" is not a sprint: `move_issues_to_sprint` with "backlog" (and `wilco sprint move backlog`) still reorders the one list, and `create_issue` and `search_issues` take it as before.
    - **CLI**: `wilco sprint move` passes that refusal on; `wilco project view` says sprints are off.
 4. **Switching off hides, never deletes.** Issues keep the sprint they were in; ended sprints and planned ones stay stored; history entries about sprints stay as written. Switching on again brings everything back as it was.
-5. **Switching off is refused while a sprint is running**: "End Sprint 14 first." (409 `sprint_running`). Planned sprints do not stop it; they are hidden with the rest. A sprint whose last day has passed but which no read has ended yet is ended at the switch, in the same transaction, as the first read would end it: `ended_at` set, its unfinished issues to the next sprint or the backlog, history written by the system (owner's minors round, 2026-12-22).
+5. **Switching off is refused while a sprint is running**: "End Sprint 14 first." (409 `sprint_running`). Planned sprints do not stop it; they are hidden with the rest. A sprint whose last day has passed but which no read has ended yet is ended at the switch, in the same transaction, as the first read would end it: `ended_at` set, its unfinished issues to the next sprint or the backlog, history written by the system (the controller's call in the minors round, 2026-12-22, recorded for the owner: see call 2).
 
 ## Non-goals
 
@@ -43,7 +43,7 @@ Deleting sprints. A Kanban mode with WIP limits or other new board rules. Moving
 ## Calls the controller made (not the owner's)
 
 1. **Existing projects stay on.** The migration adds the column with `true`, so nothing changes for a team until an Admin switches it off. Ideas projects get `false`.
-2. **Refuse only while a sprint runs.** Ending a sprint settles its issues and writes history, which a switch should not do quietly; planned sprints are only hidden. A sprint already past its last day is no longer running: the switch ends it as any read would, so it never stays open while hidden.
+2. **Refuse only while a sprint runs.** Ending a sprint settles its issues and writes history, which a switch should not do quietly; planned sprints are only hidden. A sprint already past its last day is no longer running: the switch ends it as any read would, so it never stays open while hidden. Its unfinished issues go where that read would put them: into the next planned sprint if there is one (hidden while sprints are off), else the backlog. Recorded for the owner to confirm; the other way, always the backlog, would make the result depend on whether anyone read the sprints just before the switch.
 3. **The switch sits in General**, beside who sees it, using the existing `Switch` part (`apps/web/src/app/ui/atoms/switch.ts`).
 4. **The Backlog without its column fills the width** as the Issues list does (the use-the-width rule); no new look beyond that, so no prototype first. Screenshots at 1440, 1920 and 390 in light and dark go with the delivery.
 
