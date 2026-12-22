@@ -680,7 +680,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: 'What needs you',
       description:
-        'What needs you, your work across projects and what is coming, as the app\'s For you says it: "Needs you:" (what was given to you, asked of you, answered to you, where you were mentioned, or done on your work; "waiting on your answer" where a mention of you in a comment waits until you answer on the issue); "Coming:" (your sprints, the releases holding your work, your requests\' reply and solve times); your open work in "In progress:", "Next:", "Waiting on someone else:", "Blocked:" and "Done lately:", each issue with its status, where it stands and its plan; and "Moved on what you follow:". One line per issue with its key and title. Reading it marks nothing as read. Only projects this token may read.',
+        'What needs you, your work across projects and what is coming, as the app\'s For you says it: "Needs you:" (what was given to you, asked of you, answered to you, where you were mentioned, or done on your work; "waiting on your answer" where a mention of you in a comment waits until you answer on the issue); "Coming:" (your sprints, the releases holding your work, your requests\' reply and solve times); your work in "In progress:", "Next:", "Waiting on someone else:", "Blocked:" and "Done lately:", each issue with its status, where it stands and its plan; and "Moved on what you follow:". One line per issue with its key and title. Reading it marks nothing as read. Only projects this token may read.',
       inputSchema: withJsonSchema(getForYouInput),
       outputSchema: withJsonSchema(getForYouOutput),
       annotations: READ,

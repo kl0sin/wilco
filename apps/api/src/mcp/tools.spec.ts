@@ -152,6 +152,9 @@ describe('get_for_you', () => {
     const described = tool ? (tool.config as { description?: string }).description : undefined;
     expect(described).toMatch(/where you were mentioned.*"waiting on your answer"/);
     expect(described).toMatch(/your work across projects.*what is coming/);
+    // "Done lately:" is not open work (CS D3 review).
+    expect(described).toMatch(/your work in "In progress:".*"Done lately:"/);
+    expect(described).not.toMatch(/open work/);
     const answer = await tool?.run({}, call());
     expect(answer?.content[0]?.text).toBe('Nothing needs you.');
     expect(read).toHaveBeenCalledWith(
