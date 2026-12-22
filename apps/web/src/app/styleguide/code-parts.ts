@@ -14,6 +14,7 @@ import {
   CODE_PROJECT_ENVIRONMENTS,
   CODE_PROJECT_NONE,
   CUSTOMERS_24_REACHED,
+  CUSTOMER_BY_PASS,
   CUSTOMERS_25,
   RELEASES,
   RELEASE_24_SHIPPED,
@@ -319,25 +320,25 @@ export class CodeParts {
       outNote: $localize`They join a release again when their code reaches staging, or when someone plans them.`,
       customers: [],
       customersLater: false,
-      customersHidden: false,
+      hiddenHear: { move: false, out: false },
       run: () => new Promise((done) => setTimeout(done, ANSWER_MS)),
     });
   }
-  /** Ship by Done (solved-when-shipped design): who hears, one with nobody to mail, the later-release and hidden lines; or the hidden line alone. */
+  /** Ship by Done (solved-when-shipped design): with 2.5's issues not Done, who hears as they move on (one with nobody to mail), and taken out also those whose hold that ends (one told about 10 minutes later), the later-release and hidden lines; or the hidden line alone. */
   protected shipTells(named: boolean): void {
     openDialogCard<boolean, ShipAsk, ShipDialog>(this.dialog, ShipDialog, {
       heading: $localize`Ship 2.5?`,
-      body: $localize`2.5 ships now. Every issue in it is Done.`,
+      body: named
+        ? $localize`2.5 ships now, with every Done issue in it. These issues are not Done:`
+        : $localize`2.5 ships now. Every issue in it is Done.`,
       action: $localize`Ship 2.5`,
-      unfinished: [],
-      move: '',
-      moveNote: '',
-      outNote: '',
-      customers: named
-        ? CUSTOMERS_25.filter((one) => one.hears === 'ship' || one.hears === 'nobody')
-        : [],
+      unfinished: named ? RELEASE_25_BY_DONE.issues.filter((one) => one.unfinished) : [],
+      move: $localize`Move to 2.6`,
+      moveNote: $localize`The next release after 2.5, target Fri 18 Dec.`,
+      outNote: $localize`They join a release again when they are Done (a customer’s request when code names it), or when someone plans them.`,
+      customers: named ? [...CUSTOMERS_25, CUSTOMER_BY_PASS] : [],
       customersLater: named,
-      customersHidden: true,
+      hiddenHear: { move: true, out: true },
       run: () => new Promise((done) => setTimeout(done, ANSWER_MS)),
     });
   }

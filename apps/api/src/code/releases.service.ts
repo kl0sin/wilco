@@ -1513,10 +1513,11 @@ async function releaseOf(
           ).filter((s) => s.from_name !== null),
         );
 
-  const { customers, customersHidden } = await customersOf(db, access, {
+  const { customers, customersHidden, hiddenHear } = await customersOf(db, access, {
     id,
     projectId: project.id,
     shipped: state === 'shipped',
+    byDone: mode.kind === 'done',
     ids,
     unfinished: new Set(rows.filter((row) => !finishedOf(row)).map((row) => row.id)),
   });
@@ -1548,6 +1549,7 @@ async function releaseOf(
     warnings,
     customers,
     customersHidden,
+    hiddenHear,
   };
 }
 
@@ -1578,7 +1580,7 @@ async function toldOf(
 }
 
 /**
- * The customers a release names (solved-when-shipped design, "The release page and the Ship dialog"): on a planned or open release, the requests not told yet for their current Done whose fix (the request and the live issues that block it) has an issue in it; on a shipped one, the requests it told (`told_release_id`, so a request told again with another release leaves it). A request of a project the reader cannot read is left out and only said to exist; an archived project's tells nobody, so it is not listed. `hears` comes from the same `fixOf` the telling reads, so `ship` and `nobody` are exactly the requests this ship tells: none of its fix in this release left behind (`unfinished`), the request Done, and nothing of its fix on its way outside this release. Names, never counts.
+ * The customers a release names (solved-when-shipped design, "The release page and the Ship dialog"): on a planned or open release, the requests not told yet for their current Done whose fix (the request and the live issues that block it) has an issue in it; on a shipped one, the requests it told (`told_release_id`, so a request told again with another release leaves it). A request of a project the reader cannot read is left out and only said to exist; an archived project's tells nobody, so it is not listed. `hears` comes from the same `fixOf` the telling reads, so `ship` and `nobody` are exactly the requests this ship tells as the unfinished issues move on: none of its fix in this release left behind (`unfinished`), the request Done, and nothing of its fix on its way outside this release. `whenOut` is what it tells when they are taken out instead (by Done): taken out and not Done, they hold nothing, so a `fix_open` request Done with nothing on its way elsewhere is told too, by the ship while another issue of its fix goes out with it (the ship tells the requests its finished issues fix), else by the minute pass. `hiddenHear` says the same of the requests left out, where someone gets the mail. Names, never counts.
  */
 async function customersOf(
   db: Kysely<DB>,
@@ -1587,10 +1589,16 @@ async function customersOf(
     id: string;
     projectId: string;
     shipped: boolean;
+    byDone: boolean;
     ids: readonly string[];
     unfinished: ReadonlySet<string>;
   },
-): Promise<{ customers: CodeReleaseCustomer[]; customersHidden: boolean }> {
+): Promise<{
+  customers: CodeReleaseCustomer[];
+  customersHidden: boolean;
+  hiddenHear: { move: boolean; out: boolean };
+}> {
+  const hiddenHear = { move: false, out: false };
   const candidates = release.shipped
     ? (
         await db
@@ -1600,7 +1608,7 @@ async function customersOf(
           .execute()
       ).map((row) => row.issue_id)
     : await requestsFixedBy(db, release.ids);
-  if (candidates.length === 0) return { customers: [], customersHidden: false };
+  if (candidates.length === 0) return { customers: [], customersHidden: false, hiddenHear };
   const { rows } = await sql<{
     issue_id: string;
     project_id: string;
@@ -1649,7 +1657,7 @@ async function customersOf(
   ]);
   const inThis = new Set(release.ids);
   const customers: CodeReleaseCustomer[] = [];
-  for (const row of rows.filter((one) => readable.has(one.project_id))) {
+  for (const row of rows) {
     const fix = fixes.get(row.issue_id) ?? [];
     const here = fix.filter((issue) => inThis.has(issue.issueId));
     // Its fix's other issues on their way: a later release by name (another project's after that project's name), else the furthest environment; null when the reader cannot read it.
@@ -1676,6 +1684,36 @@ async function customersOf(
               order by lower(u.name), u.id`.execute(db)
           ).rows.map((person) => person.name)
         : [];
+    const hears: CodeReleaseCustomer['hears'] = release.shipped
+      ? 'told'
+      : row.solved_when === 'done'
+        ? 'at_done'
+        : here.some((issue) => release.unfinished.has(issue.issueId))
+          ? 'fix_open'
+          : !row.done
+            ? 'request_open'
+            : elsewhere.length > 0
+              ? 'later'
+              : people.length === 0
+                ? 'nobody'
+                : 'ship';
+    const whenOut: CodeReleaseCustomer['whenOut'] =
+      release.shipped || !release.byDone
+        ? null
+        : hears === 'ship' || hears === 'nobody'
+          ? 'ship'
+          : hears === 'fix_open' && row.done && elsewhere.length === 0
+            ? here.some((issue) => !release.unfinished.has(issue.issueId))
+              ? 'ship'
+              : 'pass'
+            : null;
+    if (!readable.has(row.project_id)) {
+      if (people.length > 0 && release.byDone) {
+        hiddenHear.move ||= hears === 'ship';
+        hiddenHear.out ||= whenOut !== null;
+      }
+      continue;
+    }
     customers.push({
       key: row.key,
       title: row.title,
@@ -1686,24 +1724,13 @@ async function customersOf(
         .filter((issue) => !issue.self && readable.has(issue.projectId))
         .map((issue) => issue.key),
       self: here.some((issue) => issue.self),
-      hears: release.shipped
-        ? 'told'
-        : row.solved_when === 'done'
-          ? 'at_done'
-          : here.some((issue) => release.unfinished.has(issue.issueId))
-            ? 'fix_open'
-            : !row.done
-              ? 'request_open'
-              : elsewhere.length > 0
-                ? 'later'
-                : people.length === 0
-                  ? 'nobody'
-                  : 'ship',
+      hears,
+      whenOut,
       later: release.shipped || elsewhere.length === 0 ? null : later,
       toldAt: release.shipped ? iso(row.told_at) : null,
     });
   }
-  return { customers, customersHidden: customers.length < rows.length };
+  return { customers, customersHidden: customers.length < rows.length, hiddenHear };
 }
 
 /** Where an issue is (`codeIssueEnvironmentsSchema`): every environment of its project in order with its arrival, the release that holds it (its stored row, else the next release when it is in that one's fact set, `byFact`, as the release page lists it: flow scan 2026-12-18), the planned releases for the picker, its pending or kept suggestion, and its open pull requests in the repositories the project uses now. */

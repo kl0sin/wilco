@@ -16,6 +16,7 @@ import { NOW } from '../ui/format/now';
 import { ReleasesPage } from './releases-page';
 import {
   CODE_NOW,
+  CUSTOMER_BY_PASS,
   CUSTOMERS_25,
   DSP_221_WHERE,
   DSP_247_WHERE,
@@ -310,7 +311,11 @@ describe('ReleasesPage', () => {
   describe('the Ship dialog’s customers', () => {
     const words = (node: Element | null | undefined) =>
       node?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
-    const open = async (release: object, list: CodeReleases = RELEASES_BY_DONE) => {
+    const open = async (
+      release: object,
+      list: CodeReleases = RELEASES_BY_DONE,
+      choice: 'move' | 'out' = 'move',
+    ) => {
       const { el, harness } = await render({
         'GET /projects/DSP/releases': ok(list),
         'GET /projects/DSP/releases/2.5': ok(release),
@@ -319,6 +324,10 @@ describe('ReleasesPage', () => {
       await harness.fixture.whenStable();
       await new Promise((resolve) => setTimeout(resolve));
       const dialog = document.querySelector('[role="dialog"]')!;
+      if (choice === 'out') {
+        dialog.querySelector<HTMLInputElement>('input[value="out"]')!.click();
+        await harness.fixture.whenStable();
+      }
       const part = dialog.querySelector('.customers');
       const said = {
         title: words(dialog.querySelector('h2')),
@@ -369,6 +378,7 @@ describe('ReleasesPage', () => {
         ...RELEASE_25_CUSTOMERS,
         customers: CUSTOMERS_25.filter((one) => !['ship', 'nobody'].includes(one.hears)),
         customersHidden: false,
+        hiddenHear: { move: false, out: false },
       });
       expect(nobody.part).toBe(false);
       expect(nobody.focused).toBe('Cancel');
@@ -389,11 +399,55 @@ describe('ReleasesPage', () => {
       expect(cut.part).toBe(false);
     });
 
+    it('follows Where they go: Take out lists the requests it ends the hold of, some told about 10 minutes later, and the hidden line only when a hidden one hears', async () => {
+      // A hidden request hears only once the unfinished issues are taken out (B2).
+      const release = {
+        ...RELEASE_25_CUSTOMERS,
+        customers: [...CUSTOMERS_25, CUSTOMER_BY_PASS],
+        hiddenHear: { move: false, out: true },
+      };
+      const told = [
+        'Northwind DSP-260 Lena P. Request 14, Route export leaves out the last stop',
+        'Saltmarsh DSP-261 No one at Saltmarsh Haulage gets the email Request 12, Driver app logs out every hour',
+      ];
+      const moved = await open(release);
+      expect(moved.rows).toEqual(told);
+      expect(moved.lines).toEqual([
+        'One email each, with a link to their request.',
+        'Customers whose fix is also in a later release hear it when that one ships.',
+      ]);
+      // DSP-263 is in 2.5 and Done, its blocker In progress: taken out, the ship tells it; DSP-265's blocker is all of it in 2.5, so the pass tells it.
+      const out = await open(release, RELEASES_BY_DONE, 'out');
+      expect(out.rows).toEqual([
+        ...told,
+        'Northwind DSP-263 Lena P. Request 16, Stop times show in the wrong zone',
+        'Northwind DSP-265 Lena P. Request 18, Proof photo uploads twice About 10 minutes after the ship',
+      ]);
+      expect(out.lines).toEqual([
+        'One email each, with a link to their request.',
+        'Customers whose fix is also in a later release hear it when that one ships.',
+        'Customers of requests you cannot see hear it too.',
+      ]);
+
+      // Nobody hears unless they are taken out: the part comes with the choice.
+      const only = {
+        ...release,
+        customers: [CUSTOMERS_25[3]!],
+        customersHidden: false,
+        hiddenHear: { move: false, out: false },
+      };
+      expect((await open(only)).part).toBe(false);
+      expect((await open(only, RELEASES_BY_DONE, 'out')).rows).toEqual([
+        'Northwind DSP-263 Lena P. Request 16, Stop times show in the wrong zone',
+      ]);
+    });
+
     it('a customer with nobody to mail is listed with nobody named', async () => {
       const ship = await open({
         ...RELEASE_25_CUSTOMERS,
         customers: [CUSTOMERS_25[1]!],
         customersHidden: false,
+        hiddenHear: { move: false, out: false },
       });
       expect(ship.rows).toEqual([
         'Saltmarsh DSP-261 No one at Saltmarsh Haulage gets the email Request 12, Driver app logs out every hour',

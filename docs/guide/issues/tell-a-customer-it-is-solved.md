@@ -80,7 +80,7 @@ A release whose issues fix customers' requests lists them under **Customers wait
 
 Once shipped, the list is **Customers it reached**, with when each customer heard it. A request in a project you cannot read is never named: a last line says that customers of requests you cannot see wait too.
 
-**Ship 1.1** names who hears, under **They hear their request is solved**: one email each, with a link to their request. A customer whose fix is also in a later release hears it when that one ships.
+**Ship 1.1** names who hears, under **They hear their request is solved**: one email each, with a link to their request. A customer whose fix is also in a later release hears it when that one ships. Choose **Take out of any release** for the issues that are not Done, and the list also names the customers those issues alone held back: they hear it too, some about 10 minutes after the ship.
 
 On a request in no release, the **Release** row in **Details** says where its fix is: "None · its fix, DSP-55, is in 1.1".
 

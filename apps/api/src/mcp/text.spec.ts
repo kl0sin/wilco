@@ -2709,6 +2709,7 @@ describe('releases in the text', () => {
       fixedBy: ['DSP-55'],
       self: false,
       hears: 'ship',
+      whenOut: 'ship',
       later: null,
       toldAt: null,
       ...more,

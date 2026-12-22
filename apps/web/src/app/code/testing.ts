@@ -638,6 +638,7 @@ const planned = (name: string, rows: Row[], extra: Partial<CodeRelease> = {}): C
   warnings: [],
   customers: [],
   customersHidden: false,
+  hiddenHear: { move: false, out: false },
   ...extra,
 });
 
@@ -707,11 +708,13 @@ const customer = (
   fixedBy: ['DSP-242'],
   self: false,
   hears: 'ship',
+  // Taken out, the ship tells what it tells anyway.
+  whenOut: (more.hears ?? 'ship') === 'ship' || more.hears === 'nobody' ? 'ship' : null,
   later: null,
   toldAt: null,
   ...more,
 });
-/** The customers waiting for 2.5 (solved-when-shipped design, "The release page and the Ship dialog"), one of each: hears at the ship, nobody left to mail (the request itself in 2.5), also waits for 2.6, its fix in progress, its fix Done and the request not, its project tells at Done. */
+/** The customers waiting for 2.5 (solved-when-shipped design, "The release page and the Ship dialog"), one of each: hears at the ship, nobody left to mail (the request itself in 2.5), also waits for 2.6, its fix in progress (the request itself in 2.5 and Done, so the ship tells it when DSP-241 is taken out), its fix Done and the request not, its project tells at Done. */
 export const CUSTOMERS_25: CodeReleaseCustomer[] = [
   customer('DSP-260', 14, 'Route export leaves out the last stop'),
   customer('DSP-261', 12, 'Driver app logs out every hour', {
@@ -728,16 +731,26 @@ export const CUSTOMERS_25: CodeReleaseCustomer[] = [
   }),
   customer('DSP-263', 16, 'Stop times show in the wrong zone', {
     fixedBy: ['DSP-241'],
+    self: true,
     hears: 'fix_open',
+    whenOut: 'ship',
   }),
   customer('DSP-264', 17, 'Signature pad freezes on the last stop', { hears: 'request_open' }),
   customer('DPF-31', 3, 'Depot gate list is out of date', { hears: 'at_done' }),
 ];
-/** 2.5 by Done with its customers, and some of a project the reader cannot read. */
+/** Done and in no release, its blocker DSP-240 not started in 2.5: taken out, nothing of it ships, so the minute pass tells it. */
+export const CUSTOMER_BY_PASS: CodeReleaseCustomer = customer(
+  'DSP-265',
+  18,
+  'Proof photo uploads twice',
+  { fixedBy: ['DSP-240'], hears: 'fix_open', whenOut: 'pass' },
+);
+/** 2.5 by Done with its customers, and some of a project the reader cannot read who hear at this ship either way. */
 export const RELEASE_25_CUSTOMERS: CodeRelease = {
   ...RELEASE_25_BY_DONE,
   customers: CUSTOMERS_25,
   customersHidden: true,
+  hiddenHear: { move: true, out: true },
 };
 /** Who a shipped 2.4 reached: Lena P. at its ship, and a request nobody was left to mail. */
 export const CUSTOMERS_24_REACHED: CodeReleaseCustomer[] = [

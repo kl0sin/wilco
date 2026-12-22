@@ -109,7 +109,7 @@ test('Settings’ environments, not connected, keep their contrast', async ({ pa
   await checkAccessibility(page, 'Settings’ environments, not connected');
 });
 
-// Release planning (delivery 2): the code's suggestion (strong, weak with "This may be a stray reference"), a later release's issues with the kept line, the share bar, the Cut dialog with "Move to 2.6" chosen and Cancel focused, and "Add production?" with its Done issues; the customers of a release and the Ship dialog that names them (solved-when-shipped, delivery 3); nothing scrolls sideways at 390, every target is 24 px, axe in both themes.
+// Release planning (delivery 2): the code's suggestion (strong, weak with "This may be a stray reference"), a later release's issues with the kept line, the share bar, the Cut dialog with "Move to 2.6" chosen and Cancel focused, and "Add production?" with its Done issues; the customers of a release and the Ship dialog that names them under either choice (solved-when-shipped, delivery 3); nothing scrolls sideways at 390, every target is 24 px, axe in both themes.
 for (const width of [1280, 390] as const)
   test(`the release parts at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -171,6 +171,12 @@ for (const width of [1280, 390] as const)
     ).toBeVisible();
     await expect(ship.locator('.customers li')).toHaveCount(2);
     await expect(ship.locator('.customers p')).toHaveCount(3);
+    // Taken out, the list follows the choice: DSP-263 told by the ship, DSP-265 by the minute pass about 10 minutes later.
+    await ship.getByRole('radio', { name: /Take out of any release/ }).check();
+    await expect(ship.locator('.customers li')).toHaveCount(4);
+    await expect(ship.locator('.customers li').last()).toContainText(
+      'About 10 minutes after the ship',
+    );
     const shipBox = await ship.boundingBox();
     expect(shipBox!.x + shipBox!.width).toBeLessThanOrEqual(width);
     await checkAccessibility(page, `the Ship dialog with its customers at ${width} px`);

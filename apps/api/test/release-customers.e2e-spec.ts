@@ -6,6 +6,7 @@ import {
   type ProjectDetail,
 } from '@wilco/contracts';
 import { sql } from 'kysely';
+import { LateWatch } from '../src/service/late-watch.js';
 import { type Desk, startDesk } from './support/customers.js';
 import { one, rows } from './support/db.js';
 import { client, type Person } from './support/http.js';
@@ -70,11 +71,11 @@ describe('the customers of a release', () => {
   const nextName = async (key: string) =>
     codeReleasesSchema.parse((await as(d.anna).get(`/projects/${key}/releases`).expect(200)).body)
       .next.name;
-  const ship = async (key: string): Promise<CodeRelease> =>
+  const ship = async (key: string, unfinished: 'move' | 'out' = 'move'): Promise<CodeRelease> =>
     codeReleaseSchema.parse(
       (
         await as(d.anna)
-          .post(`/projects/${key}/releases/${await nextName(key)}/ship`, { unfinished: 'move' })
+          .post(`/projects/${key}/releases/${await nextName(key)}/ship`, { unfinished })
           .expect(200)
       ).body,
     );
@@ -119,6 +120,8 @@ describe('the customers of a release', () => {
     fixedBy: [],
     self: false,
     hears: 'ship',
+    // What the ship tells under "Take out": what it tells anyway, unless a case says otherwise.
+    whenOut: (rest.hears ?? 'ship') === 'ship' || rest.hears === 'nobody' ? 'ship' : null,
     later: null,
     toldAt: null,
     ...rest,
@@ -335,5 +338,76 @@ describe('the customers of a release', () => {
       (await release('DSP', shipped.name)).customers.find((c) => c.key === r.held!.key),
     ).toMatchObject({ hears: 'told', fixedBy: [again.key] });
     expect(await mails(r.held!)).toHaveLength(2);
+  });
+
+  it('names who the ship tells under Take out as well as under Move, the hidden ones only said, and the ship tells exactly them', async () => {
+    const name = await nextName('DSP');
+    const jans = () => release('DSP', name, d.jan);
+    // Planned and Done, its blocker In progress in the release: taken out, the blocker holds nothing and the ship itself tells it.
+    r.inIt = await raise('Routes as a PDF for drivers');
+    const pdf = await team('Route PDF lays out the stops');
+    await link(pdf, r.inIt);
+    await plan('DSP', name, [r.inIt.key, pdf.key]);
+    await move(pdf.key, 'In progress');
+    await move(r.inIt.key, 'Done');
+    // Done and in no release, its blocker In progress in the release: taken out, nothing of it ships, so the minute pass tells it.
+    r.byPass = await raise('Tablet clock drifts after midnight');
+    const clock = await team('Tablet clock syncs at midnight');
+    await link(clock, r.byPass);
+    await plan('DSP', name, [clock.key]);
+    await move(clock.key, 'In progress');
+    await move(r.byPass.key, 'Done');
+    // Depot floor's, which Jan cannot read: open first, its blocker In progress in the release, it hears neither way.
+    r.hiddenOut = await raise('Dock door sensor reads open', 'DPF');
+    const dock = await team('Dock sensor ignores the first pulse');
+    await link(dock, r.hiddenOut);
+    await plan('DSP', name, [dock.key]);
+    await move(dock.key, 'In progress');
+    expect(await jans()).toMatchObject({
+      customersHidden: true,
+      hiddenHear: { move: false, out: false },
+    });
+    await move(r.hiddenOut.key, 'Done');
+    expect((await jans()).hiddenHear).toEqual({ move: false, out: true });
+    // And one this ship tells either way.
+    r.hiddenShip = await raise('Dock lights stay on at noon', 'DPF');
+    const lights = await team('Dock lights follow the daylight');
+    await link(lights, r.hiddenShip);
+    await plan('DSP', name, [lights.key]);
+    await move(lights.key, 'Done');
+    await move(r.hiddenShip.key, 'Done');
+    expect((await jans()).hiddenHear).toEqual({ move: true, out: true });
+    expect(JSON.stringify((await jans()).customers)).not.toMatch(/DPF|Dock/);
+
+    const annas = await release('DSP', name);
+    expect(annas.customersHidden).toBe(false);
+    expect(annas.hiddenHear).toEqual({ move: false, out: false });
+    const at = (item: Item) => annas.customers.find((c) => c.key === item.key);
+    expect(at(r.inIt)).toEqual(
+      await row(r.inIt, 'Routes as a PDF for drivers', {
+        self: true,
+        fixedBy: [pdf.key],
+        hears: 'fix_open',
+        whenOut: 'ship',
+      }),
+    );
+    expect(at(r.byPass)).toMatchObject({ hears: 'fix_open', whenOut: 'pass' });
+    expect(at(r.hiddenOut)).toMatchObject({ hears: 'fix_open', whenOut: 'pass' });
+    expect(at(r.hiddenShip)).toMatchObject({ hears: 'ship', whenOut: 'ship' });
+
+    // Taken out: the ship tells the two it named for the ship, the pass the two it named for later, 10 minutes on.
+    expect((await ship('DSP', 'out')).name).toBe(name);
+    const id = await releaseId('DSP', name);
+    for (const now of [r.inIt, r.hiddenShip]) expect((await told(now)).told_release_id).toBe(id);
+    for (const later of [r.byPass, r.hiddenOut]) expect((await told(later)).told_at).toBeNull();
+    const watch = d.app.get(LateWatch);
+    await watch.holds();
+    await watch.holds(new Date(Date.now() + 11 * 60_000));
+    for (const later of [r.byPass, r.hiddenOut]) {
+      const { told_at, told_release_id } = await told(later);
+      expect(told_at).not.toBeNull();
+      expect(told_release_id).toBeNull();
+    }
+    expect(await mails(r.byPass)).toHaveLength(1);
   });
 });
