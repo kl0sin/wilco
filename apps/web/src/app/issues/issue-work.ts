@@ -1557,6 +1557,8 @@ export class IssueWork {
         });
       } else if (result.reason !== 'dropped')
         this.toasts.show(result.said ?? SAVE_MESSAGES[result.reason]);
+      // Sprints turned off meanwhile: the Sprint row and its button are gone, so focus goes to the heading.
+      if (result.said) this.refocus();
     } else if (!('closed' in result) && !this.editor.draftOpen()) {
       this.fieldErrors.set({});
       // A comment's banner stays until its edit closes.

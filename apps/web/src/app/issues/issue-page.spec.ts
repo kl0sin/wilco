@@ -1581,6 +1581,7 @@ describe('IssuePage editing', () => {
     await fixture.whenStable();
     await vi.waitFor(() => expect(TestBed.inject(ToastService).message()).toBe(said));
     await vi.waitFor(() => expect(row()).toBeUndefined());
+    await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('h1')));
   });
   describe('the Parent row (epics design, "The web: the Parent row")', () => {
     const MOVE = '019aa0c0-0000-7000-8000-000000000630';
