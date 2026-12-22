@@ -23,7 +23,7 @@ import { validationFailed } from '../http/api-error.js';
 import { bigintId, decodeCursor, encodeCursor } from '../http/cursor.js';
 import { httpsImage } from '../people/https-image.js';
 import { ruleName } from '../code/rules.js';
-import { today } from '../issues/sprint-settle.js';
+import { settleIn, today } from '../issues/sprint-settle.js';
 import { configCommand, settingsError } from './config-command.js';
 import { settingsOf, snapshot } from './project-detail.js';
 
@@ -70,7 +70,7 @@ export class ProjectSettingsService {
         // Ideas never has sprints (sprints switch design, goal 2): the web shows it no switch, and the API takes none.
         if (sprints && stored.kind === 'ideas') throw validationFailed({ sprints: 'ideas' });
         if (fields.length === 0 && visibility === undefined && sprints === undefined) return false;
-        // Off is refused while a sprint runs (goal 5): ending one settles its issues and writes history, which a switch does not do quietly. Planned sprints are hidden with the rest. Under the project lock, so no sprint starts in between.
+        // Off is refused while a sprint runs (goal 5): ending one settles its issues and writes history, which a switch does not do quietly. Planned sprints are hidden with the rest. Under the project lock, so no sprint starts in between. A sprint whose last day passed and no read ended yet ends here, as the first read would (settleIn, by the system), before the switch hides it.
         if (sprints === false) {
           const running = await trx
             .selectFrom('sprint')
@@ -81,6 +81,8 @@ export class ProjectSettingsService {
             .orderBy('start_date')
             .executeTakeFirst();
           if (running) throw settingsError.sprintRunning(running.name);
+          // Before the update: settleIn sees only a project with sprints on.
+          await settleIn(trx, this.audit, project.id);
         }
         if (project.parentId !== null && (visibility || fields.includes('name')))
           throw settingsError.followsProject(await parentName(trx, project.parentId));

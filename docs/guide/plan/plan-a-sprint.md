@@ -65,7 +65,7 @@ When a sprint ends, early or on its last day:
 - Its unfinished issues move to the next sprint. With no next sprint, they go back to the backlog.
 - After **End sprint now**, the next sprint begins today, and every later sprint moves earlier by the same number of days.
 
-A sprint whose last day has passed ends the next time anyone opens the project. The backlog then says, for example, "Sprint 1 ended on Fri 4 Dec." An ended sprint cannot be changed or reopened.
+A sprint whose last day has passed ends the next time anyone opens the project, or when sprints are turned off. The backlog then says, for example, "Sprint 1 ended on Fri 4 Dec." An ended sprint cannot be changed or reopened.
 
 ## Limits
 

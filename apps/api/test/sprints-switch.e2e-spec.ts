@@ -179,6 +179,67 @@ describe('the sprints switch', () => {
     expect((await sprintsOf('DPF')).sprints).toEqual([]);
   });
 
+  it('switching off ends a sprint whose last day passed, as the first read would', async () => {
+    await as(f.anna)
+      .post('/projects', { key: 'DSN', name: 'Dispatch nights', template: 'software' })
+      .expect(201);
+    const nights = await read('DSN');
+    const open = await make('DSN', 'Night route check');
+    const finished = await make('DSN', 'Van 4 tyres');
+    await as(f.anna)
+      .post('/projects/DSN/sprints', { startDate: await day(0) })
+      .expect(201);
+    await as(f.anna)
+      .post('/projects/DSN/order', { keys: [open, finished], sprint: 1 })
+      .expect(200);
+    const done = nights.statuses.find((status) => status.category === 'done');
+    await as(f.anna)
+      .post(`/issues/${finished}/transition`, { version: 1, toStatusId: done?.id })
+      .expect(200);
+    // The version first, then the dates: no sprint read may come between them, or it would end the sprint itself.
+    const version = (await read('DSN')).configVersion;
+    await rows(
+      sql`update sprint set start_date = ${await day(-7)}::date, end_date = ${await day(-1)}::date where project_id = ${nights.id}::uuid`,
+    );
+    const auditsBefore = (await auditRows('sprint_ended')).length;
+    await turn(false, version, f.anna, 'DSN').expect(200);
+    expect(
+      await oneRow(
+        sql<{
+          ended: boolean;
+        }>`select ended_at is not null as ended from sprint where project_id = ${nights.id}::uuid and number = 1`,
+      ),
+    ).toEqual({ ended: true });
+    // Its unfinished issue went to the backlog, written by the system; the done one stays in the sprint it was done in.
+    expect(
+      await rows(
+        sql<{
+          title: string;
+          number: number | null;
+        }>`select i.title, s.number from issue i left join sprint s on s.id = i.sprint_id where i.project_id = ${nights.id}::uuid order by i.number`,
+      ),
+    ).toEqual([
+      { title: 'Night route check', number: null },
+      { title: 'Van 4 tyres', number: 1 },
+    ]);
+    expect(
+      await rows(
+        sql<{
+          title: string;
+          actor: string;
+          meta: unknown;
+        }>`select i.title, e.actor_kind as actor, e.meta from issue_event e join issue i on i.id = e.issue_id where e.project_id = ${nights.id}::uuid and e.field_key = 'sprint' and e.meta ? 'sprintEnded'`,
+      ),
+    ).toEqual([{ title: 'Night route check', actor: 'system', meta: { sprintEnded: 1 } }]);
+    const ended = (await auditRows('sprint_ended')).slice(auditsBefore);
+    expect(ended.map((entry) => [entry.actor_kind, entry.details])).toEqual([
+      ['system', { projectId: nights.id, number: 1, early: false, moved: 1, shifted: 0 }],
+    ]);
+    // On again, nothing more is ended or moved.
+    await turn(true, version + 1, f.anna, 'DSN').expect(200);
+    expect((await sprintsOf('DSN')).sprints).toEqual([]);
+  });
+
   describe('a project that ran sprints, switched off', () => {
     let yard: ProjectDetail;
     const keys: Record<'planned' | 'loose' | 'done', string> = { planned: '', loose: '', done: '' };

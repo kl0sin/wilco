@@ -38,7 +38,7 @@ Whichever you choose, you become the project's first member, as its Admin. In a 
 
 A project from **Software team** plans its work in sprints; one from **Simple** has none. A project Admin changes this later: in the project's **Settings**, under **General**, turn **Sprints** on or off and click **Save**. An Ideas board never has sprints.
 
-With sprints off, the project shows no sprint anywhere: the backlog is one list of every open issue across the page, the board shows every open issue with no sprint switch, an issue's Details have no **Sprint** row, and Issues has no **Sprint** filter. Nothing is deleted. Issues keep the sprint they were in, and planned sprints stay as they were, so turning sprints on again brings them back. Sprints cannot be turned off while one is running: Settings says, for example, "End Sprint 14 first." See [Plan a sprint](../plan/plan-a-sprint.md).
+With sprints off, the project shows no sprint anywhere: the backlog is one list of every open issue across the page, the board shows every open issue with no sprint switch, an issue's Details have no **Sprint** row, and Issues has no **Sprint** filter. Nothing is deleted. Issues keep the sprint they were in, and planned sprints stay as they were, so turning sprints on again brings them back. Sprints cannot be turned off while one is running: Settings says, for example, "End Sprint 14 first." A sprint whose last day has passed ends when sprints are turned off, as any sprint ends: its unfinished issues move to the next sprint, or back to the backlog. See [Plan a sprint](../plan/plan-a-sprint.md).
 
 ## The key
 
