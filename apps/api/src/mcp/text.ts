@@ -398,7 +398,9 @@ function toldLine(request: IssueRequest): string | null {
     const release = releaseName(request.toldWith);
     const with_ = release === null ? '' : `, with ${release}`;
     const until =
-      request.writeUntil === null ? '' : `, and can write on it until ${when(request.writeUntil)}`;
+      request.writeUntil === null
+        ? ''
+        : `, and can write on it until the end of ${request.writeUntil}`;
     return names.length === 0
       ? `${head} ${when(request.toldAt)}${with_}: ${nobodyMailed(request)}`
       : `${head}: ${verb(names, 'was', 'were')} told ${when(request.toldAt)}${with_}${until}.`;

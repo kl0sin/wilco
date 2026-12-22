@@ -139,8 +139,9 @@ export type PortalRequestSource = RequestStateRow & {
   resolved_at: Date | null;
   told_at: Date | null;
   told_release_id: string | null;
-  // The database's time of the read.
+  // The database's time of the read, and the zone the request's days are said in.
   now: Date;
+  zone: string;
 };
 export const toPortalRequest = (
   row: PortalRequestSource,
@@ -161,7 +162,7 @@ export const toPortalRequest = (
       ? row.resolved_at.toISOString()
       : null,
   closed: row.resolution !== null,
-  writeUntil: writeUntilOf(row.told_at, row.told, row.now)?.toISOString() ?? null,
+  writeUntil: writeUntilOf(row.told_at, row.told, row.now, row.zone),
   withUpdate: row.told && row.told_release_id !== null,
   messages,
 });

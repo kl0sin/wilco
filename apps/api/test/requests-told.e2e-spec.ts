@@ -12,7 +12,7 @@ import {
   projectSettingsSchema,
   queueSchema,
 } from '@wilco/contracts';
-import { sql } from 'kysely';
+import { type RawBuilder, sql } from 'kysely';
 import { LateWatch } from '../src/service/late-watch.js';
 import { type Desk, startDesk } from './support/customers.js';
 import { eventRows, one, rows } from './support/db.js';
@@ -166,7 +166,24 @@ describe('requests told when their fix ships', () => {
       sql`update issue set resolved_at = resolved_at - make_interval(days => ${days}) where id = ${issueId}::uuid`,
     );
   };
-  const weekAfter = (at: Date) => new Date(at.getTime() + 168 * 3_600_000).toISOString();
+  // The last day to answer, as the test reads it (decision 3, the owner's call of 2026-12-22): the seventh day after the tell's own day in the zone.
+  const lastDayOf = (at: Date, timeZone = 'UTC') => {
+    const day = new Date(`${at.toLocaleDateString('en-CA', { timeZone })}T00:00:00Z`);
+    day.setUTCDate(day.getUTCDate() + 7);
+    return day.toISOString().slice(0, 10);
+  };
+  // That day as a mail says it: "Tue 29 Dec".
+  const mailDay = (day: string) =>
+    new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'UTC',
+    });
+  const zoneOf = (key: string, zone: string | null) =>
+    rows(
+      sql`update project_service set time_zone = ${zone} where project_id = ${projects[key]!.id}::uuid`,
+    );
   const write = (item: Item, text: string) =>
     numberOf(item).then((number) => d.portal(d.lena).post(`/requests/${number}/replies`, { text }));
   const replyTo = (key: string, body: string) =>
@@ -610,11 +627,11 @@ describe('requests told when their fix ships', () => {
       note: { kind: 'wrote', after: 'fixed', text: quote },
     });
     const { told_at } = await told(request.id);
-    expect((await portalOf(d.lena, request)).request.writeUntil).toBe(weekAfter(told_at!));
+    expect((await portalOf(d.lena, request)).request.writeUntil).toBe(lastDayOf(told_at!));
     expect(
       issueSchema.parse((await as(d.anna).get(`/issues/${request.key}`).expect(200)).body).request
         ?.writeUntil,
-    ).toBe(weekAfter(told_at!));
+    ).toBe(lastDayOf(told_at!));
     expect((await portalOf(d.lena, request)).request).toMatchObject({
       state: 'with_team',
       fixedAt: null,
@@ -641,13 +658,13 @@ describe('requests told when their fix ships', () => {
     expect((await portalOf(d.lena, six)).request).toMatchObject({
       state: 'solved',
       finishedAt: told_at?.toISOString(),
-      writeUntil: weekAfter(told_at!),
+      writeUntil: lastDayOf(told_at!),
       withUpdate: false,
     });
     await write(six, 'Thanks, it works now.').then((answer) => expect(answer.status).toBe(201));
     expect((await portalOf(d.lena, six)).request).toMatchObject({
       state: 'with_team',
-      writeUntil: weekAfter(told_at!),
+      writeUntil: lastDayOf(told_at!),
     });
 
     const eight = await raise('Yard map shows an old gate');
@@ -665,28 +682,71 @@ describe('requests told when their fix ships', () => {
     });
   });
 
-  it('ends the mail with the last day to answer, in the project’s time zone', async () => {
-    await rows(
-      sql`update project_service set time_zone = 'Pacific/Kiritimati' where project_id = ${projects.DSP!.id}::uuid`,
-    );
+  // The zone is chosen by the hour, so its day always differs from UTC's (review d4, minor 3): Kiritimati (UTC+14) is a day ahead from 10:00 UTC, Etc/GMT+12 (UTC−12) a day behind until 12:00 UTC.
+  it('ends the mail with the last day to answer, in the project’s time zone, the day the portal and the request page name', async () => {
+    const zone = new Date().getUTCHours() >= 11 ? 'Pacific/Kiritimati' : 'Etc/GMT+12';
+    await zoneOf('DSP', zone);
     const request = await raise('Scanner app forgets the depot');
     await move(request.key, 'Done');
-    await rows(
-      sql`update project_service set time_zone = null where project_id = ${projects.DSP!.id}::uuid`,
-    );
     const { told_at } = await told(request.id);
-    const day = new Date(told_at!.getTime() + 168 * 3_600_000).toLocaleDateString('en-GB', {
-      weekday: 'short',
-      day: 'numeric',
-      month: 'short',
-      timeZone: 'Pacific/Kiritimati',
-    });
+    const day = lastDayOf(told_at!, zone);
+    expect(day).not.toBe(lastDayOf(told_at!));
+    expect((await portalOf(d.lena, request)).request.writeUntil).toBe(day);
+    expect(
+      issueSchema.parse((await as(d.anna).get(`/issues/${request.key}`).expect(200)).body).request
+        ?.writeUntil,
+    ).toBe(day);
+    await zoneOf('DSP', null);
     const [mail] = await mails(request.id);
-    const line = `Still something wrong? Answer on the request until ${day}.`;
+    const line = `Still something wrong? Answer on the request until ${mailDay(day)}.`;
     expect(mail!.text).toContain(line);
     expect(mail!.html).toContain(`<p>${line}</p>`);
     expect(mail!.text).not.toContain('Raise a new request');
     for (const raw of ['**', '](', '<']) expect(mail!.text).not.toContain(raw);
+  });
+
+  // The week ends at midnight after its last day in the request's zone, not 168 hours after the tell (the owner's call of 2026-12-22): told at the start of the zone's day seven days ago, past 168 hours, the customer still writes today; told at the end of the day eight days ago, no more.
+  it('takes a reply all through the last day in the project’s zone and refuses it the day after', async () => {
+    const zone = 'Asia/Tokyo';
+    await zoneOf('DSP', zone);
+    const stamp = async (item: Item, at: RawBuilder<Date>) => {
+      await rows(sql`update issue set resolved_at = ${at} where id = ${item.id}::uuid`);
+      await rows(sql`update service_request set told_at = ${at} where issue_id = ${item.id}::uuid`);
+    };
+    const today = (
+      await one(sql<{ day: string }>`select ((now() at time zone ${zone})::date)::text as day`)
+    ).day;
+
+    const last = await raise('Depot clock runs a minute late');
+    await move(last.key, 'Done');
+    await stamp(
+      last,
+      sql<Date>`(((now() at time zone ${zone})::date - 7)::timestamp at time zone ${zone})`,
+    );
+    expect((await portalOf(d.lena, last)).request).toMatchObject({
+      state: 'solved',
+      writeUntil: today,
+    });
+    expect(
+      issueSchema.parse((await as(d.anna).get(`/issues/${last.key}`).expect(200)).body).request
+        ?.writeUntil,
+    ).toBe(today);
+    await write(last, 'Still a minute late.').then((answer) => expect(answer.status).toBe(201));
+
+    const after = await raise('Depot clock runs two minutes late');
+    await move(after.key, 'Done');
+    await stamp(
+      after,
+      sql<Date>`(((now() at time zone ${zone})::date - 7)::timestamp at time zone ${zone}) - interval '1 minute'`,
+    );
+    expect((await portalOf(d.lena, after)).request).toMatchObject({
+      state: 'solved',
+      writeUntil: null,
+    });
+    const refused = await write(after, 'Two minutes now.');
+    expect(refused.status).toBe(409);
+    expect(refused.body).toMatchObject({ code: 'request_solved' });
+    await zoneOf('DSP', null);
   });
 
   it('gives a closed request its week', async () => {
@@ -701,7 +761,7 @@ describe('requests told when their fix ships', () => {
     expect((await portalOf(d.lena, request)).request).toMatchObject({
       state: 'closed',
       closed: true,
-      writeUntil: weekAfter(told_at!),
+      writeUntil: lastDayOf(told_at!),
     });
     await write(request, 'Why was this closed? We still use that depot.').then((answer) =>
       expect(answer.status).toBe(201),
@@ -758,7 +818,7 @@ describe('requests told when their fix ships', () => {
     expect(await mails(request.id)).toHaveLength(2);
     expect((await portalOf(d.lena, request)).request).toMatchObject({
       state: 'solved',
-      writeUntil: weekAfter(again.told_at!),
+      writeUntil: lastDayOf(again.told_at!),
     });
   });
 

@@ -24,6 +24,18 @@ const SIZES = [
 
 const origin = (page: Page) => ({ origin: new URL(page.url()).origin });
 
+// The team reads in UTC−12 and Lena in UTC+14, a day or two apart at any hour: both screens still name the one last day the server sends (the owner's call of 2026-12-22).
+test.use({ timezoneId: 'Etc/GMT+12' });
+const LENA_ZONE = 'Pacific/Kiritimati';
+/** "Tue 29 Dec" of a day "2026-12-29", as the screens say it. */
+function dayOf(day: string): string {
+  const part = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...options }).format(
+      new Date(`${day}T00:00:00Z`),
+    );
+  return `${part({ weekday: 'short' })} ${part({ day: 'numeric' })} ${part({ month: 'short' })}`;
+}
+
 async function call<T>(page: Page, method: 'get' | 'post', path: string, data?: object) {
   const answer = await page.request[method](`/api/v1${path}`, {
     ...(data ? { data } : {}),
@@ -88,7 +100,7 @@ test('a customer writes after solved; the team says there is nothing to answer, 
     email: LENA.email,
     projects: [KEY],
   });
-  const context = await browser.newContext();
+  const context = await browser.newContext({ timezoneId: LENA_ZONE });
   try {
     const lena = await context.newPage();
     await signInCustomer(lena, LENA.email, LENA.name);
@@ -149,10 +161,18 @@ test('a customer writes after solved; the team says there is nothing to answer, 
     ).toBeVisible();
     await page.goto(`/issues/${key}`);
     const hear = page.locator('app-request-line .hear');
+    // One last day on both screens, the one the server sends.
+    const { request } = await call<{ request: { writeUntil: string } }>(
+      page,
+      'get',
+      `/issues/${key}`,
+    );
+    const day = dayOf(request.writeUntil);
+    await expect(
+      lena.getByText(`The team has your message. You can write here until ${day}.`),
+    ).toBeVisible();
     await expect(hear).toHaveText(
-      new RegExp(
-        `^${LENA.name} wrote after it was solved and can write until \\w{3} \\d{1,2} \\w{3}\\.$`,
-      ),
+      `${LENA.name} wrote after it was solved and can write until ${day}.`,
     );
     const acts = page.locator('app-request-line .acts');
     await expect(acts.getByRole('button')).toHaveText([

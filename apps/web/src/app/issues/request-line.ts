@@ -223,7 +223,8 @@ export function hearWords(
   // Written after "solved" (a week to answer): who wrote, and until when they still can.
   const wrote = wroteAfter(request);
   if (wrote !== null) {
-    const until = request.writeUntil ? dayWords(request.writeUntil, VIEWER_ZONE, locale) : null;
+    // The day the server names, in the request's zone, never converted into the reader's.
+    const until = request.writeUntil ? formatDay(request.writeUntil, locale) : null;
     if (closed)
       return until === null
         ? $localize`${wrote}:name: wrote after it was closed.`

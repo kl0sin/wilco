@@ -3183,7 +3183,7 @@ describe('a request told solved, in the text', () => {
       toldAt: '2026-12-24T15:00:00.000Z',
       waitingSince: '2026-12-28T07:15:00.000Z',
       waitingBy: 'Lena P.',
-      writeUntil: '2026-12-31T15:00:00.000Z',
+      writeUntil: '2026-12-31',
       fix: [],
     };
     expect(requestSaid(issue(wrote))[0]).toBe(
@@ -3208,12 +3208,12 @@ describe('a request told solved, in the text', () => {
           state: 'solved',
           toldAt: '2026-12-24T15:00:00.000Z',
           toldWith: { name: '1.1', target: '2026-12-24', project: null },
-          writeUntil: '2026-12-31T15:00:00.000Z',
+          writeUntil: '2026-12-31',
           fix: [],
         }),
       )[0],
     ).toBe(
-      'Solved: Lena P. was told 2026-12-24 15:00 UTC, with 1.1, and can write on it until 2026-12-31 15:00 UTC.',
+      'Solved: Lena P. was told 2026-12-24 15:00 UTC, with 1.1, and can write on it until the end of 2026-12-31.',
     );
     // After the week: when it was told, nothing more.
     expect(

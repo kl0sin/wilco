@@ -24,10 +24,10 @@ import {
 import { Icon } from '../ui/atoms/icon';
 import { LinkDirective } from '../ui/atoms/link';
 import { ProjectTile } from '../ui/atoms/project-tile';
+import { formatDay } from '../ui/atoms/sprint-meter';
 import { PROSE_STYLES } from '../ui/atoms/prose-styles';
 import { calendarDays, lastChange } from '../ui/format/last-change';
 import { NOW } from '../ui/format/now';
-import { dayWords, VIEWER_ZONE } from '../ui/format/request-time';
 import { PageState } from '../ui/molecules/page-state';
 import {
   MessageEntry,
@@ -442,11 +442,11 @@ export class PortalRequestPage implements ViewerFiles {
   protected readonly done = computed(
     () => !!this.request()?.finishedAt && this.request()?.writeUntil === null,
   );
-  /** The last day the customer can still write on a finished request, "Thu 31 Dec"; null outside the week (solved-when-shipped design, decision 3). */
+  /** The last day the customer can still write on a finished request, "Thu 31 Dec", as the server names it (the request's zone, never the reader's); null outside the week (solved-when-shipped design, decision 3). */
   protected readonly until = computed(() => {
     const request = this.request();
     return request?.finishedAt && request.writeUntil
-      ? dayWords(request.writeUntil, VIEWER_ZONE, this.locale)
+      ? formatDay(request.writeUntil, this.locale)
       : null;
   });
   protected readonly product = computed(

@@ -21,7 +21,7 @@ import { KYSELY } from '../db/db.module.js';
 import { apiError } from '../http/api-error.js';
 import { receiveUpload } from '../issues/attachment.service.js';
 import { addCustomerComment, addCustomerFile, createRequestIssue } from '../issues/requests.js';
-import { afterCustomerMessage, requestTold } from './request-hooks.js';
+import { afterCustomerMessage, requestTold, requestZone } from './request-hooks.js';
 import { writeUntilOf, wroteAfterDone } from './request-reads.js';
 import type { DB } from '../db/db.types.js';
 import { decodeCursor, encodeCursor } from '../http/cursor.js';
@@ -75,6 +75,7 @@ export async function liveRequest(
         requestTold('r', 'i').as('told'),
         wroteAfterDone('r', 'i').as('wrote_after_done'),
         sql<Date>`now()`.as('now'),
+        requestZone.as('zone'),
         'u.name as raised_by',
         'u.image as raised_by_image',
         sql<string>`coalesce(ps.public_name, p.name)`.as('project_name'),
@@ -104,7 +105,7 @@ async function openRequest(
   if (
     request.category === 'done' &&
     request.told &&
-    writeUntilOf(request.told_at, request.told, request.now) === null
+    writeUntilOf(request.told_at, request.told, request.now, request.zone) === null
   )
     throw apiError(409, 'request_solved', 'This request is finished. Raise a new request.');
   return request;

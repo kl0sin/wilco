@@ -101,8 +101,8 @@ export const portalRequestSchema = z.object({
   finishedAt: z.nullable(z.iso.datetime()),
   fixedAt: z.nullable(z.iso.datetime()),
   closed: z.boolean(),
-  // A week to answer: until when the customer can still write on it once told (168 hours from the tell), while that is ahead, else null; `withUpdate`: a release's ship told it, never which.
-  writeUntil: z.nullable(z.iso.datetime()),
+  // A week to answer: the last day the customer can still write on it once told ("2026-12-29", the seventh after the tell in the request's zone; it ends at midnight there), while it has not ended, else null; `withUpdate`: a release's ship told it, never which.
+  writeUntil: z.nullable(z.iso.date()),
   withUpdate: z.boolean(),
   messages: z.array(portalMessageSchema),
 });

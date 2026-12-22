@@ -99,7 +99,7 @@ export const issueRequestSchema = z.object({
       z.object({ hidden: z.literal(true) }),
     ]),
   ),
-  // A week to answer (solved-when-shipped design, decision 3): until when its customer can still write on it, 168 hours from the tell of its current Done, while that is ahead; null otherwise.
-  writeUntil: z.nullable(at),
+  // A week to answer (solved-when-shipped design, decision 3): the last day its customer can still write on it ("2026-12-29"), the seventh after the tell of its current Done in the request's zone, while it has not ended; null otherwise. A day, never converted into the reader's zone.
+  writeUntil: z.nullable(z.iso.date()),
 });
 export type IssueRequest = z.infer<typeof issueRequestSchema>;

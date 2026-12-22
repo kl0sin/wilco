@@ -56,7 +56,7 @@ A Done request whose customer wrote after it stays under **Waiting for the team*
 
 ## When the customer writes after "solved"
 
-For 7 days after being told a request is solved or closed, the customer can still write on it. The portal says until when: "Still something wrong? Tell us here until Thu 31 Dec. The team gets it back." The solved email ends with the same day. After the week the portal offers **Raise a new request** instead.
+Until midnight on the seventh day after hearing a request is solved or closed, in the project's time zone, the customer can still write on it. The portal says: "Still something wrong? Tell us here until Thu 31 Dec. The team gets it back." The email names that day too. After it, the portal offers **Raise a new request**.
 
 Their message brings the request back to **Waiting for the team**, and its status stays Done. On the request's page, the mail line says "Lena P. wrote after it was solved and can write until Thu 31 Dec.", with three buttons under it:
 

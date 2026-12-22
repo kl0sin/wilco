@@ -117,7 +117,7 @@ const WROTE_AFTER: IssueRequest = {
   state: 'with_team',
   waitingSince: at(-35),
   waitingBy: 'Lena P.',
-  writeUntil: at(6 * 24 * 60),
+  writeUntil: '2026-12-23',
 };
 
 /** A customer's message and the team's reply, as the stream holds them (newest first), after the two rows that tell the customer it is solved (solved-when-shipped design, "Activity"): by the ship that told it, and by wilco at Done. */

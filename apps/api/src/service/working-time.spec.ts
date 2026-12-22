@@ -3,6 +3,7 @@ import {
   type Clock,
   dayMinutes,
   workingMinutesBetween,
+  writeUntil,
 } from './working-time.js';
 
 // Monday to Friday 09:00 to 17:00 in Warsaw (Customer Service design, "Targets, per project"). December is CET, UTC+1.
@@ -80,5 +81,44 @@ describe('dayMinutes', () => {
   it('is a whole day around the clock and one working day in working hours', () => {
     expect(dayMinutes(null)).toBe(1440);
     expect(dayMinutes(OFFICE)).toBe(480);
+  });
+});
+
+// A week to answer (solved-when-shipped design, decision 3; the owner's call of 2026-12-22): the customer can write until the end of the seventh day after the tell, midnight in the request's zone.
+describe('writeUntil', () => {
+  // Told Tuesday 22 December at 09:00 in Warsaw: the last day is Tuesday 29 December there.
+  const told = warsaw('2026-12-22T09:00');
+
+  it('names the seventh day after the tell and holds it to midnight in the zone', () => {
+    expect(writeUntil(told, told, 'Europe/Warsaw')).toBe('2026-12-29');
+    // Later in the day than the tell, past 168 hours: still taken.
+    expect(writeUntil(told, warsaw('2026-12-29T15:00'), 'Europe/Warsaw')).toBe('2026-12-29');
+    expect(writeUntil(told, warsaw('2026-12-29T23:59'), 'Europe/Warsaw')).toBe('2026-12-29');
+    expect(writeUntil(told, warsaw('2026-12-30T00:01'), 'Europe/Warsaw')).toBeNull();
+  });
+
+  it('counts the day in the zone, not in UTC', () => {
+    // 23:30 in Warsaw is 22:30 UTC: the same instant is the 22nd there and in UTC, 08:30 on the 23rd in Tokyo.
+    const late = warsaw('2026-12-22T23:30');
+    expect(writeUntil(late, late, 'Europe/Warsaw')).toBe('2026-12-29');
+    expect(writeUntil(late, late, 'Asia/Tokyo')).toBe('2026-12-30');
+    // 00:30 in Warsaw is still the 21st in UTC.
+    const early = warsaw('2026-12-22T00:30');
+    expect(writeUntil(early, early, 'Europe/Warsaw')).toBe('2026-12-29');
+    expect(writeUntil(early, early, 'UTC')).toBe('2026-12-28');
+    // 00:10 on the 29th in Warsaw is still the 28th in UTC; 01:10 there is past it.
+    expect(writeUntil(early, warsaw('2026-12-29T00:10'), 'UTC')).toBe('2026-12-28');
+    expect(writeUntil(early, warsaw('2026-12-29T01:10'), 'UTC')).toBeNull();
+  });
+
+  it('ends at local midnight across the end of daylight saving (25 October 2026)', () => {
+    const before = summer('2026-10-20T09:00');
+    expect(writeUntil(before, warsaw('2026-10-27T23:59'), 'Europe/Warsaw')).toBe('2026-10-27');
+    expect(writeUntil(before, warsaw('2026-10-28T00:01'), 'Europe/Warsaw')).toBeNull();
+  });
+
+  it('reads a zone the runtime does not know as UTC', () => {
+    const early = warsaw('2026-12-22T00:30');
+    expect(writeUntil(early, early, 'Mars/Olympus')).toBe('2026-12-28');
   });
 });

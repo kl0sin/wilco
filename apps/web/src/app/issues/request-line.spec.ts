@@ -546,7 +546,7 @@ describe('a message after solved', () => {
     toldAt: TOLD,
     waitingSince: '2026-12-16T08:15:00.000Z',
     waitingBy: 'Lena P.',
-    writeUntil: '2026-12-22T12:00:00.000Z',
+    writeUntil: '2026-12-22',
     solveMinutes: 1440,
     solveTargetMinutes: 2400,
   };

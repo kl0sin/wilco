@@ -7,7 +7,7 @@ import { orgZone } from '../issues/sprint-settle.js';
 import { repliedMail, solvedMail } from '../mail/mail-texts.js';
 import { mailSite, queueMail } from '../mail/outbox.js';
 import type { Clock } from './working-time.js';
-import { workingMinutesBetween } from './working-time.js';
+import { workingMinutesBetween, writeUntil } from './working-time.js';
 
 // What a request's row does when its conversation moves (Customer Service design, "Keeping requests in sight", "Email"), each in the transaction of what moved it, so its mail stands or falls with it.
 
@@ -206,7 +206,7 @@ export async function untoldRequests(
   const { rows } = await sql<Omit<Untold, 'tell'>>`
     select r.issue_id, i.project_id, r.company_id, c.name as company, r.number, i.title, i.resolution,
       i.requester_id, coalesce(ps.solved_when, 'ships') as solved_when, r.hold_ended_at,
-      coalesce(ps.time_zone, ${orgZone}) as zone, now() as now,
+      ${requestZone} as zone, now() as now,
       (coalesce(ps.enabled, false) and c.archived_at is null and exists (
         select from customer_company_project a where a.company_id = r.company_id and a.project_id = i.project_id)) as live
     from service_request r
@@ -234,24 +234,17 @@ export async function untoldRequests(
   }));
 }
 
-// A week to answer (solved-when-shipped design, decision 3): 168 hours from the tell.
-export const WEEK_MS = 168 * 3_600_000;
+// The zone a request's days are said in (its last day to answer, `writeUntil`), over its `project_service` aliased `ps`, left joined: the project's, else the organisation's, else UTC. Read by one request at a time.
+export const requestZone = sql<string>`coalesce(ps.time_zone, ${orgZone})`;
 
-// The last day the customer can answer, as a mail says it ("Thu 31 Dec"), in the request's zone; in UTC should the zone be one the runtime does not know, so a move to Done never fails on it.
+// The last day the customer can answer, as a mail says it ("Thu 31 Dec"): the day the portal and the team's reads name.
 function lastDay(toldAt: Date, zone: string): string {
-  const until = new Date(toldAt.getTime() + WEEK_MS);
-  const words = (timeZone: string) =>
-    until.toLocaleDateString('en-GB', {
-      weekday: 'short',
-      day: 'numeric',
-      month: 'short',
-      timeZone,
-    });
-  try {
-    return words(zone);
-  } catch {
-    return words('UTC');
-  }
+  return new Date(`${writeUntil(toldAt, toldAt, zone)}T00:00:00Z`).toLocaleDateString('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  });
 }
 
 // Who a telling reached, for the ship that told it.

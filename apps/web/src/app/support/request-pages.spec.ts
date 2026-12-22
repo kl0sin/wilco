@@ -605,7 +605,7 @@ describe('A request’s page', () => {
           ...REQUEST_14,
           state: 'solved',
           finishedAt: '2026-12-14T15:00:00.000Z',
-          writeUntil: '2026-12-21T15:00:00.000Z',
+          writeUntil: '2026-12-21',
           ...fields,
         },
       },
@@ -640,7 +640,7 @@ describe('A request’s page', () => {
         state: 'closed',
         closed: true,
         finishedAt: '2026-12-15T09:00:00.000Z',
-        writeUntil: '2026-12-22T09:00:00.000Z',
+        writeUntil: '2026-12-22',
       }),
     );
     expect(text(host.querySelector('.week'))).toBe('Closed yesterday.');
