@@ -43,7 +43,7 @@ const anyComing = (coming: ForYouComing | undefined) =>
   !!coming && coming.sprints.length + coming.releases.length + coming.requests.length > 0;
 
 /**
- * For you's desk (2026-12-21 For you home design, "The desk"): one card holding one table, a hidden caption, the five column names, and each group a row group named by its heading in the design's order, Needs you always (with no rows, "Nothing new since your last look."), the rest only with rows. Each issue is drawn once (the server's rule). Next draws its first four rows, then "Show all your next work"; pressed, the rest arrive with the rows' first-draw fade and focus goes to the fifth. On a phone (`narrow`) the strip of what is coming stands under Needs you. Done lately and Moved have the quiet heading. The card is the size container `desk`: under 1000 px the Plan column goes under the title, under 720 px the column names go and each row stacks. Explicit roles keep the table a table where its cells stack.
+ * For you's desk (2026-12-21 For you home design, "The desk"): one card holding one table, a hidden caption, the five column names, and each group a row group named by its heading in the design's order, Needs you always (with no rows, "Nothing new since your last look.", or "Nothing needs you." on a first look), the rest only with rows. Each issue is drawn once (the server's rule). Next draws its first four rows, then "Show all your next work"; pressed, the rest arrive with the rows' first-draw fade and focus goes to the fifth. On a phone (`narrow`) the strip of what is coming stands under Needs you. Done lately and Moved have the quiet heading. The card is the size container `desk`: under 1000 px the Plan column goes under the title, under 720 px the column names go and each row stacks. Explicit roles keep the table a table where its cells stack.
  */
 @Component({
   selector: 'app-for-you-desk',
@@ -89,7 +89,9 @@ const anyComing = (coming: ForYouComing | undefined) =>
               ></tr>
             } @empty {
               <tr role="row">
-                <td role="cell" colspan="5" class="note">{{ words.nothing }}</td>
+                <td role="cell" colspan="5" class="note">
+                  {{ firstLook() ? words.nothingYet : words.nothing }}
+                </td>
               </tr>
             }
             @if (group.more) {
@@ -247,6 +249,8 @@ export class ForYouDesk {
   /** The status the pane last saved, by key: said in place. */
   readonly statusNow = input<ReadonlyMap<string, { name: string; color: string }>>(new Map());
   readonly showAll = input(false);
+  /** A first look: an empty Needs you has no last look to speak of. */
+  readonly firstLook = input(false);
   /** A phone: the strip stands under Needs you. */
   readonly narrow = input(false);
   readonly placeOf = input<(item: ForYouItem) => string | null>(() => null);

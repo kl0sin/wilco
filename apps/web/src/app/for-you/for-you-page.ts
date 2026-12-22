@@ -171,6 +171,7 @@ const PANE_UNDER = 'app-page-header, .since';
                 [said]="said()"
                 [statusNow]="statusNow()"
                 [showAll]="showAll()"
+                [firstLook]="!look()"
                 [narrow]="narrow()"
                 [placeOf]="placeOfItem"
                 (release)="releaseRow($event)"

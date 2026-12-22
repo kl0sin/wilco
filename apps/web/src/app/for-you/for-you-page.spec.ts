@@ -125,6 +125,10 @@ describe('ForYouPage (For you design, "The page")', () => {
     expect(words(el.querySelector('.showing'))).toBe('This is your first look.');
     expect(words(part(el, 'Needs you'))).toContain("Older moves are in each issue's Activity.");
     expect(words(part(el, 'Moved on what you follow'))).not.toContain('Older moves');
+    // A first look has no last look to speak of: an empty Needs you says nothing needs the person.
+    TestBed.resetTestingModule();
+    const first = await render({ [READ]: ok(fyMonday({ look: null, needs: [] })) });
+    expect(words(part(first.el, 'Needs you')?.querySelector('.note'))).toBe('Nothing needs you.');
   });
 
   it('says "Nothing new since your last look." under Needs you when only my work or what I follow has rows', async () => {

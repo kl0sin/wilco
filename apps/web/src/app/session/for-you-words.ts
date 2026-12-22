@@ -375,6 +375,7 @@ export const forYouWords = {
   needs: $localize`Needs you`,
   follow: $localize`Moved on what you follow`,
   nothing: $localize`Nothing new since your last look.`,
+  nothingYet: $localize`Nothing needs you.`,
   caption: $localize`What needs you and your work`,
   columns: {
     status: $localize`Status`,
