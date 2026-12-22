@@ -58,7 +58,10 @@ export class RequestsStore {
     const path = `/issues/${encodeURIComponent(key)}/request/nothing-to-answer`;
     return trackPending(this.tasks, async () => {
       const answer = undo ? await this.api.delete(path) : await this.api.post(path, {}, NOTHING);
-      return answer.ok ? null : settleRefusal(key, answer.error);
+      if (answer.ok) return null;
+      // A refusal may come from a changed role or an archive: the reload after it reads the project again (CS D2 review, minor 2).
+      this.readFor = null;
+      return settleRefusal(key, answer.error);
     });
   }
 }

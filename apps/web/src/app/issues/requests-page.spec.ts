@@ -602,6 +602,8 @@ describe('RequestsPage (Customer Service plan, Task 9)', () => {
     buttons(el)[1]!.click();
     await harness.fixture.whenStable();
     expect(document.activeElement?.id).toBe('requests-waiting');
+    // Four queue reads, one project read: the role is read once for the page (review d4, minor 7).
+    expect(server.calls.filter((call) => call.path === '/projects/FLT')).toHaveLength(1);
   });
   it('says a refusal plainly and reads the queue again', async () => {
     const show = vi.fn();
@@ -621,8 +623,43 @@ describe('RequestsPage (Customer Service plan, Task 9)', () => {
     await harness.fixture.whenStable();
     expect(show).toHaveBeenCalledWith('Nothing waits on FLT-251 any more.');
     expect(server.calls.filter((call) => call.path === '/projects/FLT/requests')).toHaveLength(2);
-    // The project (the reader's role) is read once for the page, not again with the queue (review d4, minor 7).
+    // A refusal may come from a changed role: the reload after it reads the project again (CS D2 review, minor 2).
+    expect(server.calls.filter((call) => call.path === '/projects/FLT')).toHaveLength(2);
+  });
+  it('takes the buttons away once a refusal shows the reader is a Viewer now', async () => {
+    const show = vi.fn();
+    const { el, harness, server } = await render(
+      '/projects/FLT/requests',
+      {
+        'GET /projects/FLT/requests': ok(SETTLING),
+        'POST /issues/FLT-251/request/nothing-to-answer': {
+          status: 403,
+          body: { statusCode: 403, code: 'forbidden', message: 'Forbidden.' },
+        },
+        'GET /projects/FLT': [ok({ ...FLEET, role: 'Member' }), ok({ ...FLEET, role: 'Viewer' })],
+      },
+      [{ provide: ToastService, useValue: { show } }],
+    );
+    expect(buttons(el).length).toBeGreaterThan(0);
+    buttons(el)[0]!.click();
+    await harness.fixture.whenStable();
+    expect(show).toHaveBeenCalledWith('You may not change FLT-251.');
+    expect(buttons(el)).toHaveLength(0);
+    expect(server.calls.filter((call) => call.path === '/projects/FLT')).toHaveLength(2);
+  });
+  // The role is read once per project (review d4, minor 7), and again for another project (CS D2 review, minor 3).
+  it('reads the project once with its queue, and the next project when the page moves to it', async () => {
+    const { harness, server } = await render('/projects/FLT/requests', {
+      'GET /projects/FLT/requests': ok(SETTLING),
+      ...asRole('Member'),
+      'GET /projects/DSP/requests': ok(SETTLING),
+      'GET /projects/DSP': ok({ ...FLEET, key: 'DSP', role: 'Member' }),
+    });
+    await harness.navigateByUrl('/projects/DSP/requests');
+    await harness.fixture.whenStable();
     expect(server.calls.filter((call) => call.path === '/projects/FLT')).toHaveLength(1);
+    expect(server.calls.filter((call) => call.path === '/projects/DSP')).toHaveLength(1);
+    expect(server.calls.filter((call) => call.path === '/projects/DSP/requests')).toHaveLength(1);
   });
   // An Undo after the customer wrote again (review d4, minor 6): the refusal names who wrote, never "it moved".
   it('says who wrote again when an Undo comes too late, else that the request moved', () => {
