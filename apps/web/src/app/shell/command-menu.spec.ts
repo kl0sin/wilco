@@ -1651,6 +1651,13 @@ describe('CommandMenu', () => {
         await press('Enter');
         await searched();
         expect(options()).toEqual(['> Anna K. (you)', 'Unassigned', 'Ewa N. (disabled)', 'Piotr']);
+        // A disabled person reads nothing: the list is "People", the footer says where (review I5).
+        expect([
+          [...document.querySelectorAll('[role="dialog"] .group-label')].map((label) =>
+            label.textContent?.replace(/\s+/g, ' ').trim(),
+          ),
+          document.querySelector('[role="dialog"] .scope')?.textContent?.trim(),
+        ]).toEqual([['People'], 'In Dispatch']);
         await press('ArrowDown');
         await press('ArrowDown');
         await press('Enter');

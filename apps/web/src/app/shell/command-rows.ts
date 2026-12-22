@@ -640,7 +640,8 @@ export function assignedStep(
     crumb: $localize`Issues assigned to`,
     placeholder: $localize`Find a person`,
     scope: $localize`In ${project.name}:project:`,
-    groups: [{ label: $localize`People who can read ${project.name}:project:`, options }],
+    // "People", never "who can read": a disabled holder is listed and reads nothing; the footer says where.
+    groups: [{ label: $localize`People`, options }],
     preselect: you ? 'me' : null,
     nothingSelected: $localize`Pick a person.`,
   };
