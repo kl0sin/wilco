@@ -140,6 +140,34 @@ describe('BoardStore', () => {
     expect(server.calls.filter((call) => call.method === 'POST')).toHaveLength(1);
   });
 
+  it('knows the open lanes and a return before the board answers: what this browser drew of the project last time, then the project’s answer, kept for the next visit (minors round 2)', async () => {
+    localStorage.removeItem('wilco.board-lanes:FLT');
+    const open = FLEET.statuses.filter((each) => each.category !== 'done').length;
+    const board = gate();
+    const { store } = await setup({}, { [BOARD_PATH]: board.promise });
+    const first = store.load('FLT', LOAD);
+    const before = [store.openLanes(), store.returning()];
+    await vi.waitFor(() => expect(store.openLanes()).toBe(open));
+    const beforeBoard = store.state();
+    board.open();
+    await first;
+    const kept = localStorage.getItem('wilco.board-lanes:FLT');
+    // Another project's page entry starts from what that project drew last.
+    localStorage.setItem('wilco.board-lanes:DPF', '2');
+    const missing = store.load('DPF', LOAD);
+    const other = [store.openLanes(), store.returning()];
+    await missing;
+    localStorage.removeItem('wilco.board-lanes:FLT');
+    localStorage.removeItem('wilco.board-lanes:DPF');
+    // Drawn here before: the board will have a visit to compare with, and its since-line.
+    expect([before, beforeBoard, kept, other]).toEqual([
+      [0, false],
+      'loading',
+      String(open),
+      [2, true],
+    ]);
+  });
+
   it('stamps the visit with the time the board was read', async () => {
     const { store, sent } = await setup();
     await store.load('FLT', LOAD);

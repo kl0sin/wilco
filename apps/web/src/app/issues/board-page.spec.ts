@@ -381,6 +381,30 @@ describe('BoardPage', () => {
     expect(el.querySelector('li[data-key="FLT-600"]')).not.toBeNull();
   });
 
+  it('draws the skeleton as the board will stand: a column for each open lane once the project answered, and Done as its rail when the person folded it (minors round 2)', async () => {
+    localStorage.setItem('wilco.board-done', 'folded');
+    // A first visit in this browser (the boards drawn before this spec keep their lanes).
+    localStorage.removeItem('wilco.board-lanes:FLT');
+    const held = gate();
+    const { el, fixture } = await render(
+      {},
+      { held: { [BOARD_GET]: held.promise }, settle: false },
+    );
+    const open = FLEET.statuses.filter((each) => each.category !== 'done').length;
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelectorAll('app-board-skeleton .column')).toHaveLength(open);
+    });
+    const done = ['.rail', '.panel', '.since'].map(
+      (part) => !!el.querySelector(`app-board-skeleton ${part}`),
+    );
+    held.open();
+    await fixture.whenStable();
+    localStorage.removeItem('wilco.board-done');
+    // A first visit: no since-line to hold room for.
+    expect(done).toEqual([true, false, false]);
+  });
+
   it('shows the loading, failed and missing states', async () => {
     const held = gate();
     const loading = await render({}, { held: { [BOARD_GET]: held.promise }, settle: false });

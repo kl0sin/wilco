@@ -1,60 +1,87 @@
-import { Component, input } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 
-/** The board while it loads (board-c-states frame 01): the shapes of the heading, the scope and the row under it, three columns of skeleton heads and three skeleton cards each, and the panel's skeleton rows. Drawn inside the page state, which hides it from screen readers and says "Loading the board…"; the blocks appear once the wait has lasted (`.wl-skeleton`), and stand still under reduced motion. */
+/** The board while it loads (board-c-states frame 01): the shapes of the heading, the scope and the row under it, a column for each of the board's open lanes (three while they are not known) with its head and three skeleton cards, laid out in the strip as the board's lanes will be, and the Done column as the board will draw it: the panel's skeleton rows, or folded, its rail. Drawn inside the page state, which hides it from screen readers and says "Loading the board…"; the blocks appear once the wait has lasted (`.wl-skeleton`), and stand still under reduced motion. */
 @Component({
   selector: 'app-board-skeleton',
+  styleUrls: ['./board-lanes.css'],
   host: { '[class.single]': 'single()' },
   template: `
     <div class="head">
-      <span class="wl-skeleton title"></span>
-      <span class="wl-skeleton line"></span>
-      <span class="tools"
-        ><span class="wl-skeleton scope"></span><span class="wl-skeleton line"></span
+      <span class="text"
+        ><span class="wl-skeleton title"></span><span class="wl-skeleton line"></span
       ></span>
+      <span class="wl-skeleton action"></span>
+      <span class="tools">
+        <span class="wl-skeleton search"></span>
+        @for (chip of chips; track $index) {
+          <span class="wl-skeleton chip" [style.inline-size.px]="chip"></span>
+        }
+        @if (returning()) {
+          <span class="wl-skeleton chip changed"></span>
+          <span class="since"
+            ><span class="wl-skeleton said"></span><span class="wl-skeleton next"></span
+          ></span>
+        }
+      </span>
     </div>
+    @if (single()) {
+      <div class="pick">
+        <span class="wl-skeleton short"></span><span class="wl-skeleton select"></span>
+      </div>
+    }
     <div class="body">
-      <div class="columns">
-        @for (column of [0, 1, 2]; track column) {
-          <div class="column">
-            <span class="name"
-              ><span class="wl-skeleton dot"></span><span class="wl-skeleton short"></span
-            ></span>
-            @for (card of [0, 1, 2]; track card) {
-              <span class="sk-card">
-                <span class="name"
-                  ><span class="wl-skeleton dot"></span><span class="wl-skeleton line"></span
-                ></span>
-                <span class="wl-skeleton line"></span>
-                <span class="name"
-                  ><span class="wl-skeleton small"></span><span class="wl-skeleton short"></span
-                ></span>
-                <span class="wl-skeleton short"></span>
-              </span>
-            }
-          </div>
-        }
+      <div class="strip">
+        <div class="columns" [style.--lanes]="lanes() || null">
+          @for (column of columns(); track column) {
+            <div class="column">
+              <span class="name"
+                ><span class="wl-skeleton dot"></span><span class="wl-skeleton short"></span
+              ></span>
+              @for (card of [0, 1, 2]; track card) {
+                <span class="sk-card">
+                  <span class="name"
+                    ><span class="wl-skeleton dot"></span><span class="wl-skeleton line"></span
+                  ></span>
+                  <span class="wl-skeleton line"></span>
+                  <span class="name"
+                    ><span class="wl-skeleton small"></span><span class="wl-skeleton short"></span
+                  ></span>
+                  <span class="wl-skeleton short"></span>
+                </span>
+              }
+            </div>
+          }
+        </div>
       </div>
-      <div class="panel">
-        @for (row of [0, 1, 2, 3, 4]; track row) {
-          <span class="wl-skeleton short"></span><span class="wl-skeleton line"></span>
-        }
-      </div>
+      @if (folded()) {
+        <div class="rail">
+          <span class="wl-skeleton dot"></span><span class="wl-skeleton word"></span>
+        </div>
+      } @else {
+        <div class="panel">
+          @for (row of [0, 1, 2, 3, 4]; track row) {
+            <span class="wl-skeleton short"></span><span class="wl-skeleton line"></span>
+          }
+        </div>
+      }
     </div>
   `,
   styles: `
     :host {
       --sk-title: 150px;
-      --sk-scope: 170px;
       --sk-line: 200px;
       --sk-short: 80px;
       --sk-bar: 12px;
       --sk-dot: 18px;
       --sk-small: 14px;
       --sk-title-height: 28px;
-      --sk-scope-height: 30px;
+      --sk-action: 116px;
+      --sk-search: 240px;
+      --sk-changed: 208px;
+      --sk-said: 251px;
+      --sk-next: 119px;
       display: block;
     }
-    .head,
     .sk-card,
     .panel,
     .column {
@@ -62,68 +89,61 @@ import { Component, input } from '@angular/core';
       flex-direction: column;
       gap: var(--space-12);
     }
-    .tools,
     .name {
       display: flex;
       align-items: center;
       gap: var(--space-12);
     }
+    /* The board's page header row by row (app-page-header), so the lanes start where the board's do: the title's line with the context beside it, then the filter line and its rule's room; below 640 px the context, New issue, the search field and the filter chips each on their lines as the header wraps them at 390. The bars keep their sizes; the rows take the header's. */
     .head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-12) var(--space-20);
+      padding-block-end: var(--space-12);
       margin-block-end: var(--space-24);
     }
-    .body {
+    .text {
       display: flex;
-      gap: var(--board-gap);
-      overflow: hidden;
+      flex: 1 0 100%;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-8) var(--space-40);
+      min-block-size: var(--control-xl);
     }
-    .columns {
+    .tools {
       display: flex;
-      flex: 1;
-      gap: var(--board-gap);
-      min-inline-size: 0;
-      overflow: hidden;
-      container: board-skeleton / inline-size;
-    }
-    /* The board's lanes (board-page.css): whole lanes of --lane-min or more sharing the row; k fit from 312k - 16 px. */
-    .column {
-      --lane-fit: 1;
-      flex: 0 0
-        max(
-          var(--lane-min),
-          calc((100cqi - (var(--lane-fit) - 1) * var(--board-gap)) / var(--lane-fit))
-        );
-    }
-    @container board-skeleton (width >= 608px) {
-      .column {
-        --lane-fit: 2;
-      }
-    }
-    @container board-skeleton (width >= 920px) {
-      .column {
-        --lane-fit: 3;
-      }
-    }
-    @container board-skeleton (width >= 1232px) {
-      .column {
-        --lane-fit: 4;
-      }
-    }
-    @container board-skeleton (width >= 1544px) {
-      .column {
-        --lane-fit: 5;
-      }
+      flex: 1 0 100%;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-8);
+      min-block-size: var(--control-lg);
     }
     .sk-card,
-    .panel {
+    .panel,
+    .rail {
       padding: var(--space-16);
       border-radius: var(--radius-panel);
       background: var(--card);
       box-shadow: var(--card-shadow);
     }
-    .panel {
-      flex: 0 0 var(--board-done-panel);
+    .panel,
+    .rail {
       box-sizing: border-box;
       align-self: flex-start;
+      margin-inline-end: var(--board-gutter);
+    }
+    .panel {
+      flex: 0 0 var(--board-done-panel);
+    }
+    /* Folded, the Done column's rail (\`--done-rail\`): its glyph and its word on end. */
+    .rail {
+      flex: 0 0 var(--done-rail);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: var(--space-10);
+      padding-inline: 0;
     }
     .wl-skeleton {
       display: block;
@@ -133,11 +153,6 @@ import { Component, input } from '@angular/core';
     .title {
       inline-size: var(--sk-title);
       block-size: var(--sk-title-height);
-    }
-    .scope {
-      inline-size: var(--sk-scope);
-      block-size: var(--sk-scope-height);
-      border-radius: var(--radius-pill);
     }
     .line {
       inline-size: var(--sk-line);
@@ -154,17 +169,145 @@ import { Component, input } from '@angular/core';
       inline-size: var(--sk-small);
       block-size: var(--sk-small);
     }
-    /* One column below 600 px. */
-    :host(.single) .column:not(:first-child),
-    :host(.single) .panel {
+    .word {
+      inline-size: var(--sk-bar);
+      block-size: var(--sk-short);
+    }
+    .action {
+      display: none;
+    }
+    .search,
+    .chip,
+    .next {
+      border-radius: var(--radius-pill);
+    }
+    .search {
+      inline-size: var(--sk-search);
+      block-size: var(--control-lg);
+    }
+    .chip {
+      block-size: var(--control-md);
+    }
+    .changed {
+      inline-size: var(--sk-changed);
+    }
+    /* The since-line closes the filter line, on a line of its own where it does not fit, its button under its sentence where the sheet is narrower than both (board-page.css, board-since.ts). */
+    .since {
+      display: flex;
+      flex: none;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-6) var(--space-10);
+      max-inline-size: 100%;
+      margin-inline-start: auto;
+    }
+    .said {
+      inline-size: var(--sk-said);
+      margin-block: calc((var(--lh-small) - var(--sk-bar)) / 2);
+    }
+    .next {
+      inline-size: var(--sk-next);
+      block-size: var(--control-sm);
+    }
+    .pick {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-6);
+      margin-block-end: var(--space-16);
+    }
+    .pick .short {
+      margin-block: calc((var(--lh-body) - var(--sk-bar)) / 2);
+    }
+    .select {
+      inline-size: 100%;
+      block-size: var(--control-xl);
+      border-radius: var(--radius-md);
+    }
+    @media (width < 640px) {
+      .head {
+        gap: 0;
+      }
+      .text {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: var(--space-8);
+        min-block-size: 0;
+      }
+      .text .title {
+        margin-block: calc((var(--control-xl) - var(--sk-title-height)) / 2);
+      }
+      .text .line {
+        margin-block: calc((var(--lh-body) - var(--sk-bar)) / 2);
+      }
+      .action {
+        display: block;
+        inline-size: var(--sk-action);
+        block-size: var(--control-md);
+        margin-block-start: var(--space-16);
+        border-radius: var(--radius-pill);
+      }
+      .tools {
+        margin-block-start: var(--space-12);
+      }
+      .search {
+        inline-size: 100%;
+      }
+    }
+    /* The board's own strip (board-page.css, board-lanes.css): from the sheet's edge to its edge, the lanes from the gutter in whole lanes as the board will lay them (\`--lanes\`, the open lanes when known), the Done column beside it open or folded as the board will draw it, so no lane moves when the board arrives. */
+    .body {
+      display: flex;
+      gap: var(--board-gap);
+      margin-inline: calc(-1 * var(--board-gutter));
+    }
+    .strip {
+      flex: 1;
+      min-inline-size: 0;
+      overflow-x: hidden;
+    }
+    .columns {
+      display: flex;
+      gap: var(--board-gap);
+      inline-size: max-content;
+      box-sizing: border-box;
+      padding: 0 var(--space-4) 0 var(--board-gutter);
+    }
+    .column {
+      flex: 0 0 var(--column-width);
+      min-inline-size: 0;
+    }
+    /* One column below 600 px, in the sheet's gutters. */
+    :host(.single) .body {
+      margin-inline: 0;
+    }
+    :host(.single) .strip {
+      overflow: visible;
+    }
+    :host(.single) .columns {
+      inline-size: auto;
+      padding: 0;
+    }
+    :host(.single) :is(.column:not(:first-child), .panel, .rail) {
       display: none;
     }
     :host(.single) .column {
       flex: 1;
+    }
+    /* The Column select names the one column; the board draws no head in it. */
+    :host(.single) .column > .name {
+      display: none;
     }
   `,
 })
 export class BoardSkeleton {
   /** The one-column board below 600 px. */
   readonly single = input(false);
+  /** The Done column as the board will draw it (\`foldedFor\`): its rail, or the open panel. */
+  readonly folded = input(false);
+  /** The board's open lanes when known (0 while not): as many columns, sharing the strip as the board's lanes will. */
+  readonly lanes = input(0);
+  protected readonly columns = computed(() => [...Array(this.lanes() || 3).keys()]);
+  /** A visit to compare with: the board will draw its changed filter and since-line (\`BoardStore.returning\`). */
+  readonly returning = input(false);
+  /** The filter chips' widths (Epic, Type, Assignee with Me, Priority, Label), so they wrap into as many lines as the chips will. */
+  protected readonly chips = [67, 70, 163, 85, 73];
 }

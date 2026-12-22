@@ -39,7 +39,13 @@
         message="Loading the board…"
         i18n-message
       >
-        <app-board-skeleton [single]="single()" />
+        <app-board-skeleton
+          [single]="single()"
+          [folded]="doneFolded()"
+          [lanes]="store.openLanes()"
+          [returning]="store.returning()"
+          [style.--board-done-panel.px]="doneWidth()"
+        />
       </app-page-state>
     </div>
   }

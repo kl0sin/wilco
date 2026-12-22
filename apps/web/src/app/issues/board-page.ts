@@ -396,11 +396,11 @@ export class BoardPage {
   protected readonly doneMost = computed(() =>
     fitDoneWidth(DONE_WIDTH.max, this.width(), this.sizes()),
   );
-  /** The room beside the open Done column at the width it takes (`DoneRoom`); null while it cannot be measured. */
+  /** The room beside the open Done column at the width it takes (`DoneRoom`); null while it cannot be measured. Known before the board's answer where the lanes are (`BoardStore.openLanes`), so the skeleton draws Done as the board will. */
   private readonly room = computed((): DoneRoom | null => {
     const width = this.width();
-    const lanes = this.lanes().open.length;
-    // Not laid out, or the project (re)loading: no answer, so a pass through it is no change of room.
+    const lanes = this.store.openLanes();
+    // Not laid out, or no lane known yet: no answer, so a pass through it is no change of room.
     if (!width || !lanes) return null;
     const size = { ...this.sizes(), done: this.doneWidth() };
     return lanesFit(width, lanes, size) ? 'all' : lanesFit(width, 1.5, size) ? 'some' : 'none';
