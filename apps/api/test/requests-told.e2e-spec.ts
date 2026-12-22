@@ -1065,6 +1065,48 @@ describe('requests told when their fix ships', () => {
       expect(await mails(request.id)).toHaveLength(1);
     });
 
+    // Builder decision 1 (reopened review, minor 1): a planned blocker open again names no release; it waits to be Done before any release matters.
+    it('names no release for a planned blocker open again', async () => {
+      const request = await raise('Bay 9 label shows the old depot');
+      const fix = await team('Bay labels read the new depot');
+      await link(fix, request);
+      await plan('DSP', 'next', [fix.key]);
+      await move(fix.key, 'Done');
+      await move(request.key, 'Done');
+      expect(await mails(request.id)).toEqual([]);
+      await move(fix.key, 'In progress');
+      expect((await requestRead(d.anna, request))?.fix).toEqual([
+        { key: fix.key, self: false, release: null, environment: null, reopened: true },
+      ]);
+      expect((await fixedRow(d.anna, request))?.goesOut).toMatchObject({
+        releases: [],
+        environment: null,
+        reopened: [fix.key],
+      });
+    });
+
+    // Builder decision 2 (reopened review, minor 2): an Undo of a blocker's Done made after the request's Done is a move out of done after it, so the blocker holds the request, though it held nothing while open at that Done.
+    it('counts an Undo of a blocker’s Done made after the request’s Done as a reopen', async () => {
+      const request = await raise('Depot map shows the old bays');
+      const held = await team('Depot map reads the bays');
+      const open = await team('Bay list sorts by number');
+      await link(held, request);
+      await link(open, request);
+      await move(held.key, 'Done');
+      await move(request.key, 'Done');
+      expect(await mails(request.id)).toEqual([]);
+      const done = await move(open.key, 'Done');
+      await undo(open.key, done);
+      expect((await requestRead(d.anna, request))?.fix).toContainEqual({
+        key: open.key,
+        self: false,
+        release: null,
+        environment: null,
+        reopened: true,
+      });
+      expect((await fixedRow(d.anna, request))?.goesOut).toMatchObject({ reopened: [open.key] });
+    });
+
     it('still tells at Done when the blocker was never Done and is in no release (call 2)', async () => {
       const request = await raise('Van WX 4430 shows two drivers');
       await link(await team('Driver list drops old shifts'), request);
