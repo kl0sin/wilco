@@ -164,7 +164,7 @@ import {
   sliceText,
   when,
 } from './text.js';
-import { runTool, type ToolOutcome } from './tool-result.js';
+import { FIELD_ARGS, runTool, type ToolOutcome } from './tool-result.js';
 import { loggable } from '../http/loggable.js';
 
 export type ToolContext = {
@@ -1915,21 +1915,18 @@ async function customValuesOf(
   return { values, names, fields, project: oneLine(schema.name), people };
 }
 
-// A refusal of the service's check of custom values in words: one sentence per field, keyed by the field's name, after the service's own sentence when a built-in field is refused too; any other error as it is.
+// A refusal of the service's check of custom values in words: one sentence per field, keyed by the field's name, then one naming the built-in fields refused too (the service's own "Some fields are not valid." says less); any other error as it is.
 function customRefusal(custom: CustomSent | undefined) {
   return (error: unknown): never => {
     if (custom === undefined || !isApiError(error, 'validation_failed')) throw error;
-    const { fields, message } = error.getResponse() as {
-      fields: Record<string, string>;
-      message: string;
-    };
+    const { fields } = error.getResponse() as { fields: Record<string, string> };
     const said: string[] = [];
     const named: Record<string, string> = {};
-    let builtIn = false;
+    const builtIn: string[] = [];
     for (const [key, code] of Object.entries(fields)) {
       const field = custom.fields.find((f) => key === `customValues.${f.id}`);
       if (!field) {
-        builtIn = true;
+        builtIn.push(FIELD_ARGS[key] ?? key);
         named[key] = code;
         continue;
       }
@@ -1945,7 +1942,7 @@ function customRefusal(custom: CustomSent | undefined) {
       );
     }
     if (said.length === 0) throw error;
-    if (builtIn) said.unshift(message);
+    if (builtIn.length > 0) said.push(`Also not valid: ${builtIn.join(', ')}.`);
     throw apiError(422, 'validation_failed', said.join(' '), { fields: named });
   };
 }
