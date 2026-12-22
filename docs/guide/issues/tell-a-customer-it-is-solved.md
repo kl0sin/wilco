@@ -13,7 +13,7 @@ A request is solved for the team when it is Done. The customer hears it when the
 
 - While the request or an issue that blocks it is in a release not shipped yet, a move to Done holds the email. The portal says "Fixed, on its way" and "It reaches you with the next update." The email goes once, when that release ships. With releases by environments, it goes when the fix reaches the last one.
 - With nothing of its fix in a release, the email goes at Done.
-- An issue that blocks it, reopened after the request's Done, holds the email until it is Done again and ships: "Waits for DSP-55, open again".
+- An issue that blocks it, reopened after the request's Done, holds the email while it is open: "Waits for DSP-55, open again". Once it is Done again, the email goes when a release that holds it ships, or about 10 minutes later when none does.
 - A request closed with a resolution such as Won't do is told at once that it is closed.
 
 Taking the issue out of its release, removing the link or deleting the issue that blocks it lets the email go 10 minutes later, when nothing else holds it. Put it back within those 10 minutes, or undo, and nothing is sent. Undoing a reopen, or restoring a deleted request, sends nothing again. A request reopened and moved to Done again is a new Done: its customer hears again.
@@ -41,7 +41,7 @@ On the request's issue page, under its time, one line with the mail glyph says w
 
 The names are those the email goes to.
 
-The **Move** panel to Done says it of that move before you press **Move**: "Lena P. hears request 14 is solved when 1.1 ships, the release with its fix DSP-55 (target Thu 24 Dec)." When nothing would hold it: "Lena P. gets an email now that request 14 is solved."
+The **Move** panel to Done says it of that move before you press **Move**: "Lena P. hears request 14 is solved when 1.1 ships, the release with its fix DSP-55 (target Thu 24 Dec).", with a link to the project's setting. When nothing would hold it: "Lena P. gets an email now that request 14 is solved."
 
 **Activity** keeps a row for the email: "Anna K. shipped 1.1. Lena P. got the email that it is solved."
 
@@ -68,7 +68,7 @@ The queue's row has **Nothing to answer** too. Only people who can change the pr
 
 ## On the release page
 
-A release whose issues fix customers' requests lists them under **Customers waiting for it**: the company, the request's key and title, "Request 14 · fixed by DSP-55", and what the customer waits for.
+A release lists the requests it fixes under **Customers waiting for it**: the company, the key and title, "Request 14 · fixed by DSP-55", and what the customer waits for.
 
 | The row says                                 | It means                                                               |
 | -------------------------------------------- | ---------------------------------------------------------------------- |
@@ -81,7 +81,7 @@ A release whose issues fix customers' requests lists them under **Customers wait
 
 Once shipped, it reads **Customers it reached**, with when each heard it. A last line says when customers of projects you cannot read wait too.
 
-**Ship 1.1** names who hears, under **They hear their request is solved**: one email each, with a link to their request. A customer whose fix is also in a later release hears it when that one ships. Choose **Take out of any release** for the issues that are not Done, and the list also names the customers only those issues held back: they hear it too, some about 10 minutes later.
+**Ship 1.1** names who hears, under **They hear their request is solved**: one email each, with a link to their request. With **Take out of any release** for the issues not Done, it also names the customers only those issues held back; some hear about 10 minutes later.
 
 On a request in no release, the **Release** row in **Details** says where its fix is: "None · its fix, DSP-55, is in 1.1".
 
