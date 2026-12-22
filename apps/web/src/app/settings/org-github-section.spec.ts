@@ -108,7 +108,10 @@ describe('OrgGithubSection', () => {
   });
 
   it('back from GitHub, installed, for a project whose code tab sent the person: Next to its repositories takes the focus, and only this once', async () => {
-    sessionStorage.setItem('wilco.code.back', JSON.stringify({ key: 'DSP', name: 'Dispatch' }));
+    sessionStorage.setItem(
+      'wilco.code.back',
+      JSON.stringify({ key: 'DSP', name: 'Dispatch', at: Date.now() }),
+    );
     const unticked = REPOSITORIES.map((repo) => ({ ...repo, used: false }));
     const { el, text, calls } = await render(CODE_GITHUB, ANNA as Me, HEALTH, {
       'GET /projects/DSP/code': ok({ ...CODE_PROJECT, repositories: unticked }),
@@ -127,7 +130,10 @@ describe('OrgGithubSection', () => {
   });
 
   it('back from GitHub for a project that has its repositories again (an installation lost, then installed): Next back to its code settings', async () => {
-    sessionStorage.setItem('wilco.code.back', JSON.stringify({ key: 'DSP', name: 'Dispatch' }));
+    sessionStorage.setItem(
+      'wilco.code.back',
+      JSON.stringify({ key: 'DSP', name: 'Dispatch', at: Date.now() }),
+    );
     const { el, text } = await render(CODE_GITHUB, ANNA as Me, HEALTH, {
       'GET /projects/DSP/code': ok(CODE_PROJECT),
     });
@@ -135,7 +141,10 @@ describe('OrgGithubSection', () => {
   });
 
   it('shows no Next for a project the person cannot read, for a key that is not one, or before the app is installed', async () => {
-    sessionStorage.setItem('wilco.code.back', JSON.stringify({ key: 'DSP', name: 'Dispatch' }));
+    sessionStorage.setItem(
+      'wilco.code.back',
+      JSON.stringify({ key: 'DSP', name: 'Dispatch', at: Date.now() }),
+    );
     const gone = await render(CODE_GITHUB);
     expect(gone.el.querySelector('.next')).toBeNull();
     TestBed.resetTestingModule();
@@ -144,11 +153,35 @@ describe('OrgGithubSection', () => {
     expect(odd.el.querySelector('.next')).toBeNull();
     expect(odd.calls.some((call) => call.path.startsWith('/projects/'))).toBe(false);
     TestBed.resetTestingModule();
-    sessionStorage.setItem('wilco.code.back', JSON.stringify({ key: 'DSP', name: 'Dispatch' }));
+    sessionStorage.setItem(
+      'wilco.code.back',
+      JSON.stringify({ key: 'DSP', name: 'Dispatch', at: Date.now() }),
+    );
     const created = await render(CODE_GITHUB_CREATED);
     expect(created.el.querySelector('.next')).toBeNull();
     // Kept for the return from the installation.
     expect(sessionStorage.getItem('wilco.code.back')).not.toBeNull();
+  });
+
+  it('shows no Next for a project kept more than an hour ago (a round trip to GitHub left unfinished), and forgets it', async () => {
+    const kept = (at: number) =>
+      sessionStorage.setItem(
+        'wilco.code.back',
+        JSON.stringify({ key: 'DSP', name: 'Dispatch', at }),
+      );
+    kept(Date.now() - 61 * 60_000);
+    const stale = await render(CODE_GITHUB, ANNA as Me, HEALTH, {
+      'GET /projects/DSP/code': ok(CODE_PROJECT),
+    });
+    expect(stale.el.querySelector('.next')).toBeNull();
+    expect(stale.calls.some((call) => call.path.startsWith('/projects/'))).toBe(false);
+    expect(sessionStorage.getItem('wilco.code.back')).toBeNull();
+    TestBed.resetTestingModule();
+    kept(Date.now() - 59 * 60_000);
+    const fresh = await render(CODE_GITHUB, ANNA as Me, HEALTH, {
+      'GET /projects/DSP/code': ok(CODE_PROJECT),
+    });
+    expect(fresh.el.querySelector('.next a')).not.toBeNull();
   });
 
   it('back from GitHub after Create: Install it on GitHub takes the focus; opened any other way, nothing does', async () => {

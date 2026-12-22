@@ -7,22 +7,27 @@ const CREATED = 'wilco.github.created';
 /** The navigation state of Organisation › GitHub's Next: the project's code tab puts the focus on the step to take. */
 export const CODE_NEXT = 'wilco.codeNext';
 
+/** A round trip to GitHub takes minutes: a project kept longer ago (a trip left unfinished, the tab kept open) shows no Next on a later visit. */
+const BACK_FOR = 60 * 60_000;
+
 export interface CodeBack {
   key: string;
   name: string;
 }
 
 export function keepCodeBack(back: CodeBack): void {
-  keep(BACK, JSON.stringify(back));
+  keep(BACK, JSON.stringify({ ...back, at: Date.now() }));
 }
 
-/** The project kept, read once: it is forgotten as it is read, so Organisation › GitHub opened any other way shows no Next. Anything but a project's key and name reads as none. */
+/** The project kept, read once: it is forgotten as it is read, so Organisation › GitHub opened any other way shows no Next. Anything but a project's key and name kept within the hour reads as none. */
 export function takeCodeBack(): CodeBack | null {
   try {
-    const back = JSON.parse(take(BACK) ?? 'null') as Partial<CodeBack> | null;
+    const back = JSON.parse(take(BACK) ?? 'null') as (Partial<CodeBack> & { at?: unknown }) | null;
     return typeof back?.key === 'string' &&
       PROJECT_KEY.test(back.key) &&
-      typeof back.name === 'string'
+      typeof back.name === 'string' &&
+      typeof back.at === 'number' &&
+      Date.now() - back.at < BACK_FOR
       ? { key: back.key, name: back.name }
       : null;
   } catch {

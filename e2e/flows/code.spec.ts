@@ -86,6 +86,7 @@ const PROJECT_CODE = {
   branchPrefix: 'feature/',
   hiddenTicks: false,
   environments: [],
+  nextIssueNumber: 48,
 };
 /** An issue's code with one open pull request: the folded head says its newest words, on a second line under 640. */
 const issueCode = (issue: string) => ({

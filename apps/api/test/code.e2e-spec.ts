@@ -1259,6 +1259,13 @@ describe('code linked to issues', () => {
       }
     });
 
+    it("answers the number the project's next issue takes, to every reader, so the example never names a real issue", async () => {
+      const made = await issue('Gate scanner beeps twice');
+      const number = Number(made.key.split('-')[1]);
+      expect((await project()).nextIssueNumber).toBe(number + 1);
+      expect((await project('DSP', tom)).nextIssueNumber).toBe(number + 1);
+    });
+
     it('changes the branch prefix for a project Admin only, versioned, audited, refusing a prefix git would not take', async () => {
       const { version } = await project();
       const before = (await auditRows()).length;

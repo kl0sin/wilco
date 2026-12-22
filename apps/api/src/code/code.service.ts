@@ -576,7 +576,15 @@ export async function codeProjectOf(
 ): Promise<CodeProject> {
   const project = await db
     .selectFrom('project')
-    .select(['key', 'kind', 'visibility', 'config_version', 'code_branch_prefix', 'org_id'])
+    .select([
+      'key',
+      'kind',
+      'visibility',
+      'config_version',
+      'code_branch_prefix',
+      'org_id',
+      'next_issue_number',
+    ])
     .where('id', '=', projectId)
     .executeTakeFirstOrThrow();
   if (project.kind !== 'delivery') throw projectNotFound();
@@ -648,6 +656,7 @@ export async function codeProjectOf(
       headSha: e.head_sha,
       lastArrivalAt: iso(e.last_arrival_at),
     })),
+    nextIssueNumber: project.next_issue_number,
   };
 }
 

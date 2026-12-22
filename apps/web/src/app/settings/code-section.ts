@@ -263,11 +263,15 @@ export class CodeSettingsSection implements HasDraft {
   protected readonly saving = signal(false);
   /** The prefix as typed, for the example under the field; null until the person types. */
   protected readonly typedPrefix = signal<string | null>(null);
+  /** The example's issue number: 221, or a hundred past the project's next issue once the project comes near it, so the example never names a real issue. */
+  protected readonly exampleNumber = computed(() =>
+    Math.max(221, (this.code.project(this.key())?.nextIssueNumber ?? 0) + 100),
+  );
   /** "Copy branch name"'s example with the prefix shown (or typed), the project's key and an invented title. */
   protected readonly branchExample = computed(() =>
     branchName(
       this.typedPrefix() ?? this.code.project(this.key())?.branchPrefix ?? '',
-      `${this.key()}-221`,
+      `${this.key()}-${this.exampleNumber()}`,
       $localize`Signature pad draws off-centre`,
     ),
   );

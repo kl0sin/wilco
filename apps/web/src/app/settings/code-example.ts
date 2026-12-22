@@ -2,7 +2,7 @@ import { Component, computed, input } from '@angular/core';
 import { CodeGlyph } from '../code/code-glyph';
 import { Icon } from '../ui/atoms/icon';
 
-/** What an issue shows once a project has its repositories (code settings setup design, "The example"): drawn with the issue page's own Code rows and their styles, a merged pull request, then its branch under Commits, by repository, folded. No head, no environment row, no clock time; inert, read as one picture. The branch follows the prefix as it is typed. Invented: pull request 128, the key's issue 221. */
+/** What an issue shows once a project has its repositories (code settings setup design, "The example"): drawn with the issue page's own Code rows and their styles, a merged pull request, then its branch under Commits, by repository, folded. No head, no environment row, no clock time; inert, read as one picture. The branch follows the prefix as it is typed. Invented: pull request 128, and an issue number past the project's last. */
 @Component({
   selector: 'app-code-example',
   imports: [CodeGlyph, Icon],
@@ -63,10 +63,13 @@ export class CodeExample {
   /** The project's key, as in DSP. */
   readonly projectKey = input.required<string>();
   readonly projectName = input.required<string>();
-  /** The branch "Copy branch name" would give issue 221, with the prefix as typed. */
+  /** The example issue's number, past the project's last. */
+  readonly number = input.required<number>();
+  /** The branch "Copy branch name" would give that issue, with the prefix as typed. */
   readonly branch = input.required<string>();
   protected readonly title = computed(
-    () => $localize`${this.projectKey()}:key:-221 Signature pad draws off-centre`,
+    () =>
+      $localize`${this.projectKey()}:key:-${this.number()}:number: Signature pad draws off-centre`,
   );
   /** A repository named after the project, as dispatch-web for Dispatch. */
   protected readonly repository = computed(

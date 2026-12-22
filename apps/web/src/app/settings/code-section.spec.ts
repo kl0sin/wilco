@@ -125,6 +125,7 @@ describe('CodeSettingsSection', () => {
       expect(JSON.parse(sessionStorage.getItem('wilco.code.back') ?? 'null')).toEqual({
         key: 'FLT',
         name: 'Fleet',
+        at: expect.any(Number),
       });
       // No ticks to take yet, nothing to save; Branch names under the steps, said to work without GitHub.
       expect(el.querySelector('.steps input, app-save-bar')).toBeNull();
@@ -954,6 +955,16 @@ describe('CodeSettingsSection', () => {
       'GitHub is not connected yet. An organisation admin connects GitHub.',
     );
     expect(el.querySelector('.lead a')).toBeNull();
+  });
+
+  it('names an example issue past the project’s last, so it never names a real one', async () => {
+    const big = await render({ ...CODE_PROJECT_NONE, nextIssueNumber: 1500 });
+    expect(big.text(big.el.querySelector('app-code-example .pr .title'))).toBe(
+      `#${128} FLT-1600 Signature pad draws off-centre`,
+    );
+    expect(big.text(big.el.querySelector('.example'))).toBe(
+      'For example feature/flt-1600-signature-pad-draws-off-centre',
+    );
   });
 
   it('saves the branch prefix on blur with the version shown and says Saved', async () => {
