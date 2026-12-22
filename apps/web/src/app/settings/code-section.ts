@@ -384,8 +384,9 @@ export class CodeSettingsSection implements HasDraft {
     keepCodeBack({ key: this.key(), name: this.store.project()?.name ?? this.key() });
   }
 
+  /** A Save on its way is not unsaved: it goes on after the page is left (a refusal still says so in a toast). */
   canLeave(): boolean | Promise<boolean> {
-    return askToLeave(this.confirm, this.dirty());
+    return askToLeave(this.confirm, this.dirty() && !this.saving());
   }
 
   protected load(): void {

@@ -666,6 +666,26 @@ describe('CodeSettingsSection', () => {
     ]);
   });
 
+  it('does not ask "Leave without saving?" while a Save is on its way, and asks again if it is refused', async () => {
+    const { el, fixture } = await render(CODE_PROJECT);
+    const asked = vi.spyOn(TestBed.inject(ConfirmDialog), 'confirm').mockResolvedValue(false);
+    let answer!: (outcome: { ok: false; reason: 'failed' }) => void;
+    vi.spyOn(TestBed.inject(CodeStore), 'saveRepositories').mockReturnValue(
+      new Promise((resolve) => (answer = resolve)),
+    );
+    el.querySelector<HTMLInputElement>('.cells input')!.click();
+    await fixture.whenStable();
+    [...el.querySelectorAll<HTMLButtonElement>('app-save-bar button')]
+      .find((b) => b.textContent?.trim() === 'Save')!
+      .click();
+    expect(await fixture.componentInstance.canLeave()).toBe(true);
+    expect(asked).not.toHaveBeenCalled();
+    answer({ ok: false, reason: 'failed' });
+    await fixture.whenStable();
+    expect(await fixture.componentInstance.canLeave()).toBe(false);
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
   it('folds nine or more others behind one line once the project uses something; the filter finds by name and marks the words', async () => {
     const many = Array.from({ length: 9 }, (_, i) => ({
       ...REPOSITORIES[2]!,
