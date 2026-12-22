@@ -227,6 +227,8 @@ describe('ReleasePage', () => {
             { ...CUSTOMERS_25[2]!, later: null },
             // A blocker open again since the request's Done comes first (owner, 2026-12-22).
             { ...CUSTOMERS_25[2]!, key: 'DSP-266', reopened: 'DSP-243' },
+            // Open again in this very release (by environments, on staging): no "also" (reopened review, minor 7).
+            { ...CUSTOMERS_25[2]!, key: 'DSP-267', reopened: 'DSP-242' },
           ],
         },
         RELEASES,
@@ -238,6 +240,7 @@ describe('ReleasePage', () => {
         'Northwind DSP-260 Route export leaves out the last stop Request 14 · fixed by DSP-242 Lena P. and Marek D. hear it is solved at the ship',
         'Northwind DSP-262 Van list sorts by plate Request 15 · fixed by DSP-242 Also waits for work in another project',
         'Northwind DSP-266 Van list sorts by plate Request 15 · fixed by DSP-242 Also waits for DSP-243, open again',
+        'Northwind DSP-267 Van list sorts by plate Request 15 · fixed by DSP-242 Waits for DSP-242, open again',
       ]);
       reset(environments.harness);
 

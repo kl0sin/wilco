@@ -40,9 +40,11 @@ export function customerWords(customer: CodeReleaseCustomer, now: Date, locale =
     case 'request_open':
       return $localize`Its fix is Done; the request is not Done yet`;
     case 'later': {
-      // A blocker open again since the request's Done comes first: it holds the request until it is Done again (owner, 2026-12-22).
+      // A blocker open again since the request's Done comes first: it holds the request until it is Done again (owner, 2026-12-22). In this very release (by environments, on staging) it is no "also" (reopened review, minor 7).
       if (customer.reopened !== null)
-        return $localize`Also waits for ${customer.reopened}:key:, open again`;
+        return customer.fixedBy.includes(customer.reopened)
+          ? $localize`Waits for ${customer.reopened}:key:, open again`
+          : $localize`Also waits for ${customer.reopened}:key:, open again`;
       const release = customer.later ?? $localize`work in another project`;
       return $localize`Also waits for ${release}:release:`;
     }

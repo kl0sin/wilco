@@ -669,9 +669,10 @@ export function customerLine(c: CodeReleaseCustomer): string {
       names.length === 0 ? nobody : `${verb(names, 'hears', 'hear')} it when ${c.key} is Done.`,
     fix_open: 'Its fix is in progress.',
     request_open: 'Its fix is Done; the request is not Done yet.',
+    // A blocker open again in this very release is no "also" (reopened review, minor 7).
     later:
       c.reopened !== null
-        ? `Also waits for ${c.reopened}, open again.`
+        ? `${c.fixedBy.includes(c.reopened) ? 'Waits' : 'Also waits'} for ${c.reopened}, open again.`
         : `Also waits for ${c.later === null ? 'work in another project' : oneLine(c.later)}.`,
     nobody,
     ship: `${verb(names, 'hears', 'hear')} it is solved at the ship.`,
