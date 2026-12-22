@@ -4,8 +4,8 @@ import { SIZE_NAMES, SIZE_NONE } from '../ui/atoms/size-label';
 import type { SelectOption } from '../ui/molecules/select';
 
 /** What the Details rail's pickers offer, in order (issue-c-rail frames 04 to 06). Each option's label is the words its trigger's name says ("Assignee: Piotr", "Size: Large"). */
-/** `face`, not the select's own `person`: the rail draws the option with its template. */
-export type PersonOption = SelectOption<string | null> & { face: PersonRef | null };
+/** `face`, not the select's own `person`: the rail draws the option with its template; `you`: the reader, marked "(you)" in the list. */
+export type PersonOption = SelectOption<string | null> & { face: PersonRef | null; you?: true };
 export type TypeOption = SelectOption<string> & { type: IssueType };
 export type SizeOption = SelectOption<Size | null> & { size: Size | null };
 /** `name` is what the template draws, `active` adds the quiet "· active" after it; `label` says both. */
@@ -18,12 +18,23 @@ export function personOption(person: PersonRef): PersonOption {
   return { value: person.id, label: person.name, face: person };
 }
 
-/** Unassigned first (`unset`: an empty pill), then you (`me`, when you are among the people), then the others in the order the store gives: the command menu's Assign order. */
+/** The reader as an option: "Anna K. (you)" in the list, by name alone in the trigger. */
+export function yourOption(person: PersonRef): PersonOption {
+  return {
+    ...personOption(person),
+    label: $localize`${person.name}:name: (you)`,
+    shownAs: person.name,
+    you: true,
+  };
+}
+
+/** Unassigned first (`unset`: an empty pill), then you (`me`, when you are among the people, marked "(you)" in the list), then the others in the order the store gives: the command menu's Assign order. */
 export function assigneeOptions(people: readonly PersonRef[], me?: string | null): PersonOption[] {
   const you = people.filter((person) => person.id === me);
   return [
     { value: null, label: $localize`Unassigned`, face: null, unset: true },
-    ...[...you, ...people.filter((person) => person.id !== me)].map(personOption),
+    ...you.map((person) => yourOption(person)),
+    ...people.filter((person) => person.id !== me).map(personOption),
   ];
 }
 

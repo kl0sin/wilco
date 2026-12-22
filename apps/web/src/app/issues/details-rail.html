@@ -460,7 +460,11 @@
         let-option
         let-inTrigger="inTrigger"
       >
-        <app-person-label [person]="option.face" [size]="inTrigger ? 20 : 22" />
+        <app-person-label
+          [person]="option.face"
+          [size]="inTrigger ? 20 : 22"
+          [you]="!inTrigger && !!option.you"
+        />
       </ng-template>
     </app-select>
   } @else {

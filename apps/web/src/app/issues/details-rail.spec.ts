@@ -384,18 +384,20 @@ describe('DetailsRail', () => {
     ]);
   });
 
-  it('offers you right after Unassigned, as the command menu’s Assign does (flow scan 2026-12-18)', async () => {
-    const { open } = await render(fleetIssue({ assignee: null }), {
+  it('offers you right after Unassigned, marked “(you)” in the list only, as the command menu’s Assign does (flow scan 2026-12-18)', async () => {
+    const { open, control } = await render(fleetIssue({ assignee: PIOTR }), {
       people: [ANNA_REF, LONG, PIOTR],
       me: PIOTR_ME,
     });
     await open('Assignee');
     expect(options().map((option) => tidy(spoken(option)))).toEqual([
       'Unassigned',
-      'Piotr',
+      'Piotr (you)',
       'Anna K.',
       LONG.name,
     ]);
+    // The trigger names the assignee as every other person is named.
+    expect(tidy(spoken(control('Assignee')))).not.toContain('(you)');
   });
 
   it('shows a person no longer offered as the assignee, and offers Unassigned alone without people', async () => {

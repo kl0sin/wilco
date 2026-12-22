@@ -61,8 +61,12 @@ interface FieldChoice extends SelectOption<string | null> {
 }
 const CLEAR = '';
 
-/** A person to choose as the owner or a person field's value, drawn by its face (the rail's `PersonOption`, `issues/property-options.ts`: a feature never imports another); `clear` for a person field's Clear. */
-type PersonOption = SelectOption<string | null> & { face: PersonRef | null; clear?: boolean };
+/** A person to choose as the owner or a person field's value, drawn by its face (the rail's `PersonOption`, `issues/property-options.ts`: a feature never imports another); `clear` for a person field's Clear; `you` the reader, marked "(you)" in the owner's list. */
+type PersonOption = SelectOption<string | null> & {
+  face: PersonRef | null;
+  clear?: boolean;
+  you?: true;
+};
 const personOption = (person: PersonRef): PersonOption => ({
   value: person.id,
   label: person.name,
@@ -167,7 +171,11 @@ function valueWords(
                     @if (inTrigger && !option.face) {
                       <small>{{ ownerWord }}</small>
                     } @else {
-                      <app-person-label [person]="option.face" [size]="22" />
+                      <app-person-label
+                        [person]="option.face"
+                        [size]="22"
+                        [you]="!inTrigger && !!option.you"
+                      />
                     }
                   </ng-template>
                 </app-select>
@@ -652,10 +660,20 @@ export class IdeaRow {
   });
   protected readonly owners = computed(() => {
     const owner = this.idea().owner;
-    // Unassigned first, then the people, as the rail's assignee menu.
+    const me = this.session.person()?.id;
+    const people = this.acts?.people() ?? (owner ? [owner] : []);
+    // Unassigned first, then you, marked, then the others, as the rail's assignee menu.
     return [
       { value: null, label: $localize`Unassigned`, face: null, unset: true },
-      ...(this.acts?.people() ?? (owner ? [owner] : [])).map(personOption),
+      ...people
+        .filter((person) => person.id === me)
+        .map((person) => ({
+          ...personOption(person),
+          label: $localize`${person.name}:name: (you)`,
+          shownAs: person.name,
+          you: true as const,
+        })),
+      ...people.filter((person) => person.id !== me).map(personOption),
     ] satisfies PersonOption[];
   });
   protected readonly ownerShown = computed(() => {

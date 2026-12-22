@@ -1,6 +1,6 @@
 import type { BoardField, IdeasBoard, Issue, PersonRef } from '@wilco/contracts';
 import { fleetIssue } from '../issues/testing';
-import { option, renderRows } from './row-testing';
+import { option, options, renderRows } from './row-testing';
 import { DEFAULT_VIEW, IDEA_FIELDS, IDEA_PEOPLE, ideaNumbered, ideasBoard } from './testing';
 
 const IDEA_3 = ideaNumbered(3);
@@ -151,6 +151,19 @@ describe('IdeaRow editing in place', () => {
     expect(server.calls.filter((call) => call.path === '/projects/IDEA/people')).toHaveLength(1);
     expect(toasts.current()).toBeNull();
     void fixture;
+  });
+
+  it('offers you right after Unassigned, marked “(you)” in the list only, as an issue’s Assignee does', async () => {
+    const { row, settle } = await renderRows({ 'GET /projects/IDEA/people': PEOPLE });
+    const owner = trigger(row('IDEA-3'), 'owner');
+    owner.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    owner.click();
+    await settle();
+    const people = PEOPLE.body.map((person) => person.name).filter((name) => name !== 'Anna K.');
+    expect(options().map(spoken)).toEqual(['Unassigned', 'Anna K. (you)', ...people]);
+    // A row Anna owns names her as any owner is named.
+    const hers = ideasBoard().items.find((item) => item.owner?.id === IDEA_PEOPLE.anna.id)!;
+    expect(named(trigger(row(hers.key), 'owner'))).toBe(`Owner Anna K. for ${hers.title}`);
   });
 
   it('on a 409 reads the board again and says so; the row shows the other person’s change', async () => {
