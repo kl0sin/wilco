@@ -837,7 +837,7 @@ export class ServiceSection implements HasDraft {
   }
 
   canLeave(): boolean | Promise<boolean> {
-    return askToLeave(this.confirmer, this.dirty());
+    return askToLeave(this.confirmer, this.dirty(), this.busy() === 'save');
   }
 
   protected tryAgain(): void {

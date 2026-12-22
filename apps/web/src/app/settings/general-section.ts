@@ -240,7 +240,7 @@ export class GeneralSection implements HasDraft {
   }
 
   canLeave(): boolean | Promise<boolean> {
-    return askToLeave(this.confirm, this.dirty());
+    return askToLeave(this.confirm, this.dirty(), this.store.busy().has('general'));
   }
 
   protected edit(field: Exclude<Field, 'sprints'>, value: string): void {

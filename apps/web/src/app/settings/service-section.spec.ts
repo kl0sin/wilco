@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { Me, ProjectService } from '@wilco/contracts';
-import { fakeServer, type Reply } from '../api/testing';
+import { fakeServer, holdWrites, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
@@ -139,6 +139,26 @@ describe('ServiceSection', () => {
     expect(section.dirty()).toBe(true);
     expect(await section.canLeave()).toBe(true);
     expect(asked.at(-1)?.heading).toBe('Leave without saving?');
+  });
+
+  // Review I3: while its Save is on its way the person may go without the question; a draft typed after the answer asks again.
+  it('lets the person leave while the Save is on its way, and asks again for a draft typed after the answer', async () => {
+    const { fixture, type, section, asked } = await render(SERVICE, {
+      more: {
+        'PATCH /projects/FLT/service': ok({ ...SERVICE, supportHours: 'Always', version: 5 }),
+      },
+    });
+    await type('Support hours', 'Always');
+    const release = holdWrites();
+    const saved = (section as unknown as { save(): Promise<void> }).save();
+    expect(await section.canLeave()).toBe(true);
+    expect(asked).toEqual([]);
+    release();
+    await saved;
+    await fixture.whenStable();
+    await type('Support hours', 'Weekdays 8 to 16');
+    await section.canLeave();
+    expect(asked.map((request) => request.heading)).toEqual(['Leave without saving?']);
   });
 
   it('shows targets in days back as days, and sends them in the clock’s minutes', () => {

@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { Me, Organisation } from '@wilco/contracts';
-import { fakeServer, type Reply } from '../api/testing';
+import { fakeServer, holdWrites, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA, PIOTR } from '../session/testing';
@@ -310,6 +310,38 @@ describe('OrgGeneralSection', () => {
     await typeName('Depot floor');
     expect(await fixture.componentInstance.canLeave()).toBe(false);
     expect(asked.map((request) => request.heading)).toEqual(['Leave without saving?']);
+  });
+
+  // Review I3: while its Save is on its way the person may go without the question; a refusal after they left is taken without a throw.
+  it('lets the person leave while the Save is on its way, and asks again for a draft typed after the answer', async () => {
+    const { fixture, typeName, asked, settle } = await render(
+      { ...loaded(), 'PATCH /organisation': ok({ ...DEPOT, name: 'Depot floor', version: 5 }) },
+      { confirm: false },
+    );
+    await typeName('Depot floor');
+    const release = holdWrites();
+    const saved = (fixture.componentInstance as unknown as { save(): Promise<void> }).save();
+    expect(await fixture.componentInstance.canLeave()).toBe(true);
+    expect(asked).toEqual([]);
+    release();
+    await saved;
+    await settle();
+    await typeName('Depot yard');
+    expect(await fixture.componentInstance.canLeave()).toBe(false);
+    expect(asked.map((request) => request.heading)).toEqual(['Leave without saving?']);
+  });
+
+  it('takes a refusal that comes after the person left without a throw (a role taken away: the form goes)', async () => {
+    const { fixture, typeName } = await render({
+      ...loaded(),
+      'PATCH /organisation': refused(403, 'forbidden'),
+    });
+    await typeName('Depot floor');
+    const release = holdWrites();
+    const saved = (fixture.componentInstance as unknown as { save(): Promise<void> }).save();
+    fixture.destroy();
+    release();
+    await expect(saved).resolves.toBeUndefined();
   });
 
   it('discards the draft, and the name takes the focus', async () => {

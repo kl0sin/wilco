@@ -391,7 +391,7 @@ export class CodeSettingsSection implements HasDraft {
 
   /** A Save on its way is not unsaved: it goes on after the page is left (a refusal still says so in a toast). */
   canLeave(): boolean | Promise<boolean> {
-    return askToLeave(this.confirm, this.dirty() && !this.saving());
+    return askToLeave(this.confirm, this.dirty(), this.saving());
   }
 
   protected load(): void {

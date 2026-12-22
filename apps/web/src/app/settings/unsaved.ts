@@ -7,9 +7,14 @@ export interface HasDraft {
   canLeave(): boolean | Promise<boolean>;
 }
 
-/** Leaving a section with unsaved changes asks first (plan M7 decision 31, settings-general frame 18): a link in the nav or the top bar, or the browser's back. True at once when nothing is unsaved. */
-export const askToLeave = (dialog: ConfirmDialog, dirty: boolean): boolean | Promise<boolean> =>
+/** Leaving a section with unsaved changes asks first (plan M7 decision 31, settings-general frame 18): a link in the nav or the top bar, or the browser's back. True at once when nothing is unsaved, and while the section's own Save is on its way: the changes are being kept, and a refusal is said in a toast wherever the person went. */
+export const askToLeave = (
+  dialog: ConfirmDialog,
+  dirty: boolean,
+  saving: boolean,
+): boolean | Promise<boolean> =>
   !dirty ||
+  saving ||
   dialog.confirm({
     heading: $localize`Leave without saving?`,
     body: $localize`Your changes to these settings are not saved.`,

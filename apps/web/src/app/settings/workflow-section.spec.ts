@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { Me, ProjectSettings, Status, Transition } from '@wilco/contracts';
-import { fakeServer, type Reply } from '../api/testing';
+import { fakeServer, holdWrites, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA, PIOTR } from '../session/testing';
@@ -282,6 +282,28 @@ describe('WorkflowSection', () => {
     await box(await open('Done'), 'Any status');
     expect(await section.canLeave()).toBe(false);
     expect(asked.map((request) => request.heading)).toEqual(['Leave without saving?']);
+  });
+
+  // Review I3: only the workflow's own Save lets the person go without the question; another command on its way does not.
+  it('lets the person leave while its Save is on its way, and still asks while another command is', async () => {
+    const { open, box, section, asked, store, settle } = await render(
+      { ...loaded(), 'PUT /projects/FLT/workflow': ok(FLEET_SETTINGS) },
+      { confirm: false },
+    );
+    await box(await open('Done'), 'Any status');
+    const release = holdWrites();
+    const other = store.send('types-order', 'put', '/types/order', {});
+    expect(await section.canLeave()).toBe(false);
+    expect(asked.map((request) => request.heading)).toEqual(['Leave without saving?']);
+    release();
+    await other;
+    await settle();
+    const again = holdWrites();
+    const saved = (section as unknown as { save(): Promise<void> }).save();
+    expect(await section.canLeave()).toBe(true);
+    expect(asked).toHaveLength(1);
+    again();
+    await saved;
   });
 
   it('is read-only for a Member: each status with its sources as text', async () => {

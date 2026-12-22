@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import type { Me, ProjectSettings } from '@wilco/contracts';
-import { fakeServer, type Reply } from '../api/testing';
+import { fakeServer, holdWrites, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA, PIOTR } from '../session/testing';
@@ -152,6 +152,38 @@ describe('GeneralSection', () => {
     expect(asked.map((request) => [request.heading, request.cancel])).toEqual([
       ['Leave without saving?', 'Stay'],
     ]);
+  });
+
+  // Review I3: while its own Save is on its way the person may go without the question; a refusal that comes after they left is taken without a throw.
+  it('lets the person leave while the Save is on its way, and asks again for a draft typed after the answer', async () => {
+    const { fixture, type, asked, settle } = await render(
+      { ...loaded(), 'PATCH /projects/FLT': ok(answered(FLEET_SETTINGS, { name: 'Fleet north' })) },
+      { confirm: false },
+    );
+    await type('Name', 'Fleet north');
+    const release = holdWrites();
+    const saved = (fixture.componentInstance as unknown as { save(): Promise<void> }).save();
+    expect(await fixture.componentInstance.canLeave()).toBe(true);
+    expect(asked).toEqual([]);
+    release();
+    await saved;
+    await settle();
+    await type('Name', 'Fleet south');
+    expect(await fixture.componentInstance.canLeave()).toBe(false);
+    expect(asked.map((request) => request.heading)).toEqual(['Leave without saving?']);
+  });
+
+  it('takes a refusal that comes after the person left without a throw', async () => {
+    const { fixture, type } = await render({
+      ...loaded(),
+      'PATCH /projects/FLT': refused(409, 'version_conflict'),
+    });
+    await type('Name', 'Fleet north');
+    const release = holdWrites();
+    const saved = (fixture.componentInstance as unknown as { save(): Promise<void> }).save();
+    fixture.destroy();
+    release();
+    await expect(saved).resolves.toBeUndefined();
   });
 
   it('puts focus on the first field after Discard', async () => {
