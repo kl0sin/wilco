@@ -15,7 +15,7 @@ Open it from the board, the backlog, the issue list or the **Customer requests**
 
 - Beside the key: "Request 14 of Northwind Logistics". The customer knows the request by that number, never by the issue's key.
 - Under the title: "Raised by Lena P., Northwind Logistics, through support", and the request's time (see below).
-- In **Details**: **Requested by**, **Request** with its number, the kind the customer chose and its state, **Who sees it**, and **View as customer**.
+- In **Details**: **Reporter** with their company, **Request** with its state and the kind the customer chose, **Visible to**, and **View as customer**.
 
 The title and the description are what the customer wrote, and the portal shows them. Nobody in the team can change them: the description says "The customer wrote this. Link a new issue for the team's own work." The files they sent are under the description, below the team's, headed "From the customer". Everything else on the issue is the team's: status, fields, links, comments and your own files.
 
