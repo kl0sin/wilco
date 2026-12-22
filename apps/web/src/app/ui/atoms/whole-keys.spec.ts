@@ -23,6 +23,10 @@ describe('keyRuns', () => {
       { text: 'Goes out with Depot floor 2.0, van WX 4411, re-sent', key: false },
     ]);
     expect(keyRuns('')).toEqual([]);
+    // A long run of digits a customer typed is no key, so it may still break where the line ends.
+    const long = `Order AB-${'7'.repeat(40)} is late`;
+    expect(keyRuns(long)).toEqual([{ text: long, key: false }]);
+    expect(keyRuns('DSP-1234567')).toEqual([{ text: 'DSP-1234567', key: true }]);
   });
 });
 

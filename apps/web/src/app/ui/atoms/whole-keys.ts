@@ -1,6 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 
-const KEY = /\b[A-Z][A-Z0-9]{1,9}-[1-9][0-9]*\b/g;
+// Issue numbers stop at seven digits, so a long run a customer typed is no key and may still break.
+const KEY = /\b[A-Z][A-Z0-9]{1,9}-[1-9][0-9]{0,6}\b/g;
 
 /** `text` cut into runs, each issue key ("DSP-51") a run of its own. */
 export function keyRuns(text: string): { text: string; key: boolean }[] {
