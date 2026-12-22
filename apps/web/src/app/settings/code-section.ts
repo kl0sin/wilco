@@ -206,6 +206,7 @@ export class CodeSettingsSection implements HasDraft {
   private readonly session = inject(SessionStore);
   private readonly toasts = inject(ToastService);
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly locale = inject(LOCALE_ID);
   private readonly confirm = inject(ConfirmDialog);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -339,7 +340,7 @@ export class CodeSettingsSection implements HasDraft {
     });
     // While the reads are on their way and while the steps show, the page draws no aside: What this changes comes with the page as built.
     effect(() => this.store.asideHidden.set(this.fresh() !== this.key() || this.steps()));
-    inject(DestroyRef).onDestroy(() => this.store.asideHidden.set(false));
+    this.destroyRef.onDestroy(() => this.store.asideHidden.set(false));
     if (this.fromNext) {
       const wait = effect(() => {
         if (this.fresh() !== this.key()) return;
@@ -479,6 +480,10 @@ export class CodeSettingsSection implements HasDraft {
       this.firstSave.set(fromSteps && this.code.project(key)?.connection.state === 'installed');
       // Every tick taken away on a project with nothing else: the steps come back, and the focus goes where they start again.
       const backToSteps = !fromSteps && this.steps();
+      // The command moved the settings' version: General and Workflow read it again, unless the person has gone on to another project's settings.
+      if (this.store.project()?.key === key) void this.store.load(key);
+      // Left while the Save was on its way: no view to move or focus.
+      if (this.destroyRef.destroyed) return;
       afterNextRender(
         () => {
           slide(this.host, stood);
@@ -486,7 +491,6 @@ export class CodeSettingsSection implements HasDraft {
         },
         { injector: this.injector },
       );
-      void this.store.load(key);
       return;
     }
     const words = refusalText(outcome, {
@@ -537,8 +541,8 @@ export class CodeSettingsSection implements HasDraft {
     if (outcome.ok) {
       this.prefixError.set(null);
       this.saves.set([++this.saveCount]);
-      announcePolitely(this.injector, $localize`Saved`);
-      void this.store.load(key);
+      if (this.store.project()?.key === key) void this.store.load(key);
+      if (!this.destroyRef.destroyed) announcePolitely(this.injector, $localize`Saved`);
       return;
     }
     if (outcome.reason === 'invalid') {

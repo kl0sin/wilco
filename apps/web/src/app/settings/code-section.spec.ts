@@ -701,6 +701,31 @@ describe('CodeSettingsSection', () => {
     expect(asked).toHaveBeenCalledTimes(1);
   });
 
+  // Review I2: a Save that ends after the person left neither throws on the gone view nor leaves the shell's settings stale for General or Workflow; another project's settings are left alone.
+  it('a Save that succeeds after the person left reads the settings again, without a throw, while they are this project’s', async () => {
+    for (const shown of ['FLT', 'DSP'] as const) {
+      const { el, fixture } = await render(CODE_PROJECT);
+      const store = TestBed.inject(SettingsStore);
+      let answer!: (outcome: { ok: true }) => void;
+      vi.spyOn(TestBed.inject(CodeStore), 'saveRepositories').mockReturnValue(
+        new Promise((resolve) => (answer = resolve)),
+      );
+      el.querySelector<HTMLInputElement>('.cells input')!.click();
+      await fixture.whenStable();
+      const saved = (fixture.componentInstance as unknown as { save(): Promise<void> }).save();
+      expect(await fixture.componentInstance.canLeave()).toBe(true);
+      fixture.destroy();
+      if (shown === 'DSP')
+        vi.spyOn(store, 'project').mockReturnValue({ ...store.project()!, key: 'DSP' });
+      const load = vi.spyOn(store, 'load').mockResolvedValue();
+      answer({ ok: true });
+      await expect(saved).resolves.toBeUndefined();
+      expect(load.mock.calls).toEqual(shown === 'FLT' ? [['FLT']] : []);
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+    }
+  });
+
   it('folds nine or more others behind one line once the project uses something; the filter finds by name and marks the words', async () => {
     const many = Array.from({ length: 9 }, (_, i) => ({
       ...REPOSITORIES[2]!,
