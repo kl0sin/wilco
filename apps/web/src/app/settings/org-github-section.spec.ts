@@ -497,7 +497,7 @@ describe('OrgGithubSection', () => {
     const steps = () => [...el.querySelectorAll('.steps > li')];
     expect(steps().map((li) => li.getAttribute('aria-current'))).toEqual([null, 'step']);
     expect(text(steps()[0])).toBe(
-      'Create wilco’s app on GitHub Done. Created on anna-k, your own account. It installs only there. Create it on another account',
+      'Create wilco’s app on GitHub Done. Created on anna-k by you, your own account. It installs only there. Create it on another account',
     );
     expect(el.querySelector('input[type="radio"]')).toBeNull();
     // Another account: the choice again, with what it replaces; Keep puts the created state back.
@@ -515,13 +515,30 @@ describe('OrgGithubSection', () => {
     expect(document.activeElement).toBe(el.querySelector('.again'));
   });
 
-  it('created on an organisation, or before wilco kept the kind: only the account', async () => {
-    for (const accountType of ['Organization', null] as const) {
+  // Review m1: who created the App, as Settings › Code says it; "by you" to its creator.
+  it('created on an organisation, or before wilco kept the kind: the account and who created it, when that is known', async () => {
+    const piotr = { id: PIOTR.user.id, name: PIOTR.user.name, image: null };
+    const cases = [
+      [
+        'Organization',
+        CODE_GITHUB_CREATED.connection.startedBy,
+        'Created on dispatch-team by you.',
+      ],
+      [null, CODE_GITHUB_CREATED.connection.startedBy, 'Created on dispatch-team by you.'],
+      ['Organization', piotr, `Created on dispatch-team by ${PIOTR.user.name}.`],
+      ['Organization', null, 'Created on dispatch-team.'],
+      [
+        'User',
+        piotr,
+        `Created on dispatch-team, ${PIOTR.user.name}’s own account. It installs only there.`,
+      ],
+    ] as const;
+    for (const [accountType, startedBy, words] of cases) {
       const { el, text } = await render({
         ...CODE_GITHUB_CREATED,
-        connection: { ...CODE_GITHUB_CREATED.connection, accountType },
+        connection: { ...CODE_GITHUB_CREATED.connection, accountType, startedBy },
       });
-      expect(text(el.querySelector('.steps .words'))).toBe('Created on dispatch-team.');
+      expect(text(el.querySelector('.steps .words'))).toBe(words);
       TestBed.resetTestingModule();
       vi.restoreAllMocks();
     }

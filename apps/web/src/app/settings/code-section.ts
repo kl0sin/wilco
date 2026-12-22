@@ -321,7 +321,7 @@ export class CodeSettingsSection implements HasDraft {
       )
     );
   });
-  private readonly personId = computed(() => this.session.person()?.id);
+  protected readonly personId = computed(() => this.session.person()?.id);
 
   constructor() {
     effect(() => {

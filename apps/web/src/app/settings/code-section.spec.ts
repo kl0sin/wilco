@@ -177,7 +177,7 @@ describe('CodeSettingsSection', () => {
       const { el, text, words, current, follow } = await render(CODE_PROJECT_CREATED);
       expect(current()).toEqual(['step', null]);
       expect(words(1)).toBe(
-        'Created on dispatch-team by Anna K., not installed yet. wilco never writes to GitHub.',
+        'Created on dispatch-team by you, not installed yet. wilco never writes to GitHub.',
       );
       const install = el.querySelector('.steps .act a');
       expect(text(install)).toBe('Install it on GitHub');
@@ -352,6 +352,29 @@ describe('CodeSettingsSection', () => {
         'Created on dispatch-team, not installed yet. Anna K. or Jan S. installs it. wilco never writes to GitHub.',
       );
       unknown.el.remove();
+      // Review I4: an App on a person's own GitHub account is private to it, so only its creator installs it.
+      for (const startedBy of [CODE_PROJECT_CREATED.connection.startedBy, null]) {
+        TestBed.resetTestingModule();
+        vi.restoreAllMocks();
+        const own = await render(
+          {
+            ...CODE_PROJECT_CREATED,
+            connection: {
+              ...CODE_PROJECT_CREATED.connection,
+              account: 'anna-k',
+              accountType: 'User',
+              startedBy,
+            },
+          },
+          { me: PIOTR, settings: settingsAs('Admin') },
+        );
+        expect(own.words(1)).toBe(
+          startedBy
+            ? 'Created on anna-k by Anna K., not installed yet. Anna K. installs it. wilco never writes to GitHub.'
+            : 'Created on anna-k, not installed yet. Anna K. or Jan S. installs it. wilco never writes to GitHub.',
+        );
+        own.el.remove();
+      }
       TestBed.resetTestingModule();
       vi.restoreAllMocks();
       const installed = await render(BARE, { me: PIOTR, settings: settingsAs('Admin') });

@@ -1447,7 +1447,7 @@ describe('code linked to issues', () => {
         state: 'created',
         app: { slug: 'wilco-dispatch' },
         accountType: 'Organization',
-        startedBy: 'Anna K.',
+        startedBy: { id: f.anna.userId, name: 'Anna K.', image: null },
       });
       expect(read.repositories).toEqual([]);
     });

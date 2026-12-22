@@ -213,7 +213,7 @@ async function routeGithub(page: Page, state: () => keyof typeof HEALTH): Promis
           },
           account: 'dispatch-team',
           accountType: 'Organization',
-          startedBy: 'Anna K.',
+          startedBy: { id: '019aa0c0-0000-7000-8000-000000000001', name: 'Anna K.', image: null },
           since: ago(60 * 24 * 3),
           lastHeardAt: heard(),
           manageUrl: 'https://github.com/organizations/dispatch-team/settings/installations/1',
@@ -368,7 +368,10 @@ for (const viewport of [
                   app: shape === 'created' ? app : null,
                   account: shape === 'created' ? 'anna-k' : null,
                   accountType: shape === 'created' ? 'User' : null,
-                  startedBy: shape === 'created' ? 'Anna K.' : null,
+                  startedBy:
+                    shape === 'created'
+                      ? { id: '019aa0c0-0000-7000-8000-000000000001', name: 'Anna K.', image: null }
+                      : null,
                   since: shape === 'created' ? ago(5) : null,
                   lastHeardAt: null,
                   manageUrl: null,

@@ -231,7 +231,7 @@ export const CODE_PROJECT: CodeProject = {
     },
     account: 'dispatch-team',
     accountType: 'Organization',
-    startedBy: 'Anna K.',
+    startedBy: { id: '019aa0c0-0000-7000-8000-000000000001', name: 'Anna K.', image: null },
     since: new Date(2026, 10, 12, 10, 0).toISOString(),
     lastHeardAt: at(0, '11:38'),
     manageUrl: gh('organizations/dispatch-team/settings/installations/1'),

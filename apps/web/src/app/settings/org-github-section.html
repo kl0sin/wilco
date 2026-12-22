@@ -29,11 +29,34 @@
               <b i18n>Create wilco’s app on GitHub</b>
               @if (created) {
                 &ngsp;<span class="tw:sr-only" i18n>Done.</span>&ngsp;
+                <!-- Who created it, as Settings › Code says it, "by you" to its creator (review m1). -->
+                @let by = connection.startedBy;
+                @let mine = !!by && by.id === personId();
                 <p class="words">
                   @if (connection.accountType === 'User') {
+                    @if (mine) {
+                      <ng-container i18n
+                        >Created on <b>{{ connection.account }}</b> by you, your own account. It
+                        installs only there.</ng-container
+                      >
+                    } @else if (by) {
+                      <ng-container i18n
+                        >Created on <b>{{ connection.account }}</b>, {{ by.name }}’s own account. It
+                        installs only there.</ng-container
+                      >
+                    } @else {
+                      <ng-container i18n
+                        >Created on <b>{{ connection.account }}</b>, your own account. It installs
+                        only there.</ng-container
+                      >
+                    }
+                  } @else if (mine) {
                     <ng-container i18n
-                      >Created on <b>{{ connection.account }}</b>, your own account. It installs
-                      only there.</ng-container
+                      >Created on <b>{{ connection.account }}</b> by you.</ng-container
+                    >
+                  } @else if (by) {
+                    <ng-container i18n
+                      >Created on <b>{{ connection.account }}</b> by {{ by.name }}.</ng-container
                     >
                   } @else {
                     <ng-container i18n

@@ -50,9 +50,15 @@
                       }
                     }
                     @case ('created') {
-                      @if (connection.startedBy; as startedBy) {
+                      @let by = connection.startedBy;
+                      @if (by && by.id === personId()) {
                         <ng-container i18n
-                          >Created on <b>{{ connection.account }}</b> by {{ startedBy }}, not
+                          >Created on <b>{{ connection.account }}</b> by you, not installed
+                          yet.</ng-container
+                        >
+                      } @else if (by) {
+                        <ng-container i18n
+                          >Created on <b>{{ connection.account }}</b> by {{ by.name }}, not
                           installed yet.</ng-container
                         >
                       } @else {
@@ -62,7 +68,12 @@
                         >
                       }
                       @if (!orgAdmin()) {
-                        &ngsp;<ng-container i18n>{{ Who() }} installs it.</ng-container>
+                        <!-- An App on a person's own GitHub account is private to it: only its creator installs it there. -->
+                        @if (by && connection.accountType === 'User') {
+                          &ngsp;<ng-container i18n>{{ by.name }} installs it.</ng-container>
+                        } @else {
+                          &ngsp;<ng-container i18n>{{ Who() }} installs it.</ng-container>
+                        }
                       }
                     }
                     @default {

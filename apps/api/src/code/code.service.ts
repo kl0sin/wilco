@@ -704,7 +704,9 @@ async function connectionOf(
       'code_connection.github_url',
       'code_connection.created_at',
       'code_connection.last_heard_at',
+      'user.id as started_by_id',
       'user.name as started_by',
+      'user.image as started_by_image',
     ])
     .where('code_connection.org_id', '=', orgId)
     .executeTakeFirst();
@@ -746,7 +748,14 @@ async function connectionOf(
     account: installations[0]?.account ?? connection.account,
     // The column's check allows only these two (migration 0032); null for a connection made before wilco kept it.
     accountType: connection.account_type as CodeConnection['accountType'],
-    startedBy: connection.started_by,
+    startedBy:
+      connection.started_by_id === null || connection.started_by === null
+        ? null
+        : {
+            id: connection.started_by_id,
+            name: connection.started_by,
+            image: connection.started_by_image,
+          },
     since: connection.created_at.toISOString(),
     lastHeardAt: iso(connection.last_heard_at),
     manageUrl,

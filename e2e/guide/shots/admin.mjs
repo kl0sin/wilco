@@ -243,7 +243,7 @@ export default async function ({ BASE, as, open, area, mark, unmark, settle }) {
           app: { slug: 'wilco-dispatch', installUrl: `${BASE}/api/v1/code/github/install` },
           account: 'dispatch-team',
           accountType: 'Organization',
-          startedBy: 'Anna K.',
+          startedBy: { id: '019aa0c0-0000-7000-8000-000000000001', name: 'Anna K.', image: null },
           since: ago(60 * 24 * 3),
           lastHeardAt: ago(2),
           manageUrl: 'https://github.com/organizations/dispatch-team/settings/installations/1',

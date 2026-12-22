@@ -179,6 +179,7 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 export class OrgGithubSection {
   protected readonly code = inject(CodeStore);
   private readonly session = inject(SessionStore);
+  protected readonly personId = computed(() => this.session.person()?.id);
   private readonly locale = inject(LOCALE_ID);
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
