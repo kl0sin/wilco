@@ -2146,6 +2146,12 @@ describe('For you in the text (get_for_you, get_issue)', () => {
         releases: [{ ...release, target: '2026-12-17', mine: [{ key: 'DSP-10' }], more: false }],
       }),
     ).toEqual(['Release 1.1 of Dispatch: was due Thu 17 Dec. Yours not done: DSP-10.']);
+    // On the target's own day it is still due.
+    expect(
+      coming({
+        releases: [{ ...release, target: '2026-12-21', mine: [{ key: 'DSP-10' }], more: false }],
+      }),
+    ).toEqual(['Release 1.1 of Dispatch: due Mon 21 Dec. Yours not done: DSP-10.']);
     expect(
       coming({
         requests: [
