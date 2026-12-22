@@ -1,12 +1,13 @@
-import { Component, input } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 import type { IssueHint } from '../commands/issue-hints';
+import { PersonLabel } from '../ui/atoms/person-label';
 import { IdeaSkeletonHead, type IdeaShape } from './idea-skeleton-head';
 import { SkeletonWords } from './skeleton-words';
 
 /** The issue skeleton's header, as tall as the drawn header so nothing under it jumps when the issue arrives: on the page the crumbs' line and the help's room beside the heading (a frame has neither); for an idea's key the idea's header (`idea`); otherwise the key line, a title of two lines, the status row wrapping as the page's does (the pill, Send to, the two copies, Assigned to), and the follow line. Its own part only to keep each part's style under its budget; drawn by `app-issue-skeleton` alone. */
 @Component({
   selector: 'app-issue-skeleton-head',
-  imports: [IdeaSkeletonHead, SkeletonWords],
+  imports: [IdeaSkeletonHead, PersonLabel, SkeletonWords],
   host: { '[class.framed]': 'framed()' },
   template: `
     @if (!framed()) {
@@ -36,19 +37,38 @@ import { SkeletonWords } from './skeleton-words';
           ><span class="wl-skeleton" [style.--w]="'46%'"></span>
         }
       </div>
+      @let known = hint();
+      <!-- What the row said is laid out unseen in the drawn row's type (the status's name, Send to's, Assigned to's), each box a bar, so the row wraps where the drawn one will. -->
       <div class="status">
-        <span class="wl-skeleton pill"></span>
-        @if (!hint()?.done) {
+        @if (known) {
+          <span class="wl-skeleton pill named"
+            ><span>{{ known.status.name }}</span></span
+          >
+        } @else {
+          <span class="wl-skeleton pill"></span>
+        }
+        @if (known?.next; as next) {
+          <span class="wl-skeleton send named"
+            ><span i18n>Send to {{ next.name }}</span></span
+          >
+        } @else if (open() && known?.next !== null) {
           <span class="wl-skeleton send"></span>
         }
         <!-- A done issue has no line for the assistant to copy, only its branch name. -->
         <span class="copies">
-          @if (!hint()?.done) {
+          @if (open()) {
             <span class="copy"><span class="wl-skeleton"></span></span>
           }
           <span class="copy branch"><span class="wl-skeleton"></span></span>
         </span>
-        <span class="wl-skeleton assignee"></span>
+        @if (known && known.assignee !== undefined) {
+          <app-skeleton-words class="said assigned"
+            ><span i18n>Assigned to</span>&ngsp;<span class="who" [class.nobody]="!known.assignee"
+              ><app-person-label [person]="known.assignee" [size]="22" /></span
+          ></app-skeleton-words>
+        } @else {
+          <span class="wl-skeleton assignee"></span>
+        }
       </div>
       <span class="wl-skeleton follow"></span>
     }
@@ -160,6 +180,35 @@ import { SkeletonWords } from './skeleton-words';
     .copy > * {
       flex: 1;
     }
+    /* The words the row said, in the drawn pill's and Send to's type, between their glyphs (12 + 14 + 8) and the pill's chevron (8 + 10 + 12). */
+    .named {
+      inline-size: auto;
+      box-sizing: border-box;
+      padding: var(--space-6) calc(var(--space-12) + var(--space-8) + var(--space-10))
+        var(--space-6) calc(var(--space-12) + var(--space-8) + var(--space-14));
+      font-size: var(--fs-small);
+      line-height: var(--lh-body);
+      font-weight: var(--fw-semibold);
+      white-space: nowrap;
+    }
+    .send.named {
+      padding-inline-end: var(--space-12);
+      font-weight: var(--fw-ui);
+    }
+    .named > * {
+      visibility: hidden;
+    }
+    .assigned {
+      min-inline-size: 0;
+    }
+    .who {
+      display: inline-flex;
+      min-inline-size: 0;
+      font-weight: var(--fw-semibold);
+    }
+    .nobody {
+      font-weight: var(--fw-medium);
+    }
     /* Assigned to's 22 (its face), on the row's line or on its own. */
     .assignee {
       inline-size: var(--issue-skeleton-assignee);
@@ -186,6 +235,12 @@ import { SkeletonWords } from './skeleton-words';
         flex-basis: 100%;
         margin-inline-start: calc(-1 * var(--space-14));
       }
+      .assigned {
+        flex-basis: 100%;
+      }
+      .who {
+        --value-label-white-space: normal;
+      }
     }
     /* The same narrow look in a preview, by its frame's width (issue preview plan, task 1b.4). */
     @container frame (width < 640px) {
@@ -202,6 +257,12 @@ import { SkeletonWords } from './skeleton-words';
         flex-basis: 100%;
         margin-inline-start: calc(-1 * var(--space-14));
       }
+      .assigned {
+        flex-basis: 100%;
+      }
+      .who {
+        --value-label-white-space: normal;
+      }
     }
   `,
 })
@@ -210,6 +271,9 @@ export class IssueSkeletonHead {
   readonly framed = input(false);
   /** A key known to be an idea's: the idea's header under the crumbs (`app-idea-skeleton-head`) instead of an issue's. */
   readonly idea = input<IdeaShape | null>(null);
-  /** What a row the person saw says of the issue (`IssueHints`): the title takes its lines, and a done issue's row has neither Send to nor the line to copy. Without one, a title of two lines and an open issue's row. */
+  /** What a row the person saw says of the issue (`IssueHints`): the title takes its lines and the status row its words; a done issue's row, or one the person may not work on, has neither Send to nor the line to copy. Without one, a title of two lines and an open issue's row. */
   readonly hint = input<IssueHint | null>(null);
+  protected readonly open = computed(
+    () => this.hint()?.status.category !== 'done' && this.hint()?.may !== false,
+  );
 }

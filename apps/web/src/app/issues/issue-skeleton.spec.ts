@@ -220,6 +220,8 @@ describe('IssueSkeleton', () => {
       expect([
         said.words,
         el.querySelector('app-skeleton-stage')?.textContent?.trim(),
+        // Unseen as app-skeleton-words' words are (review minor 7), not a transparent colour.
+        declared(el.querySelector('app-skeleton-stage .pill > span')!, 'visibility'),
         [...el.querySelectorAll('app-skeleton-words')].map((part) => [
           part.classList[0],
           part.textContent?.trim(),
@@ -229,6 +231,7 @@ describe('IssueSkeleton', () => {
       ]).toEqual([
         { stage: 'Being built', title: 'Offline maps', pitch: '', say: 'Tunnel test passed.' },
         'New, waiting to be looked at',
+        'hidden',
         [
           ['idea-title', 'Offline maps'],
           ['idea-pitch', 'Drivers keep their route in a tunnel.'],
@@ -413,7 +416,13 @@ describe('IssueSkeleton', () => {
   it('takes what a row said of the issue (minors round 2): the title’s own words, unseen, under its bars; a done issue’s row without Send to or the line to copy; the project’s fields as Details’ last group', async () => {
     const el = await render('all', false, null, {
       title: 'Retry queue stalls',
-      done: true,
+      status: { name: 'Done', color: 'green', category: 'done' },
+      type: { name: 'Task', icon: 'task' },
+      assignee: null,
+      priority: 'low',
+      size: 'M',
+      may: true,
+      next: null,
       fields: 2,
     });
     const words = el.querySelector<HTMLElement>('.title > app-skeleton-words')!;
@@ -430,10 +439,75 @@ describe('IssueSkeleton', () => {
       'Retry queue stalls',
       'hidden',
       true,
-      ['wl-skeleton', 'copies', 'wl-skeleton'],
+      ['wl-skeleton', 'copies', 'said'],
       1,
       13,
       [3, 10, 11],
+    ]);
+  });
+  it('lays out the status row and the closed Details’ labels the row said, unseen under bars, so they wrap where the drawn ones will (review I1)', async () => {
+    const el = await render('all', false, null, {
+      title: 'Gate scanner reads the wrong bay at night',
+      status: { name: 'In progress', color: 'blue', category: 'in_progress' },
+      type: { name: 'Bug', icon: 'bug' },
+      assignee: { id: 'p1', name: 'Rosa Teodora Wiśniewska-Kowalczyk', image: null },
+      priority: 'high',
+      size: null,
+      may: true,
+      next: { name: 'Code review', color: 'violet' },
+      fields: 0,
+    });
+    const status = el.querySelector('.status')!;
+    const summary = [...el.querySelectorAll<HTMLElement>('.summary > app-skeleton-words')];
+    expect([
+      [...status.querySelectorAll('.named')].map((box) => box.textContent?.trim()),
+      declared(status.querySelector('.named > span')!, 'visibility'),
+      status.querySelector('.assigned')?.textContent?.replace(/\s+/g, ' ').trim(),
+      status.querySelectorAll('.copies .copy').length,
+      summary.map((label) => label.querySelector('.words > *')?.localName),
+      summary[1]?.textContent?.trim(),
+      el.querySelectorAll('.body > .links > .wl-skeleton').length,
+    ]).toEqual([
+      ['In progress', 'Send to Code review'],
+      'hidden',
+      'Assigned to Rosa Teodora Wiśniewska-Kowalczyk',
+      2,
+      ['app-status-label', 'app-person-label', 'app-type-label', 'app-priority-label'],
+      'Rosa Teodora Wiśniewska-Kowalczyk',
+      2,
+    ]);
+  });
+  it('keeps the default room for what the row did not say (For you: no assignee, priority or project), and leaves out Send to, the line to copy and Linked issues for a person who may not work on the issue', async () => {
+    const forYou = await render('all', false, null, {
+      title: 'Route export',
+      status: { name: 'To do', color: 'grey', category: 'todo' },
+      type: { name: 'Task', icon: 'task' },
+    });
+    const reader = await render('all', false, null, {
+      title: 'Route export',
+      status: { name: 'To do', color: 'grey', category: 'todo' },
+      type: { name: 'Task', icon: 'task' },
+      assignee: null,
+      priority: 'medium',
+      may: false,
+      next: null,
+    });
+    expect([
+      [...forYou.querySelector('.status')!.children].map((part) => part.classList[1]),
+      [...forYou.querySelectorAll<HTMLElement>('.summary > .wl-skeleton')].map((bar) =>
+        bar.style.getPropertyValue('--w'),
+      ),
+      forYou.querySelectorAll('.copies .copy').length,
+      [...reader.querySelector('.status')!.children].map((part) => part.classList[1]),
+      reader.querySelectorAll('.copies .copy').length,
+      reader.querySelectorAll('.body > .links').length,
+    ]).toEqual([
+      ['pill', 'send', undefined, 'assignee'],
+      ['74px', '72px'],
+      2,
+      ['pill', undefined, 'assigned'],
+      1,
+      0,
     ]);
   });
   it('draws an idea’s Details as its shape says: its groups behind the rail’s gap at every width, the right column from the third, a long term’s row a line taller, and one summary line for the stage and the owner', async () => {

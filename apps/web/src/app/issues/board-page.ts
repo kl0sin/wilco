@@ -23,7 +23,7 @@ import {
   type TemplateRef,
 } from '@angular/core';
 import { IssueHints } from '../commands/issue-hints';
-import { countFields } from './custom-value';
+import { hintMore } from './custom-value';
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationSkipped, Router, RouterLink } from '@angular/router';
@@ -676,8 +676,7 @@ export class BoardPage {
     const hints = inject(IssueHints);
     effect(() => {
       const board = this.board();
-      if (board)
-        hints.note([...board.cards, ...board.done], countFields(this.store.project()?.fields));
+      if (board) hints.note([...board.cards, ...board.done], hintMore(this.store.project()));
     });
     viewTitle(() => {
       const view = this.viewOpen();

@@ -4,8 +4,9 @@ import { Component, input } from '@angular/core';
 @Component({
   selector: 'app-skeleton-stage',
   template: `
-    <span class="wl-skeleton pill">{{ name() }}</span><span class="wl-skeleton kicker"></span
-    ><span class="more"></span>
+    <span class="wl-skeleton pill"
+      ><span>{{ name() }}</span></span
+    ><span class="wl-skeleton kicker"></span><span class="more"></span>
   `,
   styles: `
     :host {
@@ -23,7 +24,10 @@ import { Component, input } from '@angular/core';
       font-size: var(--fs-small);
       line-height: var(--lh-body);
       font-weight: var(--fw-semibold);
-      color: transparent;
+    }
+    /* Unseen as app-skeleton-words' words are: out of sight for every reader and every colour scheme. */
+    .pill > span {
+      visibility: hidden;
     }
     .kicker {
       flex: none;

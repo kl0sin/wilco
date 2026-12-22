@@ -1,5 +1,8 @@
 import { formatDate } from '../ui/format/date';
-import type { CustomValue, ProjectField } from '@wilco/contracts';
+import type { CustomValue, ProjectDetail, ProjectField, Status } from '@wilco/contracts';
+import type { HintMore } from '../commands/issue-hints';
+import { mayWork } from '../session/project-role';
+import { sendTo } from './move-order';
 
 /** A number as a person types it: digits, an optional minus, and a decimal point or comma. A comma followed by exactly three digits is refused: in English it separates thousands ("1,000"), so reading it as a decimal would save 1 without a word. */
 const NUMBER = /^-?\d+(?:\.\d+|,(?!\d{3}$)\d+)?$/;
@@ -14,6 +17,16 @@ export const countFields =
   (fields: readonly ProjectField[] = []) =>
   (row: { type: { id: string } }): number =>
     fieldsFor(fields, row.type.id).length;
+
+/** What a view knows of its rows from their project, for their skeletons (`IssueHints`): Details' field rows for each row's type, whether the person may work (Send to and the copy line) and Send to's status. Nothing while the project is not read. */
+export function hintMore(
+  project: ProjectDetail | null | undefined,
+): (row: { type: { id: string }; status: Status }) => HintMore {
+  if (!project) return () => ({});
+  const fields = countFields(project.fields);
+  const may = mayWork(project);
+  return (row) => ({ fields: fields(row), may, next: may ? sendTo(project, row.status) : null });
+}
 
 /** True for a value that says nothing: none, an empty text, no options. */
 export function isEmpty(value: CustomValue | null | undefined): boolean {

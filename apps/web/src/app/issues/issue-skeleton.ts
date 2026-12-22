@@ -2,6 +2,12 @@ import { Component, computed, input } from '@angular/core';
 import { TEMPLATE_DETAILS, type IdeaShape } from './idea-skeleton-head';
 import type { IssueHint } from '../commands/issue-hints';
 import { IssueSkeletonHead } from './issue-skeleton-head';
+import { SkeletonWords } from './skeleton-words';
+import { PersonLabel } from '../ui/atoms/person-label';
+import { PriorityLabel } from '../ui/atoms/priority-label';
+import { SizeChip } from '../ui/atoms/size-chip';
+import { StatusLabel } from '../ui/atoms/status-label';
+import { TypeLabel } from '../ui/atoms/type-label';
 
 interface SkeletonRow {
   w: string;
@@ -26,10 +32,18 @@ const ISSUE_ROWS: readonly SkeletonRow[] = [
   { w: '42%', group: true, twoOnly: true },
 ];
 
-/** The issue page while it loads (issue-c-states frames 01 and 05): the header as tall as the drawn one (`app-issue-skeleton-head`), the Details rows, the description and two activity rows, as `.wl-skeleton` blocks that show only once the wait has lasted. Its parts take the page's grid areas (`head`, `rail`, `body`), so the page puts it inside its own layout and nothing jumps when the issue arrives. Under 640 it draws what the page shows there rather than frame 05's open rail: the closed Details with its summary's labels (frame 09, the owner's default; app-designed), and each entry's time under its sentence. Presentational; the page state around it hides it from screen readers and says "Loading the issue…". */
+/** The issue page while it loads (issue-c-states frames 01 and 05): the header as tall as the drawn one (`app-issue-skeleton-head`), the Details rows, the description, Linked issues' heading and line, and two activity rows, as `.wl-skeleton` blocks that show only once the wait has lasted. Its parts take the page's grid areas (`head`, `rail`, `body`), so the page puts it inside its own layout and nothing jumps when the issue arrives. Under 640 it draws what the page shows there rather than frame 05's open rail: the closed Details with its summary's labels (frame 09, the owner's default; app-designed), and each entry's time under its sentence. Presentational; the page state around it hides it from screen readers and says "Loading the issue…". */
 @Component({
   selector: 'app-issue-skeleton',
-  imports: [IssueSkeletonHead],
+  imports: [
+    IssueSkeletonHead,
+    PersonLabel,
+    PriorityLabel,
+    SizeChip,
+    SkeletonWords,
+    StatusLabel,
+    TypeLabel,
+  ],
   host: {
     '[class.body-only]': "part() === 'body'",
     '[class.framed]': 'framed()',
@@ -42,8 +56,36 @@ const ISSUE_ROWS: readonly SkeletonRow[] = [
     <div class="rail wl-card">
       <span class="wl-skeleton rail-heading"></span>
       <div class="summary">
-        @for (width of summary(); track $index) {
-          <span class="wl-skeleton" [style.--w]="width"></span>
+        @let known = idea() ? null : hint();
+        @if (known) {
+          <!-- The labels the row said, as details-rail.html draws them, unseen under their bars; the assignee and the priority as wide as Anna K.'s and Medium where the row did not say them (For you). -->
+          <app-skeleton-words class="said"
+            ><app-status-label [status]="known.status"
+          /></app-skeleton-words>
+          @if (known.assignee !== undefined) {
+            <app-skeleton-words class="said"
+              ><app-person-label [person]="known.assignee" [size]="20"
+            /></app-skeleton-words>
+          } @else {
+            <span class="wl-skeleton" [style.--w]="'74px'"></span>
+          }
+          <app-skeleton-words class="said"
+            ><app-type-label [type]="known.type" [color]="known.epicColor"
+          /></app-skeleton-words>
+          @if (known.priority; as priority) {
+            <app-skeleton-words class="said"
+              ><app-priority-label [priority]="priority"
+            /></app-skeleton-words>
+          } @else {
+            <span class="wl-skeleton" [style.--w]="'72px'"></span>
+          }
+          @if (known.size; as size) {
+            <app-skeleton-words class="said"><app-size-chip [size]="size" /></app-skeleton-words>
+          }
+        } @else {
+          @for (width of summary(); track $index) {
+            <span class="wl-skeleton" [style.--w]="width"></span>
+          }
         }
       </div>
       <div class="rows">
@@ -69,6 +111,13 @@ const ISSUE_ROWS: readonly SkeletonRow[] = [
           <span class="wl-skeleton line" [style.--w]="width"></span>
         }
       </div>
+      <!-- Linked issues with no links, for a person who may link (links-section.ts): its heading row and its line, 28 under the description. -->
+      @if (hint()?.may !== false && !idea()) {
+        <div class="links">
+          <span class="wl-skeleton activity-heading"></span
+          ><span class="wl-skeleton line" [style.--w]="'52%'"></span>
+        </div>
+      }
       <div class="activity">
         <span class="wl-skeleton activity-heading"></span>
         <span class="wl-skeleton lead"></span>
@@ -166,6 +215,13 @@ const ISSUE_ROWS: readonly SkeletonRow[] = [
       gap: var(--space-10);
       padding: var(--space-18) var(--space-24) var(--space-24);
     }
+    .links {
+      display: grid;
+      grid-template-rows: var(--control-sm) var(--lh-small);
+      gap: var(--space-8);
+      align-items: center;
+      margin-block-start: calc(-1 * var(--space-8));
+    }
     .card-heading {
       inline-size: var(--issue-skeleton-heading);
       block-size: var(--space-14);
@@ -217,10 +273,10 @@ const ISSUE_ROWS: readonly SkeletonRow[] = [
       gap: var(--space-6) var(--space-14);
       padding: var(--space-4) 0 var(--space-4) var(--space-20);
     }
-    .summary > * {
+    .summary > span {
       margin-block: calc((var(--lh-small) - var(--space-12)) / 2);
     }
-    .summary > :nth-child(2) {
+    .summary > span:nth-child(2) {
       margin-block: var(--space-4);
     }
     /* In a frame, Details as a plain issue's: all eleven rows (who, what, Created) and the rail's 17 above a group. */
@@ -330,7 +386,7 @@ export class IssueSkeleton {
   readonly framed = input(false);
   /** A key known to be an idea's before the read (`isIdeaKey`), with its shape as the Ideas list's row says it (`ideaShapeOf`): the header is an idea's (`app-idea-skeleton-head`), so what stands under it does not jump when the idea arrives. */
   readonly idea = input<IdeaShape | null>(null);
-  /** What a row the person saw says of the issue (\`IssueHints\`): the header's title and status row, and Details' field rows. */
+  /** What a row the person saw says of the issue (\`IssueHints\`): the header's title and status row, the closed Details' labels and Details' field rows, and whether Linked issues stands (a person who may not link sees none). */
   readonly hint = input<IssueHint | null>(null);
   /** The rail's rows, as frame 01 draws them: eight rows in one column; on a sheet 640 to 960 wide three more (`twoOnly`), a group's gap before Type and Created and the second column from Sprint (`start`). An idea's are its Details' (`IdeaShape.details`): its groups behind the rail's gap (`hairline`), at every width, the right column from the first group after who and what, a two-line term's row a line taller (`wrap`). */
   protected readonly rows = computed<readonly SkeletonRow[]>(() => {

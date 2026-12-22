@@ -82,7 +82,7 @@ import { SessionStore } from '../session/session.store';
 import { readRecentIssues } from '../commands/recent-issues';
 import { copyLine } from './board-words';
 import { issueCommands } from './issue-commands';
-import { orderTargets, transitionsFrom } from './move-order';
+import { orderTargets, sendTo, transitionsFrom } from './move-order';
 import { reducedMotion, reordering, withReorderMotion } from '../ui/atoms/reorder-motion';
 import { SAVE_MESSAGES, isSaveMessage } from './save-messages';
 import { announcePolitely } from '../ui/atoms/announce';
@@ -456,14 +456,13 @@ export class IssueWork {
       children: null,
     };
     const may = mayWork(project);
-    const targets = may ? orderTargets(project, issue) : null;
     return {
       issue,
       held: true,
       may,
       admin: may && project.role === 'Admin',
       project,
-      next: targets?.allowed.find((each) => each.status.id === targets.preselect)?.status ?? null,
+      next: may ? sendTo(project, row.status) : null,
     };
   });
   readonly shown = output<Issue>();
@@ -978,6 +977,8 @@ export class IssueWork {
   constructor() {
     // prose.css starts with the page, before the issue arrives, so its description and comments are seldom held back for it.
     inject(PROSE_STYLES)();
+    // A key that is not there for the person drops what a row said of it (`IssueHints`).
+    effect(() => this.missing() && this.hints.forget(untracked(this.key)));
     // Another person's change to this issue shows as it happens (live updates design): a nudge naming its key reads it again; an epic hears its whole project, so its issues follow too. The stream's `ready` is the return-to-tab read.
     const live = inject(LiveUpdates);
     effect((cleanup) => {
