@@ -17,6 +17,15 @@
 .sort-menu {
   --menu-min-width: 200px;
 }
+/* The menu's heading, as the Ideas list's Sort has it (view-menus.ts). */
+.heading {
+  margin: 0;
+  padding: var(--space-4) var(--space-10);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--text3);
+}
 @container sheet (width < 960px) {
   /* The button's words line up with the rows' values under it. */
   .sorting {

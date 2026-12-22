@@ -70,7 +70,7 @@ test('people: an Owner changes a role, disables and enables; a Member reads the 
     expect(Math.min(target!.width, target!.height)).toBeGreaterThanOrEqual(24);
     await sortBy.focus();
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('menuitemradio', { name: 'Person' })).toBeFocused();
+    await expect(page.getByRole('menuitemradio', { name: 'Person, A to Z' })).toBeFocused();
     await checkAccessibility(page, 'the stacked people table, its Sort open');
     await page.keyboard.press('Enter');
     await expect(sortBy).toHaveText('Sort: Person, A to Z');

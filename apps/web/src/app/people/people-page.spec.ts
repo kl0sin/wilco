@@ -551,39 +551,65 @@ describe('PeoplePage', () => {
   });
 
   // Minors line 10: stacked under 960 px the headers go; the table's own Sort, as the Ideas list's, takes their place.
-  it('sorts the stacked table by its Sort menu, the header’s columns in words; the chosen one again turns it round', async () => {
+  it('sorts the stacked table by its Sort menu, as the Ideas list’s: each item says its way, and the chosen one again changes nothing', async () => {
     const { names, el, settle } = await render({ 'GET /users': ok(WITH_FACTS) });
     const sort = el.querySelector<HTMLButtonElement>('app-people-table .sorting button')!;
     const said = () => sort.textContent?.replace(/\s+/g, ' ').trim();
-    const pick = async (column: string) => {
+    const pick = async (choice: string) => {
       sort.click();
       await settle();
-      const items = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
-      expect(items.map((item) => item.textContent?.trim())).toEqual([
-        'Person',
-        'Role',
-        'Last seen',
-        'Assistant',
-        'Projects',
-        'Joined',
+      const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+      // Review m8: the menu's "Sort" heading, then every column both ways, each in words.
+      expect([
+        menu.getAttribute('aria-label'),
+        menu.querySelector('.heading')?.textContent?.trim(),
+        [...menu.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].map((item) => [
+          item.textContent?.trim(),
+          item.getAttribute('aria-checked'),
+        ]),
+      ]).toEqual([
+        'Sort',
+        'Sort',
+        [
+          'Person, A to Z',
+          'Person, Z to A',
+          'Role, Owner first',
+          'Role, Member first',
+          'Last seen, most recent first',
+          'Last seen, least recent first',
+          'Assistant, A to Z',
+          'Assistant, Z to A',
+          'Projects, A to Z',
+          'Projects, Z to A',
+          'Joined, newest first',
+          'Joined, oldest first',
+        ].map((words) => [words, String(said() === `Sort: ${words}`)]),
       ]);
-      items.find((item) => item.textContent?.trim() === column)!.click();
+      [...menu.querySelectorAll<HTMLElement>('[role="menuitemradio"]')]
+        .find((item) => item.textContent?.trim() === choice)!
+        .click();
       await settle();
     };
     expect(said()).toBe('Sort: Last seen, most recent first');
-    await pick('Person');
+    await pick('Person, A to Z');
     expect([said(), names()]).toEqual([
       'Sort: Person, A to Z',
       ['Anna K.', 'Jan S.', 'Piotr', 'Tom R.'],
     ]);
-    await pick('Person');
+    await pick('Person, Z to A');
+    expect([said(), names()]).toEqual([
+      'Sort: Person, Z to A',
+      ['Tom R.', 'Piotr', 'Jan S.', 'Anna K.'],
+    ]);
+    // The chosen one again turns nothing round.
+    await pick('Person, Z to A');
     expect([said(), names()]).toEqual([
       'Sort: Person, Z to A',
       ['Tom R.', 'Piotr', 'Jan S.', 'Anna K.'],
     ]);
     // The wide table's header says the same sort.
     expect(el.querySelector('th[aria-sort]')?.getAttribute('aria-sort')).toBe('descending');
-    await pick('Joined');
+    await pick('Joined, newest first');
     expect([said(), names()]).toEqual([
       'Sort: Joined, newest first',
       ['Piotr', 'Tom R.', 'Anna K.', 'Jan S.'],
