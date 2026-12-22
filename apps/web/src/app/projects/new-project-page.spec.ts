@@ -138,6 +138,27 @@ describe('NewProjectPage', () => {
       TestBed.resetTestingModule();
     }
   });
+  // Review I6: whoever makes the board here is not offered its card again until a reload.
+  it('reads the session again once the Ideas board is made here, so the next New project offers no Ideas card', async () => {
+    const { el, fixture, type, submit, posts } = await render();
+    vi.spyOn(TestBed.inject(SessionClient), 'me').mockResolvedValue({
+      ...ANNA,
+      ideasBoard: { key: 'IDEA', onBoard: true, archived: false },
+    });
+    await type('name', 'Ideas');
+    const ideas = [...el.querySelectorAll<HTMLInputElement>('input[type="radio"]')].find(
+      (radio) => radio.value === 'ideas',
+    )!;
+    ideas.click();
+    await fixture.whenStable();
+    await submit();
+    expect(posts().map((call) => (call.body as { template: string }).template)).toEqual(['ideas']);
+    expect(
+      [...el.querySelectorAll<HTMLInputElement>('input[type="radio"]')]
+        .map((radio) => radio.value)
+        .slice(0, 3),
+    ).toEqual(['software', 'simple', expect.stringMatching(/^organisation/)]);
+  });
   it('tells in the aside what the chosen template brings', async () => {
     const { el } = await render();
     const aside = () =>

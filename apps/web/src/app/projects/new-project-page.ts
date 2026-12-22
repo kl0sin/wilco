@@ -101,6 +101,8 @@ export class NewProjectPage {
         const result = await this.store.create(project);
         if (result.ok) {
           this.toasts.dismiss();
+          // The organisation has its Ideas board now: the session says so, as "Start the Ideas board" does, so New project stops offering it.
+          if (project.template === 'ideas') await this.session.refresh();
           await this.router.navigateByUrl(`/projects/${result.data.key}`);
           return;
         }
