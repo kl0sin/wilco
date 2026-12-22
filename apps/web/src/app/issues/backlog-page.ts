@@ -16,6 +16,8 @@ import {
   viewChild,
   viewChildren,
 } from '@angular/core';
+import { IssueHints } from '../commands/issue-hints';
+import { countFields } from './custom-value';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
@@ -525,6 +527,14 @@ export class BacklogPage {
   private closing: Promise<void> | null = null;
 
   constructor() {
+    // What these rows say of each issue, for its skeleton (`IssueHints`).
+    const hints = inject(IssueHints);
+    effect(() =>
+      hints.note(
+        [...this.store.lists().values()].flat(),
+        countFields(this.store.project()?.fields),
+      ),
+    );
     viewTitle(() => {
       const view = this.viewOpen();
       return view ? $localize`${view.name}:name: · ${this.key()}:key: backlog – wilco` : null;

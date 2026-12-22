@@ -105,6 +105,7 @@ import { ReleaseMoves } from '../code/release-moves';
 import { IdeaBody, IdeaHead, IdeaHealth, type IdeaParts } from '../ideas/idea-sections';
 import { IdeaPageState } from '../ideas/idea-page-state';
 import { ideaShapeOf } from './idea-skeleton-head';
+import { IssueHints } from '../commands/issue-hints';
 import { LOAD_FAILED, opensOnKey } from './new-issue';
 import { PROSE_STYLES } from '../ui/atoms/prose-styles';
 import { type LiveRead, LiveUpdates } from '../live/live-updates';
@@ -748,6 +749,8 @@ export class IssueWork {
       ideasPlaces(this.session).find((place) => place.key === project),
     );
   });
+  /** What the rows the person saw say of issues (\`IssueHints\`): the loading skeleton's title and status row. */
+  protected readonly hints = inject(IssueHints);
   protected readonly code = inject(CodeStore);
   private readonly releaseMoves = inject(ReleaseMoves);
   /** The issue whose code the page reads (code-and-releases design, "The issue page"): a delivery project's live issue once it is read; null for an idea or a deleted issue. */

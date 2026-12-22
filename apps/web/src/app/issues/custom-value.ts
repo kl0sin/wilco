@@ -9,6 +9,12 @@ export function fieldsFor(fields: readonly ProjectField[], typeId: string): Proj
   return fields.filter((field) => field.typeIds === null || field.typeIds.includes(typeId));
 }
 
+/** How many fields a row of its type shows in Details, for its skeleton (\`IssueHints\`). */
+export const countFields =
+  (fields: readonly ProjectField[] = []) =>
+  (row: { type: { id: string } }): number =>
+    fieldsFor(fields, row.type.id).length;
+
 /** True for a value that says nothing: none, an empty text, no options. */
 export function isEmpty(value: CustomValue | null | undefined): boolean {
   return (

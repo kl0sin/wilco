@@ -13,6 +13,8 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { IssueHints } from '../commands/issue-hints';
+import { countFields } from './custom-value';
 import { toSignal } from '@angular/core/rxjs-interop';
 import {
   ActivatedRoute,
@@ -388,6 +390,9 @@ export class IssueListPage {
   });
 
   constructor() {
+    // What these rows say of each issue, for its skeleton (`IssueHints`).
+    const hints = inject(IssueHints);
+    effect(() => hints.note(this.store.items(), countFields(this.store.project()?.fields)));
     // Other people's changes as they happen (live updates design): a nudge for the project reads every page on screen again with the filters shown, quietly; rows slide to their new places and new ones fade in. The stream's `ready` is the return-to-tab read.
     const live = inject(LiveUpdates);
     effect((cleanup) => {

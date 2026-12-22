@@ -1,5 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import { TEMPLATE_DETAILS, type IdeaShape } from './idea-skeleton-head';
+import type { IssueHint } from '../commands/issue-hints';
 import { IssueSkeletonHead } from './issue-skeleton-head';
 
 interface SkeletonRow {
@@ -25,7 +26,7 @@ const ISSUE_ROWS: readonly SkeletonRow[] = [
   { w: '42%', group: true, twoOnly: true },
 ];
 
-/** The issue page while it loads (issue-c-states frames 01 and 05): the header as tall as the drawn one (`app-issue-skeleton-head`), the Details rows, the description and two activity rows, as `.wl-skeleton` blocks that show only once the wait has lasted. Its parts take the page's grid areas (`head`, `rail`, `body`), so the page puts it inside its own layout and nothing jumps when the issue arrives. Under 640 it draws what the page shows there rather than frame 05's open rail: the closed Details with its two summary lines (frame 09, the owner's default; app-designed), and each entry's time under its sentence. Presentational; the page state around it hides it from screen readers and says "Loading the issue…". */
+/** The issue page while it loads (issue-c-states frames 01 and 05): the header as tall as the drawn one (`app-issue-skeleton-head`), the Details rows, the description and two activity rows, as `.wl-skeleton` blocks that show only once the wait has lasted. Its parts take the page's grid areas (`head`, `rail`, `body`), so the page puts it inside its own layout and nothing jumps when the issue arrives. Under 640 it draws what the page shows there rather than frame 05's open rail: the closed Details with its summary's labels (frame 09, the owner's default; app-designed), and each entry's time under its sentence. Presentational; the page state around it hides it from screen readers and says "Loading the issue…". */
 @Component({
   selector: 'app-issue-skeleton',
   imports: [IssueSkeletonHead],
@@ -36,7 +37,7 @@ const ISSUE_ROWS: readonly SkeletonRow[] = [
   },
   template: `
     @if (part() === 'all') {
-      <app-issue-skeleton-head class="head" [framed]="framed()" [idea]="idea()" />
+      <app-issue-skeleton-head class="head" [framed]="framed()" [idea]="idea()" [hint]="hint()" />
     }
     <div class="rail wl-card">
       <span class="wl-skeleton rail-heading"></span>
@@ -126,10 +127,12 @@ const ISSUE_ROWS: readonly SkeletonRow[] = [
       display: flex;
       align-items: center;
     }
+    /* The h2's 20 line, its bar centred on it, and the 8 to the rows (the rail's). */
     .rail-heading {
       inline-size: var(--issue-skeleton-term);
       block-size: var(--space-14);
-      margin: var(--space-4) var(--space-8) var(--space-12);
+      margin: calc((var(--lh-body) - var(--space-14)) / 2) var(--space-8)
+        calc((var(--lh-body) - var(--space-14)) / 2 + var(--space-8));
     }
     /* The values start where the rail's own do: its 96 term column, 64 drawn and 32 to the value. */
     .row {
@@ -207,6 +210,19 @@ const ISSUE_ROWS: readonly SkeletonRow[] = [
     .two-only {
       display: none;
     }
+    /* The closed Details' labels under 640, wrapping as the rail's: each label's 18 line, the face's 20 (the second: the assignee, an idea's owner). */
+    .summary {
+      flex-flow: row wrap;
+      align-items: flex-start;
+      gap: var(--space-6) var(--space-14);
+      padding: var(--space-4) 0 var(--space-4) var(--space-20);
+    }
+    .summary > * {
+      margin-block: calc((var(--lh-small) - var(--space-12)) / 2);
+    }
+    .summary > :nth-child(2) {
+      margin-block: var(--space-4);
+    }
     /* In a frame, Details as a plain issue's: all eleven rows (who, what, Created) and the rail's 17 above a group. */
     :host(.framed) .two-only {
       display: flex;
@@ -220,9 +236,6 @@ const ISSUE_ROWS: readonly SkeletonRow[] = [
     }
     @container sheet (640px <= width < 960px) {
       @container (width >= 448px) {
-        .rail-heading {
-          margin-block-end: var(--space-10);
-        }
         .rows {
           columns: 2;
           gap: var(--space-2);
@@ -240,10 +253,9 @@ const ISSUE_ROWS: readonly SkeletonRow[] = [
         }
       }
     }
-    /* Under 640, as the page: Details closed on the page (its 32 toggle and the summary's two 20 lines, padded 6 and 10) and open in a frame, the time under the sentence. */
+    /* Under 640, as the page: Details closed on the page (its 32 toggle and the summary's labels, padded 6 and 10) and open in a frame, the time under the sentence. */
     @media (width < 640px) {
-      .text,
-      .summary {
+      .text {
         flex-direction: column;
         align-items: flex-start;
         gap: var(--space-8);
@@ -264,11 +276,6 @@ const ISSUE_ROWS: readonly SkeletonRow[] = [
       }
       :host(:not(.framed)) .summary {
         display: flex;
-        gap: var(--space-6);
-        padding: var(--space-4) 0 var(--space-4) var(--space-20);
-      }
-      .summary > * {
-        margin-block: var(--space-4);
       }
       .description {
         padding: var(--space-16);
@@ -282,8 +289,7 @@ const ISSUE_ROWS: readonly SkeletonRow[] = [
     }
     /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
     @container frame (width < 640px) {
-      .text,
-      .summary {
+      .text {
         flex-direction: column;
         align-items: flex-start;
         gap: var(--space-8);
@@ -304,11 +310,6 @@ const ISSUE_ROWS: readonly SkeletonRow[] = [
       }
       :host(:not(.framed)) .summary {
         display: flex;
-        gap: var(--space-6);
-        padding: var(--space-4) 0 var(--space-4) var(--space-20);
-      }
-      .summary > * {
-        margin-block: var(--space-4);
       }
       .description {
         padding: var(--space-16);
@@ -320,11 +321,6 @@ const ISSUE_ROWS: readonly SkeletonRow[] = [
         margin-inline-start: 0;
       }
     }
-    /* An idea's summary: the stage and the owner side by side, wrapping as the rail's do. */
-    :host(.idea) .summary {
-      flex-flow: row wrap;
-      column-gap: var(--space-14);
-    }
   `,
 })
 export class IssueSkeleton {
@@ -334,10 +330,24 @@ export class IssueSkeleton {
   readonly framed = input(false);
   /** A key known to be an idea's before the read (`isIdeaKey`), with its shape as the Ideas list's row says it (`ideaShapeOf`): the header is an idea's (`app-idea-skeleton-head`), so what stands under it does not jump when the idea arrives. */
   readonly idea = input<IdeaShape | null>(null);
+  /** What a row the person saw says of the issue (\`IssueHints\`): the header's title and status row, and Details' field rows. */
+  readonly hint = input<IssueHint | null>(null);
   /** The rail's rows, as frame 01 draws them: eight rows in one column; on a sheet 640 to 960 wide three more (`twoOnly`), a group's gap before Type and Created and the second column from Sprint (`start`). An idea's are its Details' (`IdeaShape.details`): its groups behind the rail's gap (`hairline`), at every width, the right column from the first group after who and what, a two-line term's row a line taller (`wrap`). */
   protected readonly rows = computed<readonly SkeletonRow[]>(() => {
     const idea = this.idea();
-    if (!idea) return ISSUE_ROWS;
+    if (!idea) {
+      // The project's fields for the issue's type, as the hint counts them: their own group after the date, in the right column from 640 to 960.
+      const fields = this.hint()?.fields ?? 0;
+      return fields
+        ? [
+            ...ISSUE_ROWS,
+            ...Array.from({ length: fields }, (_, at) => ({
+              w: ISSUE_ROWS[at % 8]!.w,
+              ...(at === 0 && { group: true as const }),
+            })),
+          ]
+        : ISSUE_ROWS;
+    }
     const { groups, left } = idea.details ?? TEMPLATE_DETAILS;
     return groups
       .flatMap((group, g) =>
@@ -349,10 +359,11 @@ export class IssueSkeleton {
       )
       .map((row, at) => ({ w: ISSUE_ROWS[at % 8]!.w, ...row }));
   });
-  /** The closed Details' summary under 640: an issue's two lines; an idea's stage and owner, each about as wide as its words, on one line unless the two do not fit beside each other (`IdeaShape.details`). */
+  /** The closed Details' summary under 640, its labels side by side, wrapping as the rail's do: an issue's status, assignee, type and priority; an idea's stage and owner, each about as wide as its words, on one line unless the two do not fit beside each other (`IdeaShape.details`). */
   protected readonly summary = computed(() => {
     const idea = this.idea();
-    if (!idea) return ['82%', '46%'];
+    // Status, assignee, type and priority as wide as a To do task's for Anna K. (55, 74, 49, 72 at 2026-12-22): one line at 600, two at 390, as the rail's.
+    if (!idea) return ['55px', '74px', '49px', '72px'];
     // ponytail: about 6.5 px a character of the 13 px labels, with the glyph's 20 and the face's 26; measure the words if a label is ever cut short.
     const [stage, owner] = (idea.details ?? TEMPLATE_DETAILS).summary;
     return [`${20 + Math.round(stage * 6.5)}px`, `${26 + Math.round(owner * 6.5)}px`];

@@ -1,4 +1,5 @@
-import { Component, input } from '@angular/core';
+import { Component, ElementRef, computed, effect, input, signal, viewChild } from '@angular/core';
+import type { IssueHint } from '../commands/issue-hints';
 import { IdeaSkeletonHead, type IdeaShape } from './idea-skeleton-head';
 
 /** The issue skeleton's header, as tall as the drawn header so nothing under it jumps when the issue arrives: on the page the crumbs' line and the help's room beside the heading (a frame has neither); for an idea's key the idea's header (`idea`); otherwise the key line, a title of two lines, the status row wrapping as the page's does (the pill, Send to, the two copies, Assigned to), and the follow line. Its own part only to keep each part's style under its budget; drawn by `app-issue-skeleton` alone. */
@@ -24,15 +25,26 @@ import { IdeaSkeletonHead, type IdeaShape } from './idea-skeleton-head';
         <span class="wl-skeleton icon"></span><span class="wl-skeleton key-text"></span>
       </div>
       <div class="title">
-        <span class="wl-skeleton" [style.--w]="'88%'"></span
-        ><span class="wl-skeleton" [style.--w]="'46%'"></span>
+        @if (hint(); as known) {
+          <!-- The title the row said, unseen in the title's type: it takes the title's lines, and a bar stands on each. -->
+          <span #words class="words">{{ known.title }}</span>
+        }
+        @for (width of bars(); track $index) {
+          <span class="wl-skeleton" [style.--w]="width" [style.--line]="$index"></span>
+        }
       </div>
       <div class="status">
-        <span class="wl-skeleton pill"></span><span class="wl-skeleton send"></span>
-        <span class="copies"
-          ><span class="copy"><span class="wl-skeleton"></span></span
-          ><span class="copy branch"><span class="wl-skeleton"></span></span
-        ></span>
+        <span class="wl-skeleton pill"></span>
+        @if (!hint()?.done) {
+          <span class="wl-skeleton send"></span>
+        }
+        <!-- A done issue has no line for the assistant to copy, only its branch name. -->
+        <span class="copies">
+          @if (!hint()?.done) {
+            <span class="copy"><span class="wl-skeleton"></span></span>
+          }
+          <span class="copy branch"><span class="wl-skeleton"></span></span>
+        </span>
         <span class="wl-skeleton assignee"></span>
       </div>
       <span class="wl-skeleton follow"></span>
@@ -48,8 +60,8 @@ import { IdeaSkeletonHead, type IdeaShape } from './idea-skeleton-head';
       --issue-skeleton-key: 52px;
       --issue-skeleton-title: 28px;
       --issue-skeleton-title-line: var(--lh-display-issue);
-      --issue-skeleton-pill: 116px;
-      --issue-skeleton-send: 140px;
+      --issue-skeleton-pill: 97px;
+      --issue-skeleton-send: 163px;
       --issue-skeleton-copy: 193px;
       --issue-skeleton-branch: 172px;
       --issue-skeleton-assignee: 150px;
@@ -94,11 +106,28 @@ import { IdeaSkeletonHead, type IdeaShape } from './idea-skeleton-head';
     }
     .title {
       display: flex;
+      position: relative;
       flex-direction: column;
       margin-block-start: var(--space-10);
     }
+    /* The drawn title's type (issue-title.ts), unseen: as many lines as the title will take; the bars lie over them. */
+    .words {
+      visibility: hidden;
+      font-family: var(--font-display);
+      font-size: var(--fs-display-issue);
+      line-height: var(--lh-display-issue);
+      font-weight: var(--fw-display);
+      letter-spacing: var(--tracking-display);
+      text-wrap: pretty;
+      overflow-wrap: anywhere;
+    }
+    .words ~ .wl-skeleton {
+      position: absolute;
+      inset-inline-start: 0;
+      inset-block-start: calc(var(--line) * var(--issue-skeleton-title-line));
+    }
     /* Each line's bar centred on the title's line height. */
-    .title > * {
+    .title > .wl-skeleton {
       inline-size: var(--w);
       block-size: var(--issue-skeleton-title);
       margin-block: calc((var(--issue-skeleton-title-line) - var(--issue-skeleton-title)) / 2);
@@ -147,6 +176,10 @@ import { IdeaSkeletonHead, type IdeaShape } from './idea-skeleton-head';
     }
     /* Under 640, as the page: the title in the section size, the help's 36, and the copies on their own line pulled back by the ghost button's 14 (Assigned to then under them). */
     @media (width < 640px) {
+      .words {
+        font-size: var(--fs-display-section);
+        line-height: var(--lh-display-section);
+      }
       :host {
         --issue-skeleton-title: var(--space-20);
         --issue-skeleton-title-line: var(--lh-display-section);
@@ -159,6 +192,10 @@ import { IdeaSkeletonHead, type IdeaShape } from './idea-skeleton-head';
     }
     /* The same narrow look in a preview, by its frame's width (issue preview plan, task 1b.4). */
     @container frame (width < 640px) {
+      .words {
+        font-size: var(--fs-display-section);
+        line-height: var(--lh-display-section);
+      }
       :host {
         --issue-skeleton-title: var(--space-20);
         --issue-skeleton-title-line: var(--lh-display-section);
@@ -176,4 +213,28 @@ export class IssueSkeletonHead {
   readonly framed = input(false);
   /** A key known to be an idea's: the idea's header under the crumbs (`app-idea-skeleton-head`) instead of an issue's. */
   readonly idea = input<IdeaShape | null>(null);
+  /** What a row the person saw says of the issue (`IssueHints`): the title takes its lines, and a done issue's row has neither Send to nor the line to copy. Without one, a title of two lines and an open issue's row. */
+  readonly hint = input<IssueHint | null>(null);
+  private readonly words = viewChild<ElementRef<HTMLElement>>('words');
+  /** How many lines the unseen title takes, measured as it lays out. */
+  private readonly lines = signal(2);
+  /** A bar on each of the title's lines, the last one shorter. */
+  protected readonly bars = computed(() => {
+    const lines = this.hint() ? this.lines() : 2;
+    return Array.from({ length: lines }, (_, at) => (at < lines - 1 ? '88%' : '46%'));
+  });
+
+  constructor() {
+    effect((onCleanup) => {
+      const words = this.words()?.nativeElement;
+      if (!words || typeof ResizeObserver !== 'function') return;
+      const count = () => {
+        const line = parseFloat(getComputedStyle(words).lineHeight);
+        if (line > 0) this.lines.set(Math.max(1, Math.round(words.offsetHeight / line)));
+      };
+      const observer = new ResizeObserver(count);
+      observer.observe(words);
+      onCleanup(() => observer.disconnect());
+    });
+  }
 }

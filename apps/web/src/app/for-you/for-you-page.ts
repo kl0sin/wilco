@@ -12,6 +12,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { IssueHints } from '../commands/issue-hints';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Dialog } from '@angular/cdk/dialog';
@@ -462,6 +463,12 @@ export class ForYouPage {
   private room = 0;
 
   constructor() {
+    // What these rows say of each issue, for its skeleton (`IssueHints`).
+    const hints = inject(IssueHints);
+    effect(() => {
+      const read = this.answer();
+      if (read) hints.note(itemsOf(read).map((item) => item.issue));
+    });
     void this.load();
     // The all-clear stage offers the person's projects: the shell's list, asked for once if no page has yet.
     effect(() => {

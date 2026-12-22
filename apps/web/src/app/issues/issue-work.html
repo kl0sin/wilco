@@ -11,7 +11,11 @@
       i18n-message
     >
       <div class="layout" (animationstart)="sawSkeleton($event)">
-        <app-issue-skeleton [framed]="holder() !== 'page'" [idea]="ideaShape()" />
+        <app-issue-skeleton
+          [framed]="holder() !== 'page'"
+          [idea]="ideaShape()"
+          [hint]="hints.of(key())"
+        />
       </div>
     </app-page-state>
   }
@@ -181,6 +185,7 @@
           <app-issue-skeleton
             [part]="'body'"
             [framed]="holder() !== 'page'"
+            [hint]="hints.of(key())"
             aria-hidden="true"
             (animationstart)="sawSkeleton($event)"
           />

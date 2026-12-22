@@ -8,15 +8,22 @@ import {
   ideaShapeOf,
   type IdeaShape,
 } from './idea-skeleton-head';
+import type { IssueHint } from '../commands/issue-hints';
 import { IssueSkeleton } from './issue-skeleton';
 
 const FULL: IdeaShape = { share: 'line', last: 'sentence' };
 
-async function render(part: 'all' | 'body' = 'all', framed = false, idea: IdeaShape | null = null) {
+async function render(
+  part: 'all' | 'body' = 'all',
+  framed = false,
+  idea: IdeaShape | null = null,
+  hint: IssueHint | null = null,
+) {
   const fixture = TestBed.createComponent(IssueSkeleton);
   fixture.componentRef.setInput('part', part);
   fixture.componentRef.setInput('framed', framed);
   fixture.componentRef.setInput('idea', idea);
+  fixture.componentRef.setInput('hint', hint);
   await fixture.whenStable();
   return fixture.nativeElement as HTMLElement;
 }
@@ -348,19 +355,47 @@ describe('IssueSkeleton', () => {
       'flex | flex',
     ]);
   });
-  it('draws what the page shows under 640 too: the closed Details with its two summary lines, and each entry’s time with its sentence', async () => {
+  it('draws what the page shows under 640 too: the closed Details with its summary’s four labels (status, assignee, type, priority) wrapping as the rail’s, and each entry’s time with its sentence', async () => {
     const el = await render();
     expect([
-      el.querySelectorAll('.rail .summary .wl-skeleton').length,
+      [...el.querySelectorAll<HTMLElement>('.rail .summary .wl-skeleton')].map((bar) =>
+        bar.style.getPropertyValue('--w'),
+      ),
       [...el.querySelectorAll('.entry')].map((entry) =>
         [...(entry.querySelector('.text')?.children ?? [])].map((part) => part.classList[1]),
       ),
     ]).toEqual([
-      2,
+      ['55px', '74px', '49px', '72px'],
       [
         ['sentence', 'time'],
         ['sentence', 'time'],
       ],
+    ]);
+  });
+  it('takes what a row said of the issue (minors round 2): the title’s own words, unseen, under its bars; a done issue’s row without Send to or the line to copy; the project’s fields as Details’ last group', async () => {
+    const el = await render('all', false, null, {
+      title: 'Retry queue stalls',
+      done: true,
+      fields: 2,
+    });
+    const words = el.querySelector<HTMLElement>('.title > .words')!;
+    const rows = [...el.querySelectorAll('.rail .rows > .row')];
+    expect([
+      words.textContent?.trim(),
+      declared(words, 'visibility'),
+      el.querySelectorAll('.title > .wl-skeleton').length > 0,
+      [...el.querySelector('.status')!.children].map((part) => part.classList[0]),
+      el.querySelectorAll('.copies .copy').length,
+      rows.length,
+      rows.flatMap((row, at) => (row.classList.contains('group') ? [at] : [])),
+    ]).toEqual([
+      'Retry queue stalls',
+      'hidden',
+      true,
+      ['wl-skeleton', 'copies', 'wl-skeleton'],
+      1,
+      13,
+      [3, 10, 11],
     ]);
   });
   it('draws an idea’s Details as its shape says: its groups behind the rail’s gap at every width, the right column from the third, a long term’s row a line taller, and one summary line for the stage and the owner', async () => {
