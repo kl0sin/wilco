@@ -277,12 +277,9 @@ describe('the sprints switch', () => {
     const backlog = issueListSchema.parse(
       (await as(f.anna).get('/projects/DSP/issues?sprint=backlog').expect(200)).body,
     );
-    expect(backlog.items.map((issue) => [issue.key, issue.status.category]).sort()).toEqual(
-      [
-        [early, 'todo'],
-        [late, 'todo'],
-      ].sort(),
-    );
+    expect(
+      Object.fromEntries(backlog.items.map((issue) => [issue.key, issue.status.category])),
+    ).toEqual({ [early]: 'todo', [late]: 'todo' });
   });
 
   describe('a project that ran sprints, switched off', () => {
