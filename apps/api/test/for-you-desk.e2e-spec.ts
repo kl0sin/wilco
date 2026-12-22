@@ -896,6 +896,16 @@ describe('For you, the desk', () => {
       expect(read.follow.map((item) => item.issue.key)).not.toContain(own.key);
     });
 
+    it('gives a row of my work the time of its newest act told as its last move, not the day it reached its status', async () => {
+      const own = await settled('Dock 10 door sensor', tom);
+      await moveTo(f.app, f.anna, own.key, 'In progress');
+      await change(f.app, f.anna, own.key, { priority: 'high' });
+      const row = rowOf(await forYou(f.app, tom), own.key);
+      expect(row?.part).toBe('progress');
+      expect(row?.item.at).toBe(row?.item.acts.at(-1)?.at);
+      expect(row?.item.at).not.toBe(row?.item.since);
+    });
+
     it('lights the sidebar’s mark for a move by someone else on my work, and never for my work alone', async () => {
       const ewa = await signInAs(f.app, 'ewa.once@example.com', 'Ewa N.');
       const own = await settled('Dock 8 door sensor', ewa);
