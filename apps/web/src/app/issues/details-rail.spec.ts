@@ -1146,6 +1146,7 @@ describe('DetailsRail, on an idea', () => {
       self: false,
       release: { name: '2.5', target: '2026-12-11', project: null },
       environment: null,
+      reopened: false,
     };
     const row = async (fix: NonNullable<Issue['request']>['fix'], canUpdate: boolean) => {
       TestBed.resetTestingModule();
@@ -1193,11 +1194,21 @@ describe('DetailsRail, on an idea', () => {
             self: false,
             release: { name: '1.4', target: null, project: 'Depot floor' },
             environment: null,
+            reopened: false,
           },
         ],
         true,
       ),
     ).toBe('None · its fix, DSP-255 and DPF-31, is in 2.5 and Depot floor 1.4');
+    // A blocker open again since the request's Done (owner, 2026-12-22): said as open again, never as in a release.
+    const again = { key: 'DSP-256', self: false, release: null, environment: null, reopened: true };
+    expect(await row([again], false)).toBe('None · its fix, DSP-256, is open again');
+    expect(await row([inRelease, again], true)).toBe(
+      'None · its fix, DSP-255, is in 2.5 and DSP-256 is open again',
+    );
+    expect(await row([{ hidden: true }, again], false)).toBe(
+      'None · its fix is in work in another project and DSP-256 is open again',
+    );
     // A fix not in any release, and an issue that is no request: None alone.
     expect(await row([{ ...inRelease, release: null, environment: 'dev' }], false)).toBe('None');
   });

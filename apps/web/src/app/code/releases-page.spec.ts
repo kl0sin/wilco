@@ -373,6 +373,20 @@ describe('ReleasesPage', () => {
       expect(ship.actionLook).toBe('ink');
       expect(ship.actionWords).toBe('Ship 2.5');
 
+      // One waits for a blocker open again since its Done, not for a later release (owner, 2026-12-22).
+      const again = await open({
+        ...RELEASE_25_CUSTOMERS,
+        customers: CUSTOMERS_25.map((one) =>
+          one.hears === 'later' ? { ...one, reopened: 'DSP-243' } : one,
+        ),
+        customersHidden: false,
+        hiddenHear: { move: false, out: false },
+      });
+      expect(again.lines).toEqual([
+        'One email each, with a link to their request.',
+        'Customers whose fix has an issue open again hear it once that issue is done again and ships.',
+      ]);
+
       // Nobody hears at this ship: no part at all, later-release line included.
       const nobody = await open({
         ...RELEASE_25_CUSTOMERS,

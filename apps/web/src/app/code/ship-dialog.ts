@@ -36,6 +36,8 @@ export interface ShipAsk {
   /** By Done, the customers the release names (solved-when-shipped design), each with what this ship does for it as the unfinished issues move on (`hears`) and as they are taken out (`whenOut`); whether one waits for a later release too; whether someone hears among the requests the reader cannot read, under each choice. The Cut names none. */
   customers: readonly CodeReleaseCustomer[];
   customersLater: boolean;
+  /** One waits for a blocker open again since its request's Done (owner, 2026-12-22). */
+  customersReopened: boolean;
   hiddenHear: { readonly move: boolean; readonly out: boolean };
   run: (choice: Choice) => Promise<void>;
 }
@@ -127,6 +129,12 @@ const REFUSED: Readonly<Record<string, string>> = {
               @if (data.customersLater) {
                 <p i18n>
                   Customers whose fix is also in a later release hear it when that one ships.
+                </p>
+              }
+              @if (data.customersReopened) {
+                <p i18n>
+                  Customers whose fix has an issue open again hear it once that issue is done again
+                  and ships.
                 </p>
               }
               @if (data.hiddenHear[choice()]) {
@@ -377,7 +385,10 @@ export class ShipRelease {
           : $localize`They join a release again when they are Done, or when someone plans them.`,
       // By environments, customers hear when the release reaches its last environment, not at the cut: the Cut dialog names none.
       customers: env ? [] : release.customers,
-      customersLater: !env && release.customers.some((one) => one.hears === 'later'),
+      customersLater:
+        !env && release.customers.some((one) => one.hears === 'later' && one.reopened === null),
+      customersReopened:
+        !env && release.customers.some((one) => one.hears === 'later' && one.reopened !== null),
       hiddenHear: env ? { move: false, out: false } : release.hiddenHear,
       run: () => Promise.resolve(),
     };

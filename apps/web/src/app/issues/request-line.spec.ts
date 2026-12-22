@@ -186,7 +186,13 @@ describe('when the customer hears', () => {
       hourCycle: 'h23',
     }).format(new Date(at));
   const IN_11 = { name: '1.1', target: '2026-12-24', project: null };
-  const BLOCKER = { key: 'DSP-55', self: false, release: IN_11, environment: null };
+  const BLOCKER = {
+    key: 'DSP-55',
+    self: false,
+    release: IN_11,
+    environment: null,
+    reopened: false,
+  };
   const hear = (request: Partial<IssueRequest>) =>
     hearWords({ ...REQUEST, ...request }, NOW_AT, 'en-US');
   const move = (request: Partial<IssueRequest>, closed = false) =>
@@ -203,12 +209,13 @@ describe('when the customer hears', () => {
       hear({
         fix: [
           BLOCKER,
-          { key: 'DSP-56', self: false, release: IN_11, environment: null },
+          { key: 'DSP-56', self: false, release: IN_11, environment: null, reopened: false },
           {
             key: 'DSP-42',
             self: true,
             release: { name: '2.0', target: null, project: 'Depot floor' },
             environment: null,
+            reopened: false,
           },
         ],
       }),
@@ -233,6 +240,7 @@ describe('when the customer hears', () => {
             self: false,
             release: { ...IN_11, name: '1.2', target: null },
             environment: null,
+            reopened: false,
           },
         ],
       }),
@@ -249,6 +257,20 @@ describe('when the customer hears', () => {
     );
     expect(hear({ ...held, fix: [BLOCKER, { hidden: true }] })).toBe(
       'Lena P. hears it is solved when 1.1 and work in another project ship. Until then the portal says “Fixed, on its way”.',
+    );
+    // A blocker open again since its Done (owner, 2026-12-22): it waits for that one to be done again, alone or with a release.
+    const AGAIN = { key: 'DSP-57', self: false, release: null, environment: null, reopened: true };
+    expect(hear({ ...held, fix: [AGAIN] })).toBe(
+      'Lena P. hears it is solved when DSP-57 is done again and ships. Until then the portal says “Fixed, on its way”.',
+    );
+    expect(hear({ ...held, fix: [BLOCKER, AGAIN] })).toBe(
+      'Lena P. hears it is solved when 1.1 ships and DSP-57 is done again. Until then the portal says “Fixed, on its way”.',
+    );
+    expect(hear({ ...held, fix: [AGAIN, { ...AGAIN, key: 'DSP-58' }] })).toBe(
+      'Lena P. hears it is solved when DSP-57 and DSP-58 are done again and ship. Until then the portal says “Fixed, on its way”.',
+    );
+    expect(hear({ ...held, state: 'with_team', fix: [AGAIN, { hidden: true }] })).toBe(
+      'Lena P. hears it is solved when work in another project ships and DSP-57 is done again.',
     );
     // Told: with the release whose ship told it, or at Done.
     const told = { done: true, state: 'solved' as const, clock: null, toldAt: TOLD };

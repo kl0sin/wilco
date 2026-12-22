@@ -225,6 +225,8 @@ describe('ReleasePage', () => {
           customers: [
             { ...CUSTOMERS_25[0]!, people: ['Lena P.', 'Marek D.'] },
             { ...CUSTOMERS_25[2]!, later: null },
+            // A blocker open again since the request's Done comes first (owner, 2026-12-22).
+            { ...CUSTOMERS_25[2]!, key: 'DSP-266', reopened: 'DSP-243' },
           ],
         },
         RELEASES,
@@ -235,6 +237,7 @@ describe('ReleasePage', () => {
       expect(environments.rows).toEqual([
         'Northwind DSP-260 Route export leaves out the last stop Request 14 · fixed by DSP-242 Lena P. and Marek D. hear it is solved at the ship',
         'Northwind DSP-262 Van list sorts by plate Request 15 · fixed by DSP-242 Also waits for work in another project',
+        'Northwind DSP-266 Van list sorts by plate Request 15 · fixed by DSP-242 Also waits for DSP-243, open again',
       ]);
       reset(environments.harness);
 

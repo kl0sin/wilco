@@ -711,6 +711,7 @@ const customer = (
   // Taken out, the ship tells what it tells anyway.
   whenOut: (more.hears ?? 'ship') === 'ship' || more.hears === 'nobody' ? 'ship' : null,
   later: null,
+  reopened: null,
   toldAt: null,
   ...more,
 });

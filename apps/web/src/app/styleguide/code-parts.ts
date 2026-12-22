@@ -320,6 +320,7 @@ export class CodeParts {
       outNote: $localize`They join a release again when their code reaches staging, or when someone plans them.`,
       customers: [],
       customersLater: false,
+      customersReopened: false,
       hiddenHear: { move: false, out: false },
       run: () => new Promise((done) => setTimeout(done, ANSWER_MS)),
     });
@@ -338,6 +339,7 @@ export class CodeParts {
       outNote: $localize`They join a release again when they are Done (a customer’s request when code names it), or when someone plans them.`,
       customers: named ? [...CUSTOMERS_25, CUSTOMER_BY_PASS] : [],
       customersLater: named,
+      customersReopened: false,
       hiddenHear: { move: true, out: true },
       run: () => new Promise((done) => setTimeout(done, ANSWER_MS)),
     });

@@ -320,6 +320,7 @@ describe('RequestsPage (Customer Service plan, Task 9)', () => {
       goesOut: {
         releases: [{ name: '1.1', target: '2026-12-24', project: null }],
         environment: null,
+        reopened: [],
       },
       ...more,
     });
@@ -342,6 +343,7 @@ describe('RequestsPage (Customer Service plan, Task 9)', () => {
             goesOut: {
               releases: [{ name: '1.1', target: null, project: null }],
               environment: null,
+              reopened: [],
             },
           }),
           held('FLT-244', 'Wrong depot on van WX 4420', {
@@ -351,20 +353,30 @@ describe('RequestsPage (Customer Service plan, Task 9)', () => {
                 { name: '1.2', target: '2027-01-15', project: null },
               ],
               environment: null,
+              reopened: [],
             },
           }),
           held('FLT-245', 'Gate 3 scanner offline', {
             goesOut: {
               releases: [{ name: '2.0', target: null, project: 'Depot floor' }],
               environment: null,
+              reopened: [],
             },
           }),
           held('FLT-246', 'Can a driver swap vans?', {
-            goesOut: { releases: [], environment: 'dev' },
+            goesOut: { releases: [], environment: 'dev', reopened: [] },
           }),
           // A release of a project the reader cannot read is never named.
           held('FLT-247', 'Holiday routes do not open', {
-            goesOut: { releases: [{ hidden: true }], environment: null },
+            goesOut: { releases: [{ hidden: true }], environment: null, reopened: [] },
+          }),
+          // A blocker open again since its Done comes first (owner, 2026-12-22).
+          held('FLT-248', 'Yard map shows an old gate', {
+            goesOut: {
+              releases: [{ name: '1.1', target: '2026-12-24', project: null }],
+              environment: null,
+              reopened: ['FLT-256'],
+            },
           }),
         ],
       }),
@@ -387,8 +399,9 @@ describe('RequestsPage (Customer Service plan, Task 9)', () => {
       'Goes out with Depot floor 2.0',
       'Its fix is on dev',
       'Goes out with work in another project',
+      'Waits for FLT-256, open again',
     ]);
-    expect(el.textContent).not.toMatch(/\b6 (requests|fixed)\b/);
+    expect(el.textContent).not.toMatch(/\b7 (requests|fixed)\b/);
     TestBed.resetTestingModule();
     const empty = await render('/projects/FLT/requests', {
       'GET /projects/FLT/requests': ok(QUEUE),

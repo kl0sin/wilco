@@ -630,7 +630,7 @@ export class RequestsPage {
     return waitWords(row.waitingSince, row.waitingBy, this.now(), VIEWER_ZONE, this.locale);
   }
 
-  /** The quiet line under the title, as the read chose it (solved-when-shipped design, "The queue"): "Wrote after it was solved: “…”", "Follows DSP-54, solved Tue 15 Dec" ("Follows request 10" when the reader cannot see its project), "Fixed by DSP-55, Done Tue" ("Fixed by work in another project, Done Tue" for what the reader cannot read, "Done Tue" when nothing else blocks it). */
+  /** The quiet line under the title, as the read chose it (solved-when-shipped design, "The queue"): "Wrote after it was solved: “…”", "Follows DSP-54, solved Tue 15 Dec" ("Follows request 10" when the reader cannot see its project), "Fixed by DSP-55, Done Tue" ("Fixed by work in another project, Done Tue" for what the reader cannot read, "Done Tue" when nothing else blocks it; a blocker open again is never named as the fix, the read leaves it out). */
   protected noteOf(row: QueueRow): string | null {
     const note = row.note;
     if (note === null) return null;
@@ -656,10 +656,12 @@ export class RequestsPage {
       : $localize`Follows ${note.key}:key:, solved ${dayWords(note.solvedAt, VIEWER_ZONE, this.locale)}:day:`;
   }
 
-  /** In Fixed, not out yet: "Goes out with 1.1, Thu 24 Dec" (its target, when it has one), "Goes out with 1.1 and 1.2", "Goes out with Depot floor 2.0", "Goes out with work in another project", "Its fix is on dev" when only an environment holds it. */
+  /** In Fixed, not out yet: "Waits for DSP-55, open again" first, while a blocker open again since its Done holds it (owner, 2026-12-22); else "Goes out with 1.1, Thu 24 Dec" (its target, when it has one), "Goes out with 1.1 and 1.2", "Goes out with Depot floor 2.0", "Goes out with work in another project", "Its fix is on dev" when only an environment holds it. */
   protected goesOutOf(row: QueueRow): string | null {
     const goes = row.goesOut;
     if (!goes) return null;
+    if (goes.reopened.length)
+      return $localize`Waits for ${namesWords(goes.reopened)}:keys:, open again`;
     const names = goes.releases.map((release) =>
       'hidden' in release
         ? $localize`work in another project`

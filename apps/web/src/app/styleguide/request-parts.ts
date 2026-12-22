@@ -71,7 +71,7 @@ const REPLIED: IssueRequest = {
   firstReplyMinutes: 120,
   firstReplyTargetMinutes: 240,
   clock: { kind: 'due', target: 'solve', at: at(6 * 24 * 60), soonAt: at(5 * 24 * 60) },
-  fix: [{ key: 'FLT-455', self: false, release: IN_24, environment: null }],
+  fix: [{ key: 'FLT-455', self: false, release: IN_24, environment: null, reopened: false }],
 };
 const WAITING: IssueRequest = {
   ...REQUEST,

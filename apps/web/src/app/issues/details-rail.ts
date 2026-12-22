@@ -525,13 +525,15 @@ export class DetailsRail {
       },
     ];
   });
-  /** The Release row of an issue in no release (solved-when-shipped design, "Details' Release row"): on a request whose fix is in a release, "None · its fix, DSP-55, is in 1.1" ("None · its fix is in work in another project" when only what the reader cannot read holds it); else "None". */
+  /** The Release row of an issue in no release (solved-when-shipped design, "Details' Release row"): on a request whose fix is in a release, "None · its fix, DSP-55, is in 1.1" ("None · its fix is in work in another project" when only what the reader cannot read holds it); with a blocker open again since its Done, "None · its fix, DSP-55, is open again" ("None · its fix, DSP-56, is in 1.1 and DSP-55 is open again"); else "None". */
   protected readonly noneWords = computed(() => {
     const keys: string[] = [];
     const releases: string[] = [];
+    const again: string[] = [];
     let hidden = false;
     for (const one of this.issue().request?.fix ?? []) {
       if ('hidden' in one) hidden = true;
+      else if (one.reopened) again.push(one.key);
       else if (one.self || !one.release) continue;
       else if ('hidden' in one.release) hidden = true;
       else {
@@ -543,13 +545,26 @@ export class DetailsRail {
         if (!releases.includes(name)) releases.push(name);
       }
     }
+    const open = again.length
+      ? again.length === 1
+        ? $localize`${namesWords(again)}:keys: is open again`
+        : $localize`${namesWords(again)}:keys: are open again`
+      : null;
     if (releases.length) {
       const where = namesWords([
         ...releases,
         ...(hidden ? [$localize`work in another project`] : []),
       ]);
-      return $localize`None · its fix, ${namesWords(keys)}:keys:, is in ${where}:releases:`;
+      return open
+        ? $localize`None · its fix, ${namesWords(keys)}:keys:, is in ${where}:releases: and ${open}:open:`
+        : $localize`None · its fix, ${namesWords(keys)}:keys:, is in ${where}:releases:`;
     }
+    if (open)
+      return hidden
+        ? $localize`None · its fix is in work in another project and ${open}:open:`
+        : again.length === 1
+          ? $localize`None · its fix, ${namesWords(again)}:keys:, is open again`
+          : $localize`None · its fix, ${namesWords(again)}:keys:, are open again`;
     return hidden ? $localize`None · its fix is in work in another project` : $localize`None`;
   });
   /** "Kept in 2.6 by you, though its code is on staging. A new branch or pull request naming DSP-247 would ask again." */

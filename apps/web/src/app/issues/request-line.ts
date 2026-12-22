@@ -172,12 +172,14 @@ function releaseName(release: FixRelease): string | null {
 /** What the reader cannot read, wherever it would be named (solved-when-shipped design, settled 4). */
 const elsewhere = () => $localize`work in another project`;
 
-/** The readable releases that hold a request's fix, each with its target and the keys of its issues there, and whether a part of the fix is work the reader cannot read. */
+/** The readable releases that hold a request's fix, each with its target and the keys of its issues there; whether a part of the fix is work the reader cannot read; and the readable blockers open again since its Done (`again`), which hold it until they are Done again. */
 function holders(fix: IssueRequest['fix']) {
   const releases = new Map<string, { name: string; target: string | null; keys: string[] }>();
+  const again: string[] = [];
   let hidden = false;
   for (const issue of fix) {
     if ('hidden' in issue) hidden = true;
+    else if (issue.reopened) again.push(issue.key);
     else if (issue.release) {
       const name = releaseName(issue.release);
       if (name === null || 'hidden' in issue.release) hidden = true;
@@ -188,7 +190,7 @@ function holders(fix: IssueRequest['fix']) {
       }
     }
   }
-  return { releases: [...releases.values()], hidden };
+  return { releases: [...releases.values()], hidden, again };
 }
 
 /** Who gets the request's mail, by its own rule: "Lena P." and the verb for one or more, or null when nobody is left to mail. */
@@ -209,7 +211,7 @@ function toldWhen(at: string, now: Date, locale: string): string {
 }
 
 /**
- * When the customer hears (solved-when-shipped design, "The request page"), one line with the mail glyph; the names are the mail's own (`emailed`). Open: "Lena P. hears it is solved when its fix ships. DSP-55 is in 1.1, target Thu 24 Dec." (the second sentence while a release holds its fix), or "… when it is Done." by the project's setting; held: "Lena P. hears it is solved when 1.1 ships, Thu 24 Dec. Until then the portal says “Fixed, on its way”."; told: "Lena P. heard it is solved Thu 16:00, when 1.1 shipped." or "… Tue 14:40."; "Lena P. hears when work in another project ships." when only what the reader cannot read holds it; "No one at Northwind gets the email."; null once the request is not live, and on a told one its customer wrote on after (delivery 4 says that one).
+ * When the customer hears (solved-when-shipped design, "The request page"), one line with the mail glyph; the names are the mail's own (`emailed`). Open: "Lena P. hears it is solved when its fix ships. DSP-55 is in 1.1, target Thu 24 Dec." (the second sentence while a release holds its fix), or "… when it is Done." by the project's setting; held: "Lena P. hears it is solved when 1.1 ships, Thu 24 Dec. Until then the portal says “Fixed, on its way”."; told: "Lena P. heard it is solved Thu 16:00, when 1.1 shipped." or "… Tue 14:40."; "Lena P. hears when work in another project ships." when only what the reader cannot read holds it; "Lena P. hears it is solved when DSP-55 is done again and ships." (or "… when 1.1 ships and DSP-55 is done again.") while a blocker open again since its Done holds it; "No one at Northwind gets the email."; null once the request is not live, and on a told one its customer wrote on after (delivery 4 says that one).
  */
 export function hearWords(
   request: IssueRequest,
@@ -245,12 +247,22 @@ export function hearWords(
     const release = releaseName(request.toldWith) ?? elsewhere();
     return $localize`${who}:names: heard it is solved ${when}:when:, when ${release}:release: shipped.`;
   }
-  const { releases, hidden } = holders(request.fix);
+  const { releases, hidden, again } = holders(request.fix);
   if (request.done) {
     // Held: a closed request is told at once, so a done one not told waits for its fix.
+    const names = [...releases.map((release) => release.name), ...(hidden ? [elsewhere()] : [])];
+    if (again.length) {
+      // A blocker open again since its Done holds it until it is Done again (owner, 2026-12-22).
+      const keys = namesWords(again);
+      const be = again.length === 1 ? $localize`is` : $localize`are`;
+      const ship = (many: boolean) => (many ? $localize`ship` : $localize`ships`);
+      const head = names.length
+        ? $localize`${who}:names: ${hear}:hear: it is solved when ${namesWords(names)}:releases: ${ship(names.length > 1)}:ship: and ${keys}:keys: ${be}:be: done again.`
+        : $localize`${who}:names: ${hear}:hear: it is solved when ${keys}:keys: ${be}:be: done again and ${ship(again.length > 1)}:ship:.`;
+      return request.state === 'fixed' ? `${head} ${UNTIL()}` : head;
+    }
     if (!releases.length && hidden)
       return $localize`${who}:names: ${hear}:hear: when work in another project ships.`;
-    const names = [...releases.map((release) => release.name), ...(hidden ? [elsewhere()] : [])];
     const one = names.length === 1 ? releases[0]! : null;
     const head = !names.length
       ? $localize`${who}:names: ${hear}:hear: it is solved when its fix ships.`
