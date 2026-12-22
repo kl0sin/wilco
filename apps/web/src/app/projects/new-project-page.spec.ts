@@ -121,6 +121,23 @@ describe('NewProjectPage', () => {
     expect(text(radios[2]?.getAttribute('aria-describedby') ?? null)).not.toMatch(/sprint/i);
     expect(el.querySelector('fieldset legend')?.textContent?.trim()).toBe('Template');
   });
+  it('offers no Ideas template while the organisation has its Ideas board, archived or not (ideas design, "One per organisation")', async () => {
+    for (const archived of [false, true]) {
+      const { el } = await render(undefined, {
+        ...ANNA,
+        ideasBoard: { key: 'IDEA', onBoard: true, archived },
+      });
+      const headings = [...el.querySelectorAll('app-radio-tiles')][0]!.querySelectorAll(
+        'input[type="radio"]',
+      );
+      expect(
+        [...headings].map((radio) =>
+          el.querySelector(`[id="${radio.getAttribute('aria-labelledby')}"]`)?.textContent?.trim(),
+        ),
+      ).toEqual(['Software team', 'Simple']);
+      TestBed.resetTestingModule();
+    }
+  });
   it('tells in the aside what the chosen template brings', async () => {
     const { el } = await render();
     const aside = () =>

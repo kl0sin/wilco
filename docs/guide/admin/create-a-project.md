@@ -14,7 +14,7 @@ A project holds the issues of one team, such as Dispatch (DSP). Its template giv
 3. Under **Template**, pick one:
    - **Software team**: Task, Bug and Epic. Work moves To do, In progress, Code review, Ready for QA, In QA, Done and Closed. Sprints on the backlog and the board.
    - **Simple**: Tasks only, To do, In progress and Done. Any move is allowed. No sprints: one backlog, one board.
-   - **Ideas**: the organisation's Ideas board, where the business puts ideas in and follows them to delivery. See [Start the Ideas board](start-the-ideas-board.md).
+   - **Ideas**: the organisation's Ideas board, where the business puts ideas in and follows them to delivery. It is offered only while the organisation has none. See [Start the Ideas board](start-the-ideas-board.md).
 4. Under **Who sees it**, pick **Everyone in the organisation** or **Private**. See the table below.
 5. Type a **Name**. wilco suggests a **Key** from it, and shows what your issues will be called. Change the key if you like.
 6. Add a **Description** if you want one: one sentence, shown under the name on the project list.
@@ -49,7 +49,7 @@ The key cannot change once the project is created: Settings says "Keys cannot ch
 ## Limits
 
 - A project cannot be deleted. When it is no longer used, archive it: see [Archive a project](archive-a-project.md).
-- The organisation has one Ideas board. Once it exists, the Ideas template refuses a second one and says "The organisation already has its Ideas board. Pick another template." A delivery project can have its own Ideas: see [Give a project its own ideas](../ideas/give-a-project-its-own-ideas.md).
+- The organisation has one Ideas board. Once it exists, New project no longer offers the Ideas template; if someone else made the board meanwhile, it says "The organisation already has its Ideas board. Pick another template." A delivery project can have its own Ideas: see [Give a project its own ideas](../ideas/give-a-project-its-own-ideas.md).
 - The template sets the start. Statuses, types and the workflow can be changed afterwards: see [Change statuses, types and the workflow](change-statuses-types-and-workflow.md).
 
 ## Related

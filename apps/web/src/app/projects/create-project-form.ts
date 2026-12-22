@@ -66,7 +66,7 @@ const openTo = (template: TemplateName): Visibility =>
         [value]="template()"
         (valueChange)="pick($event)"
       >
-        @for (name of names; track name) {
+        @for (name of names(); track name) {
           @let summary = templates[name];
           <app-radio-tile [value]="name" [heading]="summary.heading">
             <app-status-flow [statuses]="summary.statuses" />&ngsp;
@@ -230,8 +230,9 @@ export class CreateProjectForm {
   readonly visibility = model<Visibility>('organisation');
   readonly submitted = output<CreateProject>();
 
+  /** The templates offered, in the page's order: Ideas only while the organisation has no Ideas board (the page decides). */
+  readonly names = input<readonly TemplateName[]>(TEMPLATE_NAMES);
   protected readonly templates = TEMPLATES;
-  protected readonly names = TEMPLATE_NAMES;
   private readonly nameField = viewChild.required<FormField>('nameField');
   private readonly keyField = viewChild.required<FormField>('keyField');
   private readonly descriptionField = viewChild.required<FormField>('descriptionField');
@@ -259,7 +260,7 @@ export class CreateProjectForm {
   }
 
   protected pick(value: string): void {
-    const name = this.names.find((candidate) => candidate === value);
+    const name = this.names().find((candidate) => candidate === value);
     if (!name) return;
     this.template.set(name);
     if (this.visibility() !== 'private') this.visibility.set(openTo(name));
