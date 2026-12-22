@@ -130,7 +130,7 @@ export class ForYouService {
       });
   }
 
-  /** The desk (2026-12-21 For you home design, "The read the API needs"): my work in its groups, what is coming for my open work, and every row's facts, in the read's own snapshot. Each issue once: an issue in Needs you is in no group of my work, and a followed issue of my work leaves Moved on what you follow, its acts told on its work row. The strip reads all of my open work, wherever its row stands. */
+  /** The desk (2026-12-21 For you home design, "The read the API needs"): my work in its groups, what is coming for my open work, and every row's facts, in the read's own snapshot. Each issue once: an issue in Needs you is in no group of my work, and a followed issue of my work drawn in its group leaves Moved on what you follow, its acts told on its work row. The strip reads all of my open work, wherever its row stands. */
   private async desk(
     trx: Kysely<DB>,
     access: Access,
@@ -155,13 +155,18 @@ export class ForYouService {
     const inNeeds = new Set(answer.needs.map((item) => item.issue.key));
     const told = new Map(answer.follow.map((item) => [item.issue.key, item]));
     const work = mine.filter((fact) => !inNeeds.has(fact.key));
-    const ofMine = new Set(work.map((fact) => fact.key));
     const { work: groups, olderWork } = workOf(
       work.map((fact) => {
         const item = { ...workItemOf(fact), stands: stands(fact) };
         const acts = told.get(fact.key);
         return { fact, item: acts ? withActs(item, acts) : item };
       }),
+    );
+    // The rows drawn in my work, after the cut: a row cut past a hundred keeps its acts under Moved, once.
+    const ofMine = new Set(
+      Object.values(groups)
+        .flat()
+        .map((item) => item.issue.key),
     );
     const withFacts = (item: ForYouItem): ForYouItem => {
       const fact = facts.get(item.issue.key);

@@ -302,6 +302,28 @@ describe('For you, the desk', () => {
       expect([full.work?.next.length, full.older.work]).toEqual([100, true]);
     });
 
+    it('tells under Moved on what you follow, once, the acts on a row of my work cut past a hundred', async () => {
+      const olek = await signInAs(f.app, 'olek.cap@example.com', 'Olek B.');
+      const cut = await mine('Pallet wrap, some day', 'FLT', olek);
+      await rows(sql`
+        insert into issue (project_id, number, type_id, status_id, title, reporter_id, assignee_id, rank)
+        select p.id, 5000 + g, t.id, s.id, 'Pallet wrap ' || g, ${f.anna.userId}::uuid, ${olek.userId}::uuid, ${bulkRank(sql.ref('g'))}
+        from project p
+        join issue_type t on t.project_id = p.id and t.position = 0
+        join status s on s.project_id = p.id and s.position = 0
+        cross join generate_series(1001, 1100) g
+        where p.key = 'FLT'`);
+      // Anna lowers it: a move by someone else on my work, which puts it last in Next, past the cut.
+      await change(f.app, f.anna, cut.key, { priority: 'low' });
+      const read = await forYou(f.app, olek);
+      expect([read.work?.next.length, read.older.work, workGroupOf(read, cut.key)]).toEqual([
+        100,
+        true,
+        null,
+      ]);
+      expect(read.follow.filter((item) => item.issue.key === cut.key)).toHaveLength(1);
+    });
+
     it('gives every row its since, plan and request mark: my work, Needs you and what I follow', async () => {
       const held = await mine('Trailer check-in on the yard tablet');
       await inSprint(held);
