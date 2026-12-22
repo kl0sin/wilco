@@ -180,7 +180,7 @@ dd {
   line-height: var(--lh-small);
   color: var(--text2);
 }
-/* Under the Issues card, as the card's own kept lines (release-issues .decided) sit. */
+/* Under the Issues card, as the card's own kept lines (release-issues .decided) sit. Its last line never holds one word alone ("before." at 1440: CS D1 review), as the release rows' lines. */
 .joins {
   display: flex;
   align-items: start;
@@ -189,6 +189,7 @@ dd {
   font-size: var(--fs-small);
   line-height: var(--lh-small);
   color: var(--text2);
+  text-wrap: pretty;
 }
 .joins app-icon {
   flex: none;

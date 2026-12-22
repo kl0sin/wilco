@@ -8,6 +8,7 @@ import { DESCRIPTION_EDITOR } from '../issues/description-field';
 import { ProjectsStore } from '../projects/projects.store';
 import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
+import { declared } from '../ui/atoms/testing';
 import { NOW } from '../ui/format/now';
 import { ReleasePage, releaseMarkdown } from './release-page';
 import {
@@ -154,6 +155,8 @@ describe('ReleasePage', () => {
     expect(on.text(line)).toBe(
       'A customer’s request joins a release only when code names it or someone plans it. The work that fixes it joins as before.',
     );
+    // Its last line never holds one word alone ("before." at 1440: CS D1 review).
+    expect(declared(line!, 'text-wrap')).toBe('pretty');
     on.harness.fixture.destroy();
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
