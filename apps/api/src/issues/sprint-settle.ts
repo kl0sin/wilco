@@ -155,7 +155,8 @@ export async function carryOver(
         })),
       )
       .execute();
-  await sql`update sprint set ended_at = now(), version = version + 1 where id = any(${ids}::uuid[])`.execute(
+  // Stamped as this statement runs, after the project lock, not at the transaction's start: a move that held the lock first is always before the end (an Undo of a move into Done compares the two).
+  await sql`update sprint set ended_at = statement_timestamp(), version = version + 1 where id = any(${ids}::uuid[])`.execute(
     trx,
   );
   for (const sprint of ended)
