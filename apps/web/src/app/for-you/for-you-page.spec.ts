@@ -476,6 +476,17 @@ describe('ForYouPage with the issue preview’s pane (For you design, "The page"
     ).toEqual(ORDER.map((key) => [key, key === 'DSP-253' ? 'true' : null]));
   });
 
+  it('gives the browser its own scroll restoring back when the page goes with the pane open', async () => {
+    const { el, fixture, tick } = await render({ [READ]: ok(fyMonday()) });
+    link(el, 'DSP-253').dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, button: 0 }),
+    );
+    await tick(0);
+    expect([url(), history.scrollRestoration]).toEqual(['/?peek=DSP-253', 'manual']);
+    fixture.destroy();
+    expect(history.scrollRestoration).toBe('auto');
+  });
+
   it('draws no pane without ?peek: its chunk is only asked for when the page is idle', async () => {
     const { el } = await render({ [READ]: ok(fyMonday()) });
     expect(el.querySelector('app-issue-preview')).toBeNull();

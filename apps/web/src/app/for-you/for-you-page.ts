@@ -505,7 +505,11 @@ export class ForYouPage {
         if (this.peek() === null) history.scrollRestoration = 'manual';
       },
     );
-    inject(DestroyRef).onDestroy(remove);
+    inject(DestroyRef).onDestroy(() => {
+      remove();
+      // Leaving with the pane open: the browser restores the scroll of the pages after this one again.
+      history.scrollRestoration = 'auto';
+    });
     afterEveryRender(() => this.replyWhenDrawn(), { injector: this.injector });
   }
 
