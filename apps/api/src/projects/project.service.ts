@@ -492,21 +492,15 @@ export class ProjectService {
     holders = false,
   ): Promise<ProjectPerson[]> {
     const project = await readableProject(this.db, access, key);
-    const rows = await readersOf(this.db, projectIdIs(this.db, project.id))
-      .$if(query !== undefined, (q) => q.where('user.name', 'ilike', containsPattern(query ?? '')))
-      .orderBy('user.name')
-      .orderBy('user.id')
-      .execute();
-    const people: ProjectPerson[] = rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      image: httpsImage(row.image),
-    }));
-    if (!holders) return people;
-    // A disabled person is no reader, but their issues stay theirs: the filters still find them by it (flow fixes 2026-12-18).
-    const held = await this.db
+    const named = query === undefined ? undefined : containsPattern(query);
+    const readers = readersOf(this.db, projectIdIs(this.db, project.id))
+      .clearSelect()
+      .select(['user.id', 'user.name', 'user.image', sql<boolean>`false`.as('disabled')])
+      .$if(named !== undefined, (q) => q.where('user.name', 'ilike', named!));
+    // A disabled person is no reader, but their issues stay theirs: the filters still find them by it (flow fixes 2026-12-18), in name order with the readers.
+    const held = this.db
       .selectFrom('user')
-      .select(['user.id', 'user.name', 'user.image'])
+      .select(['user.id', 'user.name', 'user.image', sql<boolean>`true`.as('disabled')])
       .where('user.disabled_at', 'is not', null)
       .where((eb) =>
         eb.exists(
@@ -518,19 +512,19 @@ export class ProjectService {
             .where('issue.deleted_at', 'is', null),
         ),
       )
-      .$if(query !== undefined, (q) => q.where('user.name', 'ilike', containsPattern(query ?? '')))
-      .orderBy('user.name')
-      .orderBy('user.id')
+      .$if(named !== undefined, (q) => q.where('user.name', 'ilike', named!));
+    const rows = await this.db
+      .selectFrom((holders ? readers.unionAll(held) : readers).as('person'))
+      .selectAll()
+      .orderBy('person.name')
+      .orderBy('person.id')
       .execute();
-    return [
-      ...people,
-      ...held.map((row) => ({
-        id: row.id,
-        name: row.name,
-        image: httpsImage(row.image),
-        disabled: true as const,
-      })),
-    ];
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      image: httpsImage(row.image),
+      ...(row.disabled ? { disabled: true as const } : {}),
+    }));
   }
 
   // The project's active types and statuses by position, its transitions by the position of their target and its fields, read in one snapshot (decision 5). One the caller cannot see answers like one that does not exist.

@@ -100,7 +100,7 @@ async function at(
   const server = fakeServer({
     'GET /projects': { status: 200, body: options.projects ?? [DISPATCH, DEPOT] },
     ...(options.help ? { 'GET /help': { status: 200, body: options.help } } : {}),
-    ...(options.people ? { 'GET /projects/DSP/people': options.people } : {}),
+    ...(options.people ? { 'GET /projects/DSP/people?holders=1': options.people } : {}),
   });
   /** The issue paths asked, in order. */
   const asked: string[] = [];
@@ -1636,6 +1636,26 @@ describe('CommandMenu', () => {
           null,
           false,
         ]);
+      });
+
+      it('reaches a disabled person who still holds issues here, in name order, marked as the filter marks them', async () => {
+        const ewa = { id: '019aa0c0-0000-7000-8000-000000000004', name: 'Ewa N.', image: null };
+        const { press, type, searched, router } = await at('/projects/DSP/board', {
+          people: {
+            status: 200,
+            body: [ref(ANNA), { ...ewa, disabled: true }, ref(PIOTR)],
+          },
+        });
+        await type('assigned');
+        await searched();
+        await press('Enter');
+        await searched();
+        expect(options()).toEqual(['> Anna K. (you)', 'Unassigned', 'Ewa N. (disabled)', 'Piotr']);
+        await press('ArrowDown');
+        await press('ArrowDown');
+        await press('Enter');
+        await searched();
+        expect(router.url).toBe(`/projects/DSP/issues?assignee=${ewa.id}`);
       });
 
       it('opens the list for you and for nobody by the filter’s own words', async () => {

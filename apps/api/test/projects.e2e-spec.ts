@@ -339,7 +339,7 @@ describe('projects', () => {
     await client(app, piotr).get('/projects/NOPE/people').expect(404, notFound);
   });
   // Flow fixes 2026-12-18, item 6: a disabled person who still holds issues could not be found in the Assignee filter.
-  it('adds, when asked for holders, the disabled people who still hold live issues in the project, marked disabled, after the readers', async () => {
+  it('adds, when asked for holders, the disabled people who still hold live issues in the project, marked disabled, in name order with the readers', async () => {
     await create(anna, {
       key: 'YRD',
       name: 'Yard check',
@@ -377,8 +377,8 @@ describe('projects', () => {
     // With holders: Ewa, who holds a live issue; never Olek, whose only issue is deleted.
     expect(await names('/projects/YRD/people?holders=1')).toEqual([
       'Anna K.',
-      'Piotr',
       'Ewa N. (disabled)',
+      'Piotr',
     ]);
     expect(await names('/projects/YRD/people?holders=1&query=ew')).toEqual(['Ewa N. (disabled)']);
     await client(app, piotr).get('/projects/YRD/people?holders=yes').expect(400);

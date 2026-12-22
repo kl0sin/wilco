@@ -1,4 +1,11 @@
-import type { EpicRef, PersonRef, ProjectListItem, ProjectView, Status } from '@wilco/contracts';
+import type {
+  EpicRef,
+  PersonRef,
+  ProjectListItem,
+  ProjectPerson,
+  ProjectView,
+  Status,
+} from '@wilco/contracts';
 import { VIEW_WORDS } from '../issues/views.store';
 import {
   newIssueWords,
@@ -594,7 +601,7 @@ function settingsSections(
 /** Issues assigned to…'s step, with Assign's words: you first, then Unassigned, then the others as the server lists them; each opens the project's issue list with that one assignee filter (`me`, `none` or the person's id), and no other. You are preselected. */
 export function assignedStep(
   project: { key: string; name: string },
-  people: readonly PersonRef[],
+  people: readonly ProjectPerson[],
   me: string | null,
 ): CommandStep {
   const list = (value: string) =>
@@ -621,7 +628,8 @@ export function assignedStep(
       .filter((person) => person.id !== me)
       .map((person): CommandOption => ({
         id: person.id,
-        label: person.name,
+        // Disabled, still holding issues here: marked as the Assignee filter marks them.
+        label: person.disabled ? $localize`${person.name}:name: (disabled)` : person.name,
         glyph: { kind: 'person', person },
         link: list(person.id),
       })),
