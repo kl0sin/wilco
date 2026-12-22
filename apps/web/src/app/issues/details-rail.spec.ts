@@ -83,6 +83,8 @@ const seen = (node: Node | null | undefined): string => {
   if (!node) return '';
   if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? '';
   if ((node as Element).classList?.contains('tw:sr-only')) return '';
+  // Words with their keys in runs of their own read as one text.
+  if ((node as Element).tagName === 'APP-WHOLE-KEYS') return node.textContent ?? '';
   return [...node.childNodes].map(seen).join(' ');
 };
 const tidy = (text: string) => text.replace(/\s+/g, ' ').trim();
@@ -1194,9 +1196,11 @@ describe('DetailsRail, on an idea', () => {
         (dt) => dt.textContent?.trim() === 'Release',
       )!.nextElementSibling!;
       const said = tidy(seen(dd));
-      // Whole words: the trigger's one-line label (an ellipsis when narrow) is not used for it.
+      // Whole words: the trigger's one-line label (an ellipsis when narrow) is not used for it; each key in one piece.
       const clipped = dd.querySelector('.line') !== null;
+      const keys = [...dd.querySelectorAll('app-whole-keys .key')].map((key) => key.textContent);
       fixture.destroy();
+      expect(keys).toEqual(said.match(/\b[A-Z][A-Z0-9]+-\d+\b/g) ?? []);
       return clipped ? `${said} (clipped)` : said;
     };
     // The picker's trigger for a person who plans, the words for one who reads.

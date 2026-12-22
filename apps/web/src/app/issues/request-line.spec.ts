@@ -445,6 +445,34 @@ describe('the wait and the follow-ups', () => {
     expect(followWords(REQUEST, 'en-US')).toEqual({ follows: null, followedBy: null });
   });
 
+  // A key never breaks at its hyphen (review d2 minor: "… ships. DSP-" / "51 is in 1.1" at 390).
+  it('keeps each key of the hear line in one piece', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: NOW, useValue: () => NOW_AT }, provideRouter([])],
+    });
+    const fixture = TestBed.createComponent(RequestLine);
+    fixture.componentRef.setInput('request', {
+      ...REQUEST,
+      fix: [
+        {
+          key: 'DSP-55',
+          self: false,
+          release: { name: '1.1', target: null, project: null },
+          environment: null,
+          reopened: false,
+        },
+      ],
+    });
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.hear .words')?.textContent).toBe(
+      'Lena P. hears it is solved when its fix ships. DSP-55 is in 1.1.',
+    );
+    expect(
+      [...el.querySelectorAll('.hear app-whole-keys .key')].map((key) => key.textContent),
+    ).toEqual(['DSP-55']);
+  });
+
   it('draws the follow-ups under the customer line, each readable key a link', async () => {
     TestBed.configureTestingModule({
       providers: [{ provide: NOW, useValue: () => NOW_AT }, provideRouter([])],

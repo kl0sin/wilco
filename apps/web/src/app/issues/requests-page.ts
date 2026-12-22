@@ -42,6 +42,7 @@ import { PageState } from '../ui/molecules/page-state';
 import { NotifyRequests } from './notify-requests';
 import { namesWords } from './request-line';
 import { RequestsStore } from './requests.store';
+import { WholeKeys } from '../ui/atoms/whole-keys';
 
 /**
  * Customer requests (Customer Service design, "The Customer requests queue"; prototype screen 13): the page a team opens in the morning. The header's context is the pace line; the filter line holds the company filter (in the address, `?company=<id>`) and "Notify me about requests". "Waiting for the team" in the API's order (late first, then the soonest due, then the longest waiting) and "The team replied" newest first, each a table of the key, title, company mark, who raised it, who has it and its time. Once the first reply is in, a waiting row shows "Waiting 1 h" beside its due time, the whole sentence its tip and name, and a quiet note under its title; between the two, "Fixed, not out yet": the held requests, with when each goes out (solved-when-shipped design, "The queue"). Solved requests are not here. No count anywhere. With Customer Service off the page is not found.
@@ -64,6 +65,7 @@ import { RequestsStore } from './requests.store';
     PageHeader,
     PageState,
     RequestMark,
+    WholeKeys,
     RequestTime,
     RouterLink,
   ],
@@ -224,8 +226,8 @@ import { RequestsStore } from './requests.store';
                       @if (row.note?.kind === 'follows') {
                         <app-icon name="link" [size]="12" />
                       }
-                      {{ note }}</span
-                    >
+                      <app-whole-keys [text]="note"
+                    /></span>
                   }
                 </td>
                 <td class="company"><app-request-mark [mark]="row.company.mark" /></td>

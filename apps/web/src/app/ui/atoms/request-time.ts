@@ -1,5 +1,6 @@
 import { Component, input } from '@angular/core';
 import { Icon } from './icon';
+import { WholeKeys } from './whole-keys';
 
 /** A request's one time in words (`requestTimeWords` in ui/format makes it). */
 export interface RequestTimeWords {
@@ -14,10 +15,11 @@ export interface RequestTimeWords {
 /** A request's one time as a chip (Customer Service design, "Keeping requests in sight"): plain while it waits or is on time; in its last quarter the orange ring and clock with the words in ink (orange words fail 4.5:1 at 12 px); once late the blocked chip's danger tint. `short` (or the `data-short` attribute a line that fits itself sets on it) takes the short form ("By Thu 16:00"); the waiting time has none. Both forms are drawn and one shown, so the board card can swap them without a render. */
 @Component({
   selector: 'app-request-time',
-  imports: [Icon],
+  imports: [Icon, WholeKeys],
   host: { '[attr.data-tone]': 'time().tone', '[attr.data-short]': 'short() ? "" : null' },
-  template: `<app-icon name="clock" [size]="12" /><span class="full">{{ time().text }}</span
-    ><span class="short">{{ time().short ?? time().text }}</span>`,
+  template: `<app-icon name="clock" [size]="12" /><span class="full"
+      ><app-whole-keys [text]="time().text" /></span
+    ><span class="short"><app-whole-keys [text]="time().short ?? time().text" /></span>`,
   styles: `
     :host {
       --soon-ring: inset 0 0 0 1px var(--accent);

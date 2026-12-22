@@ -293,7 +293,7 @@
                   <span
                     [class.line]="inTrigger && option.value !== null"
                     [class.said]="inTrigger && option.value === null"
-                    >{{ inTrigger ? option.label : option.name }}
+                    ><app-whole-keys [text]="inTrigger ? option.label : option.name" />
                     @if (!inTrigger && option.hint) {
                       &ngsp;<span class="quiet">{{ option.hint }}</span>
                     }
@@ -318,7 +318,7 @@
                     }}</span
                   >
                 } @else {
-                  <span class="quiet">{{ noneWords() }}</span>
+                  <span class="quiet"><app-whole-keys [text]="noneWords()" /></span>
                 }
               </span>
             }

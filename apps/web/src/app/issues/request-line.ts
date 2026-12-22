@@ -14,6 +14,7 @@ import { CustomerFace } from '../ui/atoms/customer-face';
 import { Icon } from '../ui/atoms/icon';
 import { LinkDirective } from '../ui/atoms/link';
 import { RequestTime, type RequestTimeWords } from '../ui/atoms/request-time';
+import { WholeKeys } from '../ui/atoms/whole-keys';
 import { formatDay } from '../ui/atoms/sprint-meter';
 import { NOW } from '../ui/format/now';
 import { durationWords } from '../ui/format/pace';
@@ -361,7 +362,7 @@ export function previewOf(request: IssueRequest): string {
 /** Under a request's title (Customer Service design, "The issue page of a request"): who raised it, for which company, through support; its follow-ups; its targets line; then when its customer hears (solved-when-shipped design). "View as customer" is in the Details rail, with the request's rows. */
 @Component({
   selector: 'app-request-line',
-  imports: [ButtonDirective, CustomerFace, Icon, LinkDirective, RequestTime, RouterLink],
+  imports: [ButtonDirective, CustomerFace, Icon, LinkDirective, RequestTime, RouterLink, WholeKeys],
   template: `
     @let request = this.request();
     <p class="raised">
@@ -422,7 +423,7 @@ export function previewOf(request: IssueRequest): string {
     @if (hear(); as hear) {
       <p class="hear">
         <app-icon name="mail" [size]="14" />
-        <span class="words">{{ hear }}</span>
+        <span class="words"><app-whole-keys [text]="hear" /></span>
       </p>
       @if (acts(); as by) {
         <!-- A done request whose customer waits (solved-when-shipped design, "The request page"): the team replies, reopens it or says there is nothing to answer. -->

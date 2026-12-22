@@ -402,6 +402,14 @@ describe('RequestsPage (Customer Service plan, Task 9)', () => {
       'Goes out with work in another project',
       'Waits for FLT-256, open again',
     ]);
+    // The key in one piece (review d2 minor).
+    expect(
+      [
+        ...el.querySelectorAll(
+          'section[aria-labelledby="requests-fixed"] td.due .full app-whole-keys .key',
+        ),
+      ].map((key) => key.textContent),
+    ).toEqual(['FLT-256']);
     expect(el.textContent).not.toMatch(/\b7 (requests|fixed)\b/);
     TestBed.resetTestingModule();
     const empty = await render('/projects/FLT/requests', {
@@ -482,6 +490,10 @@ describe('RequestsPage (Customer Service plan, Task 9)', () => {
     expect(
       [...el.querySelectorAll('td.title .note')].map((note) => !!note.querySelector('app-icon')),
     ).toEqual([false, false, false, true, false, false, false, false]);
+    // Each key in one piece: it never breaks at its hyphen (review d2 minor).
+    expect(
+      [...el.querySelectorAll('td.title .note app-whole-keys .key')].map((key) => key.textContent),
+    ).toEqual(['DSP-54', 'FLT-255', 'FLT-256', 'FLT-260']);
   });
 
   it('a done waiting row shows Waiting <time> in its due cell from waitingSince, never Replied <date>, first reply or not', async () => {

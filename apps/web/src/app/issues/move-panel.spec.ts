@@ -137,6 +137,10 @@ describe('MovePanel, on a request', () => {
     const say = el.querySelector('.hear')!;
     expect(say.textContent?.replace(/\s+/g, ' ').trim()).toBe(`${HELD} Dispatch’s setting`);
     expect(say.querySelector('app-icon')?.getAttribute('name')).toBe('mail');
+    // The key never breaks at its hyphen.
+    expect([...say.querySelectorAll('app-whole-keys .key')].map((key) => key.textContent)).toEqual([
+      'DSP-55',
+    ]);
     expect(say.querySelector('a')?.getAttribute('href')).toBe('/projects/DSP/settings/service');
     // Above the note, under the heading.
     const note = el.querySelector('app-form-field')!;

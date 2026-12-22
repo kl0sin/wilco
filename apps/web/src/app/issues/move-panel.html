@@ -16,9 +16,9 @@
     <p class="hear">
       <app-icon name="mail" [size]="14" />
       <span
-        >{{ hear.text }}
+        ><app-whole-keys [text]="hear.text" />
         @if (hear.setting; as setting) {
-          <a appLink [routerLink]="setting.link">{{ setting.label }}</a>
+          &ngsp;<a appLink [routerLink]="setting.link">{{ setting.label }}</a>
         }
       </span>
     </p>

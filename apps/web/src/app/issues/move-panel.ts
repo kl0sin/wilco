@@ -18,6 +18,7 @@ import { LinkDirective } from '../ui/atoms/link';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { FormField } from '../ui/molecules/form-field';
 import { RadioTile, RadioTiles } from '../ui/molecules/radio-tiles';
+import { WholeKeys } from '../ui/atoms/whole-keys';
 import { ID_PREFIX } from './id-prefix';
 
 const CHOOSE = $localize`Choose a resolution.`;
@@ -37,6 +38,7 @@ const WRITE_WHY = $localize`Write why first`;
     FormField,
     RadioTiles,
     RadioTile,
+    WholeKeys,
   ],
   templateUrl: './move-panel.html',
   host: { '(keydown.escape)': 'cancelled.emit()' },

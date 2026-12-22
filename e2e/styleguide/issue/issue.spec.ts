@@ -199,3 +199,37 @@ test.describe('issue parts by their container', () => {
     expect(padding).toEqual(['16px', '24px']);
   });
 });
+
+// A key never breaks at its hyphen (review d2 minor: "… ships. DSP-" / "51 is in 1.1" at 390): the hear line's words narrowed pixel by pixel keep "FLT-455" on one line at every width.
+test('a key in the hear line stays whole at any width', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, '/styleguide/issue');
+  const words = page
+    .locator('app-request-parts app-request-line .hear .words', { hasText: 'FLT-455' })
+    .first();
+  await expect(words).toBeVisible();
+  const split = await words.evaluate((el: HTMLElement) => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let node: Text | null = null;
+    while (walker.nextNode()) {
+      const text = walker.currentNode as Text;
+      if (text.data.includes('FLT-455')) node = text;
+    }
+    if (!node) return ['no key'];
+    const start = node.data.indexOf('FLT-455');
+    const range = document.createRange();
+    range.setStart(node, start);
+    range.setEnd(node, start + 'FLT-455'.length);
+    const broken: number[] = [];
+    for (let width = 120; width <= 390; width++) {
+      el.style.maxInlineSize = `${width}px`;
+      const tops = new Set(
+        [...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)),
+      );
+      if (tops.size > 1) broken.push(width);
+    }
+    el.style.maxInlineSize = '';
+    return broken;
+  });
+  expect(split, 'widths at which FLT-455 breaks').toEqual([]);
+});
