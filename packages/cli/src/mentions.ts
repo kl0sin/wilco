@@ -67,8 +67,8 @@ export async function resolveMentions(
               !LETTER.test(rest.charAt(name.length)),
           );
     let fits = await fitting(word);
-    // "@Piotr’s" or "@Jan-": the name before the apostrophe or hyphen, when the whole word is no one's (O'Brien is asked whole first).
-    const before = word.split(/['’-]/)[0]!;
+    // "@Piotr’s": the name before the apostrophe, when the whole word is no one's (O'Brien is asked whole first). Never before a hyphen: "@tom-r", a GitHub login, is not a person named Tom.
+    const before = word.split(/['’]/)[0]!;
     if (!email && fits.length === 0 && before !== word) fits = await fitting(before);
     const longest = Math.max(0, ...fits.map(({ name }) => name.length));
     const people = fits.filter(({ name }) => name.length === longest);

@@ -63,7 +63,7 @@ describe('resolveMentions', () => {
     expect(find).not.toHaveBeenCalled();
   });
 
-  it('reads a name before ’s or a hyphen, and an @ in emphasis or quotes', async () => {
+  it('reads a name before ’s, and an @ in emphasis or quotes', async () => {
     const { body, unresolved } = await resolveMentions(
       '@Piotr’s branch, @piotr\'s too, **@Tom R.** and "@Piotr"',
       finder(),
@@ -72,6 +72,18 @@ describe('resolveMentions', () => {
       `${link(PIOTR)}’s branch, ${link(PIOTR)}'s too, **${link(TOM)}** and "${link(PIOTR)}"`,
     );
     expect(unresolved).toEqual([]);
+  });
+
+  it('never reads a name before a hyphen: @tom-r is not Tom, @jan-s is not Jan', async () => {
+    const TOM_ALONE = { id: '0193b2c4-0000-7000-8000-000000000006', name: 'Tom' };
+    const JAN = { id: '0193b2c4-0000-7000-8000-000000000007', name: 'Jan' };
+    const text = 'Thanks @tom-r and @jan-s';
+    const { body, unresolved } = await resolveMentions(text, finder([TOM_ALONE, TOM, JAN]));
+    expect(body).toBe(text);
+    expect(unresolved).toEqual([
+      { said: '@tom-r', people: [] },
+      { said: '@jan-s', people: [] },
+    ]);
   });
 
   it('escapes brackets in the name it writes', async () => {
