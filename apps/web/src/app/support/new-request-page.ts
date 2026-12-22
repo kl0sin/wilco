@@ -197,8 +197,6 @@ const DRAFT = 'portal-new-request';
           <!-- No email promised on an install that sends none (CS D2 review, I1). -->
           @if (store.mail()) {
             <p i18n>We email you when the team answers.</p>
-          } @else {
-            <p i18n>The team answers here.</p>
           }
         </div>
       </form>

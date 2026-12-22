@@ -147,7 +147,6 @@ describe('New request', () => {
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
     const { text } = await open('/support/new', { me: { ...LENA_ME, mail: false } });
-    expect(text()).toContain('The team answers here.');
     expect(text()).toContain('Someone answers here, in support hours.');
     expect(text()).not.toMatch(/email/i);
   });
