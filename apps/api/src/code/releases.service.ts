@@ -42,7 +42,8 @@ import { lockProject, stillMay } from '../issues/sprint-settle.js';
 import { httpsImage } from '../people/https-image.js';
 import { settingsError } from '../projects/config-command.js';
 import { actorNames } from './actor-names.js';
-import { deliveryProject, usedRepositories } from './code.service.js';
+import { deliveryProject } from './code.service.js';
+import { usedRepositories } from './epic-branches.js';
 import {
   countsOf,
   cutSet,

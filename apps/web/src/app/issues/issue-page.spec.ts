@@ -4839,6 +4839,34 @@ describe('IssuePage, the code that names the issue', () => {
     );
   });
 
+  for (const [epicBranches, room] of [
+    [2, [true, '2', '6']],
+    [undefined, [false, '0', '0']],
+  ] as const)
+    it(`on an epic its read says has ${epicBranches ?? 'no'} branch rows, holds that room while the epic’s code is read: one line per repository holding it, so Activity does not move when the card comes (minors round 2)`, async () => {
+      const epicType = FLEET.types.find((type) => type.level === 'epic')!;
+      const code = gate();
+      const { el, fixture } = await render(
+        {
+          ...codeRoutes(),
+          'GET /issues/FLT-449': ok({ ...issue, type: epicType, epicBranches }),
+        },
+        { held: { 'GET /issues/FLT-449/code': code.promise }, settle: false },
+      );
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(el.querySelector('.code-room')).not.toBeNull();
+      });
+      const held = el.querySelector<HTMLElement>('.code-room')!;
+      expect([
+        held.classList.contains('with-row'),
+        held.style.getPropertyValue('--row-lines'),
+        held.style.getPropertyValue('--row-lines-narrow'),
+      ]).toEqual(room);
+      code.open();
+      await fixture.whenStable();
+    });
+
   it('draws nothing, and holds no room, when the issue’s code says it is not connected', async () => {
     const { el } = await render(codeRoutes({ ...ISSUE_CODE, connected: false }));
     expect(el.querySelector('app-code-section, .code-room')).toBeNull();

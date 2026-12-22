@@ -313,8 +313,11 @@ for (const [width, height] of [
       await signIn(page);
       const s = await seed(page);
       key = s.key;
+      // The issue read says the epic has a branch, so its room holds the row from the first paint (minors round 2): nothing moves when the card comes.
       const moved = await openSteady(page, s.epic);
       test.info().annotations.push({ type: 'card arrival', description: `${moved}px at ${width}` });
+      console.log(`[shift] epic branch ${width}: Activity ${moved}px`);
+      expect.soft(moved, `Activity moved when the Code card came at ${width}`).toBe(0);
       const row = page.getByRole('link', { name: /^The epic’s branch/ });
       await expect(row).toBeVisible();
       await row.scrollIntoViewIfNeeded();

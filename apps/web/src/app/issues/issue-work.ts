@@ -27,7 +27,6 @@ import {
   CODE_BRANCH_PREFIX_DEFAULT,
   branchName,
   type ActivityShow,
-  type CodeEpicRow,
   type EpicRef,
   type Issue,
   type IssueLink,
@@ -320,7 +319,7 @@ let frames = 0;
     .code-room {
       min-block-size: var(--space-56);
     }
-    /* An epic's room with its branch's row once the branch is known (epic branch design): the row's 48, or its lines (one per repository) between its 8 and 8. */
+    /* An epic's room with its branch's row (epic branch design), from the first paint: the issue read says how many repositories hold the branch (minors round 2). The row's 48, or its lines (one per repository) between its 8 and 8. */
     .code-room.with-row {
       min-block-size: calc(
         var(--space-56) +
@@ -788,9 +787,8 @@ export class IssueWork {
     const key = this.store.issue()?.key;
     return key && this.railProject() ? this.code.environments(key) : null;
   });
-  /** The lines of the epic's branch row under 640: per repository its branch and state, and its name with two or more (the code room holds them while the section's chunk comes). */
-  protected rowLinesNarrow(row: CodeEpicRow | undefined): number {
-    const n = row?.repositories.length ?? 0;
+  /** The lines of the epic's branch row under 640 for `n` repositories holding its branch: per repository its branch and state, and its name with two or more (the code room holds them while the epic's code or the section's chunk comes). */
+  protected rowLinesNarrow(n: number): number {
     return n * (n > 1 ? 3 : 2);
   }
 

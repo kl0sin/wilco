@@ -52,6 +52,7 @@ import {
   lastFailed,
 } from './github-client.js';
 import { actorNames } from './actor-names.js';
+import { usedRepositories } from './epic-branches.js';
 import { openSealed, seal, sealedAt } from './seal.js';
 import { recordInstallation } from './webhook.js';
 
@@ -760,24 +761,6 @@ async function connectionOf(
     lastHeardAt: iso(connection.last_heard_at),
     manageUrl,
   };
-}
-
-/** The repositories a project uses now, on a live installation: what every read of its code shows, as [id, full name]. */
-export async function usedRepositories(
-  db: Kysely<DB>,
-  projectId: string,
-): Promise<(readonly [string, string])[]> {
-  return (
-    await db
-      .selectFrom('project_repository as pr')
-      .innerJoin('code_repository as r', 'r.id', 'pr.repository_id')
-      .innerJoin('code_installation as i', 'i.id', 'r.installation_id')
-      .select(['r.id', 'r.full_name'])
-      .where('pr.project_id', '=', projectId)
-      .where('r.removed_at', 'is', null)
-      .where('i.removed_at', 'is', null)
-      .execute()
-  ).map((r) => [r.id, r.full_name] as const);
 }
 
 /* ===== The issue's code ===== */

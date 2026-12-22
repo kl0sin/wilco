@@ -59,6 +59,7 @@ import {
   visibleProjectIds,
 } from '../access/visible-projects.js';
 import { AuditLogService, byCaller, Denied } from '../audit/audit-log.service.js';
+import { epicBranchCount } from '../code/epic-branches.js';
 import { KYSELY } from '../db/db.module.js';
 import { containsPattern, prefixPattern } from '../db/like.js';
 import type { DB, Json } from '../db/db.types.js';
@@ -1893,6 +1894,10 @@ export class IssueService {
           row.type_level === 'epic' && !deleted
             ? ((await childCounts(db, row.project_id, [row.id])).get(row.id) ?? NO_CHILDREN)
             : null,
+        // A live epic of a delivery project says how many repositories hold its branch, so its page holds the Code card's row from the first paint.
+        ...(row.type_level === 'epic' && !deleted && row.project_kind === 'delivery'
+          ? { epicBranches: await epicBranchCount(db, row.id, row.project_id) }
+          : {}),
         // Left out in a project with sprints off (sprints switch design): kept, hidden, back when they are on.
         ...(row.project_sprints
           ? {

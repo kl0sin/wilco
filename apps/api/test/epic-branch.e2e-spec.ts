@@ -419,6 +419,11 @@ describe("the epic's branch", () => {
       expect(partsOf(answer, DISPATCH_WEB).get(web.key)?.standing).toBe('in');
       expect(partsOf(answer, DISPATCH_API).get(api.key)?.standing).toBe('way');
       expect(partsOf(answer, DISPATCH_WEB).has(api.key)).toBe(false);
+      // Its issue read counts both rows.
+      expect(
+        issueSchema.parse((await as(f.anna).get(`/issues/${both.key}`).expect(200)).body)
+          .epicBranches,
+      ).toBe(2);
     });
 
     it('a child whose only code is in a repository without an epic branch has no part', async () => {
@@ -544,6 +549,10 @@ describe("the epic's branch", () => {
         (await as(f.anna).get('/issues/DSP-221/code').expect(200)).body,
       );
       expect(child.epicBranch).toBeUndefined();
+      // The issue read says as much (minors round 2): the epic's page holds the row's room from the first paint.
+      const issueRead = async (key: string) =>
+        issueSchema.parse((await as(f.anna).get(`/issues/${key}`).expect(200)).body).epicBranches;
+      expect([await issueRead('DSP-180'), await issueRead('DSP-221')]).toEqual([1, undefined]);
     });
 
     it('checks a rebase copy by its author time, not the whole repository', async () => {
@@ -629,6 +638,10 @@ describe("the epic's branch", () => {
         unbranched: [],
         children: [],
       });
+      expect(
+        issueSchema.parse((await as(f.anna).get(`/issues/${floor.key}`).expect(200)).body)
+          .epicBranches,
+      ).toBe(0);
     });
   });
 

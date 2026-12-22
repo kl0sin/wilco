@@ -302,15 +302,23 @@
                       [canSetBranch]="canUpdate()"
                     />
                   } @placeholder {
+                    @let rows = code.epicBranch?.repositories?.length ?? 0;
                     <div
                       class="code-room"
-                      [class.with-row]="!!code.epicBranch?.repositories?.length"
-                      [style.--row-lines]="code.epicBranch?.repositories?.length ?? 0"
-                      [style.--row-lines-narrow]="rowLinesNarrow(code.epicBranch)"
+                      [class.with-row]="rows > 0"
+                      [style.--row-lines]="rows"
+                      [style.--row-lines-narrow]="rowLinesNarrow(rows)"
                     ></div>
                   }
                 } @else if (code === undefined && codeRoom(issue.key)) {
-                  <div class="code-room"></div>
+                  <!-- An epic's issue read says how many repositories hold its branch: its row's room is held from the first paint, so Activity does not move when the card comes with it. -->
+                  @let rows = issue.epicBranches ?? 0;
+                  <div
+                    class="code-room"
+                    [class.with-row]="rows > 0"
+                    [style.--row-lines]="rows"
+                    [style.--row-lines-narrow]="rowLinesNarrow(rows)"
+                  ></div>
                 }
               }
               <app-activity-section
