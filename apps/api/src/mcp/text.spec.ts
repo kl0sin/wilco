@@ -3224,7 +3224,7 @@ describe('a request told solved, in the text', () => {
         }),
       )[0],
     ).toBe(
-      'Solved: Lena P. was told 2026-12-24 15:00 UTC, with 1.1, and can write on it until the end of 2026-12-31.',
+      'Solved: Lena P. was told 2026-12-24 15:00 UTC, with 1.1, and can write on it until the end of 2026-12-31 in the project’s time zone.',
     );
     // After the week: when it was told, nothing more.
     expect(

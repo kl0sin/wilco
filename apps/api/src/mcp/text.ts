@@ -401,7 +401,7 @@ function toldLine(request: IssueRequest): string | null {
     const until =
       request.writeUntil === null
         ? ''
-        : `, and can write on it until the end of ${request.writeUntil}`;
+        : `, and can write on it until the end of ${request.writeUntil} in the project’s time zone`;
     return names.length === 0
       ? `${head} ${when(request.toldAt)}${with_}: ${nobodyMailed(request)}`
       : `${head}: ${verb(names, 'was', 'were')} told ${when(request.toldAt)}${with_}${until}.`;

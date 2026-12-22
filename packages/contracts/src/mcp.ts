@@ -451,6 +451,7 @@ export const getIssueOutput = z.object({
         state: portalStateSchema,
         toldAt: z.nullable(z.string()),
         toldWith: z.nullable(z.string()),
+        // The last day its customer can still write on it, a day (`2026-12-29`) in the project's time zone (else the organisation's), to its end; null outside that week.
         writeUntil: z.nullable(z.string()),
         // The request's own lines of the text (who raised it, due times, the wait, follow-ups), for a client that prints only this part.
         said: z.array(z.string()),
