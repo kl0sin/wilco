@@ -202,6 +202,14 @@ describe('DeskRow (2026-12-21 For you home design, "The columns")', () => {
     expect(words(cell(today, 'when'))).toBe('1 hour ago');
     const day = (await render(work('DSP-216'), { group: 'progress' })).row;
     expect(words(cell(day, 'when'))).toBe('Wed 25 Nov');
+    // The person's own act in the pane is no move by someone else: the row keeps its day, whenever it reached its status.
+    const acted = (
+      await render(
+        { ...work('DSP-216'), at: fyAt(30, 8, 40) },
+        { group: 'progress', acted: 'You sent it to In progress at 09:42' },
+      )
+    ).row;
+    expect(words(cell(acted, 'when'))).toBe('Mon 30 Nov');
   });
 
   it('shows a newer status from the pane in place, with no move', async () => {

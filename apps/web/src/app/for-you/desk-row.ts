@@ -162,10 +162,10 @@ export class DeskRow {
       any: held !== null || due !== null,
     };
   });
-  /** Last move: the newest act's time on a row that tells acts, else the day it reached its status ("Wed 16 Dec"). */
+  /** Last move: the newest act's time on a row that tells acts, else the day it reached its status ("Wed 16 Dec"), also after the person's own act in the pane. */
   protected readonly when = computed(() => {
     const at = this.item().at;
-    return this.tells() || this.line()
+    return this.tells()
       ? relativeTime(new Date(at), this.now(), this.locale)
       : formatDay(localDay(at), this.locale);
   });
