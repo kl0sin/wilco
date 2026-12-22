@@ -242,6 +242,7 @@ import { WholeKeys } from '../ui/atoms/whole-keys';
       padding: calc((var(--rail-row) - var(--lh-small)) / 2) var(--space-8);
       overflow-wrap: anywhere;
     }
+    /* Whole words that wrap, never past the rail (a long release name): the trigger's None, and the same words for a reader who cannot change the release. */
     .said {
       min-inline-size: 0;
       overflow-wrap: anywhere;

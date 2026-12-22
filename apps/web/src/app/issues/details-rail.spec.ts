@@ -15,6 +15,7 @@ import {
   DSP_224_WHERE,
   DSP_247_WHERE,
 } from '../code/testing';
+import { declared } from '../ui/atoms/testing';
 import { NOW } from '../ui/format/now';
 import { DetailsRail } from './details-rail';
 import { By } from '@angular/platform-browser';
@@ -1199,7 +1200,10 @@ describe('DetailsRail, on an idea', () => {
       // Whole words: the trigger's one-line label (an ellipsis when narrow) is not used for it; each key in one piece.
       const clipped = dd.querySelector('.line') !== null;
       const keys = [...dd.querySelectorAll('app-whole-keys .key')].map((key) => key.textContent);
+      // The words wrap anywhere rather than run out of the rail (a long release name), for the reader who cannot change it too (CS D3 review).
+      const wraps = declared(dd.querySelector('app-whole-keys')!.parentElement!, 'overflow-wrap');
       fixture.destroy();
+      expect(wraps).toBe('anywhere');
       expect(keys).toEqual(said.match(/\b[A-Z][A-Z0-9]+-\d+\b/g) ?? []);
       return clipped ? `${said} (clipped)` : said;
     };
@@ -1232,6 +1236,10 @@ describe('DetailsRail, on an idea', () => {
     );
     expect(await row([{ hidden: true }, again], false)).toBe(
       'None · its fix is in work in another project and DSP-256 is open again',
+    );
+    // Mixed: a release the reader reads and work they cannot (CS D3 review).
+    expect(await row([inRelease, { hidden: true }], false)).toBe(
+      'None · its fix, DSP-255, is in 2.5 and work in another project',
     );
     // A fix not in any release, and an issue that is no request: None alone.
     expect(await row([{ ...inRelease, release: null, environment: 'dev' }], false)).toBe('None');
