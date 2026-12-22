@@ -54,6 +54,7 @@ const REQUEST: IssueRequest = {
   solvedWhen: 'ships',
   fix: [],
   writeUntil: null,
+  after: null,
 };
 /** What Lena wrote in New request: the issue's description. */
 const DESCRIPTION =
@@ -118,6 +119,7 @@ const WROTE_AFTER: IssueRequest = {
   waitingSince: at(-35),
   waitingBy: 'Lena P.',
   writeUntil: '2026-12-23',
+  after: 'solved',
 };
 
 /** A customer's message and the team's reply, as the stream holds them (newest first), after the two rows that tell the customer it is solved (solved-when-shipped design, "Activity"): by the ship that told it, and by wilco at Done. */

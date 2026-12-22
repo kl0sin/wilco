@@ -604,11 +604,16 @@ describe('requests told when their fix ships', () => {
       expect(read.fixed.map((row) => row.key)).not.toContain(request.key);
       return read.waiting.find((row) => row.key === request.key);
     };
+    // What the request page and MCP read (review d4, minor 5): the queue's own words.
+    const after = async () =>
+      issueSchema.parse((await as(d.anna).get(`/issues/${request.key}`).expect(200)).body).request
+        ?.after;
     expect(await waitingRow()).toMatchObject({
       done: true,
       waitingBy: 'Lena P.',
       note: { kind: 'wrote', after: 'fixed', text: quote },
     });
+    expect(await after()).toBe('fixed');
     expect((await portalOf(d.lena, request)).request).toMatchObject({
       state: 'with_team',
       fixedAt: expect.any(String),
@@ -637,11 +642,18 @@ describe('requests told when their fix ships', () => {
       fixedAt: null,
       finishedAt: expect.any(String),
     });
+    expect(await after()).toBe('fixed');
     // Told, and within its week: the customer can still write (a week to answer).
     await d
       .portal(d.lena)
       .post(`/requests/${number}/replies`, { text: 'Still there.' })
       .expect(201);
+    // Written while held, told, then written again: the queue, the request page and MCP all say after it was solved, by the newest message.
+    expect(await waitingRow()).toMatchObject({
+      waitingBy: 'Lena P.',
+      note: { kind: 'wrote', after: 'solved', text: 'Still there.' },
+    });
+    expect(await after()).toBe('solved');
     expect((await portalOf(d.lena, request)).request).toMatchObject({
       state: 'with_team',
       withUpdate: true,

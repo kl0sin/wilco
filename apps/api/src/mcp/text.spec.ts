@@ -2924,6 +2924,7 @@ describe("a customer's request in the text (get_issue)", () => {
     solvedWhen: 'ships',
     fix: [],
     writeUntil: null,
+    after: null,
   };
   const issue: Issue = {
     id: id(1),
@@ -3075,6 +3076,7 @@ describe('a request told solved, in the text', () => {
       },
     ],
     writeUntil: null,
+    after: null,
   };
   const issue = (r: Partial<NonNullable<Issue['request']>>): Issue => ({
     id: id(1),
@@ -3184,20 +3186,29 @@ describe('a request told solved, in the text', () => {
       waitingSince: '2026-12-28T07:15:00.000Z',
       waitingBy: 'Lena P.',
       writeUntil: '2026-12-31',
+      after: 'solved' as const,
       fix: [],
     };
     expect(requestSaid(issue(wrote))[0]).toBe(
       'Lena P. wrote after it was solved; it waits for the team since 2026-12-28 07:15 UTC.',
     );
-    expect(requestSaid({ ...issue(wrote), resolution: "Won't do" })[0]).toBe(
+    expect(requestSaid(issue({ ...wrote, after: 'closed' }))[0]).toBe(
       'Lena P. wrote after it was closed; it waits for the team since 2026-12-28 07:15 UTC.',
     );
-    // Written while held: the message came before the tell, or there was none yet.
-    expect(requestSaid(issue({ ...wrote, toldAt: null, writeUntil: null }))[0]).toBe(
+    // Written while held: the newest message came before the tell, or there was none yet.
+    expect(
+      requestSaid(issue({ ...wrote, toldAt: null, writeUntil: null, after: 'fixed' }))[0],
+    ).toBe(
       'Lena P. wrote while its fix is on its way; it waits for the team since 2026-12-28 07:15 UTC.',
     );
-    expect(requestSaid(issue({ ...wrote, toldAt: '2026-12-29T09:00:00.000Z' }))[0]).toBe(
+    expect(
+      requestSaid(issue({ ...wrote, toldAt: '2026-12-29T09:00:00.000Z', after: 'fixed' }))[0],
+    ).toBe(
       'Lena P. wrote while its fix is on its way; it waits for the team since 2026-12-28 07:15 UTC.',
+    );
+    // Written while held, told, then written again: the read's `after` decides, as the queue says it (review d4, minor 5), though the wait counts from the first message.
+    expect(requestSaid(issue({ ...wrote, toldAt: '2026-12-29T09:00:00.000Z' }))[0]).toBe(
+      'Lena P. wrote after it was solved; it waits for the team since 2026-12-28 07:15 UTC.',
     );
     expect(requestSaid(issue({ ...wrote, waitingBy: null }))[0]).toBe(
       'The customer wrote after it was solved; it waits for the team since 2026-12-28 07:15 UTC.',

@@ -101,5 +101,7 @@ export const issueRequestSchema = z.object({
   ),
   // A week to answer (solved-when-shipped design, decision 3): the last day its customer can still write on it ("2026-12-29"), the seventh after the tell of its current Done in the request's zone, while it has not ended; null otherwise. A day, never converted into the reader's zone.
   writeUntil: z.nullable(z.iso.date()),
+  // What its customer wrote after, while a message of theirs after its current Done waits for the team: by their newest such message, after the tell (`solved`, `closed` with a won't-do resolution) or before it, while its fix was on its way (`fixed`); null otherwise. The queue's note says the same.
+  after: z.nullable(z.enum(['fixed', 'solved', 'closed'])),
 });
 export type IssueRequest = z.infer<typeof issueRequestSchema>;

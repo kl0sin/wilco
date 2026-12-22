@@ -49,6 +49,28 @@ export const wroteAfterDone = (req = 'req', issue = 'issue'): RawBuilder<boolean
       and e.occurred_at > ${sql.ref(`${issue}.resolved_at`)}))`;
 };
 
+// What a done request's customer wrote after (solved-when-shipped design, "The queue"), by their newest public message after its current Done (`wroteAt`): after the tell of that Done, solved or closed by its resolution, else while its fix was on its way; null while nothing of theirs waits after Done. The queue's note, the request page and MCP read this one rule (review d4, minor 5).
+export function wroteAfterOf(row: {
+  wroteAfterDone: boolean;
+  told: boolean;
+  toldAt: Date | null;
+  resolution: string | null;
+  wroteAt: Date | null;
+}): IssueRequest['after'] {
+  if (!row.wroteAfterDone || row.wroteAt === null) return null;
+  if (!row.told || row.toldAt === null || row.wroteAt < row.toldAt) return 'fixed';
+  return row.resolution === null ? 'solved' : 'closed';
+}
+
+// The time of the newest public customer message on a request after its issue's current Done, over a `service_request` and its `issue`; null when there is none.
+export const wroteAtAfterDone = (req = 'req', issue = 'issue'): RawBuilder<Date | null> =>
+  sql<Date | null>`(select e.occurred_at from issue_comment c
+    join "user" u on u.id = c.author_id and u.kind = 'customer'
+    join issue_event e on e.comment_id = c.id and e.kind = 'commented'
+    where c.issue_id = ${sql.ref(`${req}.issue_id`)} and c.visibility = 'public' and c.deleted_at is null
+      and e.occurred_at > ${sql.ref(`${issue}.resolved_at`)}
+    order by e.occurred_at desc, e.id desc limit 1)`;
+
 // A week to answer (solved-when-shipped design, decision 3): a request its customer was told is finished for its current Done takes their messages until the end of the seventh day after the tell in its zone (`writeUntil`); that last day while it has not ended, else null. The portal's answers, its writes and the issue page read this one rule.
 export function writeUntilOf(
   toldAt: Date | null,
@@ -208,6 +230,7 @@ export async function issueRequest(
       'req.told_at',
       requestTold('req', 'issue').as('told'),
       wroteAfterDone('req', 'issue').as('wrote_after_done'),
+      wroteAtAfterDone('req', 'issue').as('wrote_at'),
       sql<SolvedWhen>`coalesce(ps.solved_when, 'ships')`.as('solved_when'),
       'told_release.name as told_release_name',
       sql<string | null>`told_release.target_date::text`.as('told_release_target'),
@@ -371,6 +394,13 @@ export async function issueRequest(
       solvedWhen: row.solved_when,
       fix: fixWords(fix, row.project_id, readable),
       writeUntil: writeUntilOf(row.told_at, row.told, row.now, row.zone),
+      after: wroteAfterOf({
+        wroteAfterDone: row.wrote_after_done,
+        told: row.told,
+        toldAt: row.told_at,
+        resolution: row.resolution,
+        wroteAt: row.wrote_at,
+      }),
     },
   };
 }

@@ -225,7 +225,7 @@ export function hearWords(
   if (wrote !== null) {
     // The day the server names, in the request's zone, never converted into the reader's.
     const until = request.writeUntil ? formatDay(request.writeUntil, locale) : null;
-    if (closed)
+    if (request.after === 'closed')
       return until === null
         ? $localize`${wrote}:name: wrote after it was closed.`
         : $localize`${wrote}:name: wrote after it was closed and can write until ${until}:day:.`;
@@ -289,14 +289,9 @@ export function hearWords(
   ].join(' ');
 }
 
-/** Who wrote on a done request after its customer was told, while that message waits for the team; null otherwise (a message written while held, before the tell, is answered by the tell's own words). */
+/** Who wrote on a done request after its customer was told, while that message waits for the team, by the read's `after` (the queue's note says the same); null otherwise (a message written while held, before the tell, is answered by the tell's own words). */
 function wroteAfter(request: IssueRequest): string | null {
-  if (!request.done || request.state !== 'with_team' || request.toldAt === null) return null;
-  if (
-    request.waitingSince === null ||
-    Date.parse(request.waitingSince) < Date.parse(request.toldAt)
-  )
-    return null;
+  if (!request.done || (request.after !== 'solved' && request.after !== 'closed')) return null;
   return request.waitingBy ?? request.requester?.name ?? request.company.name;
 }
 

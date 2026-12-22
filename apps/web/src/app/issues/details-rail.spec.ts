@@ -231,6 +231,7 @@ describe('DetailsRail', () => {
       solvedWhen: 'ships' as const,
       fix: [],
       writeUntil: null,
+      after: null,
     };
     const requestIssue = (shown: IssueRequest) =>
       fleetIssue({
@@ -1158,6 +1159,7 @@ describe('DetailsRail, on an idea', () => {
       solvedWhen: 'ships',
       fix,
       writeUntil: null,
+      after: null,
     });
     const inRelease = {
       key: 'DSP-255',

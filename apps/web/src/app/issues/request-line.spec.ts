@@ -49,6 +49,7 @@ const REQUEST: IssueRequest = {
   solvedWhen: 'ships',
   fix: [],
   writeUntil: null,
+  after: null,
 };
 const words = (request: Partial<IssueRequest>, now = NOW_AT) =>
   targetParts({ ...REQUEST, ...request }, now, 'en-US').map((part) => [part.text, part.tone]);
@@ -547,6 +548,7 @@ describe('a message after solved', () => {
     waitingSince: '2026-12-16T08:15:00.000Z',
     waitingBy: 'Lena P.',
     writeUntil: '2026-12-22',
+    after: 'solved',
     solveMinutes: 1440,
     solveTargetMinutes: 2400,
   };
@@ -555,7 +557,7 @@ describe('a message after solved', () => {
 
   it('says who wrote after it was solved or closed and until when, else when it was told', () => {
     expect(hear({})).toBe('Lena P. wrote after it was solved and can write until Tue 22 Dec.');
-    expect(hear({}, true)).toBe(
+    expect(hear({ after: 'closed' }, true)).toBe(
       'Lena P. wrote after it was closed and can write until Tue 22 Dec.',
     );
     expect(hear({ waitingBy: 'Kasia W.' })).toBe(
@@ -570,11 +572,15 @@ describe('a message after solved', () => {
       minute: '2-digit',
       hourCycle: 'h23',
     }).format(new Date('2026-12-16T09:00:00.000Z'));
-    expect(hear({ toldAt: '2026-12-16T09:00:00.000Z' })).toBe(
+    expect(hear({ toldAt: '2026-12-16T09:00:00.000Z', after: 'fixed' })).toBe(
       `Lena P. heard it is solved Wed ${at}.`,
     );
-    expect(hear({ toldAt: '2026-12-16T09:00:00.000Z' }, true)).toBe(
+    expect(hear({ toldAt: '2026-12-16T09:00:00.000Z', after: 'fixed' }, true)).toBe(
       `Lena P. heard it is closed Wed ${at}.`,
+    );
+    // Written while held, told, then written again: the read's `after` says so, as the queue and MCP do (review d4, minor 5).
+    expect(hear({ toldAt: '2026-12-16T09:00:00.000Z' })).toBe(
+      'Lena P. wrote after it was solved and can write until Tue 22 Dec.',
     );
     // A closed request written on says nothing of the solve.
     expect(targetParts(WROTE, NOW_AT, 'en-US', true).map((part) => part.text)[0]).toMatch(

@@ -409,16 +409,10 @@ function toldLine(request: IssueRequest): string | null {
 }
 
 /** A done request whose customer wrote after Done and waits for the team (a week to answer): "Lena P. wrote after it was solved; it waits for the team since 2026-12-28 07:15 UTC.", "… after it was closed", "… while its fix is on its way" when the message came before the tell; null otherwise. */
-function wroteLine(issue: Issue, request: IssueRequest): string | null {
-  if (!request.done || request.state !== 'with_team' || request.waitingSince === null) return null;
-  const after =
-    request.toldAt !== null && request.waitingSince >= request.toldAt
-      ? issue.resolution === null
-        ? 'solved'
-        : 'closed'
-      : 'fixed';
+function wroteLine(request: IssueRequest): string | null {
+  if (!request.done || request.after === null || request.waitingSince === null) return null;
   const who = request.waitingBy === null ? 'The customer' : oneLine(request.waitingBy);
-  return `${who} wrote ${AFTER_WORDS[after]}; it waits for the team since ${when(request.waitingSince)}.`;
+  return `${who} wrote ${AFTER_WORDS[request.after]}; it waits for the team since ${when(request.waitingSince)}.`;
 }
 
 /** `transition_issue`'s added sentence on a request it put in done (solved-when-shipped design, "What MCP and the CLI show"): who hears it is solved, and when; null on an open request. */
@@ -444,7 +438,7 @@ export function hearSentence(request: IssueRequest): string | null {
 export function requestSaid(issue: Issue): string[] {
   const request = issue.request;
   if (!request) return [];
-  const told = request.done ? (wroteLine(issue, request) ?? toldLine(request)) : null;
+  const told = request.done ? (wroteLine(request) ?? toldLine(request)) : null;
   const by = request.requester === null ? '' : `, raised by ${oneLine(request.requester.name)}`;
   const due = [
     ...(request.firstReplyDueAt !== null && request.firstReplyMinutes === null

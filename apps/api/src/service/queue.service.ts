@@ -28,7 +28,13 @@ import { paceOf } from './pace.js';
 import { projectClock } from './project-service.service.js';
 import { requestClock } from './request-clock.js';
 import { requestTold } from './request-hooks.js';
-import { fixReleaseOf, readableAmong, waitingByName, wroteAfterDone } from './request-reads.js';
+import {
+  fixReleaseOf,
+  readableAmong,
+  waitingByName,
+  wroteAfterDone,
+  wroteAfterOf,
+} from './request-reads.js';
 import type { Clock } from './working-time.js';
 
 // The start of a customer's message in the queue's note: its words without Markdown, on one line, cut at a whole word to at most 80 characters with its ellipsis.
@@ -321,17 +327,15 @@ export class QueueService {
       ),
     );
     const noteOf = (row: Row, inFixed: boolean): QueueRow['note'] => {
-      if (row.done && row.wrote_after_done && row.wrote_body !== null)
-        return {
-          kind: 'wrote',
-          after:
-            row.told && row.told_at !== null && row.wrote_at !== null && row.wrote_at > row.told_at
-              ? row.resolution === null
-                ? 'solved'
-                : 'closed'
-              : 'fixed',
-          text: messageStart(row.wrote_body),
-        };
+      const after = wroteAfterOf({
+        wroteAfterDone: row.done && row.wrote_after_done,
+        told: row.told,
+        toldAt: row.told_at,
+        resolution: row.resolution,
+        wroteAt: row.wrote_at,
+      });
+      if (after !== null && row.wrote_body !== null)
+        return { kind: 'wrote', after, text: messageStart(row.wrote_body) };
       if (row.follows_number !== null)
         return {
           kind: 'follows',
