@@ -13,6 +13,7 @@ A request is solved for the team when it is Done. The customer hears it when the
 
 - While the request or an issue that blocks it is in a release not shipped yet, a move to Done holds the email. The portal says "Fixed, on its way" and "It reaches you with the next update." The email goes once, when that release ships. With releases by environments, it goes when the fix reaches the last one.
 - With nothing of its fix in a release, the email goes at Done.
+- An issue that blocks it, reopened after the request's Done, holds the email until it is Done again and ships: "Waits for DSP-55, open again".
 - A request closed with a resolution such as Won't do is told at once that it is closed.
 
 Taking the issue out of its release, removing the link or deleting the issue that blocks it lets the email go 10 minutes later, when nothing else holds it. Put it back within those 10 minutes, or undo, and nothing is sent. Undoing a reopen, or restoring a deleted request, sends nothing again. A request reopened and moved to Done again is a new Done: its customer hears again.
@@ -38,9 +39,9 @@ On the request's issue page, under its time, one line with the mail glyph says w
 - Done, its fix on its way: "Lena P. hears it is solved when 1.1 ships, Thu 24 Dec. Until then the portal says “Fixed, on its way”."
 - Told: "Lena P. heard it is solved Thu 16:00, when 1.1 shipped."
 
-The names are those the email goes to. When nobody is left to email, it says "No one at Northwind gets the email."
+The names are those the email goes to.
 
-The **Move** panel to Done says it of that move before you press **Move**: "Lena P. hears request 14 is solved when 1.1 ships, the release with its fix DSP-55 (target Thu 24 Dec).", with a link to the project's setting. When nothing would hold it: "Lena P. gets an email now that request 14 is solved."
+The **Move** panel to Done says it of that move before you press **Move**: "Lena P. hears request 14 is solved when 1.1 ships, the release with its fix DSP-55 (target Thu 24 Dec)." When nothing would hold it: "Lena P. gets an email now that request 14 is solved."
 
 **Activity** keeps a row for the email: "Anna K. shipped 1.1. Lena P. got the email that it is solved."
 
@@ -57,7 +58,7 @@ A Done request whose customer wrote after it stays under **Waiting for the team*
 
 For 7 days after being told a request is solved or closed, the customer can still write on it. The portal says until when: "Still something wrong? Tell us here until Thu 31 Dec. The team gets it back." The solved email ends with the same day. After the week the portal offers **Raise a new request** instead.
 
-Their message brings the request back to **Waiting for the team**, as above, and its status stays Done. On the request's page, the mail line says "Lena P. wrote after it was solved and can write until Thu 31 Dec.", with three buttons under it:
+Their message brings the request back to **Waiting for the team**, and its status stays Done. On the request's page, the mail line says "Lena P. wrote after it was solved and can write until Thu 31 Dec.", with three buttons under it:
 
 - **Reply to Lena P.** opens the comment box on **Reply to customer**.
 - **Reopen** opens the status menu, to move the request out of Done.
@@ -78,7 +79,7 @@ A release whose issues fix customers' requests lists them under **Customers wait
 | Lena P. hears it when DSP-42 is Done         | The project tells customers at Done.                                   |
 | No one at Northwind Logistics gets the email | Nobody at the company is left to email.                                |
 
-Once shipped, it reads **Customers it reached**, with when each heard it. A request in a project you cannot read is never named; a last line says such customers wait too.
+Once shipped, it reads **Customers it reached**, with when each heard it. A last line says when customers of projects you cannot read wait too.
 
 **Ship 1.1** names who hears, under **They hear their request is solved**: one email each, with a link to their request. A customer whose fix is also in a later release hears it when that one ships. Choose **Take out of any release** for the issues that are not Done, and the list also names the customers only those issues held back: they hear it too, some about 10 minutes later.
 
@@ -87,7 +88,7 @@ On a request in no release, the **Release** row in **Details** says where its fi
 ## Limits
 
 - A release nobody ships keeps its customers on "Fixed, on its way". **Fixed, not out yet** keeps them in sight. Ship it, take the issue out of it, or choose **When it is Done**.
-- An issue that blocks the request but is in no release holds nothing.
+- An issue that blocks the request, open at its Done and in no release, holds nothing.
 
 ## Related
 
