@@ -13,7 +13,7 @@ A request is solved for the team when it is Done. The customer hears it when the
 
 - While the request or an issue that blocks it is in a release not shipped yet, a move to Done holds the email. The portal says "Fixed, on its way" and "It reaches you with the next update." The email goes once, when that release ships. With releases by environments, it goes when the fix reaches the last one.
 - With nothing of its fix in a release, the email goes at Done.
-- An issue that blocks it, reopened after the request's Done, holds the email while it is open: "Waits for DSP-55, open again". Once it is Done again, the email goes when a release that holds it ships, or about 10 minutes later when none does.
+- An issue that blocks it, reopened after the request's Done, holds the email while it is open: "Waits for DSP-55, open again". Once it is Done again, the email waits for its release if that has not shipped, else goes about 10 minutes later.
 - A request closed with a resolution such as Won't do is told at once that it is closed.
 
 Taking the issue out of its release, removing the link or deleting the issue that blocks it lets the email go 10 minutes later, when nothing else holds it. Put it back within those 10 minutes, or undo, and nothing is sent. Undoing a reopen, or restoring a deleted request, sends nothing again. A request reopened and moved to Done again is a new Done: its customer hears again.
