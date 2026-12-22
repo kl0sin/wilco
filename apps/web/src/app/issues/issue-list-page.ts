@@ -247,7 +247,7 @@ export class IssueListPage {
   private readonly asked = computed(() => parseFilters(this.params()), {
     equal: (a, b) => filtersKey(a) === filtersKey(b),
   });
-  /** The filters the page asks for and counts: the address's, but in a project with sprints off a sprint the address or a saved view keeps is ignored (sprints switch design), never asked, counted or put in a new view. */
+  /** The filters the page asks for and counts: the address's, but in a project with sprints off a sprint the address or a saved view keeps is ignored (sprints switch design): its rows are never drawn, counted or put in a new view (the first load asks with it beside the project, then asks again without it, review I1). */
   protected readonly filters = computed(
     () => {
       const asked = this.asked();
