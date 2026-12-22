@@ -104,7 +104,7 @@ const KEYS: Record<PeopleSort, (person: UserListItem) => string | number | null>
     PersonProjects,
     Select,
   ],
-  styleUrls: ['./people-table.css', './more-button.css'],
+  styleUrls: ['./people-table.css', './more-button.css', './people-sort.css'],
   template: `
     <!-- Stacked (under 960 px of sheet) the headers go: their sort is this one control, the Ideas list's Sort, its menu the header's columns; the chosen one again turns it round, as its header does. -->
     <div class="sorting">

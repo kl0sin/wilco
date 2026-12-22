@@ -1,0 +1,27 @@
+/* The stacked People table's Sort (people-table.ts), apart from the table's own sheet for the component style budget: only while the headers are gone, in the header row's place. */
+.sorting {
+  display: none;
+}
+/* Quiet text, its value in semibold, as the Ideas list's Sort (view-menus.ts). */
+.sorting button {
+  gap: var(--space-6);
+  padding-inline: var(--space-8);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  color: var(--text2);
+}
+.sorting b {
+  font-weight: var(--fw-strong);
+  color: var(--text);
+}
+.sort-menu {
+  --menu-min-width: 200px;
+}
+@container sheet (width < 960px) {
+  /* The button's words line up with the rows' values under it. */
+  .sorting {
+    display: flex;
+    padding: var(--space-8) var(--space-16) var(--space-8) calc(var(--space-16) - var(--space-8));
+    box-shadow: var(--divider-below);
+  }
+}
