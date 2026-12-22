@@ -392,6 +392,43 @@ describe('every tool has a command', () => {
   });
 });
 
+describe('comment edit', () => {
+  const editing = (visibility?: 'public') => {
+    const calls: [string, Record<string, unknown>][] = [];
+    const wilco: Wilco = {
+      instructions: '',
+      close: async () => undefined,
+      call: async (tool, args = {}) => {
+        calls.push([tool, args]);
+        const structured =
+          tool === 'get_comment'
+            ? {
+                comment: { ...comment, ...(visibility ? { visibility } : {}) },
+                bodyNextCursor: null,
+              }
+            : ANSWERS[tool]?.(args);
+        return { structured: structured as Record<string, unknown>, text: '' };
+      },
+    };
+    return { calls, over: { wilco: async () => wilco } };
+  };
+
+  it('keeps @Name as words in a reply the customer sees, as the web does (a reply mentions nobody)', async () => {
+    const { calls, over } = editing('public');
+    await run(['comment', 'edit', 'c1', 'Thanks, @Tom R. fixed it'], over);
+    expect(calls.map(([tool]) => tool)).toEqual(['get_comment', 'edit_comment']);
+    expect(calls[1]?.[1]).toMatchObject({ body: 'Thanks, @Tom R. fixed it' });
+  });
+
+  it('turns @Name into a mention in an internal note', async () => {
+    const { calls, over } = editing();
+    await run(['comment', 'edit', 'c1', 'Thanks, @Tom R. fixed it'], over);
+    expect(calls.at(-1)?.[1]).toMatchObject({
+      body: `Thanks, [@Tom R.](mention:user/${person.id}) fixed it`,
+    });
+  });
+});
+
 describe('attachment add on a customer’s request', () => {
   const wilco = (written: unknown): Wilco => ({
     instructions: '',

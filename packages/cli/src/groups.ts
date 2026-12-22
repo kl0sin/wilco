@@ -247,10 +247,15 @@ export const GROUP_COMMANDS: Record<string, Command> = {
       const before = (await wilco.call('get_comment', { id })).structured['comment'] as Comment & {
         version: number;
         issueKey: string;
+        visibility?: string;
       };
       const { structured } = await wilco.call('edit_comment', {
         id,
-        body: await withMentions(ctx, wilco, before.issueKey.split('-')[0]!, body),
+        // A reply the customer sees mentions nobody (Customer Service design): its @ stays words, as in the web's reply box.
+        body:
+          before.visibility === 'public'
+            ? body
+            : await withMentions(ctx, wilco, before.issueKey.split('-')[0]!, body),
         version: before.version,
       });
       return { data: structured, lines: [`Changed your comment on ${before.issueKey}.`] };
