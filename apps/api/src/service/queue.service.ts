@@ -115,8 +115,13 @@ type Row = {
 const refuse = {
   nothingWaits: () =>
     apiError(409, 'nothing_waits', 'Nothing from the customer waits for an answer here.'),
-  // The planning refusal (undo.service.ts): something moved since, or there is nothing to take back.
-  movedMeanwhile: () => apiError(409, 'moved_meanwhile', 'The issue was moved meanwhile.'),
+  // The planning refusal (undo.service.ts): something moved since, or there is nothing to take back; `wrote`, who wrote again when that is what put the wait back (review d4, minor 6).
+  movedMeanwhile: (wrote: string | null = null) =>
+    wrote === null
+      ? apiError(409, 'moved_meanwhile', 'The issue was moved meanwhile.')
+      : apiError(409, 'moved_meanwhile', `${wrote} wrote again; it waits for the team.`, {
+          wrote,
+        }),
   notARequest: () => apiError(422, 'not_a_request', 'Only a request has replies to the customer.'),
 };
 
@@ -206,20 +211,30 @@ export class QueueService {
         await sql`select from service_request where issue_id = ${issue.id}::uuid for no key update`.execute(
           trx,
         );
-        // The newest mark, kept only while it is a "Nothing to answer" (not its Undo) and nothing moved since: no transition, no public message either way.
-        const { rows: last } = await sql<{ at: string; undone: boolean; moved: boolean }>`
+        // The newest mark, kept only while it is a "Nothing to answer" (not its Undo) and nothing moved since: no transition, no public message either way. With no transition since and the request waiting again, a customer's message put the wait back: who wrote it.
+        const { rows: last } = await sql<{
+          at: string;
+          undone: boolean;
+          moved: boolean;
+          wrote: string | null;
+        }>`
           select e.old_value #>> '{}' as at, coalesce((e.meta ->> 'undo')::boolean, false) as undone,
             exists (
               select from issue_event l
               left join issue_comment c on c.id = l.comment_id
               where l.issue_id = e.issue_id and l.occurred_at > e.occurred_at
                 and (l.kind = 'transitioned' or (l.kind = 'commented' and c.visibility = 'public'))
-            ) as moved
+            ) as moved,
+            case when not exists (
+              select from issue_event l
+              where l.issue_id = e.issue_id and l.occurred_at > e.occurred_at and l.kind = 'transitioned'
+            ) then (select ${waitingByName('r')} from service_request r where r.issue_id = e.issue_id) end as wrote
           from issue_event e
           where e.issue_id = ${issue.id}::uuid and e.kind = 'request_settled'
           order by e.occurred_at desc, e.id desc limit 1`.execute(trx);
         const mark = last[0];
-        if (!mark || mark.undone || mark.moved) throw refuse.movedMeanwhile();
+        if (!mark || mark.undone || mark.moved)
+          throw refuse.movedMeanwhile(mark?.moved && !mark.undone ? mark.wrote : null);
         await sql`update service_request set waiting_since = ${mark.at}::timestamptz
           where issue_id = ${issue.id}::uuid`.execute(trx);
         await writeSettledEvent(trx, {

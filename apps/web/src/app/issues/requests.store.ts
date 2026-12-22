@@ -65,7 +65,10 @@ export function settleRefusal(key: string, refusal: Refusal): string {
     case 'nothing_waits':
       return $localize`Nothing waits on ${key}:key: any more.`;
     case 'moved_meanwhile':
-      return $localize`${key}:key: moved meanwhile. The wait was not put back.`;
+      // The customer wrote again since: the wait is back by itself (review d4, minor 6).
+      return typeof refusal['wrote'] === 'string'
+        ? $localize`${refusal['wrote']}:name: wrote again on ${key}:key:; it waits for the team.`
+        : $localize`${key}:key: moved meanwhile. The wait was not put back.`;
     case 'not_a_request':
       return $localize`${key}:key: is no longer a customer's request.`;
     case 'forbidden':

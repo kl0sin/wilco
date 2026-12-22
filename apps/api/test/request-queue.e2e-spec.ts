@@ -339,14 +339,36 @@ describe('the Customer requests queue', () => {
       await client(d.app, d.anna)
         .delete(settleUrl(replied.key))
         .expect(409)
-        .expect((answer) => expect(answer.body.code).toBe('moved_meanwhile'));
+        .expect((answer) => {
+          expect(answer.body.code).toBe('moved_meanwhile');
+          expect(answer.body.wrote).toBeUndefined();
+        });
       expect(await waitingSince(replied.id)).toBeNull();
+
+      // The customer wrote again since: the refusal names who, for "Lena P. wrote again" (review d4, minor 6).
+      const again = await wroteAfter('Tour sheet prints the depot twice');
+      await client(d.app, d.anna).post(settleUrl(again.key)).expect(204);
+      await write(again.id, 'And the second page too.');
+      await client(d.app, d.anna)
+        .delete(settleUrl(again.key))
+        .expect(409)
+        .expect((answer) =>
+          expect(answer.body).toMatchObject({
+            code: 'moved_meanwhile',
+            wrote: 'Lena P.',
+            message: 'Lena P. wrote again; it waits for the team.',
+          }),
+        );
+      expect(await inWaiting(again.key)).toBe(true);
 
       const moved = await wroteAfter('Dock 2 schedule is a day off');
       const cleared = await waitingSince(moved.id);
       await client(d.app, d.anna).post(settleUrl(moved.key)).expect(204);
       await move(moved.key, 'In progress');
-      await client(d.app, d.anna).delete(settleUrl(moved.key)).expect(409);
+      await client(d.app, d.anna)
+        .delete(settleUrl(moved.key))
+        .expect(409)
+        .expect((answer) => expect(answer.body.wrote).toBeUndefined());
       // The move out of done put the wait back itself.
       expect(await waitingSince(moved.id)).toEqual(cleared);
       // Nothing was ever settled here: no Undo either.

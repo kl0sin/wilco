@@ -8,6 +8,7 @@ import { ToastService } from '../toasts/toast.service';
 import { NOW } from '../ui/format/now';
 import { VIEWER_ZONE } from '../ui/format/request-time';
 import { RequestsPage } from './requests-page';
+import { settleRefusal } from './requests.store';
 import { FLEET } from './testing';
 
 const NOW_AT = new Date('2026-12-17T10:00:00.000Z');
@@ -608,6 +609,16 @@ describe('RequestsPage (Customer Service plan, Task 9)', () => {
     await harness.fixture.whenStable();
     expect(show).toHaveBeenCalledWith('Nothing waits on FLT-251 any more.');
     expect(server.calls.filter((call) => call.path === '/projects/FLT/requests')).toHaveLength(2);
+  });
+  // An Undo after the customer wrote again (review d4, minor 6): the refusal names who wrote, never "it moved".
+  it('says who wrote again when an Undo comes too late, else that the request moved', () => {
+    const refusal = { statusCode: 409, code: 'moved_meanwhile', message: 'Moved.' };
+    expect(settleRefusal('FLT-251', { ...refusal, wrote: 'Lena P.' })).toBe(
+      'Lena P. wrote again on FLT-251; it waits for the team.',
+    );
+    expect(settleRefusal('FLT-251', refusal)).toBe(
+      'FLT-251 moved meanwhile. The wait was not put back.',
+    );
   });
   it('offers nothing to a Viewer', async () => {
     const { el } = await render('/projects/FLT/requests', {
