@@ -1049,7 +1049,7 @@ describe('IssuePage editing', () => {
       await fixture.whenStable();
     };
     await open('Assignee');
-    expect(options().map((item) => tidy(spoken(item)))).toEqual(['Unassigned', 'Anna K.']);
+    expect(options().map((item) => tidy(spoken(item)))).toEqual(['Unassigned', 'Anna K. (you)']);
     options()[1]?.click();
     await fixture.whenStable();
     await open('Priority');

@@ -76,11 +76,11 @@ describe('IssuePage, what a save says', () => {
       await fixture.whenStable();
     };
 
-    await pick('Assignee', 'Anna K.'); // refused
+    await pick('Assignee', 'Anna K. (you)'); // refused, the reader named as in the list
     expect([toast(), assignee()]).toEqual([NOT_SAVED, 'Assignee: Unassigned']);
     await pick('Assignee', 'Unassigned'); // the value it has: closed, nothing saved
     expect(toast()).toBe(NOT_SAVED);
-    await pick('Assignee', 'Anna K.'); // saved
+    await pick('Assignee', 'Anna K. (you)'); // saved
     expect([toast(), assignee()]).toEqual([null, 'Assignee: Anna K.']);
 
     [...el.querySelectorAll('button')]

@@ -609,7 +609,7 @@ test('the owner and Impact in place, a 409 from a second page, our order by Alt+
     await expect(row.locator('[data-slot="owner"]')).toContainText('Piotr');
     await row.locator('[data-slot="owner"] button').first().click();
     saved = patched();
-    await page.getByRole('option', { name: 'Jan S.', exact: true }).click();
+    await page.getByRole('option', { name: 'Jan S. (you)', exact: true }).click();
     expect((await saved).ok()).toBe(true);
     await expect(row.locator('[data-slot="owner"]')).toContainText('Jan S.');
 
