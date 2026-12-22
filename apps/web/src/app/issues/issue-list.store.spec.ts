@@ -144,6 +144,31 @@ describe('IssueListStore with filters', () => {
     ]);
   });
 
+  it('asks a sprint from the address only once the project says it uses sprints: with them off the first read is the whole list, never filtered rows (sprints switch review I1)', async () => {
+    const { store, gets, keys } = await setup({
+      'GET /projects/FLT': ok({ ...FLEET, sprints: false }),
+      'GET /projects/FLT/issues': page([bug, task, done]),
+      'GET /projects/FLT/issues?sprint=backlog': page([bug, task]),
+    });
+    await store.load('FLT', filters({ sprint: ['backlog'] }));
+    expect(gets().filter((path) => path.includes('/issues'))).toEqual(['/projects/FLT/issues']);
+    expect(keys()).toEqual(['FLT-449', 'FLT-450', 'FLT-451']);
+    // The rows answer the filters asked, which Show more and a live read page from.
+    expect(store.shown()).toEqual(NO_FILTERS);
+  });
+
+  it('keeps a sprint from the address in a project that uses sprints', async () => {
+    const { store, gets, keys } = await setup({
+      'GET /projects/FLT/issues?sprint=backlog': page([bug, task]),
+    });
+    await store.load('FLT', filters({ sprint: ['backlog'] }));
+    expect(gets().filter((path) => path.includes('/issues'))).toEqual([
+      '/projects/FLT/issues?sprint=backlog',
+    ]);
+    expect(keys()).toEqual(['FLT-449', 'FLT-450']);
+    expect(store.shown().sprint).toEqual(['backlog']);
+  });
+
   it('keeps the rows while a refresh runs and replaces them when it answers', async () => {
     const answer = gate();
     const { store, gets, keys } = await setup(

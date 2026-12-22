@@ -1409,6 +1409,8 @@ describe('IssueListPage, a saved view open', () => {
       );
       await vi.waitFor(() => expect(rows().length).toBe(2));
       expect(issueGets().at(-1)).toBe('/projects/FLT/issues');
+      // Never asked with the sprint, so its filtered rows never show for a moment (review I1).
+      expect(issueGets().filter((path) => path.includes('sprint='))).toEqual([]);
       expect(el.querySelector('app-result-summary')?.textContent?.trim()).toBe(
         'Showing all issues.',
       );
