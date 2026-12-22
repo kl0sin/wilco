@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { IssueRequest } from '@wilco/contracts';
+import { declared } from '../ui/atoms/testing';
 import { NOW } from '../ui/format/now';
 import { VIEWER_ZONE } from '../ui/format/request-time';
 import {
@@ -561,6 +562,20 @@ describe('RequestLine', () => {
     });
     await fixture.whenStable();
     expect(el.querySelectorAll('.targets > app-icon')).toHaveLength(1);
+    // The clock hangs in the line's start, so a wrapped line starts under the words (CS D1 review); stacked under 640 as before.
+    const line = el.querySelector('.targets')!;
+    const glyph = el.querySelector('.targets > app-icon')!;
+    expect([
+      declared(line, 'padding-inline-start'),
+      declared(glyph, 'margin-inline-start'),
+      declared(line, 'padding-inline-start', 'width < 640px'),
+      declared(glyph, 'margin-inline-start', 'width < 640px'),
+    ]).toEqual([
+      'calc(var(--space-14) + var(--space-8))',
+      'calc(-1 * (var(--space-14) + var(--space-8)))',
+      '0px | 0px',
+      '0px | 0px',
+    ]);
   });
 });
 

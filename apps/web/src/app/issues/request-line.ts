@@ -477,6 +477,13 @@ export function previewOf(request: IssueRequest): string {
     .targets app-icon {
       color: var(--text3);
     }
+    /* The clock hangs in the line's start, so a line that wraps starts under the words, not under the glyph (CS D1 review). */
+    .targets:has(> app-icon) {
+      padding-inline-start: calc(var(--space-14) + var(--space-8));
+    }
+    .targets > app-icon {
+      margin-inline-start: calc(-1 * (var(--space-14) + var(--space-8)));
+    }
     /* A follow-up, and when the customer hears: one quiet line each, the glyph beside words that wrap under themselves (as the customer line). */
     .follow,
     .hear {
@@ -510,6 +517,12 @@ export function previewOf(request: IssueRequest): string {
         justify-items: start;
         row-gap: var(--space-4);
       }
+      .targets:has(> app-icon) {
+        padding-inline-start: 0;
+      }
+      .targets > app-icon {
+        margin-inline-start: 0;
+      }
       .targets:not(:has(> app-icon)) {
         grid-template-columns: minmax(0, 1fr);
       }
@@ -527,6 +540,12 @@ export function previewOf(request: IssueRequest): string {
         grid-template-columns: auto minmax(0, 1fr);
         justify-items: start;
         row-gap: var(--space-4);
+      }
+      .targets:has(> app-icon) {
+        padding-inline-start: 0;
+      }
+      .targets > app-icon {
+        margin-inline-start: 0;
       }
       .targets:not(:has(> app-icon)) {
         grid-template-columns: minmax(0, 1fr);

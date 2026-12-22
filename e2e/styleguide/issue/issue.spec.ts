@@ -233,3 +233,37 @@ test('a key in the hear line stays whole at any width', async ({ page }) => {
   });
   expect(split, 'widths at which FLT-455 breaks').toEqual([]);
 });
+
+// The targets line's clock hangs in the line's start (CS D1 review): when the line wraps at a wide window, the parts of the second line start under the words, not under the glyph.
+test('a wrapped targets line starts under its words, not under the clock', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, '/styleguide/issue');
+  const line = page
+    .locator('app-request-parts app-request-line .targets')
+    .filter({ has: page.locator(':scope > app-icon') })
+    .filter({ has: page.locator(':scope > .part + .part') })
+    .first();
+  await expect(line).toBeVisible();
+  const placed = await line.evaluate((el: HTMLElement) => {
+    // Narrow enough that the line takes two rows, at a window wide enough for the one-line layout.
+    el.style.maxInlineSize = '240px';
+    const glyph = el.querySelector(':scope > app-icon')!.getBoundingClientRect();
+    const parts = [...el.querySelectorAll(':scope > .part')].map((part) =>
+      part.getBoundingClientRect(),
+    );
+    el.style.maxInlineSize = '';
+    const first = parts[0]!;
+    return {
+      rows: new Set(parts.map((part) => Math.round(part.top))).size,
+      glyphBeforeWords: glyph.left < first.left,
+      wrappedStarts: parts
+        .filter((part) => Math.round(part.top) > Math.round(first.top))
+        .map((part) => Math.round(part.left - first.left)),
+    };
+  });
+  expect(placed.rows).toBeGreaterThan(1);
+  expect(placed.glyphBeforeWords).toBe(true);
+  // Every part that starts a later row starts where the first part's words do (the dot comes after that start).
+  expect(placed.wrappedStarts.length).toBeGreaterThan(0);
+  expect(Math.min(...placed.wrappedStarts)).toBe(0);
+});
