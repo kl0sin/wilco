@@ -36,6 +36,8 @@ export interface ShipAsk {
   /** By Done, the customers the release names (solved-when-shipped design), each with what this ship does for it as the unfinished issues move on (`hears`) and as they are taken out (`whenOut`); whether one waits for a later release too; whether someone hears among the requests the reader cannot read, under each choice. The Cut names none. */
   customers: readonly CodeReleaseCustomer[];
   customersLater: boolean;
+  /** One waits for work the reader cannot read (a later release or a blocker open again): never called a later release. */
+  customersElsewhere: boolean;
   /** One waits for a blocker open again since its request's Done (owner, 2026-12-22). */
   customersReopened: boolean;
   hiddenHear: { readonly move: boolean; readonly out: boolean };
@@ -50,7 +52,7 @@ const REFUSED: Readonly<Record<string, string>> = {
 };
 
 /**
- * Ship (by Done) or Cut (by environments) with unfinished work (release planning design, "Ship and Cut with unfinished work"; the prototype's `dialogHtml`), on the End sprint pattern: the question, what happens, the planned issues it leaves behind as rows, then "Where they go": "Move to 2.6" (chosen) or "Take out of any release". Without unfinished issues, the sentence alone. By Done, after them, "They hear their request is solved" (solved-when-shipped design): a row per request this ship tells under the chosen option (the company mark, the key, who gets the mail, "Request 14, Route export leaves out the last stop"; taken out, also those whose hold the take-out ends, "About 10 minutes after the ship" where the minute pass tells it), "One email each, with a link to their request.", and lines for a customer whose fix is in a later release too and for requests the reader cannot read, when one of those hears; absent when nobody hears. The rows share their columns, so the keys and names line up whatever the company's name. Cancel has first focus; the action is in ink (orange stays on the page's button); it stays busy with Escape held until the answer. Under 640 the actions stack (the dialog card).
+ * Ship (by Done) or Cut (by environments) with unfinished work (release planning design, "Ship and Cut with unfinished work"; the prototype's `dialogHtml`), on the End sprint pattern: the question, what happens, the planned issues it leaves behind as rows, then "Where they go": "Move to 2.6" (chosen) or "Take out of any release". Without unfinished issues, the sentence alone. By Done, after them, "They hear their request is solved" (solved-when-shipped design): a row per request this ship tells under the chosen option (the company mark, the key, who gets the mail, "Request 14, Route export leaves out the last stop"; taken out, also those whose hold the take-out ends, "About 10 minutes after the ship" where the minute pass tells it), "One email each, with a link to their request.", and lines for a customer whose fix is in a later release too, waits for work in another project or for an issue open again, and for requests the reader cannot read, when one of those hears; absent when nobody hears. The rows share their columns, so the keys and names line up whatever the company's name. Cancel has first focus; the action is in ink (orange stays on the page's button); it stays busy with Escape held until the answer. Under 640 the actions stack (the dialog card).
  */
 @Component({
   selector: 'app-ship-dialog',
@@ -129,6 +131,12 @@ const REFUSED: Readonly<Record<string, string>> = {
               @if (data.customersLater) {
                 <p i18n>
                   Customers whose fix is also in a later release hear it when that one ships.
+                </p>
+              }
+              @if (data.customersElsewhere) {
+                <p i18n>
+                  Customers whose fix also waits for work in another project hear it when that work
+                  ships.
                 </p>
               }
               @if (data.customersReopened) {
@@ -386,7 +394,15 @@ export class ShipRelease {
       // By environments, customers hear when the release reaches its last environment, not at the cut: the Cut dialog names none.
       customers: env ? [] : release.customers,
       customersLater:
-        !env && release.customers.some((one) => one.hears === 'later' && one.reopened === null),
+        !env &&
+        release.customers.some(
+          (one) => one.hears === 'later' && one.reopened === null && one.later !== null,
+        ),
+      customersElsewhere:
+        !env &&
+        release.customers.some(
+          (one) => one.hears === 'later' && one.reopened === null && one.later === null,
+        ),
       customersReopened:
         !env && release.customers.some((one) => one.hears === 'later' && one.reopened !== null),
       hiddenHear: env ? { move: false, out: false } : release.hiddenHear,

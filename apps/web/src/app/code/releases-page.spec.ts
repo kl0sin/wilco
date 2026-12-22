@@ -387,6 +387,20 @@ describe('ReleasesPage', () => {
         'Customers whose fix has an issue open again hear it once that issue is done again and ships.',
       ]);
 
+      // One waits for work the reader cannot read (a later release or a blocker open again): never "a later release".
+      const elsewhere = await open({
+        ...RELEASE_25_CUSTOMERS,
+        customers: CUSTOMERS_25.map((one) =>
+          one.hears === 'later' ? { ...one, later: null, reopened: null } : one,
+        ),
+        customersHidden: false,
+        hiddenHear: { move: false, out: false },
+      });
+      expect(elsewhere.lines).toEqual([
+        'One email each, with a link to their request.',
+        'Customers whose fix also waits for work in another project hear it when that work ships.',
+      ]);
+
       // Nobody hears at this ship: no part at all, later-release line included.
       const nobody = await open({
         ...RELEASE_25_CUSTOMERS,
