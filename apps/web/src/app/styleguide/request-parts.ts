@@ -51,6 +51,7 @@ const REQUEST: IssueRequest = {
   done: false,
   toldAt: null,
   toldWith: null,
+  toldTo: [],
   solvedWhen: 'ships',
   fix: [],
   writeUntil: null,
@@ -110,6 +111,7 @@ const SOLVED: IssueRequest = {
   state: 'solved',
   toldAt: at(-50),
   toldWith: IN_24,
+  toldTo: ['Lena P.', 'Marek D.'],
   fix: [],
 };
 /** Solved, then its customer wrote again within the week: the team's three answers under the hear line (a week to answer). */

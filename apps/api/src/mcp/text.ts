@@ -402,9 +402,11 @@ function toldLine(request: IssueRequest): string | null {
       request.writeUntil === null
         ? ''
         : `, and can write on it until the end of ${request.writeUntil} in the project’s time zone`;
-    return names.length === 0
-      ? `${head} ${when(request.toldAt)}${with_}: ${nobodyMailed(request)}`
-      : `${head}: ${verb(names, 'was', 'were')} told ${when(request.toldAt)}${with_}${until}.`;
+    // Who got the email then, as the told row says it, whatever the mail can do now (CS D2 review, minor 1).
+    const told = request.toldTo.map(oneLine);
+    return told.length === 0
+      ? `${head} ${when(request.toldAt)}${with_}: No one at ${oneLine(request.company.mark)} got the email.`
+      : `${head}: ${verb(told, 'was', 'were')} told ${when(request.toldAt)}${with_}${until}.`;
   }
   return null;
 }

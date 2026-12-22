@@ -47,6 +47,7 @@ const REQUEST: IssueRequest = {
   done: false,
   toldAt: null,
   toldWith: null,
+  toldTo: [],
   solvedWhen: 'ships',
   fix: [],
   writeUntil: null,
@@ -275,7 +276,13 @@ describe('when the customer hears', () => {
       'Lena P. hears it is solved when work in another project ships and DSP-57 is done again.',
     );
     // Told: with the release whose ship told it, or at Done.
-    const told = { done: true, state: 'solved' as const, clock: null, toldAt: TOLD };
+    const told = {
+      done: true,
+      state: 'solved' as const,
+      clock: null,
+      toldAt: TOLD,
+      toldTo: ['Lena P.'],
+    };
     expect(hear({ ...told, toldWith: IN_11 })).toBe(
       `Lena P. heard it is solved Tue ${clock(TOLD)}, when 1.1 shipped.`,
     );
@@ -289,6 +296,9 @@ describe('when the customer hears', () => {
     expect(hear({ ...told, toldAt: '2026-12-01T12:00:00.000Z' })).toBe(
       `Lena P. heard it is solved Tue 1 Dec, ${clock('2026-12-01T12:00:00.000Z')}.`,
     );
+    // A told request keeps who got the email then, as the told row says it, though nobody would get one now (CS D2 review, minor 1).
+    expect(hear({ ...told, emailed: [] })).toBe(`Lena P. heard it is solved Tue ${clock(TOLD)}.`);
+    expect(hear({ ...told, toldTo: [] })).toBe('No one at Northwind got the email.');
     // The names are the mail's own; nobody to mail is said; nothing once the request is not live.
     expect(
       hear({
@@ -588,6 +598,7 @@ describe('a message after solved', () => {
     state: 'with_team',
     clock: null,
     toldAt: TOLD,
+    toldTo: ['Lena P.'],
     waitingSince: '2026-12-16T08:15:00.000Z',
     waitingBy: 'Lena P.',
     writeUntil: '2026-12-22',

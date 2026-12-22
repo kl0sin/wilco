@@ -230,6 +230,13 @@ export async function issueRequest(
       'status.category',
       'req.told_at',
       requestTold('req', 'issue').as('told'),
+      // Who got the email at its last tell, as the told row says it (CS D2 review, minor 1).
+      sql<
+        string[] | null
+      >`(select array(select jsonb_array_elements_text(e.meta -> 'people')) from issue_event e
+        where e.issue_id = req.issue_id and e.kind = 'request_told' order by e.occurred_at desc, e.id desc limit 1)`.as(
+        'told_people',
+      ),
       wroteAfterDone('req', 'issue').as('wrote_after_done'),
       wroteAtAfterDone('req', 'issue').as('wrote_at'),
       sql<SolvedWhen>`coalesce(ps.solved_when, 'ships')`.as('solved_when'),
@@ -378,6 +385,7 @@ export async function issueRequest(
       live: row.live,
       done: row.category === 'done',
       toldAt: row.told ? (row.told_at?.toISOString() ?? null) : null,
+      toldTo: row.told ? (row.told_people ?? []) : [],
       toldWith:
         row.told && row.told_release_name !== null && row.told_release_project_id !== null
           ? fixReleaseOf(

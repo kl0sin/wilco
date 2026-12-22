@@ -86,6 +86,8 @@ export const issueRequestSchema = z.object({
   done: z.boolean(),
   toldAt: z.nullable(at),
   toldWith: z.nullable(fixReleaseSchema),
+  // Who got the email when it was told, by name, as the told row says it (empty until told, or when nobody got it): a told request keeps its past whatever the mail can do now.
+  toldTo: z.array(z.string()),
   solvedWhen: solvedWhenSchema,
   fix: z.array(
     z.union([

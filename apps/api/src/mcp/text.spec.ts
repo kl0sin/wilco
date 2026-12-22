@@ -2954,6 +2954,7 @@ describe("a customer's request in the text (get_issue)", () => {
     done: false,
     toldAt: null,
     toldWith: null,
+    toldTo: ['Lena P.'],
     solvedWhen: 'ships',
     fix: [],
     writeUntil: null,
@@ -3098,6 +3099,7 @@ describe('a request told solved, in the text', () => {
     done: true,
     toldAt: null,
     toldWith: null,
+    toldTo: ['Lena P.'],
     solvedWhen: 'ships',
     fix: [
       {
@@ -3158,9 +3160,21 @@ describe('a request told solved, in the text', () => {
     // Told at Done, two people, a release of another readable project, and a hidden one.
     expect(
       requestSaid(
-        issue({ state: 'solved', toldAt: '2026-12-22T14:40:00.000Z', emailed: [lena, kasia] }),
+        issue({
+          state: 'solved',
+          toldAt: '2026-12-22T14:40:00.000Z',
+          toldTo: ['Lena P.', 'Kasia W.'],
+        }),
       )[0],
     ).toBe('Solved: Lena P. and Kasia W. were told 2026-12-22 14:40 UTC.');
+    // Who was told stays the told row's, though nobody would get an email now; nobody told is said in the past (CS D2 review, minor 1).
+    const solved = { state: 'solved' as const, toldAt: '2026-12-22T14:40:00.000Z', fix: [] };
+    expect(requestSaid(issue({ ...solved, emailed: [] }))[0]).toBe(
+      'Solved: Lena P. was told 2026-12-22 14:40 UTC.',
+    );
+    expect(requestSaid(issue({ ...solved, toldTo: [] }))[0]).toBe(
+      'Solved 2026-12-22 14:40 UTC: No one at Northwind got the email.',
+    );
     expect(
       requestSaid(
         issue({

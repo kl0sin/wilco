@@ -213,7 +213,7 @@ function toldWhen(at: string, now: Date, locale: string): string {
 }
 
 /**
- * When the customer hears (solved-when-shipped design, "The request page"), one line with the mail glyph; the names are the mail's own (`emailed`). Open: "Lena P. hears it is solved when its fix ships. DSP-55 is in 1.1, target Thu 24 Dec." (the second sentence while a release holds its fix), or "… when it is Done." by the project's setting; held: "Lena P. hears it is solved when 1.1 ships, Thu 24 Dec. Until then the portal says “Fixed, on its way”."; told: "Lena P. heard it is solved Thu 16:00, when 1.1 shipped." or "… Tue 14:40."; "Lena P. hears when work in another project ships." when only what the reader cannot read holds it; "Lena P. hears it is solved when DSP-55 is done again and ships." (or "… when 1.1 ships and DSP-55 is done again.") while a blocker open again since its Done holds it; "No one at Northwind gets the email."; null once the request is not live, and on a told one its customer wrote on after (delivery 4 says that one).
+ * When the customer hears (solved-when-shipped design, "The request page"), one line with the mail glyph; the names are the mail's own (`emailed`), once told the told row's (`toldTo`). Open: "Lena P. hears it is solved when its fix ships. DSP-55 is in 1.1, target Thu 24 Dec." (the second sentence while a release holds its fix), or "… when it is Done." by the project's setting; held: "Lena P. hears it is solved when 1.1 ships, Thu 24 Dec. Until then the portal says “Fixed, on its way”."; told: "Lena P. heard it is solved Thu 16:00, when 1.1 shipped." or "… Tue 14:40."; "Lena P. hears when work in another project ships." when only what the reader cannot read holds it; "Lena P. hears it is solved when DSP-55 is done again and ships." (or "… when 1.1 ships and DSP-55 is done again.") while a blocker open again since its Done holds it; "No one at Northwind gets the email." ("… got the email." once told to nobody); null once the request is not live, and on a told one its customer wrote on after (delivery 4 says that one).
  */
 export function hearWords(
   request: IssueRequest,
@@ -235,21 +235,25 @@ export function hearWords(
       ? $localize`${wrote}:name: wrote after it was solved.`
       : $localize`${wrote}:name: wrote after it was solved and can write until ${until}:day:.`;
   }
-  const to = mailed(request);
-  if (!to) return nobody(request);
-  const { who } = to;
-  const hear = to.one ? $localize`hears` : $localize`hear`;
   if (request.done && request.toldAt !== null) {
     const when = toldWhen(request.toldAt, now, locale);
     // A message written while held, then told: the state says With the team; the tell stands.
-    if (request.state === 'closed' || (request.state === 'with_team' && closed))
-      return $localize`${who}:names: heard it is closed ${when}:when:.`;
-    if (request.state !== 'solved' && request.state !== 'with_team') return null;
+    const isClosed = request.state === 'closed' || (request.state === 'with_team' && closed);
+    if (!isClosed && request.state !== 'solved' && request.state !== 'with_team') return null;
+    // Who got the email then, as the told row says it, whatever the mail can do now (CS D2 review, minor 1).
+    if (!request.toldTo.length)
+      return $localize`No one at ${request.company.mark}:company: got the email.`;
+    const who = namesWords(request.toldTo);
+    if (isClosed) return $localize`${who}:names: heard it is closed ${when}:when:.`;
     if (request.toldWith === null)
       return $localize`${who}:names: heard it is solved ${when}:when:.`;
     const release = releaseName(request.toldWith) ?? elsewhere();
     return $localize`${who}:names: heard it is solved ${when}:when:, when ${release}:release: shipped.`;
   }
+  const to = mailed(request);
+  if (!to) return nobody(request);
+  const { who } = to;
+  const hear = to.one ? $localize`hears` : $localize`hear`;
   const { releases, hidden, again } = holders(request.fix);
   if (request.done) {
     // Held: a closed request is told at once, so a done one not told waits for its fix.

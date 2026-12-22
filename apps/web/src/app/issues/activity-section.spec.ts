@@ -120,6 +120,7 @@ describe('ActivitySection', () => {
       done: false,
       toldAt: null,
       toldWith: null,
+      toldTo: [],
       solvedWhen: 'ships',
       fix: [],
       writeUntil: null,
