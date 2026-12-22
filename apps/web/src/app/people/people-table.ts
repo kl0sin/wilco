@@ -5,7 +5,14 @@ import { ButtonDirective } from '../ui/atoms/button';
 import { Chip } from '../ui/atoms/chip';
 import { Face } from '../ui/atoms/face';
 import { Icon } from '../ui/atoms/icon';
-import { MENU_POSITIONS, MenuHeld, MenuItem, MenuPanel } from '../ui/atoms/menu';
+import {
+  MENU_POSITIONS,
+  MenuHeld,
+  MenuItem,
+  MenuPanel,
+  margined,
+  menuRoom,
+} from '../ui/atoms/menu';
 import { formatDate } from '../ui/format/date';
 import { calendarDays, lastChange } from '../ui/format/last-change';
 import { NOW } from '../ui/format/now';
@@ -113,12 +120,15 @@ const KEYS: Record<PeopleSort, (person: UserListItem) => string | number | null>
   template: `
     <!-- Stacked (under 960 px of sheet) the headers go: their sort is this one control, the Ideas list's Sort, its menu each column both ways in words. -->
     <div class="sorting">
+      <!-- Twelve items: the menu takes the room it has on the larger side and scrolls past it, never past the window's edge (the Ideas list's Sort, menuRoom()). -->
       <button
+        #sortButton
         type="button"
         appButton="ghost"
         size="md"
         [cdkMenuTriggerFor]="sortMenu"
-        [cdkMenuPosition]="positions"
+        [cdkMenuPosition]="sortPositions"
+        (cdkMenuOpened)="sortRoom.set(menuRoom(sortButton))"
       >
         <span
           ><ng-container i18n>Sort:</ng-container>&ngsp;<b>{{ sortWords() }}</b></span
@@ -126,7 +136,14 @@ const KEYS: Record<PeopleSort, (person: UserListItem) => string | number | null>
       </button>
     </div>
     <ng-template #sortMenu>
-      <div cdkMenu appMenuPanel class="sort-menu" aria-label="Sort" i18n-aria-label>
+      <div
+        cdkMenu
+        appMenuPanel
+        class="sort-menu"
+        [style.--menu-room.px]="sortRoom()"
+        aria-label="Sort"
+        i18n-aria-label
+      >
         <p class="heading" aria-hidden="true" i18n>Sort</p>
         @for (choice of sorts; track choice.label) {
           <button
@@ -424,6 +441,9 @@ export class PeopleTable {
   }
 
   protected readonly sorts = SORTS;
+  protected readonly sortPositions = margined(MENU_POSITIONS);
+  protected readonly sortRoom = signal<number | null>(null);
+  protected readonly menuRoom = menuRoom;
   /** The sort in words, for the stacked table's Sort. */
   protected readonly sortWords = computed(
     () =>

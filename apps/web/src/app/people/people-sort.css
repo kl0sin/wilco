@@ -14,8 +14,13 @@
   font-weight: var(--fw-strong);
   color: var(--text);
 }
+/* Never past the window's 16 px margin: the margin is the panel's own (margined positions), its height capped to the larger side's room. */
 .sort-menu {
   --menu-min-width: 200px;
+  box-sizing: border-box;
+  margin-block: var(--space-16);
+  max-block-size: min(70dvh, var(--menu-room, 70dvh));
+  overflow-y: auto;
 }
 /* The menu's heading, as the Ideas list's Sort has it (view-menus.ts). */
 .heading {
