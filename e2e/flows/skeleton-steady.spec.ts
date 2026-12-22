@@ -20,8 +20,13 @@ async function api<T = Record<string, unknown>>(
   return (await answer.json()) as T;
 }
 
-/** Someone signed in at a width (touch under 640): Anna K., the Owner, who makes the projects, or a person of this run. */
-async function person(browser: Browser, width: number, run: string | null = null) {
+/** Someone signed in at a width (touch under 640): Anna K., the Owner, who makes the projects, or a person of this run (Rosa T., or another `name`). */
+async function person(
+  browser: Browser,
+  width: number,
+  run: string | null = null,
+  name = 'Rosa T.',
+) {
   const touch = width < 640;
   const context = await browser.newContext({
     viewport: { width, height: touch ? 844 : 900 },
@@ -29,14 +34,32 @@ async function person(browser: Browser, width: number, run: string | null = null
   });
   const page = await context.newPage();
   await page.goto('/sign-in');
-  await page
-    .getByLabel('Email', { exact: true })
-    .fill(run ? `rosa.${run.toLowerCase()}@example.com` : 'anna@example.com');
-  await page.getByLabel('Name', { exact: true }).fill(run ? `Rosa T. ${run}` : 'Anna K.');
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+  await signIn(page, run, name);
   const me = (await api<{ user: { id: string } }>(page, 'get', '/me')).user.id;
   return { context, page, me };
+}
+
+/** Fills the sign-in page in the app, as `person` does. */
+async function signIn(page: Page, run: string | null, name = 'Rosa T.'): Promise<void> {
+  const email = run
+    ? `${name.replace(/\W/g, '').toLowerCase()}.${run.toLowerCase()}@example.com`
+    : 'anna@example.com';
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Name', { exact: true }).fill(run ? `${name} ${run}` : 'Anna K.');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+}
+
+/** Moves an issue to the status of that name, as Anna. */
+async function move(page: Page, key: string, issue: string, name: string): Promise<void> {
+  const project = await api<{ statuses: { id: string; name: string }[] }>(
+    page,
+    'get',
+    `/projects/${key}`,
+  );
+  const toStatusId = project.statuses.find((status) => status.name === name)!.id;
+  const { version } = await api<{ version: number }>(page, 'get', `/issues/${issue}`);
+  await api(page, 'post', `/issues/${issue}/transition`, { version, toStatusId });
 }
 
 async function archive(page: Page, key: string): Promise<void> {
@@ -69,13 +92,25 @@ const frames = (page: Page) =>
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
   );
 
-/** The first element's left, width and top in the page (scrolling left out), rounded; null when there is none. */
+/** Waits for whatever moves into place to stop (a dialog's entrance): every animation in the page that ends, so a box is measured where it stands, not on its way. */
+const settled = (page: Page) =>
+  page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((motion) => motion.effect?.getComputedTiming().iterations !== Infinity)
+        .map((motion) => motion.finished.catch(() => undefined)),
+    ),
+  );
+
+/** The first element's left, width and top in the page (scrolling left out), rounded; null when there is none. A dialog in the overlay stands still while the page under it scrolls, so its top is the window's. */
 const box = (page: Page, selector: string) =>
   page.evaluate((selector) => {
     const el = document.querySelector(selector);
     if (!el) return null;
     const r = el.getBoundingClientRect();
-    return { x: Math.round(r.left), w: Math.round(r.width), y: Math.round(r.top + scrollY) };
+    const scrolled = el.closest('.cdk-overlay-container') ? 0 : scrollY;
+    return { x: Math.round(r.left), w: Math.round(r.width), y: Math.round(r.top + scrolled) };
   }, selector);
 
 /** Every element's left, width and top, those that start inside the window. */
@@ -197,6 +232,7 @@ async function underHead(
   const release = await hold(page, issueRead);
   await open();
   await expect(page.locator(`${scope} app-issue-skeleton .body`)).toBeAttached();
+  await settled(page);
   await frames(page);
   const before = {
     rail: await box(page, `${scope} app-issue-skeleton .rail`),
@@ -205,6 +241,7 @@ async function underHead(
   await release();
   await expect(page.locator(`${scope} .layout > app-details-rail`)).toBeVisible();
   await expect(page.locator(`${scope} .layout > .body`)).toBeVisible();
+  await settled(page);
   await frames(page);
   const after = {
     rail: await box(page, `${scope} .layout > app-details-rail`),
@@ -235,21 +272,29 @@ for (const width of [1440, 1920, 390])
             assigneeId: me,
           })
         ).key;
-      const project = await api<{ statuses: { id: string; name: string }[] }>(
-        setup,
-        'get',
-        `/projects/${key}`,
-      );
-      const doneId = project.statuses.find((status) => status.name === 'Done')!.id;
-      const doneKey = (
-        await api<{ key: string; version: number }>(setup, 'post', `/projects/${key}/issues`, {
-          title: 'Depot handover checklist on the tablet',
-          assigneeId: me,
+      // Done, and In progress (Send to says Code review, wider than To do's In progress).
+      for (const [shape, title, status] of [
+        ['done', 'Depot handover checklist on the tablet', 'Done'],
+        ['in progress', 'Gate scanner reads the wrong bay at night', 'In progress'],
+      ] as const) {
+        keys[shape] = (
+          await api<{ key: string }>(setup, 'post', `/projects/${key}/issues`, {
+            title,
+            assigneeId: me,
+          })
+        ).key;
+        await move(setup, key, keys[shape], status);
+      }
+      // Assigned to someone with a long name: "Assigned to" wraps under 640, and at 1440 the row does.
+      const long = await person(browser, 1440, run, 'Rosa Teodora Wiśniewska-Kowalczyk');
+      await long.context.close();
+      await api(setup, 'put', `/projects/${key}/members/${long.me}`, { role: 'Member' });
+      keys['long name'] = (
+        await api<{ key: string }>(setup, 'post', `/projects/${key}/issues`, {
+          title: 'Night shift pick list misses the cold room',
+          assigneeId: long.me,
         })
       ).key;
-      const { version } = await api<{ version: number }>(setup, 'get', `/issues/${doneKey}`);
-      await api(setup, 'post', `/issues/${doneKey}/transition`, { version, toStatusId: doneId });
-      keys['done'] = doneKey;
 
       // From the issue list: below 900 px a tap goes to the page; above it Enter on the row does.
       for (const [shape, issue] of Object.entries(keys)) {
@@ -275,14 +320,30 @@ for (const width of [1440, 1920, 390])
           },
           { checked: false },
         );
-      // For you: a click opens the pane from 900 px, the page under it.
+      // For you: a click opens the pane from 900 px, the page under it (Rosa's own open work).
       for (const [shape, issue] of Object.entries(keys)) {
-        if (shape === 'done') continue;
+        if (shape === 'done' || shape === 'long name') continue;
         await page.goto('/for-you');
         const opener = page.locator(`tr[data-for-you="${issue}"] a[data-peek="${issue}"]`);
         await expect(opener).toBeVisible();
         const scope = width < 900 ? 'main' : 'app-issue-preview';
         await underHead(page, scope, `issue ${width} For you ${shape}`, async () => {
+          if (width < 900) await opener.tap();
+          else await opener.click();
+        });
+      }
+      // A board card and a backlog row: the modal and the pane from 900 px, the page under it.
+      for (const [view, issue] of [
+        ['board', keys['one']!],
+        ['backlog', keys['in progress']!],
+      ] as const) {
+        await page.goto(`/projects/${key}/${view}`);
+        const opener = page.locator(`a[data-peek="${issue}"]`);
+        await expect(opener).toBeVisible();
+        // The board's modal is a dialog in the overlay, not inside the page.
+        const scope =
+          width < 900 ? 'main' : view === 'board' ? '.cdk-overlay-container' : 'app-issue-preview';
+        await underHead(page, scope, `issue ${width} ${view}`, async () => {
           if (width < 900) await opener.tap();
           else await opener.click();
         });
@@ -375,6 +436,8 @@ for (const width of [1440, 768, 390])
           'A photo at the gate settles a missed delivery.',
           'Tunnel test passed at the Northgate depot. Two drivers kept the photos through the dead zone, and the night shift read every stop the next morning without calling the yard.',
         ],
+        // Shipped: its note where the update was, and no "Post an update" bar.
+        ['shipped', 'Depot handover checklist on the tablet', 'The night shift hands over.', ''],
       ] as const) {
         ideas[shape] = (
           await api<{ key: string }>(page, 'post', `/projects/${board.key}/issues`, {
@@ -388,9 +451,27 @@ for (const width of [1440, 768, 390])
             body: update,
           });
       }
+      const { statuses } = await api<{ statuses: { id: string; name: string }[] }>(
+        page,
+        'get',
+        `/projects/${board.key}`,
+      );
+      const { version } = await api<{ version: number }>(
+        page,
+        'get',
+        `/issues/${ideas['shipped']}`,
+      );
+      await api(page, 'post', `/issues/${ideas['shipped']}/transition`, {
+        version,
+        toStatusId: statuses.find((status) => status.name === 'Shipped')!.id,
+        note: 'Live in every depot.',
+      });
       for (const [shape, idea] of Object.entries(ideas)) {
         await page.goto(`/projects/${key}/ideas`);
         const row = page.locator(`[role="tabpanel"]:not([hidden]) a[data-peek="${idea}"]`);
+        // The Shipped group starts closed.
+        if (shape === 'shipped')
+          await page.getByRole('button', { name: 'Shipped', exact: true }).click();
         await expect(row).toBeVisible();
         const scope = width < 900 ? 'main' : 'app-issue-preview';
         await underHead(page, scope, `idea ${width} list ${shape}`, async () => {
@@ -413,3 +494,68 @@ for (const width of [1440, 768, 390])
       await context.close();
     }
   });
+
+/* ===== Another person on the same tab gets nothing of the last one's (review B1) ===== */
+
+test('after a sign-out, the next person on the tab gets neither the last one’s issue titles nor their boards’ lanes', async ({
+  browser,
+}) => {
+  const run = stamp();
+  const key = `SO${run}`;
+  // Anna on the tab that is measured, and Anna beside it, who makes the project and archives it.
+  const { context, page } = await person(browser, 1440);
+  const owner = await person(browser, 1440);
+  try {
+    await api(owner.page, 'post', '/projects', { key, name: 'Dispatch', template: 'software' });
+    const { key: issue } = await api<{ key: string }>(
+      owner.page,
+      'post',
+      `/projects/${key}/issues`,
+      {
+        title: 'Contract renewal for the depot lease',
+      },
+    );
+    // Anna's board keeps its lanes; her list notes the title; Enter opens the page in the app.
+    await page.goto(`/projects/${key}/board`);
+    await expect(page.locator('app-board-column').first()).toBeVisible();
+    await page.goto(`/projects/${key}/issues`);
+    const row = page.locator(`a[data-peek="${issue}"]`);
+    await expect(row).toBeVisible();
+    await row.focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(new RegExp(`/issues/${issue}$`));
+    const lanes = () =>
+      page.evaluate(
+        () =>
+          Object.keys(localStorage).filter((name) => name.startsWith('wilco.board-lanes:')).length,
+      );
+    const kept = await lanes();
+    // No reload from here on: what the app holds in memory would live on.
+    await page.evaluate(() => Object.assign(window, { sameTab: true }));
+    // The account menu's Sign out, at the sidebar's foot.
+    await page.getByRole('button', { name: /Signed in as Anna K\./ }).click();
+    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    await expect(page).toHaveURL(/\/sign-in$/);
+    const forgotten = await lanes();
+    // Rosa signs in on the same tab and goes back through the history to Anna's issue, its read held.
+    await signIn(page, run);
+    const sameTab = await page.evaluate(() => 'sameTab' in window);
+    const release = await hold(page, (url) => url.pathname === `/api/v1/issues/${issue}`);
+    for (let back = 0; back < 4 && !page.url().endsWith(`/issues/${issue}`); back++)
+      await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`/issues/${issue}$`));
+    await expect(page.locator('main app-issue-skeleton-head')).toBeAttached();
+    const title = await page.locator('main app-issue-skeleton-head app-skeleton-words').count();
+    await release();
+    expect({ kept, forgotten, sameTab, title }).toEqual({
+      kept: 1,
+      forgotten: 0,
+      sameTab: true,
+      title: 0,
+    });
+  } finally {
+    await archive(owner.page, key);
+    await owner.context.close();
+    await context.close();
+  }
+});
