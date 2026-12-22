@@ -67,7 +67,7 @@ The queue's row has **Nothing to answer** too. Only people who can change the pr
 
 ## On the release page
 
-A release whose issues fix customers' requests lists them under **Customers waiting for it**, between **Description** and **Issues**: the company, the request's key and title, "Request 14 · fixed by DSP-55", and what the customer waits for.
+A release whose issues fix customers' requests lists them under **Customers waiting for it**: the company, the request's key and title, "Request 14 · fixed by DSP-55", and what the customer waits for.
 
 | The row says                                 | It means                                                               |
 | -------------------------------------------- | ---------------------------------------------------------------------- |
@@ -78,9 +78,9 @@ A release whose issues fix customers' requests lists them under **Customers wait
 | Lena P. hears it when DSP-42 is Done         | The project tells customers at Done.                                   |
 | No one at Northwind Logistics gets the email | Nobody at the company is left to email.                                |
 
-Once shipped, the list is **Customers it reached**, with when each customer heard it. A request in a project you cannot read is never named: a last line says that customers of requests you cannot see wait too.
+Once shipped, it reads **Customers it reached**, with when each heard it. A request in a project you cannot read is never named; a last line says such customers wait too.
 
-**Ship 1.1** names who hears, under **They hear their request is solved**: one email each, with a link to their request. A customer whose fix is also in a later release hears it when that one ships. Choose **Take out of any release** for the issues that are not Done, and the list also names the customers those issues alone held back: they hear it too, some about 10 minutes after the ship.
+**Ship 1.1** names who hears, under **They hear their request is solved**: one email each, with a link to their request. A customer whose fix is also in a later release hears it when that one ships. Choose **Take out of any release** for the issues that are not Done, and the list also names the customers only those issues held back: they hear it too, some about 10 minutes later.
 
 On a request in no release, the **Release** row in **Details** says where its fix is: "None · its fix, DSP-55, is in 1.1".
 
