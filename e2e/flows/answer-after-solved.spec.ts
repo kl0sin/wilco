@@ -24,9 +24,9 @@ const SIZES = [
 
 const origin = (page: Page) => ({ origin: new URL(page.url()).origin });
 
-// The team reads in UTC−12 and Lena in UTC+14, a day or two apart at any hour: both screens still name the one last day the server sends (the owner's call of 2026-12-22).
+// The team and Lena both read west of UTC, where the server's day at UTC midnight is still the day before: both screens still name the one last day the server sends (the owner's call of 2026-12-22), never that day read in their own zone (review cs1 I2).
 test.use({ timezoneId: 'Etc/GMT+12' });
-const LENA_ZONE = 'Pacific/Kiritimati';
+const LENA_ZONE = 'America/Los_Angeles';
 /** "Tue 29 Dec" of a day "2026-12-29", as the screens say it. */
 function dayOf(day: string): string {
   const part = (options: Intl.DateTimeFormatOptions) =>
