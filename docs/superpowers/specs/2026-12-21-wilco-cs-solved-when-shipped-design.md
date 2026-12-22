@@ -152,7 +152,7 @@ Project › Settings › Customer Service gains the section **"Tell the customer
 - **When its fix ships** (default): "While the request or an issue that blocks it is in a release not shipped yet, the portal says “Fixed, on its way”. The email goes when that release ships. With nothing in a release, at Done."
 - **When it is Done**: "The email goes when the request is Done, whatever its fix."
 
-Under them, the help line: "Choose “When it is Done” if Dispatch does not ship releases in wilco: with “When its fix ships”, a release nobody ships keeps its customers waiting." While the draft holds "When it is Done" and the stored value is "When its fix ships", one more line: "Requests fixed and not out yet hear it is solved within 10 minutes of saving." Project Admins change it; Members read it.
+Under them, the help line: "Choose “When it is Done” if Dispatch does not ship releases in wilco: with “When its fix ships”, a release nobody ships keeps its customers waiting." While the draft holds "When it is Done" and the stored value is "When its fix ships", one more line: "Requests fixed and not out yet hear it is solved in about 10 minutes." Project Admins change it; Members read it.
 
 ### The portal (Lena P.)
 

@@ -2,7 +2,7 @@ import { Component, input, model } from '@angular/core';
 import type { SolvedWhen } from '@wilco/contracts';
 import { RadioDirective } from '../ui/atoms/radio';
 
-/** "Tell the customer it is solved" (solved-when-shipped design, "The setting"): two radio rows drawn as Response targets' Count, the help line, and while the draft says When it is Done over a stored When its fix ships, the line that requests held now hear within 10 minutes of saving. Read-only for a Member. */
+/** "Tell the customer it is solved" (solved-when-shipped design, "The setting"): two radio rows drawn as Response targets' Count, the help line, and while the draft says When it is Done over a stored When its fix ships, the line that requests held now hear in about 10 minutes. Read-only for a Member. */
 @Component({
   selector: 'app-solved-when-part',
   imports: [RadioDirective],
@@ -47,9 +47,7 @@ import { RadioDirective } from '../ui/atoms/radio';
       fix ships”, a release nobody ships keeps its customers waiting.
     </p>
     @if (value() === 'done' && stored() === 'ships') {
-      <p class="hint" i18n>
-        Requests fixed and not out yet hear it is solved within 10 minutes of saving.
-      </p>
+      <p class="hint" i18n>Requests fixed and not out yet hear it is solved in about 10 minutes.</p>
     }
   `,
   styles: `

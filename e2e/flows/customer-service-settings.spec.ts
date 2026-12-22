@@ -85,7 +85,7 @@ test('customer service settings: an Admin turns it on, sets targets, gives a com
   const done = solved.getByRole('radio', { name: /^When it is Done/ });
   await expect(ships).toBeChecked();
   const tenMinutes = page.getByText(
-    'Requests fixed and not out yet hear it is solved within 10 minutes of saving.',
+    'Requests fixed and not out yet hear it is solved in about 10 minutes.',
   );
   await expect(tenMinutes).toHaveCount(0);
   // The arrows move within the one group.

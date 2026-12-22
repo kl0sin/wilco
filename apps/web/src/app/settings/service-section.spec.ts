@@ -314,7 +314,7 @@ describe('ServiceSection', () => {
   });
 
   it('says the 10 minutes line only while the draft is When it is Done and the stored value is When its fix ships', async () => {
-    const line = 'Requests fixed and not out yet hear it is solved within 10 minutes of saving.';
+    const line = 'Requests fixed and not out yet hear it is solved in about 10 minutes.';
     const { el, fixture } = await render(SERVICE);
     expect(text(solvedSection(el))).not.toContain(line);
     await pick(fixture, el, 'done');

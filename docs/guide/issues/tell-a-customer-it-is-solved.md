@@ -16,7 +16,7 @@ A request is solved for the team when it is Done. The customer hears it when the
 - An issue that blocks it, reopened after the request's Done, holds the email while it is open: "Waits for DSP-55, open again". Once it is Done again, the email waits for its release if that has not shipped, else goes about 10 minutes later.
 - A request closed with a resolution such as Won't do is told at once that it is closed.
 
-Taking the issue out of its release, removing the link or deleting the issue that blocks it lets the email go 10 minutes later, when nothing else holds it. Put it back within those 10 minutes, or undo, and nothing is sent. Undoing a reopen, or restoring a deleted request, sends nothing again. A request reopened and moved to Done again is a new Done: its customer hears again.
+Taking the issue out of its release, removing the link or deleting the issue that blocks it lets the email go about 10 minutes later, when nothing else holds it. Put it back within those 10 minutes, or undo, and nothing is sent. Undoing a reopen, or restoring a deleted request, sends nothing again. A request reopened and moved to Done again is a new Done: its customer hears again.
 
 The customer may still write while the fix is on its way. Their message brings the request back to **Waiting for the team**, and it stays there through the ship until you answer.
 
@@ -29,7 +29,7 @@ Project Admins choose it in the project's **Settings › Customer Service**, und
 - **When its fix ships**, the default, as above.
 - **When it is Done**. The email goes when the request is Done, whatever its fix.
 
-Choose **When it is Done** if the project does not ship releases in wilco. After switching to **When it is Done**, requests fixed and not out yet hear it is solved within 10 minutes of saving.
+Choose **When it is Done** if the project does not ship releases in wilco. After switching to **When it is Done**, requests fixed and not out yet hear it is solved in about 10 minutes.
 
 ## What the team sees
 
