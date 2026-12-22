@@ -377,13 +377,13 @@ export const GROUP_COMMANDS: Record<string, Command> = {
       if (sent === null || sent === 'redirect' || !sent.ok)
         throw new CliError(`wilco did not take ${name}${answered(sent)}. Nothing was added.`);
       const markdown = structured['markdown'] as string;
-      const note =
+      // Who does not see it: the comment's answer, else the link's (an older wilco's link names no one).
+      const said =
         to === 'comment'
-          ? unseen(
-              (await wilco.call('add_comment', { key, body: `${comment ?? ''}\n\n${markdown}` }))
-                .structured,
-            )
-          : null;
+          ? (await wilco.call('add_comment', { key, body: `${comment ?? ''}\n\n${markdown}` }))
+              .structured
+          : structured;
+      const note = unseen(said);
       if (to === 'description') {
         // The whole description, every part get_issue answers, so nothing past the first part is lost.
         const read = await wilco.call('get_issue', { key });
@@ -401,12 +401,15 @@ export const GROUP_COMMANDS: Record<string, Command> = {
             description.trim() === '' ? markdown : `${description.trimEnd()}\n\n${markdown}`,
         });
       }
+      const added = `Added ${name} to ${key} (id ${String(structured['id'])})`;
       return {
-        data: { id: structured['id'], name, markdown, to },
+        data: { id: structured['id'], name, markdown, to, hiddenFrom: said['hiddenFrom'] ?? null },
         lines: [
-          note
-            ? `Added ${name} to ${key} (id ${String(structured['id'])}) in an internal note. ${note}`
-            : `Added ${name} to ${key} (id ${String(structured['id'])}).`,
+          note === null
+            ? `${added}.`
+            : to === 'comment'
+              ? `${added} in an internal note. ${note}`
+              : `${added}. ${note}`,
         ],
       };
     },

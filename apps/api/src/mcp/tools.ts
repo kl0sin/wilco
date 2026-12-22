@@ -1510,11 +1510,13 @@ export function registerTools(server: McpServer, context: ToolContext): void {
               : place === 'description'
                 ? `After the upload, call update_issue on ${issue.key} with ${markdown} added to its description.`
                 : null;
+          // As add_attachment says: on a request the customer sees none of it.
+          const hiddenFrom = hiddenFromOf(issue);
           return {
             text: [
               `Upload ${oneLine(name)} to ${issue.key} with this command, <file> being its path, until ${when(link.expiresAt)}:`,
               curl,
-              `It takes one file of at most ${size} bytes and answers the file as stored (id ${id}).${next === null ? '' : ` ${next} The file waits a day for it.`}`,
+              `It takes one file of at most ${size} bytes and answers the file as stored (id ${id}).${next === null ? '' : ` ${next} The file waits a day for it.`}${hiddenFrom === null ? '' : ` ${hiddenFrom} (the customer) does not see it.`}`,
             ].join('\n'),
             structured: z.parse(requestUploadOutput, {
               id,
@@ -1525,6 +1527,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
               curl,
               markdown,
               next,
+              hiddenFrom,
             }),
           };
         }, logger),

@@ -156,6 +156,14 @@ describe('requests over MCP', () => {
         /^Added route\.txt \(.+\) to DSP-\d+\. Lena P\. \(the customer\) does not see it\.$/,
       );
       expect((under.structured as { hiddenFrom: string | null }).hiddenFrom).toBe('Lena P.');
+      // A larger file goes by a link, and says so too.
+      const link = await callTool(writer, 'request_upload', {
+        key,
+        name: 'big.txt',
+        size: 300_000,
+      });
+      expect(link.text).toMatch(/\. Lena P\. \(the customer\) does not see it\.$/);
+      expect((link.structured as { hiddenFrom: string | null }).hiddenFrom).toBe('Lena P.');
       // A team issue's comment is as it was.
       const team = await seedIssue('DSP', 'Rotate the gate keys', d.anna.userId);
       const plain = await callTool(writer, 'add_comment', { key: team.key, body: 'Done.' });
@@ -169,6 +177,13 @@ describe('requests over MCP', () => {
       });
       expect(teamFile.text).toMatch(/^Added keys\.txt \(.+\) to DSP-\d+\.$/);
       expect((teamFile.structured as { hiddenFrom: string | null }).hiddenFrom).toBeNull();
+      const teamLink = await callTool(writer, 'request_upload', {
+        key: team.key,
+        name: 'big.txt',
+        size: 300_000,
+      });
+      expect(teamLink.text).not.toContain('customer');
+      expect((teamLink.structured as { hiddenFrom: string | null }).hiddenFrom).toBeNull();
     } finally {
       await writer.close();
     }

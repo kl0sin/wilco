@@ -571,7 +571,7 @@ export const requestUploadInput = z.strictObject({
   size: z.int().check(z.positive()),
   to: z.optional(fileTo),
 });
-// `curl`: the command to run, with <file> standing for the local path; `next`: what to do after it, for a file meant for a comment or the description.
+// `curl`: the command to run, with <file> standing for the local path; `next`: what to do after it, for a file meant for a comment or the description; `hiddenFrom` as add_attachment's.
 export const requestUploadOutput = z.object({
   id: z.uuid(),
   url: z.string(),
@@ -581,6 +581,7 @@ export const requestUploadOutput = z.object({
   curl: z.string(),
   markdown: z.string(),
   next: z.nullable(z.string()),
+  hiddenFrom,
 });
 export const deleteAttachmentInput = getAttachmentInput;
 export const deleteAttachmentOutput = z.object({

@@ -492,6 +492,47 @@ describe('attachment add, for a file over 256 KB', () => {
     expect(sent[0]?.[1]?.method).toBe('PUT');
   });
 
+  it('says the customer does not see it, and --json carries hiddenFrom, wherever the file goes', async () => {
+    const big = join(dir, 'big3.bin');
+    writeFileSync(big, Buffer.alloc(300 * 1024, 1));
+    vi.stubGlobal('fetch', async () => new Response('{}', { status: 201 }));
+    const onRequest = (structured: Record<string, unknown>) => ({
+      ...ANSWERS,
+      request_upload: (args: Record<string, unknown>) => ({
+        ...ANSWERS['request_upload']!(args),
+        hiddenFrom: 'Lena P.',
+      }),
+      add_comment: () => ({ comment, created: true, hiddenFrom: 'Lena P.' }),
+      ...structured,
+    });
+    const answering = (answers: typeof ANSWERS): Wilco => ({
+      instructions: '',
+      close: async () => undefined,
+      call: async (tool, args = {}) => ({
+        structured: answers[tool]?.(args) as Record<string, unknown>,
+        text: '',
+      }),
+    });
+    const filed = await run(['attachment', 'add', 'DSP-47', big], {
+      wilco: async () => answering(onRequest({})),
+    });
+    expect(filed.result.lines).toEqual([
+      'Added big3.bin to DSP-47 (id f2). Lena P. (the customer) does not see it.',
+    ]);
+    expect(filed.result.data).toMatchObject({ hiddenFrom: 'Lena P.' });
+    const noted = await run(
+      ['attachment', 'add', 'DSP-47', big, '--to', 'comment', '--comment', 'Logs'],
+      { wilco: async () => answering(onRequest({})) },
+    );
+    expect(noted.result.lines).toEqual([
+      'Added big3.bin to DSP-47 (id f2) in an internal note. Lena P. (the customer) does not see it.',
+    ]);
+    expect(noted.result.data).toMatchObject({ hiddenFrom: 'Lena P.' });
+    const team = await run(['attachment', 'add', 'DSP-12', big]);
+    expect(team.result.lines).toEqual(['Added big3.bin to DSP-12 (id f2).']);
+    expect(team.result.data).toMatchObject({ hiddenFrom: null });
+  });
+
   it('sends nothing to a link on another address', async () => {
     const big = join(dir, 'big2.bin');
     writeFileSync(big, Buffer.alloc(300 * 1024, 1));
