@@ -1,14 +1,17 @@
 import {
   type CodeRelease,
+  codeProjectSchema,
   codeReleaseSchema,
   codeReleasesSchema,
   issueSchema,
   type ProjectDetail,
+  projectDetailSchema,
 } from '@wilco/contracts';
 import { sql } from 'kysely';
 import { LateWatch } from '../src/service/late-watch.js';
 import { type Desk, startDesk } from './support/customers.js';
 import { one, rows } from './support/db.js';
+import { DISPATCH_WEB, pushEvent, seedConnection, sendWebhook, sha } from './support/github.js';
 import { client, type Person } from './support/http.js';
 import { seedIssue } from './support/links.js';
 
@@ -409,5 +412,121 @@ describe('the customers of a release', () => {
       expect(told_release_id).toBeNull();
     }
     expect(await mails(r.byPass)).toHaveLength(1);
+  });
+
+  it('never names a later release of a project the reader cannot read', async () => {
+    const name = await nextName('DSP');
+    const dpf = await release('DPF', await nextName('DPF'));
+    await as(d.anna)
+      .patch(`/projects/DPF/releases/${dpf.name}`, { version: dpf.version, name: 'dpf-night-7' })
+      .expect(200);
+    r.laterHidden = await raise('Depot door code wrong at night');
+    const here = await team('Door codes from the night roster');
+    const there = await team('Door panel keeps the night code', 'DPF');
+    await link(here, r.laterHidden);
+    await link(there, r.laterHidden);
+    await plan('DSP', name, [here.key]);
+    await plan('DPF', 'dpf-night-7', [there.key]);
+    await move(here.key, 'Done');
+    await move(there.key, 'Done');
+    await move(r.laterHidden.key, 'Done');
+
+    const at = (one: CodeRelease) => one.customers.find((c) => c.key === r.laterHidden!.key);
+    expect(at(await release('DSP', name))).toMatchObject({
+      hears: 'later',
+      later: 'Depot floor dpf-night-7',
+    });
+    const jans = await release('DSP', name, d.jan);
+    expect(at(jans)).toMatchObject({ hears: 'later', later: null, fixedBy: [here.key] });
+    expect(JSON.stringify(jans)).not.toMatch(/dpf-night|Depot floor|DPF-/);
+  });
+
+  it('by environments: a blocker planned but only on dev holds its request, and an environment of a project the reader cannot read is never named', async () => {
+    // Yard check, private (Jan cannot read it), by environments: dev, staging, production.
+    await as(d.anna)
+      .post('/projects', {
+        key: 'YRD',
+        name: 'Yard check',
+        template: 'software',
+        visibility: 'private',
+      })
+      .expect(201);
+    projects.YRD = projectDetailSchema.parse(
+      (await as(d.anna).get('/projects/YRD').expect(200)).body,
+    );
+    const ids = await seedConnection(d.app, d.anna, [DISPATCH_WEB]);
+    const code = async () =>
+      codeProjectSchema.parse((await as(d.anna).get('/projects/YRD/code').expect(200)).body);
+    await as(d.anna)
+      .put('/projects/YRD/code/repositories', {
+        version: (await code()).version,
+        repositoryIds: [ids.get(DISPATCH_WEB.id)],
+      })
+      .expect(200);
+    for (const [env, branch] of [
+      ['dev', 'main'],
+      ['staging', 'release/staging'],
+      ['production', 'production'],
+    ])
+      await as(d.anna)
+        .post('/projects/YRD/environments', {
+          version: (await code()).version,
+          name: env,
+          repositoryId: ids.get(DISPATCH_WEB.id),
+          branch,
+        })
+        .expect(201);
+    const onDev = (key: string) =>
+      sendWebhook(
+        d.app,
+        'push',
+        pushEvent(DISPATCH_WEB, 'main', [{ sha: sha(`dev ${key}`), message: `${key} on dev` }]),
+      ).expect(200);
+    const yard = (title: string) => seedIssue('YRD', title, d.anna.userId);
+
+    // A Dispatch request whose Yard blocker is planned in Yard's next release and Done, but only on dev: the cut leaves it, so it still holds the request.
+    r.onDev = await raise('Gate barrier sensor stuck');
+    const barrier = await yard('Barrier reads the sensor twice');
+    await link(barrier, r.onDev);
+    const yardNext = await nextName('YRD');
+    await plan('YRD', yardNext, [barrier.key]);
+    await onDev(barrier.key);
+    await move(barrier.key, 'Done');
+    await move(r.onDev.key, 'Done');
+    expect(
+      (await release('YRD', yardNext)).customers.find((c) => c.key === r.onDev!.key),
+    ).toMatchObject({ fixedBy: [barrier.key], hears: 'fix_open' });
+
+    // A Dispatch request whose other blocker is in no release, on Yard's dev: Anna reads where it is, Jan only that it waits.
+    const name = await nextName('DSP');
+    r.envHidden = await raise('Yard lights stay on');
+    const here = await team('Lights follow the depot timer');
+    const there = await yard('Yard lights read the timer');
+    await link(here, r.envHidden);
+    await link(there, r.envHidden);
+    await plan('DSP', name, [here.key]);
+    await onDev(there.key);
+    await move(here.key, 'Done');
+    await move(r.envHidden.key, 'Done');
+    const at = (one: CodeRelease) => one.customers.find((c) => c.key === r.envHidden!.key);
+    expect(at(await release('DSP', name))).toMatchObject({ hears: 'later', later: 'dev' });
+    const jans = await release('DSP', name, d.jan);
+    expect(at(jans)).toMatchObject({ hears: 'later', later: null, fixedBy: [here.key] });
+    expect(JSON.stringify(jans)).not.toMatch(/Yard check|YRD-/);
+  });
+
+  it('leaves out the requests of an archived project', async () => {
+    const name = await nextName('DSP');
+    r.archived = await raise('Forklift checklist misses the brakes', 'DPF');
+    const checklist = await team('Checklist lists the brakes');
+    await link(checklist, r.archived);
+    await plan('DSP', name, [checklist.key]);
+    const keys = async () => (await release('DSP', name)).customers.map((c) => c.key);
+    expect(await keys()).toContain(r.archived.key);
+    const settings = await as(d.anna).get('/projects/DPF/settings').expect(200);
+    await as(d.anna)
+      .post('/projects/DPF/archive', { version: settings.body.project.configVersion as number })
+      .expect(200);
+    expect(await keys()).not.toContain(r.archived.key);
   });
 });
