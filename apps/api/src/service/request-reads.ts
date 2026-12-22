@@ -24,18 +24,18 @@ export const requestLive = sql<boolean>`(req.issue_id is not null and exists (
   join customer_company_project ca on ca.company_id = req.company_id and ca.project_id = ps.project_id
   where ps.project_id = issue.project_id and ps.enabled))`;
 
-// Whose message a request waits on, over a `service_request` aliased `request`: the author of its oldest customer message since `waiting_since` (public, not deleted; its time is its `commented` event's), else its requester while the wait is the request itself; null while it does not wait, or when neither is left (the message deleted). A customer who left the company keeps their name.
+// Whose message a request waits on, over a `service_request` aliased `request`: its requester while the wait is the request itself (another customer who writes before the first reply does not take it over: CS D1 review), else the author of its oldest customer message since `waiting_since` (public, not deleted; its time is its `commented` event's); null while it does not wait, or when neither is left (the message deleted). A customer who left the company keeps their name.
 export function waitingByName(request: string): RawBuilder<string | null> {
   const r = (column: string) => sql.ref(`${request}.${column}`);
   return sql<string | null>`(case when ${r('waiting_since')} is null then null else coalesce(
+    (select u.name from issue i join "user" u on u.id = i.requester_id
+      where i.id = ${r('issue_id')} and ${r('waiting_since')} <= ${r('created_at')}),
     (select u.name from issue_comment c
       join "user" u on u.id = c.author_id and u.kind = 'customer'
       join issue_event e on e.comment_id = c.id and e.kind = 'commented'
       where c.issue_id = ${r('issue_id')} and c.visibility = 'public' and c.deleted_at is null
         and e.occurred_at >= ${r('waiting_since')}
-      order by e.occurred_at, c.id limit 1),
-    (select u.name from issue i join "user" u on u.id = i.requester_id
-      where i.id = ${r('issue_id')} and ${r('waiting_since')} <= ${r('created_at')})) end)`;
+      order by e.occurred_at, c.id limit 1)) end)`;
 }
 
 // Whether the customer waits on the team after Done (solved-when-shipped design, settled 1), over a `service_request` and its `issue`: the request waits and a public customer message came after its current Done. A wait from before Done is answered by the Done; an Undo of a mistaken Done keeps it. The portal's state, the queue and the portal's writes read this one condition.

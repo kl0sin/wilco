@@ -254,6 +254,17 @@ describe('request marks', () => {
     expect(await request()).toMatchObject({ waitingSince, waitingBy: null });
   });
 
+  // The wait is the request itself until the first reply (CS D1 review): another customer writing then does not take it over.
+  it('names the requester while the wait is the request itself, though another customer wrote before the first reply', async () => {
+    const sent = await d.raise(d.lena, 'Dock door 4 sensor');
+    const key = await keyOf(sent.number);
+    await d
+      .portal(d.marek)
+      .post(`/requests/${sent.number}/replies`, { text: 'Door 4 here too.' })
+      .expect(201);
+    expect((await issue(key)).request).toMatchObject({ waitingBy: 'Lena P.' });
+  });
+
   it("keeps a request's title and description as the customer wrote them, and every other field the team's", async () => {
     const key = await keyOf(1);
     const { version, title, description } = await issue(key);
