@@ -361,20 +361,33 @@ for (const width of [1440, 768, 390])
       await api(page, 'post', '/projects', { key, name: 'Dispatch', template: 'software' });
       const board = await api<{ key: string }>(page, 'post', `/projects/${key}/ideas`, {});
       const ideas: Record<string, string> = {};
-      for (const [shape, title, description] of [
-        ['short, no pitch', 'Offline maps', ''],
+      for (const [shape, title, description, update] of [
+        ['short, no pitch', 'Offline maps', '', ''],
         [
           'long, pitch',
           'Drivers see the whole day’s route on the tablet before they leave the depot',
           'Drivers lose the route in tunnels. Keep the whole day on the tablet so the route survives a dead zone and the night shift sees what is left.',
+          '',
         ],
-      ] as const)
+        [
+          'update said',
+          'Photo proof at the gate',
+          'A photo at the gate settles a missed delivery.',
+          'Tunnel test passed at the Northgate depot. Two drivers kept the photos through the dead zone, and the night shift read every stop the next morning without calling the yard.',
+        ],
+      ] as const) {
         ideas[shape] = (
           await api<{ key: string }>(page, 'post', `/projects/${board.key}/issues`, {
             title,
             description,
           })
         ).key;
+        if (update)
+          await api(page, 'post', `/issues/${ideas[shape]}/updates`, {
+            health: 'on_track',
+            body: update,
+          });
+      }
       for (const [shape, idea] of Object.entries(ideas)) {
         await page.goto(`/projects/${key}/ideas`);
         const row = page.locator(`[role="tabpanel"]:not([hidden]) a[data-peek="${idea}"]`);
@@ -384,9 +397,16 @@ for (const width of [1440, 768, 390])
           if (width < 640) await row.tap();
           else await row.click();
         });
-        await underHead(page, 'main', `idea ${width} pasted ${shape}`, async () => {
-          await page.goto(`/issues/${idea}`);
-        });
+        // A pasted link knows nothing of the idea: the header's default (a title and a pitch of two lines each, "Not in delivery yet", an update with its sentence) is a guess, reported.
+        await underHead(
+          page,
+          'main',
+          `idea ${width} pasted ${shape}`,
+          async () => {
+            await page.goto(`/issues/${idea}`);
+          },
+          { checked: false },
+        );
       }
     } finally {
       await archive(page, key);

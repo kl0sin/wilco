@@ -1,11 +1,12 @@
-import { Component, ElementRef, computed, effect, input, signal, viewChild } from '@angular/core';
+import { Component, input } from '@angular/core';
 import type { IssueHint } from '../commands/issue-hints';
 import { IdeaSkeletonHead, type IdeaShape } from './idea-skeleton-head';
+import { SkeletonWords } from './skeleton-words';
 
 /** The issue skeleton's header, as tall as the drawn header so nothing under it jumps when the issue arrives: on the page the crumbs' line and the help's room beside the heading (a frame has neither); for an idea's key the idea's header (`idea`); otherwise the key line, a title of two lines, the status row wrapping as the page's does (the pill, Send to, the two copies, Assigned to), and the follow line. Its own part only to keep each part's style under its budget; drawn by `app-issue-skeleton` alone. */
 @Component({
   selector: 'app-issue-skeleton-head',
-  imports: [IdeaSkeletonHead],
+  imports: [IdeaSkeletonHead, SkeletonWords],
   host: { '[class.framed]': 'framed()' },
   template: `
     @if (!framed()) {
@@ -19,6 +20,7 @@ import { IdeaSkeletonHead, type IdeaShape } from './idea-skeleton-head';
         [share]="shape.share"
         [last]="shape.last"
         [reader]="!!shape.reader"
+        [words]="shape.words ?? null"
       />
     } @else {
       <div class="key">
@@ -26,11 +28,11 @@ import { IdeaSkeletonHead, type IdeaShape } from './idea-skeleton-head';
       </div>
       <div class="title">
         @if (hint(); as known) {
-          <!-- The title the row said, unseen in the title's type: it takes the title's lines, and a bar stands on each. -->
-          <span #words class="words">{{ known.title }}</span>
-        }
-        @for (width of bars(); track $index) {
-          <span class="wl-skeleton" [style.--w]="width" [style.--line]="$index"></span>
+          <!-- The title the row said, in the title's type: it takes the title's lines, a bar on each. -->
+          <app-skeleton-words class="words" [text]="known.title" />
+        } @else {
+          <span class="wl-skeleton" [style.--w]="'88%'"></span
+          ><span class="wl-skeleton" [style.--w]="'46%'"></span>
         }
       </div>
       <div class="status">
@@ -106,13 +108,12 @@ import { IdeaSkeletonHead, type IdeaShape } from './idea-skeleton-head';
     }
     .title {
       display: flex;
-      position: relative;
       flex-direction: column;
       margin-block-start: var(--space-10);
     }
-    /* The drawn title's type (issue-title.ts), unseen: as many lines as the title will take; the bars lie over them. */
+    /* The drawn title's type (issue-title.ts), its bars as tall as the two-line default's. */
     .words {
-      visibility: hidden;
+      --words-bar: var(--issue-skeleton-title);
       font-family: var(--font-display);
       font-size: var(--fs-display-issue);
       line-height: var(--lh-display-issue);
@@ -120,11 +121,6 @@ import { IdeaSkeletonHead, type IdeaShape } from './idea-skeleton-head';
       letter-spacing: var(--tracking-display);
       text-wrap: pretty;
       overflow-wrap: anywhere;
-    }
-    .words ~ .wl-skeleton {
-      position: absolute;
-      inset-inline-start: 0;
-      inset-block-start: calc(var(--line) * var(--issue-skeleton-title-line));
     }
     /* Each line's bar centred on the title's line height. */
     .title > .wl-skeleton {
@@ -215,26 +211,4 @@ export class IssueSkeletonHead {
   readonly idea = input<IdeaShape | null>(null);
   /** What a row the person saw says of the issue (`IssueHints`): the title takes its lines, and a done issue's row has neither Send to nor the line to copy. Without one, a title of two lines and an open issue's row. */
   readonly hint = input<IssueHint | null>(null);
-  private readonly words = viewChild<ElementRef<HTMLElement>>('words');
-  /** How many lines the unseen title takes, measured as it lays out. */
-  private readonly lines = signal(2);
-  /** A bar on each of the title's lines, the last one shorter. */
-  protected readonly bars = computed(() => {
-    const lines = this.hint() ? this.lines() : 2;
-    return Array.from({ length: lines }, (_, at) => (at < lines - 1 ? '88%' : '46%'));
-  });
-
-  constructor() {
-    effect((onCleanup) => {
-      const words = this.words()?.nativeElement;
-      if (!words || typeof ResizeObserver !== 'function') return;
-      const count = () => {
-        const line = parseFloat(getComputedStyle(words).lineHeight);
-        if (line > 0) this.lines.set(Math.max(1, Math.round(words.offsetHeight / line)));
-      };
-      const observer = new ResizeObserver(count);
-      observer.observe(words);
-      onCleanup(() => observer.disconnect());
-    });
-  }
 }

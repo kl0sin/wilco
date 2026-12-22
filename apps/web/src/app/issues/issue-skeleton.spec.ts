@@ -193,13 +193,50 @@ describe('IssueSkeleton', () => {
       by: { id: 'p', name: 'Olek B.', image: null },
       at: '2026-12-01T10:00:00Z',
     });
-    it('with no row, the whole header, and Details as the template board draws them (16 rows in five groups, Customer segments on two lines)', () => {
-      expect(ideaShapeOf(undefined, board)).toMatchObject(FULL);
+    it('with no row, the whole header (its share “Not in delivery yet”, as most open ideas’), and Details as the template board draws them (16 rows in five groups, Customer segments on two lines)', () => {
+      const cold = ideaShapeOf(undefined, board);
+      expect([cold.share, cold.last, cold.words]).toEqual(['not-yet', 'sentence', undefined]);
       expect([
         TEMPLATE_DETAILS.groups.map((group) => group.length),
         TEMPLATE_DETAILS.groups.flat().indexOf(true),
         TEMPLATE_DETAILS.left,
       ]).toEqual([[5, 4, 4, 2, 1], 11, 2]);
+    });
+    it('takes the row’s stage, title, pitch and update sentence, each drawn on its own lines in the header’s type; an idea without a pitch draws none (minors round 2)', async () => {
+      const said = ideaShapeOf(
+        row({}, 'Tunnel test passed.', { title: 'Offline maps', pitch: '' }),
+        board,
+      );
+      const el = await render('all', false, {
+        ...said,
+        words: {
+          stage: 'New, waiting to be looked at',
+          title: 'Offline maps',
+          pitch: 'Drivers keep their route in a tunnel.',
+          say: 'Two depots tried it.',
+        },
+      });
+      const bare = await render('all', false, said);
+      expect([
+        said.words,
+        el.querySelector('app-skeleton-stage')?.textContent?.trim(),
+        [...el.querySelectorAll('app-skeleton-words')].map((part) => [
+          part.classList[0],
+          part.textContent?.trim(),
+        ]),
+        el.querySelector('app-idea-skeleton-head .pitch'),
+        [...bare.querySelectorAll('app-skeleton-words')].map((part) => part.classList[0]),
+      ]).toEqual([
+        { stage: 'Being built', title: 'Offline maps', pitch: '', say: 'Tunnel test passed.' },
+        'New, waiting to be looked at',
+        [
+          ['idea-title', 'Offline maps'],
+          ['idea-pitch', 'Drivers keep their route in a tunnel.'],
+          ['idea-say', 'Two depots tried it.'],
+        ],
+        null,
+        ['idea-title', 'idea-say'],
+      ]);
     });
     it('Details as the idea’s part will count them: every field the board shows for a person on it, only those with a value for a reader, a long term on two lines; the stage and owner the summary says', () => {
       const values = { [IDEA_FIELDS.goal.id]: 'Fewer calls to the depot' };
@@ -378,12 +415,12 @@ describe('IssueSkeleton', () => {
       done: true,
       fields: 2,
     });
-    const words = el.querySelector<HTMLElement>('.title > .words')!;
+    const words = el.querySelector<HTMLElement>('.title > app-skeleton-words')!;
     const rows = [...el.querySelectorAll('.rail .rows > .row')];
     expect([
       words.textContent?.trim(),
-      declared(words, 'visibility'),
-      el.querySelectorAll('.title > .wl-skeleton').length > 0,
+      declared(words.querySelector('.words')!, 'visibility'),
+      words.querySelectorAll('.wl-skeleton').length > 0,
       [...el.querySelector('.status')!.children].map((part) => part.classList[0]),
       el.querySelectorAll('.copies .copy').length,
       rows.length,

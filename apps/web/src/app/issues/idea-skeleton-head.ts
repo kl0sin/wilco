@@ -1,6 +1,9 @@
 import { Component, input } from '@angular/core';
 import type { IdeaRow, IdeasBoard } from '@wilco/contracts';
 import { ROLE_GROUPS, ideaRail } from '../ideas/idea-rail';
+import { updateWords } from '../ideas/idea-words';
+import { SkeletonStage } from './skeleton-stage';
+import { SkeletonWords } from './skeleton-words';
 
 /** What the header of an idea will hold, as far as the Ideas list's row says it before the read: the share with its line (`line`), the share alone (`bar`), "Not in delivery yet" (`not-yet`) or neither (a done idea with nothing attached); and its last line signed with a sentence under it (`sentence`), or with a health-only update's short "Set to At risk", which never wraps (`set`), signed alone (`signed`), "No update yet" on one line (`alone`) or none (Not doing without its words). */
 export interface IdeaShape {
@@ -10,6 +13,8 @@ export interface IdeaShape {
   details?: IdeaDetailsShape;
   /** The person is not on a live board: the header ends in the reader's line ("You can read everything here; …"). */
   reader?: boolean;
+  /** The stage, the title, the pitch and the last line's sentence as the Ideas list's row says them ('' for none): each takes its own lines. Left out, a short stage, a title of two lines, a pitch of two and a sentence of one (two under 640). */
+  words?: { stage: string; title: string; pitch: string; say: string };
 }
 
 export interface IdeaDetailsShape {
@@ -41,7 +46,7 @@ export interface IdeaPlace {
 // ponytail: a term wraps in the rail's 112 column (104 of text at 13 px) past about 16 characters; measure the words if a board's names ever miss it.
 const wraps = (name: string | undefined) => (name?.length ?? 0) > 16;
 
-/** An idea's shape from its row on the Ideas list and its board, by the rules `app-idea-head` draws by: the share when work is attached, its line when some of it is moving, it grew in a week or a Target is set; "Not in delivery yet" only for an open idea. An open idea's last line is its latest update with the sentence under it, a health-only one's "Set to At risk" too, else "No update yet"; a done one's is its done words: Shipped (the board's first done stage) always signs a line, its note under it, Not doing only with its words. With no row (a pasted link, a reload, For you, an idea the list did not read), an idea with work attached and an update, as the design draws one. Details are counted as the idea's part counts them (`ideaRail`), with the row's values, or with none when the board was read without the row for a person on it; with no board, the template's for a person on it and the usual reader's (`READER_DETAILS`) for one who may not change it, by the board's answer or the session's `place`. */
+/** An idea's shape from its row on the Ideas list and its board, by the rules `app-idea-head` draws by: the share when work is attached, its line when some of it is moving, it grew in a week or a Target is set; "Not in delivery yet" only for an open idea. An open idea's last line is its latest update with the sentence under it, a health-only one's "Set to At risk" too, else "No update yet"; a done one's is its done words: Shipped (the board's first done stage) always signs a line, its note under it, Not doing only with its words. With no row (a pasted link, a reload, For you, an idea the list did not read), an idea not in delivery yet (13 of the 18 seeded open ones) with an update. Details are counted as the idea's part counts them (`ideaRail`), with the row's values, or with none when the board was read without the row for a person on it; with no board, the template's for a person on it and the usual reader's (`READER_DETAILS`) for one who may not change it, by the board's answer or the session's `place`. */
 export function ideaShapeOf(
   row: IdeaRow | undefined,
   board: Pick<IdeasBoard, 'statuses' | 'fields' | 'view' | 'you' | 'project'> | null | undefined,
@@ -71,7 +76,7 @@ export function ideaShapeOf(
       : template.summary,
   };
   const reader = !!you && !you.onBoard && !you.archived;
-  if (!row) return { share: 'line', last: 'sentence', details, reader };
+  if (!row) return { share: 'not-yet', last: 'sentence', details, reader };
   const done = row.status.category === 'done';
   const first = board?.statuses.find((status) => status.category === 'done');
   const shipped = done && (first ? first.id === row.status.id : true);
@@ -98,27 +103,47 @@ export function ideaShapeOf(
         : null,
     details,
     reader,
+    words: {
+      stage: row.status.name,
+      title: row.title,
+      pitch: row.pitch,
+      say:
+        (done ? words?.note : row.latestUpdate?.body && updateWords(row.latestUpdate.body)) || '',
+    },
   };
 }
 
 /** The skeleton of an idea's header (ideas design, "The web: the idea's page"), drawn under the crumbs by `app-issue-skeleton-head` when the key is known to be an idea's: the key line with the stage, a display title of two lines, the follow line, the pitch of two lines, the Raised-by line, the share over its hairline with its line or "Not in delivery yet", and the last line (the latest update, or a done idea's words) with its sentence, then the reader's line for a person not on the board (`ideaShapeOf`; under 640 a line more for the title, the pitch and the reader's line, not in a frame, and two for the sentence, as a phone's column wraps them), each on the drawn part's own line, so nothing under it jumps when a typical idea arrives. Its own part only to keep each part's style under its budget. */
 @Component({
   selector: 'app-idea-skeleton-head',
+  imports: [SkeletonStage, SkeletonWords],
   template: `
     <div class="key">
-      <span class="wl-skeleton stage"></span><span class="wl-skeleton kicker"></span>
+      @if (words(); as known) {
+        <app-skeleton-stage [name]="known.stage" />
+      } @else {
+        <span class="wl-skeleton stage"></span><span class="wl-skeleton kicker"></span>
+      }
     </div>
-    <div class="title">
-      <span class="wl-skeleton" [style.--w]="'78%'"></span
-      ><span class="wl-skeleton" [style.--w]="'56%'"></span
-      ><span class="wl-skeleton small" [style.--w]="'40%'"></span>
-    </div>
+    @if (words(); as known) {
+      <app-skeleton-words class="idea-title" [text]="known.title" />
+    } @else {
+      <div class="title">
+        <span class="wl-skeleton" [style.--w]="'78%'"></span
+        ><span class="wl-skeleton" [style.--w]="'56%'"></span
+        ><span class="wl-skeleton small" [style.--w]="'40%'"></span>
+      </div>
+    }
     <div class="line follow"><span class="wl-skeleton" [style.--w]="'200px'"></span></div>
-    <div class="pitch">
-      <span class="line"><span class="wl-skeleton" [style.--w]="'94%'"></span></span
-      ><span class="line"><span class="wl-skeleton" [style.--w]="'30%'"></span></span
-      ><span class="line small"><span class="wl-skeleton" [style.--w]="'24%'"></span></span>
-    </div>
+    @if (!words()) {
+      <div class="pitch">
+        <span class="line"><span class="wl-skeleton" [style.--w]="'94%'"></span></span
+        ><span class="line"><span class="wl-skeleton" [style.--w]="'30%'"></span></span
+        ><span class="line small"><span class="wl-skeleton" [style.--w]="'24%'"></span></span>
+      </div>
+    } @else if (words()?.pitch; as pitch) {
+      <app-skeleton-words class="idea-pitch" [text]="pitch" />
+    }
     <div class="line raised"><span class="wl-skeleton" [style.--w]="'112px'"></span></div>
     @if (share() === 'not-yet') {
       <div class="not-yet">
@@ -140,12 +165,17 @@ export function ideaShapeOf(
     }
     @if (last()) {
       <div class="line now" [class.alone]="last() === 'alone'">
-        <span class="wl-skeleton health" [style.--w]="'64px'"></span
-        ><span class="wl-skeleton face"></span><span class="wl-skeleton" [style.--w]="'96px'"></span
-        ><span class="wl-skeleton post" [style.--w]="'88px'"></span>
+        <span class="wl-skeleton health" [style.--w]="'77px'"></span
+        ><span class="wl-skeleton face"></span
+        ><span class="wl-skeleton signer" [style.--w]="'86px'"></span>
+        @if (!reader()) {
+          <span class="wl-skeleton post" [style.--w]="'99px'"></span>
+        }
       </div>
     }
-    @if (last() === 'sentence' || last() === 'set') {
+    @if (last() === 'sentence' && words()?.say) {
+      <app-skeleton-words class="idea-say" [text]="words()!.say" />
+    } @else if (last() === 'sentence' || last() === 'set') {
       <div class="say">
         <span class="line"><span class="wl-skeleton" [style.--w]="'64%'"></span></span>
         @if (last() === 'sentence') {
@@ -168,6 +198,8 @@ export function ideaShapeOf(
       --idea-skeleton-kicker: 64px;
       --idea-skeleton-title: var(--space-32);
       --idea-skeleton-title-line: calc(var(--lh-display-reading) + var(--space-2));
+      --idea-skeleton-type: calc(var(--fs-display-reading) + var(--space-2));
+      --idea-skeleton-lead: calc(var(--fs-lead) + var(--space-6) / 4);
       --idea-skeleton-pitch: calc(var(--lh-lead) + var(--space-4));
       --idea-skeleton-share-row: calc(var(--space-20) + var(--space-2));
       --idea-skeleton-share-line: calc(var(--lh-small) + 1px);
@@ -255,12 +287,22 @@ export function ideaShapeOf(
       min-block-size: var(--space-20);
       margin-block-start: var(--space-16);
     }
-    .health {
+    /* As wide as the drawn line's parts ("On track", Anna K.'s signature, "Post an update", 16 apart), each on the line's 20: on a phone the button wraps under the signature as the drawn one does. */
+    .now:not(.alone) {
+      flex-wrap: wrap;
+      row-gap: var(--space-6);
+    }
+    .now > * {
+      margin-block: calc(var(--space-10) / 2);
+    }
+    .health,
+    .signer {
       margin-inline-end: var(--space-8);
     }
-    .face {
+    .now > .face {
       inline-size: var(--space-16);
       block-size: var(--space-16);
+      margin-block: var(--space-2);
       border-radius: var(--radius-round);
     }
     .post {
@@ -303,7 +345,9 @@ export function ideaShapeOf(
       :host {
         --idea-skeleton-title: var(--space-24);
         --idea-skeleton-title-line: calc(var(--lh-display-workspace) - var(--space-2));
+        --idea-skeleton-type: calc(var(--fs-display-workspace) - var(--space-2));
         --idea-skeleton-pitch: calc(var(--lh-lead) + 1px);
+        --idea-skeleton-lead: var(--fs-lead);
         --idea-skeleton-track: 140px;
       }
       :host(:not(.framed)) :is(.title > .small, .line.small),
@@ -316,7 +360,9 @@ export function ideaShapeOf(
       :host {
         --idea-skeleton-title: var(--space-24);
         --idea-skeleton-title-line: calc(var(--lh-display-workspace) - var(--space-2));
+        --idea-skeleton-type: calc(var(--fs-display-workspace) - var(--space-2));
         --idea-skeleton-pitch: calc(var(--lh-lead) + 1px);
+        --idea-skeleton-lead: var(--fs-lead);
         --idea-skeleton-track: 140px;
       }
       :host(:not(.framed)) :is(.title > .small, .line.small),
@@ -328,6 +374,7 @@ export function ideaShapeOf(
 })
 export class IdeaSkeletonHead {
   readonly share = input<IdeaShape['share']>('line');
+  readonly words = input<IdeaShape['words'] | null>(null);
   readonly last = input<IdeaShape['last']>('sentence');
   readonly reader = input(false);
 }
