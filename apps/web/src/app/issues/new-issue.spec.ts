@@ -273,6 +273,8 @@ describe('NewIssueButton and its dialog', () => {
     options[1]?.click();
     await fixture.whenStable();
     expect(named(pill())).toBe('Assignee: Anna K.');
+    // Drawn so too (review m5).
+    expect(squeeze(pill()?.querySelector('.drawn')?.textContent ?? '')).toBe('Anna K.');
   });
 
   describe('the Parent pill (epics design, "The web: New issue and the command menu")', () => {

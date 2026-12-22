@@ -164,6 +164,13 @@ describe('IdeaRow editing in place', () => {
     // A row Anna owns names her as any owner is named.
     const hers = ideasBoard().items.find((item) => item.owner?.id === IDEA_PEOPLE.anna.id)!;
     expect(named(trigger(row(hers.key), 'owner'))).toBe(`Owner Anna K. for ${hers.title}`);
+    // Drawn so too (review m5).
+    expect(
+      trigger(row(hers.key), 'owner')
+        .querySelector('.drawn')
+        ?.textContent?.replace(/\s+/g, ' ')
+        .trim(),
+    ).toBe('Anna K.');
   });
 
   it('on a 409 reads the board again and says so; the row shows the other person’s change', async () => {

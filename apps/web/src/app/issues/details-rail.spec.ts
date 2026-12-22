@@ -396,8 +396,9 @@ describe('DetailsRail', () => {
       'Anna K.',
       LONG.name,
     ]);
-    // The trigger names the assignee as every other person is named.
+    // The trigger names the assignee as every other person is named, said and drawn (review m5).
     expect(tidy(spoken(control('Assignee')))).not.toContain('(you)');
+    expect(tidy(control('Assignee')?.querySelector('.drawn')?.textContent ?? '')).toBe('Piotr');
   });
 
   it('shows a person no longer offered as the assignee, and offers Unassigned alone without people', async () => {
