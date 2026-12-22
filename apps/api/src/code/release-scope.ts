@@ -226,6 +226,7 @@ export async function fixOf(
 ): Promise<Map<string, FixIssue[]>> {
   const fixes = new Map<string, FixIssue[]>();
   if (requestIds.length === 0) return fixes;
+  // ponytail: "after the request's Done" compares two now()s, each its transaction's start: a reopen whose transaction began before the request's Done and committed after it reads as before it, and the pass tells 10 minutes later. A window of milliseconds; `>` and `>=` are alike today, as no writer moves a request into done and its blocker out of it in one transaction. Compare commit order (a sequence stamped at commit) if it ever matters.
   const { rows: candidates } = await sql<{
     request_id: string;
     issue_id: string;
