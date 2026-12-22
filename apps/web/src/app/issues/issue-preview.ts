@@ -97,13 +97,18 @@ function scrollBody(event: KeyboardEvent, body: HTMLElement | null | undefined):
   return true;
 }
 
-/** A pick in a picker's list, which the CDK draws outside the frame (an option or a menu item pressed, or Enter or Space in the list or its search field): its trigger in the frame gets focus back from it. Move pressed in the frame's move panel (a status picked from its menu) is one too: the move's answer gives focus back to the status's trigger. Escape and Tab are not picks. */
+/** A pick in a picker's list, which the CDK draws outside the frame (an option or a menu item pressed, or Enter or Space in the list or its search field): its trigger in the frame gets focus back from it. Move pressed in the frame's move panel (a status picked from its menu) is one too: the move's answer gives focus back to the status's trigger. Escape and Tab are not picks, and nothing in a modal dialog is (a confirm, ⌘K): no picker is one. */
 function picks(event: Event): boolean {
   const target = event.target as Element | null;
   if (!target?.closest) return false;
   // A key on Move presses it: the click that follows is the pick.
   if (target.closest('[data-key-holder] [data-move]')) return !(event instanceof KeyboardEvent);
-  if (!target.closest('.cdk-overlay-pane') || target.closest('[data-key-holder]')) return false;
+  if (
+    !target.closest('.cdk-overlay-pane') ||
+    target.closest('[data-key-holder]') ||
+    target.closest('[aria-modal="true"]')
+  )
+    return false;
   const item = target.closest('[role="option"], [role^="menuitem"]');
   if (event instanceof KeyboardEvent)
     return event.key === 'Enter' || (event.key === ' ' && item !== null);

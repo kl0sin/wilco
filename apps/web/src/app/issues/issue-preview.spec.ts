@@ -1188,6 +1188,23 @@ describe('IssuePreview, one “More” in a frame (polish 2, point 2)', () => {
     ]).toEqual([['/issues/FLT-450'], 1, ['FLT-450 deleted.', 'Undo']]);
   });
 
+  // Minors line 275: Enter in an overlay that is no picker of the frame (a modal dialog: the confirm, ⌘K) is no pick, so the focus it gives back to a trigger in the frame stays there.
+  it('takes Enter in a modal dialog for no pick: focus given back to the “⋯” stays on it', async () => {
+    const { pane, tick, fixture } = await render({});
+    document.body.append(fixture.nativeElement);
+    await tick(200);
+    const { more } = await openMenu(pane);
+    document.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click();
+    await vi.waitFor(() => expect(document.activeElement).toBe(dialogButton('Cancel')));
+    dialogButton('Cancel')!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+    );
+    // A dialog that acts on the key (⌘K) closes and gives focus back where it was.
+    more.focus();
+    await tick(0);
+    expect(document.activeElement).toBe(more);
+  });
+
   it('offers no Delete issue… and no separator to a Member: the head’s menu is the setting alone', async () => {
     const { pane, tick } = await render({ 'GET /projects/FLT': ok({ ...FLEET, role: 'Member' }) });
     await tick(200);
