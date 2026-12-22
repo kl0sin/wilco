@@ -2,6 +2,7 @@ import {
   historyPageSchema,
   issueSchema,
   projectServiceSchema,
+  projectSettingsSchema,
   queueSchema,
 } from '@wilco/contracts';
 import { sql } from 'kysely';
@@ -436,6 +437,80 @@ describe('the Customer requests queue', () => {
       await client(d.app, d.anna).put(`/projects/DSP/service/companies/${d.northwind}`).expect(200);
       const team = await seedIssue('DSP', 'Rework the depot import', d.anna.userId);
       await client(d.app, d.anna).post(settleUrl(team.key)).expect(422);
+    });
+
+    // An Undo takes back one Nothing to answer, once (review d4, minor 2): a second Undo has nothing to take back.
+    it('refuses an Undo of an Undo', async () => {
+      const request = await wroteAfter('Crane log skips the late shift');
+      const was = await waitingSince(request.id);
+      await client(d.app, d.anna).post(settleUrl(request.key)).expect(204);
+      await client(d.app, d.anna).delete(settleUrl(request.key)).expect(204);
+      await client(d.app, d.anna)
+        .delete(settleUrl(request.key))
+        .expect(409)
+        .expect((answer) => expect(answer.body.code).toBe('moved_meanwhile'));
+      expect(await waitingSince(request.id)).toEqual(was);
+      expect((await settledRows(request.id)).map((row) => row.meta)).toEqual([
+        { undo: false },
+        { undo: true },
+      ]);
+    });
+
+    // A message after Done starts the wait anew (CS D2 review, M18): a wait from before Done was answered by the Done, so it never carries over; a second message keeps the first one's time.
+    it('starts the wait at the first message after Done, not at a wait from before it', async () => {
+      const request = await raise('Fuel card reader rejects the night card');
+      const before = await waitingSince(request.id);
+      await move(request.key, 'Done');
+      expect(await waitingSince(request.id)).toEqual(before);
+      const { resolved_at: doneAt } = await one(
+        sql<{
+          resolved_at: Date;
+        }>`select resolved_at from issue where id = ${request.id}::uuid`,
+      );
+      await write(request.id, 'It rejects the day card too.');
+      const first = await waitingSince(request.id);
+      expect(first!.getTime()).toBeGreaterThan(doneAt.getTime());
+      expect((await queue()).waiting.find((row) => row.key === request.key)?.waitingSince).toBe(
+        first!.toISOString(),
+      );
+      await write(request.id, 'And the spare card.');
+      expect(await waitingSince(request.id)).toEqual(first);
+    });
+
+    // A retired done status moves its issues out of done without applyTransition (`moveAllToStatus`): a settled request's wait comes back there too (review d4, I1).
+    it('puts the wait back when a retired done status moves a settled request out of done', async () => {
+      const settings = async () =>
+        projectSettingsSchema.parse(
+          (await client(d.app, d.anna).get('/projects/DSP/settings').expect(200)).body,
+        ).project;
+      await client(d.app, d.anna)
+        .post('/projects/DSP/statuses', {
+          version: (await settings()).configVersion,
+          name: 'Answered',
+          category: 'done',
+          color: 'st-done',
+        })
+        .expect(200);
+      const answered = (await settings()).statuses.find((one) => one.name === 'Answered')!.id;
+      const request = await raise('Weighbridge ticket shows the wrong bay');
+      const { version } = issueSchema.parse(
+        (await client(d.app, d.anna).get(`/issues/${request.key}`).expect(200)).body,
+      );
+      await client(d.app, d.anna)
+        .post(`/issues/${request.key}/transition`, { version, toStatusId: answered })
+        .expect(200);
+      await write(request.id, 'The bay is right now, thanks.');
+      const was = await waitingSince(request.id);
+      await client(d.app, d.anna).post(settleUrl(request.key)).expect(204);
+      expect(await waitingSince(request.id)).toBeNull();
+      await client(d.app, d.anna)
+        .post(`/projects/DSP/statuses/${answered}/retire`, {
+          version: (await settings()).configVersion,
+          moveTo: statusId(d.dsp, 'In progress'),
+        })
+        .expect(200);
+      expect(await waitingSince(request.id)).toEqual(was);
+      expect(await inWaiting(request.key)).toBe(true);
     });
 
     it('shows both rows in the history, the second with undo: true', async () => {
