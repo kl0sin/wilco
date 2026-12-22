@@ -672,5 +672,17 @@ describe('a message after solved', () => {
     fixture.componentRef.setInput('request', { ...WROTE, state: 'solved', waitingSince: null });
     await fixture.whenStable();
     expect(el.querySelectorAll('.acts button')).toHaveLength(0);
+    // Open and waiting for the team: the composer answers it, not these (review d4, W1; the API refuses nothing_waits).
+    fixture.componentRef.setInput('request', {
+      ...WROTE,
+      done: false,
+      state: 'with_team',
+      toldAt: null,
+      writeUntil: null,
+      after: null,
+    });
+    await fixture.whenStable();
+    expect(el.querySelector('.hear')).not.toBeNull();
+    expect(el.querySelectorAll('.acts button')).toHaveLength(0);
   });
 });
