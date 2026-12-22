@@ -71,6 +71,8 @@ export interface RootSources {
   ideas?: { key: string; views: readonly ProjectView[] | null } | null;
   /** The current project's own live Ideas' key (Ideas per project design, "The project's row"): its Ideas page row, current on its addresses. */
   projectIdeas?: string | null;
+  /** The keys of the projects with their own live Ideas the person reads: another project's Ideas row, by typing. */
+  ownIdeas?: readonly string[];
 }
 
 /** An issue as a row draws it: a recent (no assignee; its project's name from the project list), a search hit (with both), or the lookup's answer. */
@@ -198,13 +200,13 @@ export function rootRows(sources: RootSources): RootRow[] {
       { kind: 'navigate', url: view.link },
       more,
     );
-  // As the sidebar shows them (`project-nav.ts`): Releases for a delivery project, Customer requests with Customer Service on, the own Ideas for the current project only, whose key the menu knows (flow fixes 2026-12-18).
+  // As the sidebar shows them (`project-nav.ts`): Releases for a delivery project, Customer requests with Customer Service on, the own Ideas where the project has them (flow fixes 2026-12-18).
   const projectPages = (projectKey: string, current: boolean) => {
     const item = sources.projects?.find((project) => project.key === projectKey);
     const releases = item?.kind === 'delivery';
     return projectViews(
       projectKey,
-      !!sources.projectIdeas && projectKey === key,
+      projectKey === key ? !!sources.projectIdeas : (sources.ownIdeas ?? []).includes(projectKey),
       releases,
       releases && item?.customerService === true,
     ).map((view) => {

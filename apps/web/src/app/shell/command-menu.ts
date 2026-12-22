@@ -305,6 +305,9 @@ export class CommandMenu {
       views: this.projectKey() === null ? null : this.views.views(this.projectKey() ?? ''),
       ideas: this.ideas(),
       projectIdeas: ideasOfProject(ideasPlaces(this.session), this.projectKey() ?? '')?.key ?? null,
+      ownIdeas: ideasPlaces(this.session)
+        .filter((place) => place.parentKey !== null && !place.archived)
+        .map((place) => place.parentKey!),
     }),
   );
   /** The client rows with the issues the lookup and the title search found, one row per key. */
