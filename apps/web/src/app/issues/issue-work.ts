@@ -638,7 +638,7 @@ export class IssueWork {
     const first = people[0]?.name ?? request.company.name;
     return {
       first,
-      people: people.length ? namesWords(people.map((person) => person.name)) : first,
+      people: namesWords(people.map((person) => person.name)),
       one: people.length < 2,
       company: request.company.name,
     };

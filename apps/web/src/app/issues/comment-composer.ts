@@ -19,7 +19,7 @@ const DOUBLE_CLICK_PX = 8;
 export interface ReplyTo {
   /** The person the button names: "Send to Lena P.". */
   first: string;
-  /** Everyone it is emailed to: "Marek D. and Lena P.". */
+  /** Everyone it is emailed to: "Marek D. and Lena P."; '' when nobody is (the install sends no mail, or nobody is left to mail). */
   people: string;
   /** Whether `people` is one person ("Lena P. gets it by email"). */
   one?: boolean;
@@ -106,7 +106,11 @@ function slide(
         @if (mode() === 'reply') {
           <p class="to span">
             <app-icon name="mail" [size]="14" />
-            @if (to.one) {
+            @if (!to.people) {
+              <span i18n
+                >Everyone at <b>{{ to.company }}</b> sees it in the portal.</span
+              >
+            } @else if (to.one) {
               <span i18n
                 ><b>{{ to.people }}</b> gets it by email: they opened the request or wrote on it.
                 Everyone at <b>{{ to.company }}</b> sees it in the portal.</span
