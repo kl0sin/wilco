@@ -679,20 +679,31 @@ export function customerLine(c: CodeReleaseCustomer): string {
   return `${c.key}, request ${c.number} of ${company}: ${said}`;
 }
 
-/** ship_release's sentence on who was told (solved-when-shipped design, "What MCP and the CLI show"), the CLI's `release ship` too: "Told that their request is solved: Lena P. (request 14 of Northwind Logistics, DSP-42)."; a request nobody was left to mail in its own sentence; '' when the ship told nobody. */
+/** ship_release's sentence on who was told (solved-when-shipped design, "What MCP and the CLI show"), the CLI's `release ship` too: "Told that their request is solved: Lena P. (request 14 of Northwind Logistics, DSP-42)."; one told as closed (a won't-do request) "… is closed", as its mail says; a request nobody was left to mail in its own sentence; '' when the ship told nobody. */
 export function toldWords(
-  told: readonly { key: string; number: number; company: string; people: readonly string[] }[],
+  told: readonly {
+    key: string;
+    number: number;
+    company: string;
+    people: readonly string[];
+    closed: boolean;
+  }[],
   hidden: boolean,
 ): string {
   const which = (one: { number: number; company: string }) =>
     `request ${one.number} of ${oneLine(one.company)}`;
   const mailed = told.filter((one) => one.people.length > 0);
-  return [
-    ...(mailed.length === 0
+  const sentence = (closed: boolean) => {
+    const these = mailed.filter((one) => one.closed === closed);
+    return these.length === 0
       ? []
       : [
-          `Told that their request is solved: ${andList(mailed.map((one) => `${andList(one.people.map(oneLine))} (${which(one)}, ${one.key})`))}.`,
-        ]),
+          `Told that their request is ${closed ? 'closed' : 'solved'}: ${andList(these.map((one) => `${andList(one.people.map(oneLine))} (${which(one)}, ${one.key})`))}.`,
+        ];
+  };
+  return [
+    ...sentence(false),
+    ...sentence(true),
     ...told
       .filter((one) => one.people.length === 0)
       .map((one) => `No one got the email for ${which(one)} (${one.key}).`),

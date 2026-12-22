@@ -2780,13 +2780,43 @@ describe('releases in the text', () => {
     expect(
       toldWords(
         [
-          { key: 'DSP-42', number: 14, company: 'Northwind Logistics', people: ['Lena P.'] },
-          { key: 'DSP-46', number: 12, company: 'Oakline Freight', people: [] },
+          {
+            key: 'DSP-42',
+            number: 14,
+            company: 'Northwind Logistics',
+            people: ['Lena P.'],
+            closed: false,
+          },
+          { key: 'DSP-46', number: 12, company: 'Oakline Freight', people: [], closed: false },
         ],
         true,
       ),
     ).toBe(
       'Told that their request is solved: Lena P. (request 14 of Northwind Logistics, DSP-42). No one got the email for request 12 of Oakline Freight (DSP-46). Customers of requests you cannot see were told too.',
+    );
+    // A request told as closed (a won't-do one) is said closed, as its mail says (CS D3 review).
+    expect(
+      toldWords(
+        [
+          {
+            key: 'DSP-42',
+            number: 14,
+            company: 'Northwind Logistics',
+            people: ['Lena P.'],
+            closed: false,
+          },
+          {
+            key: 'DSP-47',
+            number: 15,
+            company: 'Northwind Logistics',
+            people: ['Marek D.'],
+            closed: true,
+          },
+        ],
+        false,
+      ),
+    ).toBe(
+      'Told that their request is solved: Lena P. (request 14 of Northwind Logistics, DSP-42). Told that their request is closed: Marek D. (request 15 of Northwind Logistics, DSP-47).',
     );
     expect(toldWords([], false)).toBe('');
   });

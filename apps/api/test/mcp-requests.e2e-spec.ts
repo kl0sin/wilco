@@ -1,7 +1,7 @@
 import type { Client } from '@modelcontextprotocol/client';
 import { sql } from 'kysely';
 import { type Desk, startDesk } from './support/customers.js';
-import { one } from './support/db.js';
+import { one, rows } from './support/db.js';
 import { client } from './support/http.js';
 import { seedIssue } from './support/links.js';
 import { callTool, mcpClient, tokenFor } from './support/mcp.js';
@@ -421,6 +421,27 @@ describe('requests over MCP', () => {
       .put('/projects/DPF/release-issues', { release: name, keys: [forms.key, gates.key] })
       .expect(200);
     for (const key of [forms.key, gates.key, own.key, across.key]) await done(key);
+    // A won't-do request not told yet for its Done (as after an unarchive, CS D3 review): the ship tells it closed, as its mail says.
+    const closed = await raiseIn(d.dpf, 'Pallet labels print twice');
+    const labels = await seedIssue('DPF', 'Labels print once per pallet', d.anna.userId);
+    await client(d.app, d.anna)
+      .post(`/issues/${labels.key}/links`, { as: 'blocks', other: closed.key })
+      .expect(201);
+    await client(d.app, d.anna)
+      .put('/projects/DPF/release-issues', { release: name, keys: [labels.key] })
+      .expect(200);
+    await done(labels.key);
+    {
+      const { version } = (await client(d.app, d.anna).get(`/issues/${closed.key}`).expect(200))
+        .body as { version: number };
+      await client(d.app, d.anna)
+        .post(`/issues/${closed.key}/transition`, {
+          version,
+          toStatusId: d.dpf.statuses.find((s) => s.name === 'Closed')!.id,
+          resolution: "Won't do",
+        })
+        .expect(200);
+    }
 
     const line = `${own.key}, request ${own.number} of Northwind Logistics: Lena P. hears it is solved at the ship.`;
     const dpfOnly = await mcpClient(
@@ -446,6 +467,9 @@ describe('requests over MCP', () => {
         `${across.key}, request ${across.number} of Northwind Logistics: Lena P. hears it is solved at the ship.`,
       );
 
+      await rows(
+        sql`update service_request set told_at = null from issue i, project p where i.id = service_request.issue_id and p.id = i.project_id and p.key || '-' || i.number = ${closed.key}`,
+      );
       const shipped = await callTool(dpfOnly, 'ship_release', {
         project: 'DPF',
         name,
@@ -455,11 +479,17 @@ describe('requests over MCP', () => {
       expect(shipped.structured).toMatchObject({
         told: [
           { key: own.key, number: own.number, company: 'Northwind Logistics', people: ['Lena P.'] },
+          {
+            key: closed.key,
+            number: closed.number,
+            company: 'Northwind Logistics',
+            people: ['Lena P.'],
+          },
         ],
         toldHidden: true,
       });
       expect(shipped.text).toContain(
-        `Told that their request is solved: Lena P. (request ${own.number} of Northwind Logistics, ${own.key}). Customers of requests you cannot see were told too.`,
+        `Told that their request is solved: Lena P. (request ${own.number} of Northwind Logistics, ${own.key}). Told that their request is closed: Lena P. (request ${closed.number} of Northwind Logistics, ${closed.key}). Customers of requests you cannot see were told too.`,
       );
       expect(JSON.stringify(shipped)).not.toMatch(new RegExp(`${across.key}|Depot gate list`));
       expect((await callTool(mcp, 'get_release', { project: 'DPF', name })).text).toMatch(

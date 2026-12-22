@@ -118,7 +118,7 @@ const iso = (date: Date | null): string | null => (date === null ? null : date.t
 const ref = (e: Env) => ({ id: e.id, name: e.name, branch: e.branch });
 const keyOf = (projectKey: string, number: number) => `${projectKey}-${number}`;
 /** A request a ship told, as its caller may read it. */
-type Told = { key: string; number: number; company: string; people: string[] };
+type Told = { key: string; number: number; company: string; people: string[]; closed: boolean };
 
 /** The description's first line of words ("Every release"): its first non-empty line without Markdown's marks; null when none is written. */
 export function firstLineOf(description: string): string | null {
@@ -1557,7 +1557,13 @@ async function releaseOf(
 async function toldOf(
   db: Kysely<DB>,
   access: Access,
-  told: readonly { issueId: string; number: number; company: string; people: string[] }[],
+  told: readonly {
+    issueId: string;
+    number: number;
+    company: string;
+    people: string[];
+    closed: boolean;
+  }[],
 ): Promise<{ told: Told[]; toldHidden: boolean }> {
   if (told.length === 0) return { told: [], toldHidden: false };
   const { rows } = await sql<{ id: string; project_id: string; key: string }>`
@@ -1571,9 +1577,9 @@ async function toldOf(
   );
   const shown = rows.filter((row) => readable.has(row.project_id));
   return {
-    told: told.flatMap(({ issueId, number, company, people }) => {
+    told: told.flatMap(({ issueId, number, company, people, closed }) => {
       const row = shown.find((one) => one.id === issueId);
-      return row ? [{ key: row.key, number, company, people }] : [];
+      return row ? [{ key: row.key, number, company, people, closed }] : [];
     }),
     toldHidden: shown.length < told.length,
   };
