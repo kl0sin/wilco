@@ -623,6 +623,24 @@ describe('IssueStore', () => {
       ]);
     });
 
+    it("carries the server's sentence when the project turned sprints off meanwhile, and reads the project again so the Sprint row goes (sprints switch review M3)", async () => {
+      const said = 'Fleet does not use sprints. A project Admin turns them on in Settings.';
+      const { store, server } = await setup(
+        planRoutes({
+          'GET /projects/FLT': [ok(FLEET), ok({ ...FLEET, sprints: false })],
+          'POST /projects/FLT/order': refused(409, 'sprints_off', { message: said }),
+          'GET /issues/FLT-449': [ok(fleetIssue()), ok(fresh)],
+        }),
+      );
+      const read = (path: string) => server.calls.filter((call) => call.path === path).length;
+      expect([
+        await store.plan(15),
+        store.project()?.sprints,
+        read('/projects/FLT'),
+        read('/projects/FLT/sprints'),
+      ]).toEqual([{ ok: false, reason: 'gone', said }, false, 2, 1]);
+    });
+
     it.each([
       [refused(422, 'validation_failed', { fields: { keys: 'done' } }), 'gone'],
       [refused(409, 'sprint_ended'), 'gone'],

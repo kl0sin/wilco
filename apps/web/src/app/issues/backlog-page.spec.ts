@@ -471,6 +471,22 @@ describe('BacklogPage', () => {
     expect(keys('Backlog')).toEqual(['FLT-530']);
   });
 
+  it("says the server's sentence for a move into a sprint once the project turned sprints off, and draws the page without sprints (sprints switch review M3)", async () => {
+    const said = 'Fleet does not use sprints. A project Admin turns them on in Settings.';
+    const { fixture, el } = await render({
+      'GET /projects/FLT': [ok(FLEET), ok({ ...FLEET, sprints: false })],
+      'POST /projects/FLT/order': {
+        status: 409,
+        body: { statusCode: 409, code: 'sprints_off', message: said },
+      },
+    });
+    const outcome = await fixture.componentInstance.move(['FLT-529'], 15, { at: 'top' });
+    await fixture.whenStable();
+    expect(outcome).toEqual({ ok: false, reason: 'gone', said });
+    expect(TestBed.inject(ToastService).message()).toBe(said);
+    await vi.waitFor(() => expect(el.querySelector('#wl-sprints-pane')).toBeNull());
+  });
+
   it('says nothing for a move that landed', async () => {
     const { fixture } = await render({
       'POST /projects/FLT/order': ok({ issues: [], move: null }),
@@ -1123,6 +1139,25 @@ describe('BacklogPage', () => {
       await vi.waitFor(() => expect(announced()).toBe('Sprint 1 is planned.'));
     });
 
+    it("closes the sprint dialog with the server's sentence when the project turned sprints off meanwhile (sprints switch review M3)", async () => {
+      const said = 'Fleet does not use sprints. A project Admin turns them on in Settings.';
+      const { fixture, el } = await render({
+        ...none,
+        'GET /projects/FLT': [ok(FLEET), ok({ ...FLEET, sprints: false })],
+        'POST /projects/FLT/sprints': {
+          status: 409,
+          body: { statusCode: 409, code: 'sprints_off', message: said },
+        },
+      });
+      button(el, 'Plan a sprint')?.click();
+      await fixture.whenStable();
+      button(dialog() as HTMLElement, 'Plan sprint')?.click();
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+      expect(TestBed.inject(ToastService).message()).toBe(said);
+      await vi.waitFor(() => expect(el.querySelector('.no-sprint, #wl-sprints-pane')).toBeNull());
+    });
+
     it('offers Plan next sprint under the cards, and says why it is gone at ten open sprints', async () => {
       const { el } = await render();
       expect(button(el, 'Plan next sprint')).toBeDefined();
@@ -1236,6 +1271,28 @@ describe('BacklogPage', () => {
       await fixture.whenStable();
       await vi.waitFor(() => expect(dialog()).toBeNull());
       expect(server.calls.filter((call) => call.method === 'POST')).toEqual([]);
+    });
+
+    it("says the server's sentence when the project turned sprints off meanwhile, with focus on the page's heading once the sprints are gone (sprints switch review M3)", async () => {
+      const said = 'Fleet does not use sprints. A project Admin turns them on in Settings.';
+      const { fixture, el } = await render({
+        'GET /projects/FLT': [ok(FLEET), ok({ ...FLEET, sprints: false })],
+        'POST /projects/FLT/sprints/14/end': {
+          status: 409,
+          body: { statusCode: 409, code: 'sprints_off', message: said },
+        },
+      });
+      button(el, 'More for Sprint 14')?.click();
+      await fixture.whenStable();
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        .find((item) => item.textContent?.trim() === 'End sprint now')
+        ?.click();
+      await vi.waitFor(() => expect(dialog()).not.toBeNull());
+      button(dialog() as HTMLElement, 'End sprint')?.click();
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(TestBed.inject(ToastService).message()).toBe(said));
+      await vi.waitFor(() => expect(el.querySelector('#wl-sprints-pane')).toBeNull());
+      await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('h1')));
     });
 
     it('says the sprint is no longer running when an early end is refused', async () => {

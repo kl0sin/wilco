@@ -683,7 +683,7 @@ export class BacklogPage {
   async move(keys: readonly string[], to: ListId, place: Place): Promise<PlanOutcome> {
     const outcome = await this.store.place(keys, to, place);
     if (!outcome.ok && outcome.reason !== 'dropped')
-      this.toasts.show(PLAN_MESSAGES[outcome.reason]);
+      this.toasts.show(outcome.said ?? PLAN_MESSAGES[outcome.reason]);
     return outcome;
   }
 
@@ -1289,7 +1289,9 @@ export class BacklogPage {
         return null;
       case 'conflict':
         if (outcome.code === 'version_conflict') return { message: CONFLICT };
-        this.toasts.show(outcome.code === 'too_many_sprints' ? TEN : PLAN_MESSAGES.gone);
+        this.toasts.show(
+          outcome.said ?? (outcome.code === 'too_many_sprints' ? TEN : PLAN_MESSAGES.gone),
+        );
         return null;
       default:
         this.toasts.show(PLAN_MESSAGES[outcome.reason]);
@@ -1336,9 +1338,7 @@ export class BacklogPage {
     if (!done.ok && done.reason !== 'dropped' && done.reason !== 'invalid') {
       this.toasts.show(
         done.reason === 'conflict'
-          ? done.code === 'sprint_not_active'
-            ? NOT_RUNNING
-            : PLAN_MESSAGES.gone
+          ? (done.said ?? (done.code === 'sprint_not_active' ? NOT_RUNNING : PLAN_MESSAGES.gone))
           : PLAN_MESSAGES[done.reason],
       );
     }

@@ -38,7 +38,7 @@ import { DeletedIssues, type DeletedOutcome } from '../api/deleted-issues';
 import { trackPending } from '../api/pending';
 import { FilterChoices } from './filter-choices';
 import { LINK_ORDER } from './link-order';
-import { orderRefusal, undoReason, type UndoReason } from './placement';
+import { orderRefusal, sprintsOffSaid, undoReason, type UndoReason } from './placement';
 import { ForYouClient } from '../session/for-you.client';
 import { mayWork } from '../session/project-role';
 import { SessionStore } from '../session/session.store';
@@ -48,10 +48,10 @@ type State = 'loading' | 'ready' | 'missing' | 'failed' | 'deleted';
 
 /** Why a save was refused. `forbidden`: the caller's role in the project no longer lets them change issues (the project was read again). `archived`: the project was archived meanwhile, so it is read-only (the project was read again, plan M7 decision 17). `dropped`: never sent (queued behind a failure) or answered for an issue no longer shown; it has no sentence. */
 export type SaveReason = 'conflict' | 'gone' | 'forbidden' | 'archived' | 'not_saved' | 'dropped';
-/** `invalid`: the server refused custom values (plan M7 decisions 21, 22), by field id, each with its code word (`required`, `invalid_value`, or `unknown` when the field is no longer set here: the project and the issue were read again). */
+/** `invalid`: the server refused custom values (plan M7 decisions 21, 22), by field id, each with its code word (`required`, `invalid_value`, or `unknown` when the field is no longer set here: the project and the issue were read again). `said`: the server's sentence for a project that turned sprints off meanwhile (`sprintsOffSaid`), shown in place of the page's own. */
 export type SaveOutcome =
   | { ok: true }
-  | { ok: false; reason: SaveReason }
+  | { ok: false; reason: SaveReason; said?: string }
   | { ok: false; reason: 'invalid'; fields: Readonly<Record<string, string>> };
 
 /** A parent change (epics design, "The web: the Parent row"): `move` is the request an Undo names, absent when the order wrote nothing; `epic`, the key of the epic picked when it was deleted or is no longer an epic. */
@@ -876,7 +876,9 @@ export class IssueStore {
           this.issue.set(this.confirmed);
           return { ok: false, reason };
         }
-        if (reason !== 'gone') await this.reloadProject(run);
+        // Sprints turned off meanwhile: the project read again takes the Sprint row away.
+        const said = sprintsOffSaid(result);
+        if (reason !== 'gone' || said.said) await this.reloadProject(run);
         await this.readSprints(run);
         if (!(await this.refresh(run))) {
           if (this.run !== run) return DROPPED;
@@ -888,7 +890,7 @@ export class IssueStore {
           await this.epicChoices.reloadEpics();
           return { ok: false, reason: 'gone', epic: body.parent };
         }
-        return { ok: false, reason };
+        return { ok: false, reason, ...said };
       } finally {
         if (this.run === run) this.waiting--;
       }

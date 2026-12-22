@@ -85,7 +85,7 @@ export function backSentence(
     : $localize`Moved ${key}:key: back below ${above}:other:.`;
 }
 
-/** What an Undo the server refused says (undo design), on `page` (the issue page's for a parent change, epics design): the reason after "FLT-441 was not put back", then that the page was read again where it was. `from` is where the move put the card, `to` and `resolution` what it had; `sprint` the server's sentence naming an ended sprint. "It was moved", never "somebody": the later change may be the person's own, in another tab. */
+/** What an Undo the server refused says (undo design), on `page` (the issue page's for a parent change, epics design): the reason after "FLT-441 was not put back", then that the page was read again where it was. `from` is where the move put the card, `to` and `resolution` what it had; `sprint` the server's sentence naming an ended sprint, or saying the project no longer uses sprints. "It was moved", never "somebody": the later change may be the person's own, in another tab. */
 export function undoMessage(
   reason: Exclude<UndoReason, 'not_saved'>,
   page: 'board' | 'backlog' | 'issue',
@@ -129,6 +129,7 @@ export function undoMessage(
         $localize`${key}:key: was not put back: ${names.to ?? ''}:to: now asks for a resolution.`,
       );
     case 'sprint_ended':
+    case 'sprints_off':
       return lead($localize`${key}:key: was not put back: ${names.sprint ?? ''}:sprint:`);
     case 'epic_gone':
       return lead($localize`${key}:key: was not put back: ${names.epic ?? ''}:epic:`);

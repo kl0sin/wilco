@@ -440,6 +440,24 @@ describe('NewIssueButton and its dialog', () => {
     ]);
   });
 
+  it("says the server's sentence, naming no sprint, when the project turned sprints off while the dialog was open (sprints switch review M3)", async () => {
+    const said = 'Fleet does not use sprints. A project Admin turns them on in Settings.';
+    const { host, open, fixture } = await render({
+      'POST /projects/FLT/order': {
+        status: 409,
+        body: { statusCode: 409, code: 'sprints_off', message: said },
+      },
+    });
+    host.sprint.set(15);
+    fixture.detectChanges();
+    const dialog = await open();
+    createInDialog(dialog, 'First');
+    await dialogClosed();
+    expect(host.made).toEqual([
+      { key: 'FLT-1', sprint: null, sprintFailed: `Created FLT-1. ${said}`, another: false },
+    ]);
+  });
+
   it('shows refusals on their field or the error line, and sends the same id again', async () => {
     const { host, open, fixture } = await render();
     const refused = (fields: Record<string, string>): ApiResult<{ key: string }> => ({

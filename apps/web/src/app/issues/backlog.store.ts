@@ -44,6 +44,7 @@ import {
   NO_EPIC,
   orderRefusal,
   samePlace,
+  sprintsOffSaid,
   undoReason,
   type GroupId,
   type ListId,
@@ -55,18 +56,19 @@ type State = 'loading' | 'ready' | 'missing' | 'failed';
 
 /** Why a move did not land: the backlog changed meanwhile (an anchor, a key or the target sprint), the person may no longer plan here (or no longer see the project), the project was archived, the server did not answer, or the move was given up because the page moved on or the move before it was refused. */
 export type PlanReason = 'gone' | 'forbidden' | 'archived' | 'not_saved' | 'dropped';
-/** `move`: the request that wrote a move of one issue, as its answer named it (what a drag's Undo sends back); absent when nothing was written. */
-export type PlanOutcome = { ok: true; move?: string } | { ok: false; reason: PlanReason };
-/** `sprint`: with `sprint_ended`, the server's sentence naming the sprint; `epic`: with `epic_gone`, the one naming the epic. */
+/** `move`: the request that wrote a move of one issue, as its answer named it (what a drag's Undo sends back); absent when nothing was written. `said`: the server's sentence for a project that turned sprints off meanwhile (`sprintsOffSaid`), shown in place of the page's own. */
+export type PlanOutcome =
+  { ok: true; move?: string } | { ok: false; reason: PlanReason; said?: string };
+/** `sprint`: with `sprint_ended`, the server's sentence naming the sprint, with `sprints_off` the one saying the project no longer uses sprints; `epic`: with `epic_gone`, the one naming the epic. */
 export type PlanUndoOutcome =
   { ok: true } | { ok: false; reason: UndoReason | 'dropped'; sprint?: string; epic?: string };
 /** How the backlog's issues not in a sprint are shown (epics design, "The web: the backlog, grouped by epic"): today's single order, or a group per epic. */
 export type BacklogView = 'one' | 'grouped';
-/** What a sprint command did: refused fields (the dialog shows each under its field), a conflict with what the server holds now (`code`: `version_conflict`, `sprint_ended`, `sprint_not_active`, `too_many_sprints`, `sprint_not_found`; the sprints were read again), or a reason a move has too. */
+/** What a sprint command did: refused fields (the dialog shows each under its field), a conflict with what the server holds now (`code`: `version_conflict`, `sprint_ended`, `sprint_not_active`, `too_many_sprints`, `sprint_not_found`, or `sprints_off` with the server's sentence in `said`; the sprints were read again), or a reason a move has too. */
 export type SprintOutcome =
   | { ok: true }
   | { ok: false; reason: 'invalid'; fields: Readonly<Record<string, string>> }
-  | { ok: false; reason: 'conflict'; code: string }
+  | { ok: false; reason: 'conflict'; code: string; said?: string }
   | { ok: false; reason: 'forbidden' | 'archived' | 'not_saved' | 'dropped' };
 
 /** The lists of the issues not in a sprint as one read gave them: One list's backlog, or the epics and their groups (`failed`: the groups that did not load). */
@@ -369,7 +371,7 @@ export class BacklogStore {
           orderPlacedSchema,
         ),
       (answer) => answer.move,
-      (result) => ({ reason: orderRefusal(result) }),
+      (result) => ({ reason: orderRefusal(result), ...sprintsOffSaid(result) }),
     );
   }
 
@@ -419,10 +421,11 @@ export class BacklogStore {
       reason: R;
       sprint?: string;
       epic?: string;
+      said?: string;
     },
   ): Promise<
     | { ok: true; move?: string }
-    | { ok: false; reason: R | 'dropped'; sprint?: string; epic?: string }
+    | { ok: false; reason: R | 'dropped'; sprint?: string; epic?: string; said?: string }
   > {
     const { run } = this;
     const { epoch } = move;
@@ -674,7 +677,9 @@ export class BacklogStore {
     if (reason === 'not_saved') return { ok: false, reason };
     // What the server holds now: the sprints (a newer version, a sprint that ended), or the project (a lost right, an archive).
     await this.reload(run);
-    return reason === 'gone' ? { ok: false, reason: 'conflict', code } : { ok: false, reason };
+    return reason === 'gone'
+      ? { ok: false, reason: 'conflict', code, ...sprintsOffSaid(result) }
+      : { ok: false, reason };
   }
 
   /** The project, its sprints and every list's first page; a string for a missing or failed page, null when a newer load took over. */

@@ -1555,7 +1555,8 @@ export class IssueWork {
           message: SAVE_MESSAGES.conflict,
           owner: { kind: 'description' },
         });
-      } else if (result.reason !== 'dropped') this.toasts.show(SAVE_MESSAGES[result.reason]);
+      } else if (result.reason !== 'dropped')
+        this.toasts.show(result.said ?? SAVE_MESSAGES[result.reason]);
     } else if (!('closed' in result) && !this.editor.draftOpen()) {
       this.fieldErrors.set({});
       // A comment's banner stays until its edit closes.

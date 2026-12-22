@@ -320,6 +320,21 @@ describe('BacklogStore', () => {
     expect(store.state()).toBe('ready');
   });
 
+  it("carries the server's sentence when the project turned sprints off meanwhile, and reads the lists again (sprints switch review M3)", async () => {
+    const { store, sent } = setup({
+      [ORDER]: refused(409, 'sprints_off', {
+        message: 'Yard check does not use sprints. A project Admin turns them on in Settings.',
+      }),
+    });
+    await store.load('FLT');
+    expect(await store.place(['FLT-1'], 15, { at: 'top' })).toEqual({
+      ok: false,
+      reason: 'gone',
+      said: 'Yard check does not use sprints. A project Admin turns them on in Settings.',
+    });
+    expect(sent('GET', '/projects/FLT').length).toBe(2);
+  });
+
   it('shows the lists as the server has them after a refusal', async () => {
     const { store, keys } = setup({
       [ORDER]: refused(409, 'sprint_ended'),
@@ -996,6 +1011,16 @@ describe('BacklogStore', () => {
           { reason: 'sprint_ended', sprint: 'Sprint 14 has ended.' },
           2,
         ],
+        [
+          refused(409, 'sprints_off', {
+            message: 'Yard check does not use sprints. A project Admin turns them on in Settings.',
+          }),
+          {
+            reason: 'sprints_off',
+            sprint: 'Yard check does not use sprints. A project Admin turns them on in Settings.',
+          },
+          2,
+        ],
         [refused(403, 'forbidden'), { reason: 'forbidden' }, 2],
         [refused(500, 'internal'), { reason: 'not_saved' }, 1],
       ];
@@ -1205,6 +1230,18 @@ describe('BacklogStore', () => {
       'too_many_sprints',
       refused(422, 'too_many_sprints'),
       { ok: false, reason: 'conflict', code: 'too_many_sprints' },
+    ],
+    [
+      'sprints_off',
+      refused(409, 'sprints_off', {
+        message: 'Yard check does not use sprints. A project Admin turns them on in Settings.',
+      }),
+      {
+        ok: false,
+        reason: 'conflict',
+        code: 'sprints_off',
+        said: 'Yard check does not use sprints. A project Admin turns them on in Settings.',
+      },
     ],
     ['forbidden', refused(403, 'forbidden'), { ok: false, reason: 'forbidden' }],
     ['project_archived', refused(409, 'project_archived'), { ok: false, reason: 'archived' }],

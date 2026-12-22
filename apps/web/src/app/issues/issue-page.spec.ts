@@ -1562,6 +1562,26 @@ describe('IssuePage editing', () => {
       'Your change was not saved. Try again.',
     ]);
   });
+  it("says the server's sentence when the project turned sprints off meanwhile, and the Sprint row goes (sprints switch review M3)", async () => {
+    const said = 'Fleet does not use sprints. A project Admin turns them on in Settings.';
+    const { el, fixture } = await render({
+      'GET /projects/FLT': [ok(FLEET), ok({ ...FLEET, sprints: false })],
+      'GET /projects/FLT/sprints': ok(SPRINTS),
+      'GET /projects/FLT/people': ok([]),
+      'POST /projects/FLT/order': {
+        status: 409,
+        body: { statusCode: 409, code: 'sprints_off', message: said },
+      },
+    });
+    const row = () =>
+      [...el.querySelectorAll('dt')].find((dt) => dt.textContent?.trim() === 'Sprint');
+    row()?.nextElementSibling?.querySelector('button')?.click();
+    await fixture.whenStable();
+    options()[2]?.click(); // Sprint 15
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(TestBed.inject(ToastService).message()).toBe(said));
+    await vi.waitFor(() => expect(row()).toBeUndefined());
+  });
   describe('the Parent row (epics design, "The web: the Parent row")', () => {
     const MOVE = '019aa0c0-0000-7000-8000-000000000630';
     const parentRoutes = (extra: Record<string, Reply | readonly Reply[]> = {}) => ({

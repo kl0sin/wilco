@@ -53,6 +53,7 @@ import { DescriptionField } from './description-field';
 import { FilterChoices } from './filter-choices';
 import { holdMenuEnter } from './menu-enter';
 import { parseLabels, splitLabels, type NewIssueData } from './new-issue';
+import { sprintsOffSaid } from './placement';
 import {
   assigneeOptions,
   priorityOptions,
@@ -415,6 +416,9 @@ export class NewIssueDialog {
       placedIssuesSchema,
     );
     if (placed.ok) return null;
+    // Sprints turned off while the dialog was open: the server's sentence, naming no sprint (sprints switch review M3).
+    const off = sprintsOffSaid(placed).said;
+    if (off !== undefined) return $localize`Created ${key}:key:. ${off}:said:`;
     const name = this.sprints()?.sprints.find((each) => each.number === sprint)?.name ?? '';
     const why =
       placed.status === 403

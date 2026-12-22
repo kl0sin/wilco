@@ -44,7 +44,7 @@ export type Outcome<R extends string> =
   | { ok: true; move?: string }
   | { ok: false; reason: R | 'dropped'; undone?: string[]; sprint?: string; epic?: string };
 export type MoveOutcome = Outcome<MoveReason>;
-/** `sprint`: with `sprint_ended`, the server's sentence naming the sprint ("Sprint 14 has ended."); `epic`: with `epic_gone`, the one naming the epic. */
+/** `sprint`: with `sprint_ended`, the server's sentence naming the sprint ("Sprint 14 has ended."), with `sprints_off` the one saying the project no longer uses sprints; `epic`: with `epic_gone`, the one naming the epic. */
 export type UndoOutcome = Outcome<UndoReason>;
 
 /** A move shown before its answer: to a status and a place, or back to the backlog (`to` null). `epoch` is the refusal count when it was made. */
