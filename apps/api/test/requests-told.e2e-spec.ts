@@ -565,6 +565,52 @@ describe('requests told when their fix ships', () => {
     });
   });
 
+  // Held only by an environment of a project the reader cannot read: Goes out names "work in another project", never nothing (review d2 minor). Yard check releases by environments since the test above.
+  it('says Goes out with work in another project when only an environment the reader cannot read holds the fix', async () => {
+    const request = await raise('Gate list skips the night shift');
+    const fix = await team('Gate list reads the night shift', 'YRD');
+    await link(fix, request);
+    await sendWebhook(
+      d.app,
+      'push',
+      pushEvent(DISPATCH_WEB, 'main', [
+        { sha: sha('night-shift-dev'), message: `${fix.key} night shift` },
+      ]),
+    ).expect(200);
+    await move(fix.key, 'Done');
+    await move(request.key, 'Done');
+    expect(await mails(request.id)).toEqual([]);
+    const yard = async () =>
+      (
+        (await as(d.anna).get('/projects/YRD/settings').expect(200)).body as {
+          project: { configVersion: number };
+        }
+      ).project.configVersion;
+    const rowFor = async (who: Person) =>
+      (await queue(who)).fixed.find((row) => row.key === request.key);
+    expect((await rowFor(d.anna))?.goesOut).toEqual({
+      releases: [],
+      reopened: [],
+      environment: 'dev',
+    });
+    await as(d.anna)
+      .patch('/projects/YRD', { version: await yard(), visibility: 'private' })
+      .expect(200);
+    try {
+      const jans = await rowFor(d.jan);
+      expect(jans?.goesOut).toEqual({
+        releases: [{ hidden: true }],
+        reopened: [],
+        environment: null,
+      });
+      expect(JSON.stringify(jans)).not.toMatch(/YRD|Yard|"dev"/);
+    } finally {
+      await as(d.anna)
+        .patch('/projects/YRD', { version: await yard(), visibility: 'organisation' })
+        .expect(200);
+    }
+  });
+
   // Task 2.4: every read says fixed, held and who waits after Done.
   it('answers the portal with no release name, target, environment or key of its fix', async () => {
     await nameNext('DSP', 'rc-east', '2026-12-24');

@@ -62,16 +62,22 @@ function goesOutOf(
   const shown = sorted.filter((release) => readable.has(release.projectId));
   const named: FixRelease[] = shown.map((release) => fixReleaseOf(release, ownProjectId, readable));
   const reopened = onWay.filter((issue) => issue.reopened);
+  const environment =
+    releases.size === 0
+      ? (onWay.find((issue) => issue.environment !== null && readable.has(issue.projectId))
+          ?.environment ?? null)
+      : null;
+  // Held only by what the reader cannot read (an environment of another project): "work in another project", never nothing.
   const hidden =
-    shown.length < sorted.length || reopened.some((issue) => !readable.has(issue.projectId));
+    shown.length < sorted.length ||
+    reopened.some((issue) => !readable.has(issue.projectId)) ||
+    (releases.size === 0 &&
+      environment === null &&
+      onWay.some((issue) => !readable.has(issue.projectId)));
   return {
     releases: hidden ? [...named, { hidden: true }] : named,
     reopened: reopened.filter((issue) => readable.has(issue.projectId)).map((issue) => issue.key),
-    environment:
-      releases.size === 0
-        ? (onWay.find((issue) => issue.environment !== null && readable.has(issue.projectId))
-            ?.environment ?? null)
-        : null,
+    environment,
   };
 }
 
