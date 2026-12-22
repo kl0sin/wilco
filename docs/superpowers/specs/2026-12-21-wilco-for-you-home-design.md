@@ -335,7 +335,7 @@ DSP-5 Recalculate ETAs when a stop is skipped: Jan S. moved it to In progress (2
 - **A busy Monday** (Anna K., 1440, `shots/c-anna-busy-1440-light.png`): the strip with Dispatch's Sprint 2, 1.1 and 1.2, and a request's reply; Needs you with six rows, two of them carrying a fact line; In progress, Next, Waiting, Done lately; Moved on what you follow.
 - **A quiet morning** (Tom R., 1920, dark, `shots/c-tom-quiet-1920-dark.png`): the strip; Needs you says "Nothing new since your last look."; his work below.
 - **A first look**: "This is your first look." as today.
-- As built in the minors round (2026-12-22): on a first look an empty Needs you says "Nothing needs you." under "This is your first look.", since there is no last look to speak of. `get_for_you` and `wilco for-you` say no first look and keep "Nothing new since your last look.".
+- As built in the minors round (2026-12-22): on a first look an empty Needs you says "Nothing needs you." under "This is your first look.", since there is no last look to speak of. `get_for_you` and `wilco for-you` say the same: "Nothing needs you." to a person with no last look, "Nothing new since your last look." after.
 - **A person with no work and nothing new**: today's calm state, unchanged, with no strip.
 - **A Viewer**: the same desk; the pane is the issue as a Viewer sees it, so R finds no comment field and does nothing.
 - **A business reader** (Olek B., Ideas only): ideas only, in their groups; no sprint or release in the strip, because none holds his work; nothing of a project he cannot read.

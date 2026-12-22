@@ -1928,14 +1928,14 @@ describe('For you in the text (get_for_you, get_issue)', () => {
     };
     expect(forYouLines(quiet, ANNA.id).split('\n')).toEqual([
       'Needs you:',
-      'Nothing new since your last look.',
+      'Nothing needs you.',
       '',
       'Next:',
       ...Array.from({ length: 6 }, (_, n) => `DSP-${n + 30} Stop: Review since Thu 17 Dec.`),
     ]);
   });
 
-  it('says an empty Needs you as "Nothing new since your last look." and nothing at all as "Nothing needs you."', () => {
+  it('says an empty Needs you as "Nothing needs you." on a first look and "Nothing new since your last look." after, and nothing at all as "Nothing needs you."', () => {
     const empty: ForYou = {
       readAt: '2026-12-21T09:00:00.000Z',
       look: null,
@@ -1959,17 +1959,18 @@ describe('For you in the text (get_for_you, get_issue)', () => {
       ).split('\n'),
     ).toEqual([
       'Needs you:',
-      'Nothing new since your last look.',
+      'Nothing needs you.',
       '',
       'Coming:',
       'Sprint 2 in Dispatch: 5 working days left, ends Sun 27 Dec.',
     ]);
-    expect(
-      forYouLines(
-        { ...empty, follow: [item('DPF-1', 'Bay', { acts: [act('commented')] })] },
-        ANNA.id,
-      ).split('\n'),
-    ).toEqual([
+    // A first look has no last look to speak of; after one, the words say since when.
+    const followed = { ...empty, follow: [item('DPF-1', 'Bay', { acts: [act('commented')] })] };
+    expect(forYouLines(followed, ANNA.id).split('\n').slice(0, 2)).toEqual([
+      'Needs you:',
+      'Nothing needs you.',
+    ]);
+    expect(forYouLines({ ...followed, look: AT }, ANNA.id).split('\n')).toEqual([
       'Needs you:',
       'Nothing new since your last look.',
       '',
@@ -2219,7 +2220,7 @@ describe('For you in the text (get_for_you, get_issue)', () => {
     };
     expect(forYouLines(read, ANNA.id).split('\n')).toEqual([
       'Needs you:',
-      'Nothing new since your last look.',
+      'Nothing needs you.',
       '',
       'In progress:',
       'DSP-16 Morning summary: In progress. Jan S. moved it to In progress (2026-11-30 08:52 UTC). No pull request yet. Sprint 2.',
