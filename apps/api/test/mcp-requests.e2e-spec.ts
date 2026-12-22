@@ -113,6 +113,33 @@ describe('requests over MCP', () => {
     expect((all.structured as { issues: unknown[] }).issues).toHaveLength(2);
   });
 
+  // Minors line 308: wilco comment edit reads a reply's visibility from get_comment and keeps its @ as words, which the edit takes.
+  it("answers a reply's visibility in get_comment, and takes an edit of it with a plain @ in it", async () => {
+    const writer = await mcpClient(
+      d.app,
+      (await tokenFor(d.app, d.anna, { scope: 'issues:write' })).secret,
+      'modern',
+    );
+    try {
+      const listed = await callTool(writer, 'list_comments', { key });
+      const reply = (
+        listed.structured as { comments: { id: string; body: string }[] }
+      ).comments.find((comment) => comment.body === 'Restarting it now.')!;
+      const read = await callTool(writer, 'get_comment', { id: reply.id });
+      const comment = (read.structured as { comment: { visibility?: string; version: number } })
+        .comment;
+      expect(comment.visibility).toBe('public');
+      const edited = await callTool(writer, 'edit_comment', {
+        id: reply.id,
+        body: 'Restarting it now. @Anna K. watches the gate.',
+        version: comment.version,
+      });
+      expect([edited.isError, edited.text]).toEqual([false, expect.any(String)]);
+    } finally {
+      await writer.close();
+    }
+  });
+
   it('says that a comment on a request is an internal note the customer does not see', async () => {
     const writer = await mcpClient(
       d.app,
