@@ -70,6 +70,7 @@ const PROJECT_CODE = {
     },
     account: 'dispatch-team',
     accountType: 'Organization',
+    startedBy: 'Anna K.',
     since: '2026-11-12T10:00:00.000Z',
     lastHeardAt: '2026-12-01T09:00:00.000Z',
     manageUrl: 'https://github.com/organizations/dispatch-team/settings/installations/1',

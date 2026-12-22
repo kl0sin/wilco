@@ -177,7 +177,7 @@ describe('CodeSettingsSection', () => {
       const { el, text, words, current, follow } = await render(CODE_PROJECT_CREATED);
       expect(current()).toEqual(['step', null]);
       expect(words(1)).toBe(
-        'Created on dispatch-team, not installed yet. wilco never writes to GitHub.',
+        'Created on dispatch-team by Anna K., not installed yet. wilco never writes to GitHub.',
       );
       const install = el.querySelector('.steps .act a');
       expect(text(install)).toBe('Install it on GitHub');
@@ -333,11 +333,25 @@ describe('CodeSettingsSection', () => {
         me: PIOTR,
         settings: settingsAs('Admin'),
       });
+      // Who created the App, then who installs it (minors line 284); without a known creator, the first part alone.
       expect(created.words(1)).toBe(
-        'Created on dispatch-team, not installed yet. Anna K. or Jan S. installs it. wilco never writes to GitHub.',
+        'Created on dispatch-team by Anna K., not installed yet. Anna K. or Jan S. installs it. wilco never writes to GitHub.',
       );
       expect(created.el.querySelector('.act')).toBeNull();
       created.el.remove();
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+      const unknown = await render(
+        {
+          ...CODE_PROJECT_CREATED,
+          connection: { ...CODE_PROJECT_CREATED.connection, startedBy: null },
+        },
+        { me: PIOTR, settings: settingsAs('Admin') },
+      );
+      expect(unknown.words(1)).toBe(
+        'Created on dispatch-team, not installed yet. Anna K. or Jan S. installs it. wilco never writes to GitHub.',
+      );
+      unknown.el.remove();
       TestBed.resetTestingModule();
       vi.restoreAllMocks();
       const installed = await render(BARE, { me: PIOTR, settings: settingsAs('Admin') });

@@ -1442,10 +1442,12 @@ describe('code linked to issues', () => {
       expect(JSON.stringify(read)).not.toMatch(/secret|PRIVATE|pem/i);
       // The new App is not installed yet: the old App's installation ended with it.
       // The kind of account GitHub named for the App's owner.
+      // Who created it, by name, for the step that says the App is not installed yet (minors line 284).
       expect(read.connection).toMatchObject({
         state: 'created',
         app: { slug: 'wilco-dispatch' },
         accountType: 'Organization',
+        startedBy: 'Anna K.',
       });
       expect(read.repositories).toEqual([]);
     });

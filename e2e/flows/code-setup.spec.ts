@@ -44,6 +44,7 @@ async function notConnected(page: Page): Promise<void> {
     app: null,
     account: null,
     accountType: null,
+    startedBy: null,
     since: null,
     lastHeardAt: null,
     manageUrl: null,

@@ -50,10 +50,17 @@
                       }
                     }
                     @case ('created') {
-                      <ng-container i18n
-                        >Created on <b>{{ connection.account }}</b>, not installed
-                        yet.</ng-container
-                      >
+                      @if (connection.startedBy; as startedBy) {
+                        <ng-container i18n
+                          >Created on <b>{{ connection.account }}</b> by {{ startedBy }}, not
+                          installed yet.</ng-container
+                        >
+                      } @else {
+                        <ng-container i18n
+                          >Created on <b>{{ connection.account }}</b>, not installed
+                          yet.</ng-container
+                        >
+                      }
                       @if (!orgAdmin()) {
                         &ngsp;<ng-container i18n>{{ Who() }} installs it.</ng-container>
                       }

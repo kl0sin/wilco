@@ -695,8 +695,18 @@ async function connectionOf(
 ): Promise<CodeConnection> {
   const connection = await db
     .selectFrom('code_connection')
-    .select(['id', 'slug', 'account', 'account_type', 'github_url', 'created_at', 'last_heard_at'])
-    .where('org_id', '=', orgId)
+    .leftJoin('user', 'user.id', 'code_connection.created_by')
+    .select([
+      'code_connection.id',
+      'code_connection.slug',
+      'code_connection.account',
+      'code_connection.account_type',
+      'code_connection.github_url',
+      'code_connection.created_at',
+      'code_connection.last_heard_at',
+      'user.name as started_by',
+    ])
+    .where('code_connection.org_id', '=', orgId)
     .executeTakeFirst();
   if (!connection)
     return {
@@ -704,6 +714,7 @@ async function connectionOf(
       app: null,
       account: null,
       accountType: null,
+      startedBy: null,
       since: null,
       lastHeardAt: null,
       manageUrl: null,
@@ -735,6 +746,7 @@ async function connectionOf(
     account: installations[0]?.account ?? connection.account,
     // The column's check allows only these two (migration 0032); null for a connection made before wilco kept it.
     accountType: connection.account_type as CodeConnection['accountType'],
+    startedBy: connection.started_by,
     since: connection.created_at.toISOString(),
     lastHeardAt: iso(connection.last_heard_at),
     manageUrl,
