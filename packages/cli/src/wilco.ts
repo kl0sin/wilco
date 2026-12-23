@@ -9,6 +9,9 @@ export type Wilco = {
   close(): Promise<void>;
 };
 
+// wilco's own words for a refusal of fields, which name none (apps/api/src/http/api-error.ts).
+const NOT_VALID = 'Some fields are not valid.';
+
 // What `call` needs of the SDK's client; the unit tests hand it a stand-in.
 export type ToolClient = Pick<Client, 'callTool' | 'listTools'>;
 
@@ -46,13 +49,18 @@ export async function callTool(
   const first = Array.isArray(result.content) ? result.content[0] : undefined;
   const text = first?.type === 'text' ? first.text : '';
   if (result.isError) {
-    const coded = structured['error'] as { code?: string; message?: string } | undefined;
+    const coded = structured['error'] as
+      { code?: string; message?: string; fields?: Record<string, string> } | undefined;
     if (coded === undefined) {
       const gone = await missing(client, tool);
       if (gone) throw gone;
     }
-    // A service's message may end without a full stop ("Issue not found"): a sentence gets one.
-    const said = (coded?.message ?? (text || `wilco refused ${tool}`)).replace(/([^.!?])$/, '$1.');
+    // A service's message may end without a full stop ("Issue not found"): a sentence gets one. Its "Some fields are not valid." names no field, so the fields it refused are named after it (the tool's text names them only for an assistant).
+    const fields = Object.keys(coded?.fields ?? {});
+    const said =
+      coded?.message === NOT_VALID && fields.length > 0
+        ? `Some fields are not valid: ${fields.join(', ')}.`
+        : (coded?.message ?? (text || `wilco refused ${tool}`)).replace(/([^.!?])$/, '$1.');
     throw new CliError(said, REFUSED, coded?.code);
   }
   return { structured, text };

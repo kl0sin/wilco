@@ -1,5 +1,6 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { HttpException, type Logger } from '@nestjs/common';
+import { NOT_VALID } from '../http/api-error.js';
 import { loggable } from '../http/loggable.js';
 
 export type ToolOutcome = {
@@ -28,7 +29,11 @@ const NEXT: Record<string, (body: ErrorBody, read: string) => string> = {
       ? ''
       : `Call ${read}, then apply your change to version ${body.version}.`,
   invalid_cursor: () => 'Start again without a cursor.',
-  validation_failed: (body) => `Check these fields: ${Object.keys(body.fields ?? {}).join(', ')}.`,
+  // The service's own sentence names no field, so the step after it does; a tool's own sentence names each field it refuses (customRefusal), so none is named twice (minors round 3).
+  validation_failed: (body) =>
+    body.message === NOT_VALID
+      ? `Check these fields: ${Object.keys(body.fields ?? {}).join(', ')}.`
+      : '',
   id_conflict: () => 'Leave out id.',
   transition_not_allowed: () => 'Call get_issue to see the moves allowed now.',
   forbidden: () => 'Your token or your role does not allow this.',

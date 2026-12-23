@@ -219,10 +219,10 @@ describe('custom values and delete over MCP', () => {
       );
       // A retired option the issue does not hold: the service refuses, the words name the live ones.
       expect(await said({ fields: { Customer: 'Old depot' } })).toBe(
-        'Customer takes one of: Northwind, Contoso. Check these fields: fields.Customer.',
+        'Customer takes one of: Northwind, Contoso.',
       );
       expect(await said({ fields: { 'Estimate hours': 'six', Due: '2026-02-30' } })).toBe(
-        'Due takes a date as YYYY-MM-DD. Estimate hours takes a number. Check these fields: fields.Due, fields.Estimate hours.',
+        'Due takes a date as YYYY-MM-DD. Estimate hours takes a number.',
       );
       expect(await said({ fields: { customer: 'Contoso', Customer: 'Northwind' } })).toBe(
         'Customer is named twice.',
@@ -233,8 +233,16 @@ describe('custom values and delete over MCP', () => {
           assignee: '019aa0c0-0000-7000-8000-0000000000ff',
           fields: { Due: '2026-02-30' },
         }),
-      ).toBe(
-        'Due takes a date as YYYY-MM-DD. Also not valid: assignee. Check these fields: assignee, fields.Due.',
+      ).toBe('Due takes a date as YYYY-MM-DD. Also not valid: assignee.');
+      // Each field is named once in the words; the structured answer still names them all.
+      const mixed = await callTool(anna, 'update_issue', {
+        key: issue.key,
+        version: issue.version,
+        assignee: '019aa0c0-0000-7000-8000-0000000000ff',
+        fields: { Due: '2026-02-30' },
+      });
+      expect(Object.keys((mixed.structured as { error: { fields: object } }).error.fields)).toEqual(
+        ['assignee', 'fields.Due'],
       );
       expect(await said({ fields: { Reviewer: 'Nobody Here' } })).toMatch(
         /^No one named "Nobody Here" can be chosen here\./,
@@ -254,9 +262,7 @@ describe('custom values and delete over MCP', () => {
         version: set.version,
         fields: { Customer: null },
       });
-      expect(cleared.text).toBe(
-        'Customer is required on this issue and cannot be cleared. Check these fields: fields.Customer.',
-      );
+      expect(cleared.text).toBe('Customer is required on this issue and cannot be cleared.');
       // Customer is shown for Bug alone.
       expect(
         (
@@ -294,9 +300,7 @@ describe('custom values and delete over MCP', () => {
         version: issueOf(cleared).version,
         fields: { Customer: '  ' },
       });
-      expect(blank.text).toBe(
-        'Customer is required on this issue and cannot be cleared. Check these fields: fields.Customer.',
-      );
+      expect(blank.text).toBe('Customer is required on this issue and cannot be cleared.');
     });
 
     it('names a person who cannot read the project', async () => {
@@ -323,9 +327,7 @@ describe('custom values and delete over MCP', () => {
         title: 'Forklift bay lights',
         fields: { Reviewer: 'Piotr' },
       });
-      expect(refused.text).toBe(
-        'Piotr cannot read Depot floor. Check these fields: fields.Reviewer.',
-      );
+      expect(refused.text).toBe('Piotr cannot read Depot floor.');
     });
 
     it('takes the live option of a label a retired one shares', async () => {

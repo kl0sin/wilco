@@ -214,6 +214,31 @@ describe('tool results', () => {
       { type: 'text', text: 'Comment not found. Check the id, or call list_comments.' },
     ]);
   });
+  it('names a field once: after a sentence that names each, no list of them follows', async () => {
+    const result = await runTool(
+      () =>
+        Promise.reject(
+          apiError(
+            422,
+            'validation_failed',
+            'Due takes a date as YYYY-MM-DD. Also not valid: assignee.',
+            {
+              fields: { assigneeId: 'unknown', 'fields.Due': 'invalid' },
+            },
+          ),
+        ),
+      logger,
+    );
+    expect(result).toMatchObject({
+      content: [
+        { type: 'text', text: 'Due takes a date as YYYY-MM-DD. Also not valid: assignee.' },
+      ],
+      structuredContent: {
+        error: { fields: { assignee: 'unknown', 'fields.Due': 'invalid' } },
+      },
+    });
+  });
+
   it('names the fields as the tool takes them, not as the service does', async () => {
     const result = await runTool(
       () => Promise.reject(validationFailed({ assigneeId: 'unknown', typeId: 'unknown' })),

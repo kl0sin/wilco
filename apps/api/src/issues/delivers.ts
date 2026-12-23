@@ -3,7 +3,7 @@ import { type Kysely, type SqlBool, sql } from 'kysely';
 import type { Access } from '../access/access.js';
 import { visibleProjectIds } from '../access/visible-projects.js';
 import type { DB } from '../db/db.types.js';
-import { apiError } from '../http/api-error.js';
+import { NOT_VALID, apiError } from '../http/api-error.js';
 import { liveParents } from './epics.js';
 
 // The delivers link's own rules (Ideas design, "The delivers link", rules 2 to 4): the lock on the work, the counting link, and the two refusals. LinkService calls them; the share and `issueSchema.delivers` read the counting link through `countingIdeas`.
@@ -52,7 +52,7 @@ const named = (idea: CountingIdea) =>
 const deliversAnother = (idea: CountingIdea) =>
   apiError(409, 'delivers_another', 'This work already delivers another idea.', named(idea));
 const epicDelivers = (idea: CountingIdea) =>
-  apiError(422, 'validation_failed', 'Some fields are not valid.', {
+  apiError(422, 'validation_failed', NOT_VALID, {
     fields: { other: 'epic_delivers' },
     ...named(idea),
   });
