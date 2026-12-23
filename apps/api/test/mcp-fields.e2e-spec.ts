@@ -399,7 +399,7 @@ describe('custom values and delete over MCP', () => {
         fields: { 'Yard gate': 'South gate' },
       });
       expect(none.text).toBe(
-        'Every option of Yard gate is retired. An Owner or Admin can restore one or add one in the app.',
+        'Every option of Yard gate is retired. Restore one or add one in the app first.',
       );
     });
 

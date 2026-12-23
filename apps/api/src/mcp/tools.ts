@@ -1847,7 +1847,7 @@ function fieldTakes(field: ProjectField): string {
   const live = field.options.filter((option) => !option.retired).map((o) => oneLine(o.label));
   if ((field.type === 'select' || field.type === 'multi_select') && live.length === 0)
     return field.options.length > 0
-      ? `Every option of ${name} is retired. An Owner or Admin can restore one or add one in the app.`
+      ? `Every option of ${name} is retired. Restore one or add one in the app first.`
       : `${name} has no options yet. Add them in the app first.`;
   const takes = {
     select: `one of: ${live.join(', ')}`,
