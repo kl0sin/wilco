@@ -123,7 +123,7 @@ describe('table', () => {
     ]);
   });
 
-  it('at 12 columns and below, wraps an indented cell by words, and drops the indent only where it alone pushes a word past the line', () => {
+  it('at 12 columns and below, wraps an indented cell by words, and drops the indent where it would push a line past the end', () => {
     const issues = [
       ['KEY', 'STATUS', 'ASSIGNEE', 'UPDATED', 'TITLE'],
       ['DSP-12', 'In progress', 'Anna K.', 'Today, 09:05', 'Sign-in loop after an update'],
@@ -161,6 +161,10 @@ describe('table', () => {
       'UPDATED',
       '  TITLE',
     ]);
+    // Narrower still, a cell's word wider than the whole line ("Yesterday" at 8) starts the line too: no indented line runs past.
+    for (const width of [8, 7])
+      for (const line of table(issues, width).filter((each) => each.startsWith('  ')))
+        expect(columns(line), line).toBeLessThanOrEqual(width);
     // A word wider than the whole line stays whole, two spaces in, as before.
     expect(table([['DSP-3', 'Done', 'https://yard.example.com/gate']], 12)).toEqual([
       'DSP-3  Done',

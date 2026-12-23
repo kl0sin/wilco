@@ -73,10 +73,12 @@ const UNDER = 2;
 const padded = (text: string, width: number) =>
   text + ' '.repeat(Math.max(0, width - columns(text)));
 
-// Text two spaces in, wrapped in the room left; a line the indent alone would push past the end starts without it (a word wider than the whole line stays whole, two spaces in).
-const hung = (text: string, width: number) =>
+// Text two spaces in, wrapped in the room left. A line the indent would push past the end starts without it, but a title's word wider than the whole line stays whole, two spaces in, as before.
+const hung = (text: string, width: number, title = false) =>
   wrap(text, width - UNDER).map((line) =>
-    columns(line) + UNDER > width && columns(line) <= width ? line : `${' '.repeat(UNDER)}${line}`,
+    columns(line) + UNDER > width && !(title && columns(line) > width)
+      ? line
+      : `${' '.repeat(UNDER)}${line}`,
   );
 
 // Rows as aligned columns two spaces apart; the last column wraps in the room left, under itself. Where that room is under 20 columns, the last column goes under its row, two spaces in, and the row's other columns break between them, at the same cells in every row (worked out once from the column widths), the lines after the first two spaces in. With `header`, the first row is the column names, dim on a terminal.
@@ -113,7 +115,7 @@ export function table(
             const text = line.map((column) => cells[column]).join(GAP);
             return i === 0 ? [text] : hung(text.trimEnd(), width);
           }),
-          ...hung(last, width),
+          ...hung(last, width, true),
         ].map((line) => line.trimEnd())
       : wrap(last, width - lead).map((part, i) =>
           `${i === 0 ? cells.join(GAP) + GAP : ' '.repeat(lead)}${part}`.trimEnd(),
