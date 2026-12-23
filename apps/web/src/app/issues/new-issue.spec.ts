@@ -53,6 +53,19 @@ describe('createdSaid', () => {
       'Created DSP-12. 2 files were not added.',
     ]);
   });
+
+  it('names the one file refused or failed after Create, with the words its own toast says (review I2)', () => {
+    expect([
+      createdSaid('Created DSP-12.', {
+        name: 'walkthrough.mp4',
+        said: 'Too large: 25 MB at most.',
+      }),
+      createdSaid('Created DSP-12.', { name: 'handover.pdf', said: '' }),
+    ]).toEqual([
+      'Created DSP-12. walkthrough.mp4 was not added. Too large: 25 MB at most.',
+      'Created DSP-12. handover.pdf was not added.',
+    ]);
+  });
 });
 
 describe('opensOnKey', () => {
@@ -1146,10 +1159,12 @@ describe('NewIssueButton and its dialog', () => {
         [...dialog.querySelectorAll('button')]
           .find((button) => button.textContent?.trim() === 'Cancel')!
           .click(),
+      Close: (dialog: HTMLElement) =>
+        dialog.querySelector<HTMLElement>('button[aria-label="Close"]')!.click(),
     };
 
-    it.each(['Escape', 'Cancel'] as const)(
-      '%s while the files go up stops those not yet sent, keeps the issue and the files added, closes, and tells the page how many were not added',
+    it.each(['Escape', 'Cancel', 'Close'] as const)(
+      '%s while the files go up stops those still sending, leaves one whose bytes are all out to finish without waiting for it, keeps the issue and the files added, and tells the page how many were not added (review I1)',
       async (how) => {
         const { host, open, type, fixture } = await render({}, { editor: true });
         const dialog = await open();
@@ -1163,7 +1178,7 @@ describe('NewIssueButton and its dialog', () => {
         await vi.waitFor(() => expect(opened().length).toBe(3));
         const [photo, sizes, sheet] = opened();
         photo!.answer(201, stored(photo!, { held: false, inDescription: true }));
-        // All its bytes are out, but no answer came: it stops too, so a server that never answers cannot hold the dialog.
+        // All its bytes are out, but no answer came: aborted now, the server would store it all the same, so it is left to finish; and the dialog does not wait for it, so a server that never answers cannot hold the dialog.
         sizes!.progress(1);
         sheet!.progress(0.4);
         stopBy[how](dialog);
@@ -1173,12 +1188,83 @@ describe('NewIssueButton and its dialog', () => {
           document.querySelector('app-confirm-dialog'),
           host.made,
         ]).toEqual([
-          [false, true, true],
+          [false, false, true],
           null,
-          [{ key: 'FLT-1', sprint: null, sprintFailed: null, another: false, notAdded: 2 }],
+          [{ key: 'FLT-1', sprint: null, sprintFailed: null, another: false, notAdded: 1 }],
         ]);
+        // It lands later: nothing more is told.
+        sizes!.answer(201, stored(sizes!, { held: false, inDescription: true }));
+        await fixture.whenStable();
+        expect(host.made.length).toBe(1);
       },
     );
+
+    it.each([
+      [
+        'refused',
+        (xhr: FakeXhr) =>
+          xhr.answer(413, {
+            statusCode: 413,
+            code: 'too_large',
+            message: 'Too large: 25 MB at most.',
+          }),
+        { name: 'walkthrough.mp4', said: 'Too large: 25 MB at most.' },
+      ],
+      ['failed', (xhr: FakeXhr) => xhr.answer(500, {}), { name: 'walkthrough.mp4', said: '' }],
+    ] as const)(
+      'names the one file %s after Create, as its own toast is replaced by the page’s (review I2)',
+      async (_, end, notAdded) => {
+        const { host, open, type, fixture } = await render({}, { editor: true });
+        const dialog = await open();
+        const editor = await editorIn(dialog, fixture);
+        type(dialog, 'textarea.title', 'Pad off centre');
+        editor.commands.focus('end');
+        paste(editor, new File(['x'], 'bay-7-photo.png'));
+        paste(editor, new File(['x'], 'walkthrough.mp4'));
+        createNow(editor);
+        await vi.waitFor(() => expect(opened().length).toBe(2));
+        const [photo, video] = opened();
+        photo!.answer(201, stored(photo!, { held: false, inDescription: true }));
+        end(video!);
+        await dialogClosed();
+        expect(host.made.map((made) => made.notAdded)).toEqual([notAdded]);
+      },
+    );
+
+    it('counts two files refused after Create rather than naming one', async () => {
+      const { host, open, type, fixture } = await render({}, { editor: true });
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      type(dialog, 'textarea.title', 'Pad off centre');
+      editor.commands.focus('end');
+      paste(editor, new File(['x'], 'walkthrough.mp4'));
+      paste(editor, new File(['%PDF'], 'handover.pdf'));
+      createNow(editor);
+      await vi.waitFor(() => expect(opened().length).toBe(2));
+      for (const xhr of opened()) xhr.answer(500, {});
+      await dialogClosed();
+      expect(host.made.map((made) => made.notAdded)).toEqual([2]);
+    });
+
+    it('does nothing on a click beside the dialog while its files go up (review minor 1)', async () => {
+      const { host, open, type, fixture } = await render({}, { editor: true });
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      type(dialog, 'textarea.title', 'Pad off centre');
+      editor.commands.focus('end');
+      paste(editor, new File(['x'], 'pad-sizes.csv'));
+      createNow(editor);
+      await vi.waitFor(() => expect(opened().length).toBe(1));
+      document.querySelector<HTMLElement>('.cdk-overlay-backdrop')!.click();
+      await fixture.whenStable();
+      expect([
+        document.querySelector('app-new-issue-dialog') !== null,
+        opened()[0]!.aborted,
+        host.made,
+      ]).toEqual([true, false, []]);
+      opened()[0]!.answer(201, stored(opened()[0]!, { held: false, inDescription: true }));
+      await dialogClosed();
+    });
 
     it('Escape while the issue is being created waits for its answer, sends no file, and closes even with Create another on', async () => {
       const { host, open, type, fixture } = await render({}, { editor: true });
@@ -1207,6 +1293,65 @@ describe('NewIssueButton and its dialog', () => {
         [],
         [{ key: 'FLT-1', sprint: null, sprintFailed: null, another: false, notAdded: 2 }],
       ]);
+    });
+
+    it('Escape while the chosen epic is read creates nothing (review minor 1)', async () => {
+      let answer!: () => void;
+      const gate = new Promise<void>((done) => (answer = done));
+      const { host, open, server, fixture } = await render({
+        'GET /issues/FLT-180': ok(
+          fleetIssue({ id: '019aa0c0-0000-7000-8000-000000000180', key: 'FLT-180' }),
+        ),
+      });
+      const dialog = await open();
+      pills(dialog)
+        .find((each) => named(each).startsWith('Parent:'))
+        ?.click();
+      await fixture.whenStable();
+      document
+        .querySelectorAll<HTMLElement>('.cdk-overlay-container .panel [role="option"]')[1]
+        ?.click();
+      await fixture.whenStable();
+      let asked = false;
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        if (String(input).endsWith('/issues/FLT-180')) {
+          asked = true;
+          await gate;
+        }
+        return server.fetch(input, init);
+      });
+      createInDialog(dialog, 'Pad off centre');
+      await vi.waitFor(() => expect(asked).toBe(true));
+      escape(dialog);
+      answer();
+      await vi.waitFor(() =>
+        expect(document.querySelector('app-confirm-dialog')?.textContent).toContain(
+          'Discard this issue?',
+        ),
+      );
+      expect([host.sent, host.made]).toEqual([[], []]);
+    });
+
+    it('Escape, then a refusal that closes the dialog at once under reduced motion: nothing asks over a page with no dialog (review minor 1)', async () => {
+      vi.stubGlobal('matchMedia', () => ({ matches: true }) as MediaQueryList);
+      try {
+        const { host, open, fixture } = await render();
+        let answer!: () => void;
+        host.gate = new Promise((done) => (answer = done));
+        host.answers = [
+          { ok: false, status: 403, error: { statusCode: 403, code: 'forbidden', message: 'x' } },
+        ];
+        const dialog = await open();
+        createInDialog(dialog, 'Half a thought');
+        await vi.waitFor(() => expect(host.sent.length).toBe(1));
+        escape(dialog);
+        answer();
+        await dialogClosed();
+        await fixture.whenStable();
+        expect([document.querySelector('app-confirm-dialog'), host.made]).toEqual([null, []]);
+      } finally {
+        vi.unstubAllGlobals();
+      }
     });
 
     it('Escape while a create is on its way that is then refused acts as on a draft: it asks before discarding what was typed', async () => {

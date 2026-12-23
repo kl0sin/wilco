@@ -245,6 +245,7 @@ describe('DescriptionCard', () => {
         preview: null,
         progress: signal(0.5),
         kept: signal(false),
+        said: signal<string | null>(null),
         done: new Promise((resolve) => (land = resolve)),
       },
     ]);

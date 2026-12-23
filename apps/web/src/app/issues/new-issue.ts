@@ -30,18 +30,25 @@ export type NewIssueSubmit = (
   body: CreateIssue & { id: string },
 ) => Promise<ApiResult<{ key: string }>>;
 
-/** One issue the dialog made: its key, the sprint it was placed in (null: the backlog), and when the sprint was asked for but could not be placed, the sentence that says so. `another`: the dialog stays open for the next one. `notAdded`: how many of the files its description linked did not reach it (stopped by Escape or Cancel, refused or failed), said by the page's toast (`createdSaid`). */
+/** One issue the dialog made: its key, the sprint it was placed in (null: the backlog), and when the sprint was asked for but could not be placed, the sentence that says so. `another`: the dialog stays open for the next one. `notAdded`: the files its description linked that did not reach it, said by the page's toast (`createdSaid`). */
 export interface NewIssueCreated {
   key: string;
   sprint: number | null;
   sprintFailed: string | null;
   another: boolean;
-  notAdded: number;
+  notAdded: NotAdded;
 }
 
-/** The page's toast for an issue the dialog made: what it made, then how many files were not added, so none is lost without a word ("Created DSP-12. 2 files were not added."). */
-export function createdSaid(made: string, notAdded: number | undefined): string {
+/** The files a New issue did not add: how many (stopped by Escape, Cancel or Close, refused or failed), or the one refused or failed after Create, by its name and the words its own toast said after the name (empty for "Not added:"), since the page's toast replaces that one. */
+export type NotAdded = number | { readonly name: string; readonly said: string };
+
+/** The page's toast for an issue the dialog made: what it made, then the files not added, so none is lost without a word ("Created DSP-12. 2 files were not added.", "Created DSP-12. walkthrough.mp4 was not added. Too large: 25 MB at most."). */
+export function createdSaid(made: string, notAdded: NotAdded | undefined): string {
   if (!notAdded) return made;
+  if (typeof notAdded === 'object')
+    return notAdded.said
+      ? $localize`${made}:made: ${notAdded.name}:name: was not added. ${notAdded.said}:reason:`
+      : $localize`${made}:made: ${notAdded.name}:name: was not added.`;
   return notAdded === 1
     ? $localize`${made}:made: One file was not added.`
     : $localize`${made}:made: ${notAdded}:count: files were not added.`;

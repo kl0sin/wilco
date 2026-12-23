@@ -231,10 +231,19 @@ describe('AttachmentsStore', () => {
       code: 'too_large',
       message: 'Too large: 1 MB at most.',
     });
-    await sent;
-    expect([files.uploads().length, toastParts(toasts)]).toEqual([
+    expect([
+      files.uploads().length,
+      toastParts(toasts),
+      sent.map((each) => [each.name, each.said()]),
+    ]).toEqual([
       0,
       '**rotation-riverside.mp4** Too large: 1 MB at most.',
+      // The words its toast said, for the dialog's own toast, which replaces it.
+      [
+        ['rotation-riverside.mp4', 'Too large: 1 MB at most.'],
+        ['handover.pdf', null],
+        ['bay-7-photo.jpg', null],
+      ],
     ]);
     // The next draft's files are kept too, never sent to the issue just made (Create another).
     files.attach([named('pad-sizes.csv')], 'description');

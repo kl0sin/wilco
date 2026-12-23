@@ -114,6 +114,7 @@ describe('FileStrip', () => {
       preview: null,
       progress,
       kept: signal(false),
+      said: signal<string | null>(null),
       done: new Promise(() => undefined),
     };
     const { el, fixture } = await render([upload]);
@@ -157,7 +158,14 @@ describe('FileStrip', () => {
       const id = '019ad2c0-0000-7000-8000-000000000032';
       const at = { id, name: 'pad-log.txt', look: 'file', size: 4000, target: 'issue' } as const;
       return {
-        upload: { ...at, preview: null, progress: signal(0.4), kept: signal(false), done },
+        upload: {
+          ...at,
+          preview: null,
+          progress: signal(0.4),
+          kept: signal(false),
+          said: signal<string | null>(null),
+          done,
+        },
         land,
       };
     };

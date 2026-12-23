@@ -33,7 +33,7 @@ import type { FileTarget } from './file-target';
 export type { FileTarget } from './file-target';
 export type RefusalReason = 'too_large' | 'kind_not_allowed';
 
-/** A file on its way: drawn at once in its final place, its bar by `progress` (0 to 1). `preview`: the local file's `blob:` address for an image or a video, for the tile and the editor's NodeView only, never stored. `done` answers the stored file, or null when it was stopped or refused. `kept`: put in a text before its issue existed and not sent yet (`keepUnsent`). */
+/** A file on its way: drawn at once in its final place, its bar by `progress` (0 to 1). `preview`: the local file's `blob:` address for an image or a video, for the tile and the editor's NodeView only, never stored. `done` answers the stored file, or null when it was stopped or refused. `kept`: put in a text before its issue existed and not sent yet (`keepUnsent`). `said`: once it was refused or failed, the words its toast or foot line said after its name (empty for "Not added:"); null otherwise. */
 export interface Upload {
   readonly id: string;
   readonly name: string;
@@ -43,6 +43,7 @@ export interface Upload {
   readonly preview: string | null;
   readonly progress: WritableSignal<number>;
   readonly kept: WritableSignal<boolean>;
+  readonly said: WritableSignal<string | null>;
   readonly done: Promise<Attachment | null>;
 }
 
@@ -185,8 +186,7 @@ export class AttachmentsStore implements ViewerFiles {
     said?: string,
   ): void {
     if (!refused.length) return;
-    const words = (reason: RefusalReason) =>
-      said ?? (reason === 'too_large' ? tooLarge(this.maxBytes()) : NOT_ALLOWED);
+    const words = (reason: RefusalReason) => this.words(reason, said);
     if (target !== 'issue') {
       this.footLine.set({
         target,
@@ -212,6 +212,11 @@ export class AttachmentsStore implements ViewerFiles {
     );
   }
 
+  /** A refusal's words after the file's name: `said`, the server's own, else this page's. */
+  private words(reason: RefusalReason, said?: string): string {
+    return said ?? (reason === 'too_large' ? tooLarge(this.maxBytes()) : NOT_ALLOWED);
+  }
+
   /** Checks and sends each file; answers the uploads started (the refused are said). An editor's files go `held`. */
   attach(files: readonly File[], target: FileTarget): Upload[] {
     const key = this.key;
@@ -225,14 +230,14 @@ export class AttachmentsStore implements ViewerFiles {
     return started;
   }
 
-  /** Sends the kept files whose ids are in `ids` to the issue just created and waits for them all; the others end unsent. A refusal is said by a toast, as the text that took them is gone by then. Answers how many were stored. */
-  async sendKept(key: string, ids: readonly string[]): Promise<number> {
+  /** Sends the kept files whose ids are in `ids` to the issue just created and answers them; the others end unsent. A refusal is said by a toast, as the text that took them is gone by then. */
+  sendKept(key: string, ids: readonly string[]): Upload[] {
     const kept = this.uploads().filter((each) => this.unsent.has(each.id));
     const sent = kept.filter((each) => ids.includes(each.id));
     for (const each of kept) this.unsent.get(each.id)?.(sent.includes(each) ? key : null);
     if (sent.length)
       announcePolitely(this.injector, UPLOADING(sent.map((each) => each.name).join(', ')));
-    return (await Promise.all(sent.map((each) => each.done))).filter(Boolean).length;
+    return sent;
   }
 
   /** Ends every kept file unsent: the dialog closed with no create on its way. */
@@ -352,6 +357,7 @@ export class AttachmentsStore implements ViewerFiles {
       look === 'image' || look === 'video' ? (URL.createObjectURL?.(file) ?? null) : null;
     const progress = signal(0);
     const kept = signal(!key);
+    const said = signal<string | null>(null);
     // Sent after the text that took it is gone (the New issue dialog closed): a refusal is a toast.
     let sayTo = target;
     const xhr = this.makeXhr();
@@ -388,19 +394,24 @@ export class AttachmentsStore implements ViewerFiles {
             );
           return;
         }
-        if (xhr.status === 413)
-          this.refuse(
-            [{ reason: 'too_large', names: [file.name] }],
-            sayTo,
-            sayTo === target ? undefined : serverWords(xhr.responseText),
+        const reason =
+          xhr.status === 413 ? 'too_large' : xhr.status === 415 ? 'kind_not_allowed' : null;
+        if (reason) {
+          const words = this.words(
+            reason,
+            reason === 'too_large' && sayTo !== target ? serverWords(xhr.responseText) : undefined,
           );
-        else if (xhr.status === 415)
-          this.refuse([{ reason: 'kind_not_allowed', names: [file.name] }], sayTo);
-        else this.toasts.show(`${NOT_ADDED} ${file.name}`);
+          this.refuse([{ reason, names: [file.name] }], sayTo, words);
+          said.set(words);
+        } else failed();
         end(null);
       };
-      xhr.onerror = () => {
+      const failed = () => {
         this.toasts.show(`${NOT_ADDED} ${file.name}`);
+        said.set('');
+      };
+      xhr.onerror = () => {
+        failed();
         end(null);
       };
       xhr.onabort = () => end(null);
@@ -414,6 +425,7 @@ export class AttachmentsStore implements ViewerFiles {
       preview,
       progress,
       kept,
+      said,
       done,
     };
     this.motion(() => this.uploads.update((uploads) => [upload, ...uploads]));
