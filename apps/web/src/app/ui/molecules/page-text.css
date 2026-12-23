@@ -56,11 +56,15 @@
     line-height: var(--lh-body);
     color: var(--text2);
   }
+  /* A crumb keeps its words whole: it never shrinks under them, where its words were drawn over the next crumb's ("Dispatchldeas" at 390); one longer than the strip takes its width and wraps. A crumb cut with an ellipsis (an epic's, an idea's title) gives way on its own. */
+  .wl-crumbs > * {
+    flex-shrink: 0;
+    max-inline-size: 100%;
+  }
   .wl-crumbs a {
     display: inline-flex;
     align-items: center;
     gap: var(--space-8);
-    min-inline-size: 0;
   }
   .wl-crumbs [aria-current] {
     color: var(--text);
