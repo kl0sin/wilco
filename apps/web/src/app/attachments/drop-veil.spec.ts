@@ -43,6 +43,21 @@ class DialogHost {
   readonly got: File[][] = [];
 }
 
+@Component({
+  selector: 'app-description-card',
+  imports: [FieldStub],
+  template: `<app-description-field />`,
+})
+class CardStub {}
+
+/** An issue page as the veil sees it: its main sheet, the description card open in it, and its veil. */
+@Component({
+  imports: [DropVeil, CardStub],
+  template: `<main><app-description-card /></main>
+    <app-drop-veil issueKey="DSP-221" />`,
+})
+class PageHost {}
+
 describe('DropVeil', () => {
   afterEach(() => vi.restoreAllMocks());
 
@@ -141,6 +156,39 @@ describe('DropVeil', () => {
       field.classList.contains('wl-droplit'),
       el.querySelector<HTMLElement>('.words')?.style.top,
     ]).toEqual([false, '']);
+    fixture.destroy();
+    el.remove();
+  });
+
+  // Files D review minor 13: over a tall open description the card rose and its words stood under it, out of the window.
+  it('on the page raises an open description with the words under it, and keeps one too tall to leave them room in sight down, the words in the middle of the sheet, saying where the drop goes', async () => {
+    await render();
+    const fixture = TestBed.createComponent(PageHost);
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.append(el);
+    await fixture.whenStable();
+    // A sheet 700 px high in the window.
+    el.querySelector('main')!.getBoundingClientRect = () => new DOMRect(0, 0, 1200, 700);
+    const card = el.querySelector('app-description-card')!;
+    const over = async (height: number) => {
+      card.getBoundingClientRect = () => new DOMRect(0, 100, 800, height);
+      drag('dragenter', el.querySelector('app-description-field p')!, [
+        new File(['x'], 'handover.pdf'),
+      ]);
+      await fixture.whenStable();
+      const said = [
+        card.classList.contains('wl-droplit'),
+        el.querySelector<HTMLElement>('.words')?.style.top,
+        el.querySelector('.words .lead')?.textContent?.trim(),
+      ];
+      drag('dragleave', el.querySelector('app-description-field p')!);
+      await fixture.whenStable();
+      return said;
+    };
+    expect([await over(300), await over(560)]).toEqual([
+      [true, '424px', 'Drop to add to the description'],
+      [false, '', 'Drop to add to the description'],
+    ]);
     fixture.destroy();
     el.remove();
   });

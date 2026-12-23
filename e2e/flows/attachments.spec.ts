@@ -322,6 +322,44 @@ test('a file that is not a picture dropped on the open description goes to the i
   ).toBeVisible();
 });
 
+// Files D review minor 13: over a tall open description the card rose and its words stood under it, out of the window. As over New issue, a card that leaves them no room in sight stays down and the words stand in the middle of the sheet.
+for (const width of [1440, 1920, 390])
+  test(`the veil's words stand in view over a tall open description, at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: width < 640 ? 844 : 900 });
+    await signIn(page);
+    const lines = Array.from(
+      { length: 40 },
+      (_, at) =>
+        `Step ${at + 1}: the night shift checks the pad at bay ${at + 1} before the gate opens.`,
+    );
+    const key = await seed(page, lines.join('\n\n'));
+    await openIssue(page, key);
+    const card = page.locator('app-description-card');
+    await card.getByRole('button', { name: 'Edit description' }).click();
+    await expect(card.locator('.ProseMirror')).toBeFocused();
+    await drop(
+      page,
+      'app-description-card .ProseMirror',
+      [
+        {
+          name: 'handover.pdf',
+          type: 'application/pdf',
+          data: bytes('handover-sheet-riverside.pdf'),
+        },
+      ],
+      false,
+    );
+    const words = page.locator('app-drop-veil .words');
+    await expect(words.locator('p')).toHaveText([
+      'Drop to add to the description',
+      '25 MB at most',
+    ]);
+    await expect(words.locator('.lead')).toBeInViewport({ ratio: 1 });
+    await expect(words.locator('.limit')).toBeInViewport({ ratio: 1 });
+  });
+
 test('refuses a file of a kind not allowed and one too large before any request; a dragged file dims the issue with the words, and nothing counts', async ({
   page,
 }) => {
