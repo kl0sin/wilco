@@ -317,16 +317,14 @@ export class WebhookHandler {
       const branchIssues = issuesOf(name);
       // An environment's branch keeps every commit it hears (design, "What is stored"): the promotion rules and the late merge-commit lookup read them.
       const environments = payload.deleted ? [] : await environmentsFor(trx, repositoryId, name);
-      // So does a branch some live epic has set by hand (epic's branch design, "What is stored"): its commits that name no issue are its "Commits that name no issue". A deleted epic's setting stays and counts again once it is restored (deleted issues design, "What a delete leaves alone").
+      // So does a branch some epic has set by hand (epic's branch design, "What is stored"): its commits that name no issue are its "Commits that name no issue".
       const epicBranch =
         !payload.deleted &&
         (await trx
           .selectFrom('epic_branch')
-          .innerJoin('issue', 'issue.id', 'epic_branch.issue_id')
-          .select('epic_branch.issue_id')
-          .where('epic_branch.repository_id', '=', repositoryId)
-          .where('epic_branch.branch', '=', name)
-          .where('issue.deleted_at', 'is', null)
+          .select('issue_id')
+          .where('repository_id', '=', repositoryId)
+          .where('branch', '=', name)
           .executeTakeFirst()) !== undefined;
       const kept =
         branchIssues.length > 0 || environments.length > 0 || epicBranch
