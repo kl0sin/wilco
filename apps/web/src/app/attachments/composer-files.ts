@@ -71,9 +71,13 @@ interface Row {
       column-gap: var(--space-10);
       align-items: center;
       min-block-size: var(--row-h);
-      padding-inline: var(--space-8) 0;
+      /* Room under a wrapped name's last line for the bar; "×" gives it back, so a one-line row stays 32 px. */
+      padding: var(--space-4) 0 var(--space-4) var(--space-8);
       font-size: var(--fs-small);
       line-height: var(--lh-small);
+    }
+    li > button {
+      margin-block: calc(-1 * var(--space-2));
     }
     .look,
     .size {
