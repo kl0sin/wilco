@@ -53,7 +53,7 @@ Every request carries its company's short name as a small quiet mark, such as "N
 
 - Without response targets, how long it has waited: "Waiting 2 days". It counts from the oldest customer message you have not replied to, and goes away while the team spoke last. Internal notes and status moves do not stop it, and the customer's next message starts it again.
 - With targets, the one that is due: "Reply due in 3 h", then "Solve by Thu 16:00". In its last quarter it turns orange. Once past it reads "Reply 2 h late" or "Solve 5 h late".
-- Once the team has replied, the issue page and the queue also show the wait: "Waiting 1 h, since Lena P.’s message at 07:50".
+- After the team's reply, the queue shows the wait; the issue page adds whose message: "Waiting 1 h, since Lena P.’s message at 07:50".
 - A met target shows nothing on cards. The issue page says "Replied in 2 h, target 4 h", and once Done "Solved in 2 days, target 2 days", with nothing due or late.
 
 On a board card the mark is on the key line and the time is a chip. On a full line the labels give way first, then the time takes its short form, such as "By Thu 16:00". The mark and the time never go.
