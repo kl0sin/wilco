@@ -256,7 +256,7 @@ export class BoardStore {
       return this.owed.promise;
     }
     const asked = this.query;
-    const pages = asked !== null && asked === this.shownValue() ? this.pages : 1;
+    const pages = asked !== null && sameLoad(asked, this.shownValue()) ? this.pages : 1;
     const { run } = this;
     const mine = ++this.list;
     // A page of `more` still on its way is for the board this read replaces.

@@ -775,6 +775,33 @@ describe('BoardStore', () => {
     expect(store.board()?.nextCursor).toBe('c9');
   });
 
+  it('reads again every page shown on a change away and back to the board shown, before the change away answered (minors line 162)', async () => {
+    const page2 = `${BOARD_PATH}${SINCE}&cursor=c1`;
+    const open = `${BOARD_PATH}?scope=open&${SINCE.slice(1)}`;
+    const away = gate();
+    const { store, keys, gets } = await setup(
+      {
+        [BOARD_PATH]: ok({ ...BOARD, nextCursor: 'c1' }),
+        [`${BOARD_PATH}${SINCE}`]: ok({ ...BOARD, nextCursor: 'c1' }),
+        [page2]: ok({ ...BOARD, cards: [boardCard('FLT-600')], done: [], nextCursor: null }),
+        [open]: ok({ ...BOARD, scope: 'open', cards: [], nextCursor: null }),
+      },
+      { [open]: away.promise },
+    );
+    await store.load('FLT', LOAD);
+    await store.more();
+    const changed = store.reload({ scope: 'open', filters: NO_FILTERS });
+    // Back to the board shown while the change away is on its way: equal filters, another object.
+    const back = store.reload({ scope: null, filters: { ...NO_FILTERS } });
+    expect(await back).toBe(true);
+    away.open();
+    await changed;
+    expect([
+      keys(store.board()?.cards).includes('FLT-600'),
+      gets().filter((call) => `GET ${call.path}` === page2).length,
+    ]).toEqual([true, 2]);
+  });
+
   it('keeps the board shown when a reload of the later pages fails, and says so', async () => {
     const page2 = `${BOARD_PATH}${SINCE}&cursor=c1`;
     const { store, keys } = await setup({
