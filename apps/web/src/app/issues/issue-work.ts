@@ -2040,7 +2040,7 @@ export class IssueWork {
     const refused = await this.requests.settle(key);
     await this.readAgain();
     if (refused !== null) {
-      this.toasts.show(refused);
+      this.toasts.show(refused.text, refused.tone);
       return;
     }
     this.soon(() => this.focusStatus());
@@ -2054,7 +2054,7 @@ export class IssueWork {
   private async unsettleRequest(key: string): Promise<void> {
     const refused = await this.requests.unsettle(key);
     if (key === this.key()) await this.readAgain();
-    if (refused !== null) this.toasts.show(refused);
+    if (refused !== null) this.toasts.show(refused.text, refused.tone);
     else this.soon(() => this.focusStatus());
   }
 

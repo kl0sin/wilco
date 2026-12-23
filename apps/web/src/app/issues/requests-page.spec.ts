@@ -621,7 +621,7 @@ describe('RequestsPage (Customer Service plan, Task 9)', () => {
     );
     buttons(el)[0]!.click();
     await harness.fixture.whenStable();
-    expect(show).toHaveBeenCalledWith('Nothing waits on FLT-251 any more.');
+    expect(show).toHaveBeenCalledWith('Nothing waits on FLT-251 any more.', 'failure');
     expect(server.calls.filter((call) => call.path === '/projects/FLT/requests')).toHaveLength(2);
     // A refusal may come from a changed role: the reload after it reads the project again (CS D2 review, minor 2).
     expect(server.calls.filter((call) => call.path === '/projects/FLT')).toHaveLength(2);
@@ -643,7 +643,7 @@ describe('RequestsPage (Customer Service plan, Task 9)', () => {
     expect(buttons(el).length).toBeGreaterThan(0);
     buttons(el)[0]!.click();
     await harness.fixture.whenStable();
-    expect(show).toHaveBeenCalledWith('You may not change FLT-251.');
+    expect(show).toHaveBeenCalledWith('You may not change FLT-251.', 'failure');
     expect(buttons(el)).toHaveLength(0);
     expect(server.calls.filter((call) => call.path === '/projects/FLT')).toHaveLength(2);
   });
@@ -661,14 +661,41 @@ describe('RequestsPage (Customer Service plan, Task 9)', () => {
     expect(server.calls.filter((call) => call.path === '/projects/DSP')).toHaveLength(1);
     expect(server.calls.filter((call) => call.path === '/projects/DSP/requests')).toHaveLength(1);
   });
-  // An Undo after the customer wrote again (review d4, minor 6): the refusal names who wrote, never "it moved".
-  it('says who wrote again when an Undo comes too late, else that the request moved', () => {
+  // An Undo after the customer wrote again (review d4, minor 6): the refusal names who wrote, never "it moved"; the wait is back, so it is said in the plain tone, not the failure's (minors round review, minor 5).
+  it('says who wrote again when an Undo comes too late, plainly, else that the request moved', () => {
     const refusal = { statusCode: 409, code: 'moved_meanwhile', message: 'Moved.' };
-    expect(settleRefusal('FLT-251', { ...refusal, wrote: 'Lena P.' })).toBe(
-      'Lena P. wrote again on FLT-251; it waits for the team.',
+    expect(settleRefusal('FLT-251', { ...refusal, wrote: 'Lena P.' })).toEqual({
+      text: 'Lena P. wrote again on FLT-251; it waits for the team.',
+      tone: 'done',
+    });
+    expect(settleRefusal('FLT-251', refusal)).toEqual({
+      text: 'FLT-251 moved meanwhile. The wait was not put back.',
+      tone: 'failure',
+    });
+  });
+  it('says an Undo the customer beat to it in the plain tone', async () => {
+    const show = vi.fn();
+    const url = '/issues/FLT-251/request/nothing-to-answer';
+    const { harness, el } = await render(
+      '/projects/FLT/requests',
+      {
+        'GET /projects/FLT/requests': ok(SETTLING),
+        [`POST ${url}`]: { status: 204 },
+        [`DELETE ${url}`]: {
+          status: 409,
+          body: { statusCode: 409, code: 'moved_meanwhile', message: 'Moved.', wrote: 'Lena P.' },
+        },
+        ...asRole('Member'),
+      },
+      [{ provide: ToastService, useValue: { show } }],
     );
-    expect(settleRefusal('FLT-251', refusal)).toBe(
-      'FLT-251 moved meanwhile. The wait was not put back.',
+    buttons(el)[0]!.click();
+    await harness.fixture.whenStable();
+    (show.mock.calls[0]![3] as { run: () => void }).run();
+    await harness.fixture.whenStable();
+    expect(show).toHaveBeenLastCalledWith(
+      'Lena P. wrote again on FLT-251; it waits for the team.',
+      'done',
     );
   });
   it('offers nothing to a Viewer', async () => {

@@ -2,6 +2,7 @@ import { Injectable, PendingTasks, computed, inject, signal } from '@angular/cor
 import { type ProjectDetail, projectDetailSchema, type Queue, queueSchema } from '@wilco/contracts';
 import { ApiClient, type Refusal } from '../api/api-client';
 import { trackPending } from '../api/pending';
+import type { ToastTone } from '../toasts/toast.service';
 
 /** A project's Customer requests queue (Customer Service design, "The Customer requests queue"): the open live requests in the API's order, for one company or all. Provided by the page. A 404 is the project's Customer Service off, or a project the person cannot see. */
 @Injectable()
@@ -45,16 +46,16 @@ export class RequestsStore {
   }
 
   /** "Nothing to answer" on a done request whose customer wrote after Done (solved-when-shipped design, decision 3): ends the wait with no mail; null when it was done, else the refusal said in plain words. */
-  settle(key: string): Promise<string | null> {
+  settle(key: string): Promise<SettleRefusal | null> {
     return this.mark(key, false);
   }
 
   /** Its Undo: puts the wait back; null when it was done, else the refusal in plain words. */
-  unsettle(key: string): Promise<string | null> {
+  unsettle(key: string): Promise<SettleRefusal | null> {
     return this.mark(key, true);
   }
 
-  private mark(key: string, undo: boolean): Promise<string | null> {
+  private mark(key: string, undo: boolean): Promise<SettleRefusal | null> {
     const path = `/issues/${encodeURIComponent(key)}/request/nothing-to-answer`;
     return trackPending(this.tasks, async () => {
       const answer = undo ? await this.api.delete(path) : await this.api.post(path, {}, NOTHING);
@@ -68,16 +69,29 @@ export class RequestsStore {
 
 const NOTHING = { safeParse: () => ({ success: true as const, data: null }) };
 
-/** A refused Nothing to answer or its Undo, in plain words: someone may have answered first. */
-export function settleRefusal(key: string, refusal: Refusal): string {
+/** A refused Nothing to answer or its Undo: its words and the toast's tone. */
+export interface SettleRefusal {
+  readonly text: string;
+  readonly tone: ToastTone;
+}
+
+/** A refused Nothing to answer or its Undo, in plain words: someone may have answered first. An Undo the customer beat to it is good news, said in the plain tone (minors round review, minor 5): the wait is back. */
+export function settleRefusal(key: string, refusal: Refusal): SettleRefusal {
+  // The customer wrote again since: the wait is back by itself (review d4, minor 6).
+  if (refusal.code === 'moved_meanwhile' && typeof refusal['wrote'] === 'string')
+    return {
+      text: $localize`${refusal['wrote']}:name: wrote again on ${key}:key:; it waits for the team.`,
+      tone: 'done',
+    };
+  return { text: refusalWords(key, refusal), tone: 'failure' };
+}
+
+function refusalWords(key: string, refusal: Refusal): string {
   switch (refusal.code) {
     case 'nothing_waits':
       return $localize`Nothing waits on ${key}:key: any more.`;
     case 'moved_meanwhile':
-      // The customer wrote again since: the wait is back by itself (review d4, minor 6).
-      return typeof refusal['wrote'] === 'string'
-        ? $localize`${refusal['wrote']}:name: wrote again on ${key}:key:; it waits for the team.`
-        : $localize`${key}:key: moved meanwhile. The wait was not put back.`;
+      return $localize`${key}:key: moved meanwhile. The wait was not put back.`;
     case 'not_a_request':
       return $localize`${key}:key: is no longer a customer's request.`;
     case 'forbidden':

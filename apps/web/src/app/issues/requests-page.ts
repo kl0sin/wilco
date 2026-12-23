@@ -573,7 +573,7 @@ export class RequestsPage {
     const refused = await this.store.settle(key);
     await this.store.load(this.key(), this.company());
     if (refused !== null) {
-      this.toasts.show(refused);
+      this.toasts.show(refused.text, refused.tone);
       return;
     }
     this.toasts.show($localize`Nothing to answer on ${key}:key:.`, 'done', undefined, {
@@ -596,7 +596,7 @@ export class RequestsPage {
     const refused = await this.store.unsettle(key);
     await this.store.load(this.key(), this.company());
     if (refused !== null) {
-      this.toasts.show(refused);
+      this.toasts.show(refused.text, refused.tone);
       return;
     }
     afterNextRender(
