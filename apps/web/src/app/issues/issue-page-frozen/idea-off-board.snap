@@ -70,9 +70,10 @@
                         "by the end of January, in two months"
                   <div class="now">
                     <app-health data-health="on_track">
-                      <svg aria-hidden="true" data-dial="on" height="14" viewBox="0 0 14 14" width="14">
-                        <circle class="ring" cx="7" cy="7" r="5.4" stroke-width="1.5">
-                        <circle class="fill" cx="7" cy="7" r="2.6">
+                      <app-dial look="on">
+                        <svg aria-hidden="true" data-dial="on" height="14" viewBox="0 0 14 14" width="14">
+                          <circle class="ring" cx="7" cy="7" r="5.4" stroke-width="1.5">
+                          <circle class="fill" cx="7" cy="7" r="2.6">
                       <span>
                         "On track"
                     <span class="signature">
@@ -106,9 +107,10 @@
                 <span health="">
                   <app-idea-health>
                     <app-health data-health="on_track">
-                      <svg aria-hidden="true" data-dial="on" height="14" viewBox="0 0 14 14" width="14">
-                        <circle class="ring" cx="7" cy="7" r="5.4" stroke-width="1.5">
-                        <circle class="fill" cx="7" cy="7" r="2.6">
+                      <app-dial look="on">
+                        <svg aria-hidden="true" data-dial="on" height="14" viewBox="0 0 14 14" width="14">
+                          <circle class="ring" cx="7" cy="7" r="5.4" stroke-width="1.5">
+                          <circle class="fill" cx="7" cy="7" r="2.6">
                       <span>
                         "On track"
           <div>
