@@ -858,10 +858,19 @@ test('For you with the pane: Back after leaving it open puts the row where it st
   await expect(pane(you).locator('h2.title')).toBeVisible();
   await expect.poll(() => peekOf(you)).toBe(key);
   const left = await top();
-  // Away by the sidebar, then Back.
+  // Away by the sidebar, then Back with For you's read held: the app gives the page's heading the focus meanwhile (app.ts); once the rows are drawn, the open row takes it and stands where it stood.
   await you.getByRole('link', { name: 'Projects', exact: true }).click();
   await expect(you.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+  let release = () => undefined as void;
+  const held = new Promise<void>((done) => (release = done));
+  const read = (url: URL) => url.pathname === '/api/v1/me/for-you';
+  await you.route(read, async (route) => {
+    await held;
+    await route.continue().catch(() => undefined);
+  });
   await you.goBack();
+  await expect(you.locator('main h1')).toBeFocused();
+  release();
   await expect(pane(you).locator('h2.title')).toBeVisible();
   await expect(opener(you, key)).toBeFocused();
   await expect.poll(top).toBe(left);
