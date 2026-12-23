@@ -122,7 +122,7 @@ const stay = (event: BeforeUnloadEvent) => {
   event.returnValue = '';
 };
 
-/** The "New issue" dialog (design 2026-11-23, backlog-new-issue mockup; its properties as variant B of new-issue/variants.html, the owner's choice): the project as read-only words, Title (required, one line, Enter creates, Tab goes on into the description's text past its toolbar), Description (the description editor with its toolbar on top, as on the issue page: design 2026-11-24), and a row of property pills: Type, Priority, Assignee (with search), Size, Labels (a pill that turns into its comma field in place), and Sprint when the project has open sprints (Backlog by default). "Create another" keeps it open after a create with the properties kept, the title and description cleared and focus in Title, and says what was made. A picture or file pasted, dropped or attached into Description is kept in the browser, drawn from the local file, and sent to the issue once it is created (attachments design, "Files in the New issue dialog"); Create waits for them, and a file that fails is said by a toast, the issue created with the rest. Create issue (Ctrl or ⌘ and Enter anywhere) creates through the page, then places the issue in the chosen sprint; when that second step fails the issue stays created in the backlog and the page says why. Server refusals show on their field or on the error line; a lost right or an archive closes it. Cancel, Escape and the backdrop ask first when something was typed (after Create another, the properties it kept count as the start); Escape in the link popover closes only the popover. */
+/** The "New issue" dialog (design 2026-11-23, backlog-new-issue mockup; its properties as variant B of new-issue/variants.html, the owner's choice): the project as read-only words, Title (required, one line, Enter creates, Tab goes on into the description's text past its toolbar), Description (the description editor with its toolbar on top, as on the issue page: design 2026-11-24), and a row of property pills: Type, Priority, Assignee (with search), Size, Labels (a pill that turns into its comma field in place), and Sprint when the project has open sprints (Backlog by default). "Create another" keeps it open after a create with the properties kept, the title and description cleared and focus in Title, and says what was made. A picture or file pasted, dropped or attached into Description is kept in the browser, drawn from the local file, and sent to the issue once it is created (attachments design, "Files in the New issue dialog"); Create waits for them, and a file that fails is said by a toast, the issue created with the rest. Create issue (Ctrl or ⌘ and Enter anywhere) creates through the page, then places the issue in the chosen sprint; when that second step fails the issue stays created in the backlog and the page says why. Server refusals show on their field or on the error line; a lost right or an archive closes it. Cancel, Escape and the backdrop ask first when something was typed (after Create another, the properties it kept count as the start); Escape in the link popover closes only the popover. While a create is on its way, Escape, Cancel and Close stop it (`stop`) and the backdrop does nothing. */
 @Component({
   selector: 'app-new-issue-dialog',
   imports: [
@@ -160,6 +160,8 @@ export class NewIssueDialog {
   private readonly files = inject(AttachmentsStore);
   /** The dialog has closed; a create on its way still finishes. */
   private gone = false;
+  /** Escape or Cancel came while the create was on its way: once it answers, the dialog closes with what was made (`stop`). */
+  private stopped = false;
   private readonly titleField = viewChild.required<ElementRef<HTMLTextAreaElement>>('titleInput');
   private readonly descriptionField = viewChild.required<DescriptionField>('descriptionRef');
   private readonly titleRef = viewChild.required<FormField>('titleRef');
@@ -273,7 +275,8 @@ export class NewIssueDialog {
     const destroyRef = inject(DestroyRef);
     if (this.data.fromMenu)
       holdMenuEnter(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement, destroyRef);
-    this.ref.backdropClick.subscribe(() => void this.cancel());
+    // A click beside the dialog while it is busy does nothing: only Escape, Cancel and Close stop the files.
+    this.ref.backdropClick.subscribe(() => this.busy() || void this.cancel());
     const keys = this.ref.keydownEvents.subscribe((event) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
@@ -348,10 +351,12 @@ export class NewIssueDialog {
     if (this.titleError()) return this.titleRef().focus();
     if (labels === null) return this.focusLabels();
     this.problem.set(null);
+    this.stopped = false;
     this.busy.set(true);
     // With files kept, closing or reloading the tab asks first from here to the create's end, the dialog closed or not: a reload would leave links that draw nothing.
     const kept = this.files.uploads().some((each) => each.kept());
     if (kept) window.addEventListener('beforeunload', stay);
+    let made = false;
     try {
       const description = this.description();
       // The create takes the epic's id, the menu holds its key: the epic is read for it.
@@ -361,6 +366,8 @@ export class NewIssueDialog {
         const read = await this.api.get(`/issues/${encodeURIComponent(epic)}`, issueSchema);
         if (!read.ok) return this.problem.set(this.parentHint);
         parentId = read.data.id;
+        // Stopped before the create left: nothing is made.
+        if (this.stopped) return;
       }
       const result = await this.data.submit({
         id: this.id,
@@ -375,20 +382,26 @@ export class NewIssueDialog {
       });
       if (!result.ok)
         return this.refusedWith(result.status, result.error.code, result.error.fields);
+      made = true;
       this.id = newId();
       this.files.footLine.set(null);
-      // The files the text still links go to the new issue, which takes them as its description's; the rest end unsent.
+      // The files the text still links go to the new issue, which takes them as its description's; the rest end unsent. Stopped while it was created, none is sent.
+      const linked = attachmentIdsIn(description);
+      const linkedKept = this.files
+        .uploads()
+        .filter((each) => each.kept() && linked.includes(each.id)).length;
       this.sending.set(true);
-      await this.files.sendKept(result.data.key, attachmentIdsIn(description));
+      const added = await this.files.sendKept(result.data.key, this.stopped ? [] : linked);
       this.sending.set(false);
       const sprint = this.sprint();
       const sprintFailed = sprint === null ? null : await this.place(result.data.key, sprint);
-      const another = this.another();
+      const another = this.another() && !this.stopped;
       this.data.created({
         key: result.data.key,
         sprint: sprintFailed === null ? sprint : null,
         sprintFailed,
         another,
+        notAdded: linkedKept - added,
       });
       if (!another) return this.close();
       this.start.set(this.properties());
@@ -405,6 +418,11 @@ export class NewIssueDialog {
       this.busy.set(false);
       this.sending.set(false);
       if (this.gone) this.files.dropKept();
+      // Stopped, and nothing was made: Escape or Cancel now act as they do on a draft.
+      if (this.stopped && !made) {
+        this.stopped = false;
+        void this.cancel();
+      }
     }
   }
 
@@ -468,7 +486,8 @@ export class NewIssueDialog {
   }
 
   protected async cancel(): Promise<void> {
-    if (this.busy() || this.closing()) return;
+    if (this.closing() || this.gone) return;
+    if (this.busy()) return this.stop();
     // What was typed in the description a moment ago counts too.
     this.descriptionField().flush();
     if (
@@ -483,6 +502,13 @@ export class NewIssueDialog {
     )
       return;
     this.close();
+  }
+
+  /** Escape, Cancel or Close while busy: the create's answer is waited for, as the issue may exist already; then the files not yet sent stop, those added stay, the dialog closes, and the page's toast says what was not added. While the files go up, a file whose bytes are all out waits for its answer, as it may be stored already. */
+  private stop(): void {
+    this.stopped = true;
+    if (!this.sending()) return;
+    for (const each of this.files.uploads()) if (each.progress() < 1) this.files.stop(each.id);
   }
 
   /** Closes 6 px down in 140 ms (README motion table), at once under reduced motion. */

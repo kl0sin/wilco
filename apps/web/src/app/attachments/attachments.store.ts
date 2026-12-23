@@ -225,14 +225,14 @@ export class AttachmentsStore implements ViewerFiles {
     return started;
   }
 
-  /** Sends the kept files whose ids are in `ids` to the issue just created and waits for them all; the others end unsent. A refusal is said by a toast, as the text that took them is gone by then. */
-  async sendKept(key: string, ids: readonly string[]): Promise<void> {
+  /** Sends the kept files whose ids are in `ids` to the issue just created and waits for them all; the others end unsent. A refusal is said by a toast, as the text that took them is gone by then. Answers how many were stored. */
+  async sendKept(key: string, ids: readonly string[]): Promise<number> {
     const kept = this.uploads().filter((each) => this.unsent.has(each.id));
     const sent = kept.filter((each) => ids.includes(each.id));
     for (const each of kept) this.unsent.get(each.id)?.(sent.includes(each) ? key : null);
     if (sent.length)
       announcePolitely(this.injector, UPLOADING(sent.map((each) => each.name).join(', ')));
-    await Promise.all(sent.map((each) => each.done));
+    return (await Promise.all(sent.map((each) => each.done))).filter(Boolean).length;
   }
 
   /** Ends every kept file unsent: the dialog closed with no create on its way. */

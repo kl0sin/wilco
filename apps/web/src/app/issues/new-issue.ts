@@ -30,12 +30,21 @@ export type NewIssueSubmit = (
   body: CreateIssue & { id: string },
 ) => Promise<ApiResult<{ key: string }>>;
 
-/** One issue the dialog made: its key, the sprint it was placed in (null: the backlog), and when the sprint was asked for but could not be placed, the sentence that says so. `another`: the dialog stays open for the next one. */
+/** One issue the dialog made: its key, the sprint it was placed in (null: the backlog), and when the sprint was asked for but could not be placed, the sentence that says so. `another`: the dialog stays open for the next one. `notAdded`: how many of the files its description linked did not reach it (stopped by Escape or Cancel, refused or failed), said by the page's toast (`createdSaid`). */
 export interface NewIssueCreated {
   key: string;
   sprint: number | null;
   sprintFailed: string | null;
   another: boolean;
+  notAdded: number;
+}
+
+/** The page's toast for an issue the dialog made: what it made, then how many files were not added, so none is lost without a word ("Created DSP-12. 2 files were not added."). */
+export function createdSaid(made: string, notAdded: number | undefined): string {
+  if (!notAdded) return made;
+  return notAdded === 1
+    ? $localize`${made}:made: 1 file was not added.`
+    : $localize`${made}:made: ${notAdded}:count: files were not added.`;
 }
 
 export interface NewIssueData {

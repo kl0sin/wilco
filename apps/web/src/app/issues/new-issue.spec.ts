@@ -18,6 +18,7 @@ import { runningTransition } from '../ui/atoms/testing';
 import { FakeXhr, provideFakeXhr, stored } from '../attachments/testing';
 import {
   NewIssueButton,
+  createdSaid,
   opensOnKey,
   parseLabels,
   type NewIssueCreated,
@@ -41,6 +42,16 @@ describe('parseLabels', () => {
     expect(parseLabels('')).toEqual([]);
     expect(parseLabels(Array.from({ length: 21 }, (_, i) => `l${i}`).join(','))).toBeNull();
     expect(parseLabels('x'.repeat(51))).toBeNull();
+  });
+});
+
+describe('createdSaid', () => {
+  it('says after what was made how many files were not added, and nothing more when all were', () => {
+    expect([0, 1, 2].map((notAdded) => createdSaid('Created DSP-12.', notAdded))).toEqual([
+      'Created DSP-12.',
+      'Created DSP-12. 1 file was not added.',
+      'Created DSP-12. 2 files were not added.',
+    ]);
   });
 });
 
@@ -249,7 +260,9 @@ describe('NewIssueButton and its dialog', () => {
         labels: ['maps', 'ui'],
       },
     ]);
-    expect(host.made).toEqual([{ key: 'FLT-1', sprint: null, sprintFailed: null, another: false }]);
+    expect(host.made).toEqual([
+      { key: 'FLT-1', sprint: null, sprintFailed: null, another: false, notAdded: 0 },
+    ]);
     expect(document.activeElement).toBe(button());
   });
 
@@ -453,13 +466,14 @@ describe('NewIssueButton and its dialog', () => {
       { keys: ['FLT-2'], sprint: 15, at: 'bottom' },
     ]);
     expect(host.made).toEqual([
-      { key: 'FLT-1', sprint: 15, sprintFailed: null, another: false },
+      { key: 'FLT-1', sprint: 15, sprintFailed: null, another: false, notAdded: 0 },
       {
         key: 'FLT-2',
         sprint: null,
         sprintFailed:
           'Created FLT-2 in the backlog: it could not be added to Sprint 15, because the sprint no longer takes it.',
         another: false,
+        notAdded: 0,
       },
     ]);
   });
@@ -478,7 +492,13 @@ describe('NewIssueButton and its dialog', () => {
     createInDialog(dialog, 'First');
     await dialogClosed();
     expect(host.made).toEqual([
-      { key: 'FLT-1', sprint: null, sprintFailed: `Created FLT-1. ${said}`, another: false },
+      {
+        key: 'FLT-1',
+        sprint: null,
+        sprintFailed: `Created FLT-1. ${said}`,
+        another: false,
+        notAdded: 0,
+      },
     ]);
   });
 
@@ -1109,6 +1129,106 @@ describe('NewIssueButton and its dialog', () => {
       opened()[0]!.answer(201, stored(opened()[0]!, { held: false, inDescription: true }));
       await vi.waitFor(() => expect(host.made.length).toBe(1));
       expect(leave()).toBe(false);
+    });
+
+    const createNow = (editor: Editor) =>
+      editor.view.dom.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    const stopBy = {
+      Escape: (dialog: HTMLElement) => escape(dialog),
+      Cancel: (dialog: HTMLElement) =>
+        [...dialog.querySelectorAll('button')]
+          .find((button) => button.textContent?.trim() === 'Cancel')!
+          .click(),
+    };
+
+    it.each(['Escape', 'Cancel'] as const)(
+      '%s while the files go up stops those not yet sent, keeps the issue and the files added, closes, and tells the page how many were not added',
+      async (how) => {
+        const { host, open, type, fixture } = await render({}, { editor: true });
+        const dialog = await open();
+        const editor = await editorIn(dialog, fixture);
+        type(dialog, 'textarea.title', 'Pad off centre');
+        editor.commands.focus('end');
+        paste(editor, new File(['x'], 'bay-7-photo.png'));
+        paste(editor, new File(['x'], 'pad-sizes.csv'));
+        paste(editor, new File(['%PDF'], 'handover.pdf'));
+        createNow(editor);
+        await vi.waitFor(() => expect(opened().length).toBe(3));
+        const [photo, sizes, sheet] = opened();
+        photo!.answer(201, stored(photo!, { held: false, inDescription: true }));
+        // All its bytes are out, so it may be stored already: its answer is waited for.
+        sizes!.progress(1);
+        sheet!.progress(0.4);
+        stopBy[how](dialog);
+        await fixture.whenStable();
+        expect([
+          [photo, sizes, sheet].map((xhr) => xhr!.aborted),
+          document.querySelector('app-confirm-dialog'),
+        ]).toEqual([[false, false, true], null]);
+        sizes!.answer(201, stored(sizes!, { held: false, inDescription: true }));
+        await dialogClosed();
+        expect(host.made).toEqual([
+          { key: 'FLT-1', sprint: null, sprintFailed: null, another: false, notAdded: 1 },
+        ]);
+      },
+    );
+
+    it('Escape while the issue is being created waits for its answer, sends no file, and closes even with Create another on', async () => {
+      const { host, open, type, fixture } = await render({}, { editor: true });
+      let answer!: () => void;
+      host.gate = new Promise((done) => (answer = done));
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      (dialog.querySelector('[role="switch"]') as HTMLElement).click();
+      await fixture.whenStable();
+      type(dialog, 'textarea.title', 'Pad off centre');
+      editor.commands.focus('end');
+      paste(editor, new File(['x'], 'bay-7-photo.png'));
+      paste(editor, new File(['x'], 'pad-sizes.csv'));
+      createNow(editor);
+      await vi.waitFor(() => expect(host.sent.length).toBe(1));
+      escape(dialog);
+      await fixture.whenStable();
+      // The issue may exist already: the dialog waits for the answer and asks nothing.
+      expect([
+        document.querySelector('app-new-issue-dialog') !== null,
+        document.querySelector('app-confirm-dialog'),
+      ]).toEqual([true, null]);
+      answer();
+      await dialogClosed();
+      expect([opened(), host.made]).toEqual([
+        [],
+        [{ key: 'FLT-1', sprint: null, sprintFailed: null, another: false, notAdded: 2 }],
+      ]);
+    });
+
+    it('Escape while a create is on its way that is then refused acts as on a draft: it asks before discarding what was typed', async () => {
+      const { host, open, fixture } = await render();
+      let answer!: () => void;
+      host.gate = new Promise((done) => (answer = done));
+      host.answers = [
+        { ok: false, status: 0, error: { statusCode: 0, code: 'network', message: 'x' } },
+      ];
+      const dialog = await open();
+      createInDialog(dialog, 'Half a thought');
+      await vi.waitFor(() => expect(host.sent.length).toBe(1));
+      escape(dialog);
+      await fixture.whenStable();
+      expect(document.querySelector('app-confirm-dialog')).toBeNull();
+      answer();
+      await vi.waitFor(() =>
+        expect(document.querySelector('app-confirm-dialog')?.textContent).toContain(
+          'Discard this issue?',
+        ),
+      );
+      expect(host.made).toEqual([]);
     });
 
     it('says in its foot line when the description cannot take a file now, instead of losing it', async () => {

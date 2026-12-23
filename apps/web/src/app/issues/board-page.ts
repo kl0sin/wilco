@@ -124,6 +124,7 @@ import { CommandRegistry } from '../commands/command-registry';
 import {
   NewIssueButton,
   newIssueVerb,
+  createdSaid,
   type NewIssueCreated,
   type NewIssueSubmit,
 } from './new-issue';
@@ -1055,10 +1056,10 @@ export class BoardPage {
   }
 
   /** A created issue: the board read again (its card lands in its lane), and a toast names it with its link. */
-  protected created({ key, sprintFailed }: NewIssueCreated): void {
+  protected created({ key, sprintFailed, notAdded }: NewIssueCreated): void {
     void this.store.reload();
     this.toasts.show(
-      sprintFailed ?? $localize`Created ${key}:key:.`,
+      createdSaid(sprintFailed ?? $localize`Created ${key}:key:.`, notAdded),
       sprintFailed ? 'failure' : 'done',
       ['/issues', key],
     );

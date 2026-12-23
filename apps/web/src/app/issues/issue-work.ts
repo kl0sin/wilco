@@ -106,7 +106,7 @@ import { IdeaBody, IdeaHead, IdeaHealth, type IdeaParts } from '../ideas/idea-se
 import { IdeaPageState } from '../ideas/idea-page-state';
 import { ideaShapeOf } from './idea-skeleton-head';
 import { IssueHints } from '../commands/issue-hints';
-import { LOAD_FAILED, opensOnKey } from './new-issue';
+import { LOAD_FAILED, createdSaid, opensOnKey } from './new-issue';
 import { PROSE_STYLES } from '../ui/atoms/prose-styles';
 import { type LiveRead, LiveUpdates } from '../live/live-updates';
 import { Presence } from '../live/presence';
@@ -1707,14 +1707,17 @@ export class IssueWork {
       sprint: null,
       preset: $localize`It will block ${request}:key:, the customer’s request.`,
       submit: (body) => this.store.createIssue(body),
-      created: ({ key }) =>
+      created: ({ key, notAdded }) =>
         void this.store
           .addLink('blocked_by', key)
           .then((linked) =>
             this.toasts.show(
-              linked.ok
-                ? $localize`Created ${key}:key:, blocking this request.`
-                : $localize`Created ${key}:key:, but it could not be linked. Link it from Linked issues.`,
+              createdSaid(
+                linked.ok
+                  ? $localize`Created ${key}:key:, blocking this request.`
+                  : $localize`Created ${key}:key:, but it could not be linked. Link it from Linked issues.`,
+                notAdded,
+              ),
             ),
           ),
       refused: (message) => this.toasts.show(message),

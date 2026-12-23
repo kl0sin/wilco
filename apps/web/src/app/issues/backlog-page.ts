@@ -60,6 +60,7 @@ import { rowSeed } from './issue-row';
 import {
   NewIssueButton,
   newIssueVerb,
+  createdSaid,
   type NewIssueCreated,
   type NewIssueSubmit,
 } from './new-issue';
@@ -1384,7 +1385,7 @@ export class BacklogPage {
   }
 
   /** A created issue is named in a toast with its link (it may sit on a page of the backlog not loaded: plan decision 34); one the filter hides says so, in the issue list's words (filters design). Placed in a sprint, the lists are read again quietly so it shows there, and whether the filter hides it is known from that answer; the folded active sprint is never read, so there it is the create's own answer. */
-  protected async created({ key, sprint, sprintFailed }: NewIssueCreated): Promise<void> {
+  protected async created({ key, sprint, sprintFailed, notAdded }: NewIssueCreated): Promise<void> {
     let hidden = this.hidden === key;
     this.hidden = null;
     if (sprint !== null) {
@@ -1396,10 +1397,13 @@ export class BacklogPage {
           ![...this.store.lists().values()].some((items) => items.some((item) => item.key === key));
     }
     this.toasts.show(
-      sprintFailed ??
-        (hidden
-          ? $localize`Created ${key}:key:. It is hidden by your filters.`
-          : $localize`Created ${key}:key:.`),
+      createdSaid(
+        sprintFailed ??
+          (hidden
+            ? $localize`Created ${key}:key:. It is hidden by your filters.`
+            : $localize`Created ${key}:key:.`),
+        notAdded,
+      ),
       sprintFailed ? 'failure' : 'done',
       ['/issues', key],
     );

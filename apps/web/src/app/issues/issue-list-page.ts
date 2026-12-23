@@ -89,6 +89,7 @@ import { liveDraw, unlifted } from '../live/flip';
 import {
   NewIssueButton,
   newIssueVerb,
+  createdSaid,
   type NewIssueCreated,
   type NewIssueSubmit,
 } from './new-issue';
@@ -715,17 +716,20 @@ export class IssueListPage {
   }
 
   /** A created issue is named in a toast with its link (the row is already in the list when the filters show it). Under a sprint filter the list is read again first: the dialog placed the issue in its sprint after the create, so only the answer knows whether it belongs. */
-  protected async created({ key, sprintFailed }: NewIssueCreated): Promise<void> {
+  protected async created({ key, sprintFailed, notAdded }: NewIssueCreated): Promise<void> {
     // Only an answer tells: a re-read that failed or was overtaken says the issue was created, nothing more.
     const answered =
       this.filters().sprint.length === 0 || (await this.refresh(this.filters())) === true;
     const hidden =
       answered && this.filtered() && !this.store.items().some((each) => each.key === key);
     this.toasts.show(
-      sprintFailed ??
-        (hidden
-          ? $localize`Created ${key}:key:. It is hidden by your filters.`
-          : $localize`Created ${key}:key:.`),
+      createdSaid(
+        sprintFailed ??
+          (hidden
+            ? $localize`Created ${key}:key:. It is hidden by your filters.`
+            : $localize`Created ${key}:key:.`),
+        notAdded,
+      ),
       sprintFailed ? 'failure' : 'done',
       ['/issues', key],
     );
