@@ -695,6 +695,74 @@ describe('Ideas boards made on 0.1.0', () => {
   });
 });
 
+// 0046 after review (B1, I1): a demo option a saved view filters on, live or removed, or one a person recoloured (the audit names no option for a recolour, decision 26), or one with a role on a board stays, though no issue ever held it.
+describe('Ideas boards made on 0.1.0, with saved views and a recoloured option', () => {
+  beforeEach(resetTestDatabase);
+
+  it('keep what a view names, a recoloured option and one with a role', async () => {
+    const db = connect(TEST_MIGRATION_URL);
+    const ids = new Map<string, string>();
+    const option = (label: string) => {
+      const id = crypto.randomUUID();
+      ids.set(label, id);
+      return { id, label, color: label === 'Depot' ? 'st-review' : 'st-todo', retired: false };
+    };
+    try {
+      const before = migrations('wilco_app');
+      for (const name of migrationNames()) if (name >= '0046') delete before[name];
+      const { error } = await new Migrator({
+        db,
+        provider: { getMigrations: () => Promise.resolve(before) },
+      }).migrateToLatest();
+      if (error) throw error;
+      const id = async (statement: ReturnType<typeof sql<{ id: string }>>) =>
+        (await statement.execute(db)).rows[0]!.id;
+      const org = await id(sql`insert into organisation (name) values ('Dispatch') returning id`);
+      const anna = await id(
+        sql`insert into "user" (name, email) values ('Anna K.', 'anna@example.com') returning id`,
+      );
+      const ideas = await id(
+        sql`insert into project (org_id, key, name, kind, created_by) values (${org}, 'IDEA', 'Ideas', 'ideas', ${anna}) returning id`,
+      );
+      const area = await id(
+        sql`insert into custom_field (org_id, name, type, options, position, created_by) values (${org}, 'Area', 'select', ${JSON.stringify(['Driver app', 'Customer portal', 'Planning', 'Billing', 'Depot'].map(option))}, 0, ${anna}) returning id`,
+      );
+      const type = await id(
+        sql`insert into issue_type (project_id, name, icon, level, position) values (${ideas}, 'Idea', 'idea', 'standard', 0) returning id`,
+      );
+      await sql`insert into custom_field_project (project_id, field_id, enabled, required, type_ids, role, option_roles) values (${ideas}, ${area}, true, false, ${[type]}, 'area', ${JSON.stringify({ [ids.get('Driver app')!]: 'later' })})`.execute(
+        db,
+      );
+      // Anna saved a view of the ideas about billing before any idea was put there, and removed one about planning.
+      const view = (name: string, label: string, position: number, removed: boolean) =>
+        sql`insert into project_view (project_id, page, name, query, position, created_by, updated_by, removed_at) values (${ideas}, 'ideas', ${name}, ${`f-${area}=${ids.get(label)}`}, ${position}, ${anna}, ${anna}, ${removed ? new Date() : null})`.execute(
+          db,
+        );
+      await view('Billing ideas', 'Billing', 0, false);
+      await view('Planning ideas', 'Planning', 1, true);
+      // Anna recoloured Depot: the audit names the field's options, no option id.
+      await sql`insert into audit_log (org_id, actor_id, actor_kind, via, action, target_type, target_id, outcome, details) values (${org}, ${anna}, 'user', 'web', 'custom_field_changed', 'custom_field', ${area}, 'success', ${JSON.stringify({ fields: ['options'], optionIds: [] })})`.execute(
+        db,
+      );
+    } finally {
+      await db.destroy();
+    }
+    await migrateToLatest(TEST_MIGRATION_URL);
+    const check = connect(TEST_MIGRATION_URL);
+    try {
+      const { rows } = await sql<{ labels: string[]; version: number }>`
+        select array(select o->>'label' from jsonb_array_elements(options) o) as labels, version from custom_field`.execute(
+        check,
+      );
+      expect(rows).toEqual([
+        { labels: ['Driver app', 'Planning', 'Billing', 'Depot'], version: 2 },
+      ]);
+    } finally {
+      await check.destroy();
+    }
+  });
+});
+
 // 0047 (minors list, "A fork's pull request with the same branch name counts"): a pull request heard before knows nothing of its head repository, so it keeps the match by its head branch's name.
 describe('pull requests heard before 0047', () => {
   beforeEach(resetTestDatabase);
