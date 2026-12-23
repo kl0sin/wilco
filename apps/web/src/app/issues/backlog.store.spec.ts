@@ -586,6 +586,104 @@ describe('BacklogStore', () => {
       // Another person deleted it meanwhile: the read that began after the add holds that.
       expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
     });
+
+    it('takes the word of a read that began after the add over an early end’s read that began before it and answers last (review m1)', async () => {
+      const ended: SprintList = {
+        ...SPRINTS,
+        sprints: SPRINTS.sprints.filter((sprint) => sprint.number !== 14),
+      };
+      const read = gate();
+      let reached = false;
+      let reads = 0;
+      // The early end's read of the backlog (the second) waits until the read after the add has answered.
+      const held = {
+        get [BACKLOG]() {
+          if (++reads !== 2) return Promise.resolve();
+          reached = true;
+          return read.promise;
+        },
+      };
+      const { store, keys } = setup(
+        {
+          'POST /projects/FLT/issues': { status: 201, body: created },
+          'POST /projects/FLT/sprints/14/end': ok(ended),
+        },
+        held,
+      );
+      await store.load('FLT');
+      const ending = store.endSprint(14);
+      await vi.waitFor(() => expect(reached).toBe(true));
+      expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-7']);
+      // Another person deleted it: the read that began after the add shows it gone.
+      await store.reread(async (change) => change());
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
+      read.open();
+      expect(await ending).toEqual({ ok: true });
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
+    });
+
+    it('keeps it where the person dropped it in a sprint during a read that began before the add, not at the bottom (review I3)', async () => {
+      const read = gate();
+      let reached = false;
+      let reads = 0;
+      const held = {
+        get [BACKLOG]() {
+          if (++reads !== 2) return Promise.resolve();
+          reached = true;
+          return read.promise;
+        },
+      };
+      const { store, keys } = setup(
+        {
+          'POST /projects/FLT/issues': { status: 201, body: created },
+          [ORDER]: placed('FLT-7'),
+          [SPRINT_15]: page(list('FLT-8', 'FLT-9')),
+        },
+        held,
+      );
+      await store.load('FLT');
+      const refreshing = store.refresh();
+      await vi.waitFor(() => expect(reached).toBe(true));
+      expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
+      expect(await store.place(['FLT-7'], 15, { at: 'top' })).toEqual({ ok: true });
+      expect(keys(15)).toEqual(['FLT-7', 'FLT-8', 'FLT-9']);
+      read.open();
+      await refreshing;
+      expect(keys(15)).toEqual(['FLT-7', 'FLT-8', 'FLT-9']);
+    });
+
+    it('keeps it once when the same issue was added twice during a read that began before both (review m3)', async () => {
+      const read = gate();
+      let reached = false;
+      let reads = 0;
+      const held = {
+        get [BACKLOG]() {
+          if (++reads !== 2) return Promise.resolve();
+          reached = true;
+          return read.promise;
+        },
+      };
+      // A repeated create answers with the issue it made first.
+      const { store, keys } = setup(
+        {
+          'POST /projects/FLT/issues': [
+            { status: 201, body: created },
+            { status: 201, body: created },
+          ],
+        },
+        held,
+      );
+      await store.load('FLT');
+      const refreshing = store.refresh();
+      await vi.waitFor(() => expect(reached).toBe(true));
+      expect((await store.add({ id: created.id, title: 'Dark map style' })).ok).toBe(true);
+      expect((await store.add({ id: created.id, title: 'Dark map style' })).ok).toBe(true);
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-7']);
+      read.open();
+      await refreshing;
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-7']);
+    });
   });
 
   it('leaves a move to the bottom of a list with more pages out of sight until its page comes', async () => {

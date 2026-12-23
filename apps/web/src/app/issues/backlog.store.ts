@@ -967,7 +967,7 @@ export class BacklogStore {
     return { ...loaded, lists, cursors, epics: { ...epics, items } };
   }
 
-  /** The rows added here that `lists` (a read's answer) cannot hold yet (`adds`, from `this.adds.after`) and that neither it nor `elsewhere` (the rows of the lists it leaves on screen as they are) holds, put back at the bottom of their list, as `add` put them: only a list the answer reads to its end. Which list is known as the answer comes (minors 160): the one the screen shows the row in, when the answer holds that list (the person moved it there meanwhile; a pane that gave it another epic leaves it where it stands until the pane closes, issue preview design); in the backlog's part of a list the answer does not hold, the row's own list in the answer's view (a switch of view was read meanwhile); a row the screen does not show only when the screen holds no such list yet (a read of it was on its way), since a list shown without it took the server's word. A row moved into a group the page does not hold (`away`) stays out. */
+  /** The rows added here that `lists` (a read's answer) cannot hold yet (`adds`, from `this.adds.after`) and that neither it nor `elsewhere` (the rows of the lists it leaves on screen as they are) holds, put back once each where the screen shows them (after the row they follow there, first when they lead; at the bottom of a list the screen does not show them in, as `add` put them): only a list the answer reads to its end. Which list is known as the answer comes (minors 160): the one the screen shows the row in, when the answer holds that list (the person moved it there meanwhile; a pane that gave it another epic leaves it where it stands until the pane closes, issue preview design); in the backlog's part of a list the answer does not hold, the row's own list in the answer's view (a switch of view was read meanwhile); a row the screen does not show only when the screen holds no such list yet (a read of it was on its way), since a list shown without it took the server's word. A row moved into a group the page does not hold (`away`) stays out. */
   private keepAdds(
     lists: Map<ListId, IssueListItem[]>,
     cursors: ReadonlyMap<ListId, string | null>,
@@ -992,8 +992,14 @@ export class BacklogStore {
               ? own
               : null;
       const rows = list === null ? undefined : lists.get(list);
-      if (list !== null && rows && (cursors.get(list) ?? null) === null)
-        lists.set(list, [...rows, row]);
+      if (list === null || !rows || (cursors.get(list) ?? null) !== null) continue;
+      // Where the person dropped it (review I3): after the row it follows on screen, first when it leads there.
+      const there = list === on ? (shown?.[1] ?? []) : [];
+      const at = there.findIndex((each) => each.id === added.id);
+      const before = at > 0 ? rows.findIndex((each) => each.id === there[at - 1]?.id) : -1;
+      const place = at === 0 ? 0 : before < 0 ? rows.length : before + 1;
+      lists.set(list, [...rows.slice(0, place), row, ...rows.slice(place)]);
+      held.add(added.id);
     }
   }
 
