@@ -61,6 +61,49 @@ describe('IssueSkeleton', () => {
       marked('column-start'),
     ]).toEqual([11, 0, [3, 10], 'var(--space-2) | var(--issue-skeleton-group)', [6]]);
   });
+  // Review-phone minor 7: the plain issue's eleven rows stood for every issue, so the card shrank when an epic (−30), a Simple project's issue (−60) or one with sprints off (−30) arrived.
+  it('draws Details as the project and the row say it will: an epic’s Colour for Parent and no Size unless sized, no Parent without an epic type, no Sprint with sprints off, Environment once the project’s code says it has some; the right column from the first plan row', async () => {
+    const plain: IssueHint = {
+      title: 'Retry queue stalls',
+      status: { name: 'To do', color: 'grey', category: 'todo' },
+      type: { name: 'Task', icon: 'task' },
+    };
+    const shape = async (
+      hint: IssueHint | null,
+      project: { sprints?: boolean; environments?: boolean } | null = null,
+    ) => {
+      const fixture = TestBed.createComponent(IssueSkeleton);
+      fixture.componentRef.setInput('hint', hint);
+      fixture.componentRef.setInput('project', project);
+      await fixture.whenStable();
+      const rows = [
+        ...(fixture.nativeElement as HTMLElement).querySelectorAll('.rail .rows > .row'),
+      ];
+      const marked = (name: string) =>
+        rows.flatMap((row, at) => (row.classList.contains(name) ? [at] : []));
+      return [rows.length, marked('group'), marked('column-start')];
+    };
+    const epic = { ...plain, type: { name: 'Epic', icon: 'epic' }, epicColor: 'olive' as const };
+    expect([
+      await shape(null),
+      await shape({ ...plain, epics: true }, { sprints: true, environments: false }),
+      await shape({ ...epic, size: null }),
+      await shape({ ...epic, size: 'L' }),
+      await shape({ ...plain, epics: false }),
+      await shape(plain, { sprints: false }),
+      await shape({ ...plain, epics: false }, { sprints: false }),
+      await shape(plain, { environments: true }),
+    ]).toEqual([
+      [11, [3, 10], [6]],
+      [11, [3, 10], [6]],
+      [10, [3, 9], [5]],
+      [11, [3, 10], [6]],
+      [10, [3, 9], [6]],
+      [10, [3, 9], [6]],
+      [9, [3, 8], [6]],
+      [12, [3, 11], [6]],
+    ]);
+  });
   it('draws a header as tall as the page’s: the crumbs, the key line, a title of two lines, the status row with Send to, the two copies and Assigned to, and the follow line; in a frame no crumbs and no help’s room', async () => {
     const parts = (el: HTMLElement) =>
       [...el.querySelector('.head')!.children].map((part) => part.classList[0]);
@@ -500,7 +543,8 @@ describe('IssueSkeleton', () => {
       ['wl-skeleton', 'copies', 'said'],
       1,
       13,
-      [3, 10, 11],
+      // The fields' group before Created's, as the rail draws them.
+      [3, 10, 12],
     ]);
   });
   it('lays out the status row and the closed Details’ labels the row said, unseen under bars, so they wrap where the drawn ones will (review I1)', async () => {

@@ -18,19 +18,39 @@ interface SkeletonRow {
   wrap?: true;
 }
 
-const ISSUE_ROWS: readonly SkeletonRow[] = [
-  { w: '40%' },
-  { w: '46%' },
-  { w: '38%' },
-  { w: '30%', group: true },
-  { w: '38%' },
-  { w: '17%' },
-  { w: '50%', start: true },
-  { w: '30%' },
-  { w: '34%' },
-  { w: '28%' },
-  { w: '42%', group: true },
-];
+/** Each Details row's value bar, by the row it stands for. */
+const WIDTHS = {
+  status: '40%',
+  assignee: '46%',
+  reporter: '38%',
+  type: '30%',
+  priority: '38%',
+  size: '17%',
+  sprint: '50%',
+  environment: '36%',
+  release: '30%',
+  parent: '34%',
+  colour: '22%',
+  labels: '28%',
+  created: '42%',
+} as const;
+type RowName = keyof typeof WIDTHS;
+/** A group's rows, its first behind the rail's gap (`group`) or opening the right column (`start`). */
+const rowsOf = (names: readonly (RowName | false)[], mark: 'group' | 'start' | null) =>
+  names
+    .filter((name) => name !== false)
+    .map((name, at): SkeletonRow => ({
+      w: WIDTHS[name],
+      ...(at === 0 && mark && { [mark]: true }),
+    }));
+/** The bars of the project's fields, in turn. */
+const FIELD_WIDTHS = ['40%', '46%', '38%', '30%', '38%', '17%', '50%', '30%'];
+
+/** What the page knows of the issue's project before the read (`IssueWork`): whether it plans in sprints (the person's project list) and whether it has environments (its code settings, once read this visit). */
+export interface SkeletonProject {
+  sprints?: boolean;
+  environments?: boolean;
+}
 
 /** The issue page while it loads (issue-c-states frames 01 and 05): the header as tall as the drawn one (`app-issue-skeleton-head`), the Details rows, the description, Linked issues' heading and line, and two activity rows, as `.wl-skeleton` blocks that show only once the wait has lasted. Its parts take the page's grid areas (`head`, `rail`, `body`), so the page puts it inside its own layout and nothing jumps when the issue arrives. Under 640 it draws what the page shows there rather than frame 05's open rail: the closed Details with its summary's labels (frame 09, the owner's default; app-designed), and each entry's time under its sentence. Presentational; the page state around it hides it from screen readers and says "Loading the issue…". */
 @Component({
@@ -384,21 +404,34 @@ export class IssueSkeleton {
   readonly hint = input<IssueHint | null>(null);
   /** What the page's crumbs will say, for the header's crumbs (`app-issue-skeleton-head`). */
   readonly crumbs = input<SkeletonCrumbs | null>(null);
-  /** The rail's rows, as the drawn card of a plain issue: eleven (who, what, the plan, Created), a group's gap before Type and Created (the rail's 17: two 6s, its 1 px rule and the grid's two 2s); on a sheet 640 to 960 wide in two columns, the second from Sprint (`start`). An idea's are its Details' (`IdeaShape.details`): its groups behind the rail's gap (`hairline`), at every width, the right column from the first group after who and what, a two-line term's row a line taller (`wrap`). */
+  /** What the page knows of the project before the read: Details' Sprint and Environment rows. */
+  readonly project = input<SkeletonProject | null>(null);
+  /** The rail's rows, as `details-rail.html` draws them for what the row and the project say (review-phone minor 7), a plain issue's where they say nothing: who (Status, Assignee, Reporter), what (Type, Priority, and Size unless an epic has none), the plan (Sprint unless sprints are off, Environment when the project has environments, Release, Parent for a standard issue of a project with an epic type or an epic's Colour, Labels), the project's fields for its type as the hint counts them, and Created; a group's gap before what, the fields and Created (the rail's 17: two 6s, its 1 px rule and the grid's two 2s); on a sheet 640 to 960 wide in two columns, the second from the plan's first row (`start`). An idea's are its Details' (`IdeaShape.details`): its groups behind the rail's gap (`hairline`), at every width, the right column from the first group after who and what, a two-line term's row a line taller (`wrap`). */
   protected readonly rows = computed<readonly SkeletonRow[]>(() => {
     const idea = this.idea();
     if (!idea) {
-      // The project's fields for the issue's type, as the hint counts them: their own group after the date, in the right column from 640 to 960.
-      const fields = this.hint()?.fields ?? 0;
-      return fields
-        ? [
-            ...ISSUE_ROWS,
-            ...Array.from({ length: fields }, (_, at) => ({
-              w: ISSUE_ROWS[at % 8]!.w,
-              ...(at === 0 && { group: true as const }),
-            })),
-          ]
-        : ISSUE_ROWS;
+      const hint = this.hint();
+      const { sprints = true, environments = false } = this.project() ?? {};
+      const epic = !!hint?.epicColor;
+      return [
+        ...rowsOf(['status', 'assignee', 'reporter'], null),
+        ...rowsOf(['type', 'priority', (!epic || !!hint?.size) && 'size'], 'group'),
+        ...rowsOf(
+          [
+            sprints && 'sprint',
+            environments && 'environment',
+            'release',
+            epic ? 'colour' : hint?.epics !== false && 'parent',
+            'labels',
+          ],
+          'start',
+        ),
+        ...Array.from({ length: hint?.fields ?? 0 }, (_, at) => ({
+          w: FIELD_WIDTHS[at % 8]!,
+          ...(at === 0 && { group: true as const }),
+        })),
+        ...rowsOf(['created'], 'group'),
+      ];
     }
     const { groups, left } = idea.details ?? TEMPLATE_DETAILS;
     return groups
@@ -409,7 +442,7 @@ export class IssueSkeleton {
           ...(wrap && { wrap: true as const }),
         })),
       )
-      .map((row, at) => ({ w: ISSUE_ROWS[at % 8]!.w, ...row }));
+      .map((row, at) => ({ w: FIELD_WIDTHS[at % 8]!, ...row }));
   });
   /** The closed Details' summary under 640, its labels side by side, wrapping as the rail's do: an issue's status, assignee, type and priority; an idea's stage and owner, each about as wide as its words, on one line unless the two do not fit beside each other (`IdeaShape.details`). */
   protected readonly summary = computed(() => {

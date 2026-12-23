@@ -65,7 +65,7 @@ import { IssueHeader, type HeaderIssue } from './issue-header';
 import { RequestsStore } from './requests.store';
 import { RequestLine, holdsAtDone, moveHearWords, namesWords } from './request-line';
 import type { IssueSeed } from '../commands/issue-seed';
-import { IssueSkeleton } from './issue-skeleton';
+import { IssueSkeleton, type SkeletonProject } from './issue-skeleton';
 import type { SkeletonCrumbs } from './issue-crumbs-skeleton';
 import { ProjectsStore } from '../projects/projects.store';
 import {
@@ -749,6 +749,16 @@ export class IssueWork {
     };
   });
   protected readonly code = inject(CodeStore);
+  /** What the page knows of the key's project before the read, for the skeleton's Details (review-phone minor 7): sprints from the person's project list, environments from its code settings when this visit read them. */
+  protected readonly skeletonProject = computed<SkeletonProject>(() => {
+    const key = projectOf(this.key());
+    const listed = this.projectList.projects()?.find((each) => each.key === key);
+    const code = this.code.project(key);
+    return {
+      ...(listed && { sprints: listed.sprints }),
+      ...(code && { environments: code.environments.length > 0 }),
+    };
+  });
   private readonly releaseMoves = inject(ReleaseMoves);
   /** The issue whose code the page reads (code-and-releases design, "The issue page"): a delivery project's live issue once it is read; null for an idea or a deleted issue. */
   protected readonly codeKey = computed(() => {

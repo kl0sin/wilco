@@ -8,7 +8,7 @@ interface Said {
   category: string;
 }
 
-/** What a row the person saw says of an issue before its read: its title, status and type, and where the view knows them its assignee, priority, size, epic colour and the title of the epic it is under (null: none; the page's crumbs), whether the person may work on it (Send to and the copy line), Send to's status (null for none) and how many of its project's fields Details shows for its type. What a view does not know is left out, and a row seen again keeps what an earlier view said of it. */
+/** What a row the person saw says of an issue before its read: its title, status and type, and where the view knows them its assignee, priority, size, epic colour and the title of the epic it is under (null: none; the page's crumbs), whether the person may work on it (Send to and the copy line), Send to's status (null for none), how many of its project's fields Details shows for its type and whether its project has an epic-level type (Details' Parent row). What a view does not know is left out, and a row seen again keeps what an earlier view said of it. */
 export interface IssueHint {
   title: string;
   status: Said;
@@ -21,10 +21,12 @@ export interface IssueHint {
   may?: boolean;
   next?: { name: string; color: string } | null;
   fields?: number;
+  /** The project has an epic-level type: a standard issue's Details has its Parent row. */
+  epics?: boolean;
 }
 
-/** What a view knows of a row beyond the row itself, from its project: the role, the workflow and the fields. */
-export type HintMore = Pick<IssueHint, 'may' | 'next' | 'fields'>;
+/** What a view knows of a row beyond the row itself, from its project: the role, the workflow, the fields and the types. */
+export type HintMore = Pick<IssueHint, 'may' | 'next' | 'fields' | 'epics'>;
 
 type Row = Omit<IssueHint, keyof HintMore | 'epic'> & {
   key: string;

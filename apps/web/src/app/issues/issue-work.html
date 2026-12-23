@@ -15,6 +15,7 @@
           [framed]="holder() !== 'page'"
           [idea]="ideaShape()"
           [hint]="hints.of(key())"
+          [project]="skeletonProject()"
           [crumbs]="skeletonCrumbs()"
         />
       </div>
@@ -187,6 +188,7 @@
             [part]="'body'"
             [framed]="holder() !== 'page'"
             [hint]="hints.of(key())"
+            [project]="skeletonProject()"
             aria-hidden="true"
             (animationstart)="sawSkeleton($event)"
           />

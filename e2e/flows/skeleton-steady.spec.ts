@@ -474,6 +474,72 @@ for (const width of [1440, 768])
     }
   });
 
+/* ===== Details as the project draws it: an epic, a project from the Simple template, sprints off ===== */
+
+// Review-phone minor 7: at 1440 the skeleton's Details guessed a plain issue's eleven rows, so an epic's card shrank 30 when it landed, a Simple project's 60 and a project with sprints off 30. What the list and the person's project list already say of the project and the issue shapes it.
+for (const width of [1440, 1920])
+  test(`Details keeps its height for an epic, a Simple project's issue and a project with sprints off, at ${width}`, async ({
+    browser,
+  }) => {
+    const keys: string[] = [];
+    const { context, page } = await person(browser, width);
+    try {
+      const make = async (template: 'software' | 'simple') => {
+        const key = `SS${stamp()}`;
+        keys.push(key);
+        await api(page, 'post', '/projects', { key, name: 'Dispatch', template });
+        return key;
+      };
+      const opened: [string, string, string][] = [];
+      // An epic of a software project, with no size.
+      const software = await make('software');
+      const { types } = await api<{ types: { id: string; level: string }[] }>(
+        page,
+        'get',
+        `/projects/${software}`,
+      );
+      const epic = await api<{ key: string }>(page, 'post', `/projects/${software}/issues`, {
+        title: TITLES.one,
+        typeId: types.find((type) => type.level === 'epic')!.id,
+      });
+      opened.push(['an epic', software, epic.key]);
+      // A task of a Simple project: no Sprint (sprints start off) and no Parent (no epic type).
+      const simple = await make('simple');
+      const task = await api<{ key: string }>(page, 'post', `/projects/${simple}/issues`, {
+        title: TITLES.one,
+      });
+      opened.push(['a Simple project', simple, task.key]);
+      // A software project with sprints switched off: no Sprint row.
+      const off = await make('software');
+      const { configVersion } = await api<{ configVersion: number }>(
+        page,
+        'get',
+        `/projects/${off}`,
+      );
+      const switched = await page.request.patch(`/api/v1/projects/${off}`, {
+        data: { version: configVersion, sprints: false },
+        headers: origin(page),
+      });
+      expect(switched.ok()).toBe(true);
+      const plain = await api<{ key: string }>(page, 'post', `/projects/${off}/issues`, {
+        title: TITLES.one,
+      });
+      opened.push(['sprints off', off, plain.key]);
+      for (const [shape, key, issue] of opened) {
+        await page.goto(`/projects/${key}/issues`);
+        const row = page.locator(`a[data-peek="${issue}"]`);
+        await expect(row).toBeVisible();
+        await underHead(page, 'main', `details ${width} list→page ${shape}`, async () => {
+          await row.focus();
+          await page.keyboard.press('Enter');
+        });
+      }
+    } finally {
+      for (const key of keys) await archive(page, key);
+      await context.close();
+    }
+  });
+
 /* ===== An idea: the blocks under its header stand where the skeleton drew them ===== */
 
 for (const width of [1440, 768, 390])

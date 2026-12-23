@@ -18,14 +18,20 @@ export const countFields =
   (row: { type: { id: string } }): number =>
     fieldsFor(fields, row.type.id).length;
 
-/** What a view knows of its rows from their project, for their skeletons (`IssueHints`): Details' field rows for each row's type, whether the person may work (Send to and the copy line) and Send to's status. Nothing while the project is not read. */
+/** What a view knows of its rows from their project, for their skeletons (`IssueHints`): Details' field rows for each row's type, whether the project has an epic-level type (Details' Parent row), whether the person may work (Send to and the copy line) and Send to's status. Nothing while the project is not read. */
 export function hintMore(
   project: ProjectDetail | null | undefined,
 ): (row: { type: { id: string }; status: Status }) => HintMore {
   if (!project) return () => ({});
   const fields = countFields(project.fields);
   const may = mayWork(project);
-  return (row) => ({ fields: fields(row), may, next: may ? sendTo(project, row.status) : null });
+  const epics = project.types.some((type) => type.level === 'epic');
+  return (row) => ({
+    fields: fields(row),
+    epics,
+    may,
+    next: may ? sendTo(project, row.status) : null,
+  });
 }
 
 /** True for a value that says nothing: none, an empty text, no options. */

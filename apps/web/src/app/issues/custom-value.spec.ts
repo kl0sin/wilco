@@ -25,22 +25,25 @@ const BUG = '019aa0c0-0000-7000-8000-000000000202';
 const nobody = () => null;
 
 describe('custom values', () => {
-  it('says what a view knows of its rows from their project, for their skeletons: the fields, whether the person may work and Send to’s status as the issue page offers it (review I1)', () => {
+  it('says what a view knows of its rows from their project, for their skeletons: the fields, whether it has an epic-level type (Details’ Parent row), whether the person may work and Send to’s status as the issue page offers it (review I1, review-phone minor 7)', () => {
     const task = FLEET.types[0]!;
     const fleet = { ...FLEET, fields: [SEVERITY] };
     const row = (name: string) => ({ type: task, status: status(name) });
+    const fields = fieldsFor([SEVERITY], task.id).length;
     expect([
       hintMore(null)(row('To do')),
       hintMore(fleet)(row('To do')),
       hintMore(fleet)(row('In progress')).next?.name,
       hintMore(fleet)(row('Done')).next,
       hintMore({ ...fleet, role: 'Viewer' })(row('To do')),
+      hintMore({ ...fleet, types: [task] })(row('To do')).epics,
     ]).toEqual([
       {},
-      { fields: fieldsFor([SEVERITY], task.id).length, may: true, next: status('In progress') },
+      { fields, epics: true, may: true, next: status('In progress') },
       'Code review',
       null,
-      { fields: fieldsFor([SEVERITY], task.id).length, may: false, next: null },
+      { fields, epics: true, may: false, next: null },
+      false,
     ]);
   });
 
