@@ -540,172 +540,9 @@ for (const width of [1440, 1920])
     }
   });
 
-/* ===== An idea: the blocks under its header stand where the skeleton drew them ===== */
-
-for (const width of [1440, 768, 390])
-  test(`an idea opened from the Ideas list or a pasted link keeps its blocks under the header, at ${width}`, async ({
-    browser,
-  }) => {
-    const run = stamp();
-    const key = `SD${run}`;
-    const { context, page } = await person(browser, width);
-    try {
-      // The organisation's Ideas first, as on every real database (ideas-per-project.spec.ts).
-      const org = await page.request.post('/api/v1/projects', {
-        data: { key: 'IDEA', name: 'Ideas', template: 'ideas' },
-        headers: origin(page),
-      });
-      expect([201, 409]).toContain(org.status());
-      await api(page, 'post', '/projects', { key, name: 'Dispatch', template: 'software' });
-      const board = await api<{ key: string }>(page, 'post', `/projects/${key}/ideas`, {});
-      const ideas: Record<string, string> = {};
-      for (const [shape, title, description, update] of [
-        ['short, no pitch', 'Offline maps', '', ''],
-        [
-          'long, pitch',
-          'Drivers see the whole day’s route on the tablet before they leave the depot',
-          'Drivers lose the route in tunnels. Keep the whole day on the tablet so the route survives a dead zone and the night shift sees what is left.',
-          '',
-        ],
-        [
-          'update said',
-          'Photo proof at the gate',
-          'A photo at the gate settles a missed delivery.',
-          'Tunnel test passed at the Northgate depot. Two drivers kept the photos through the dead zone, and the night shift read every stop the next morning without calling the yard.',
-        ],
-        // Shipped: its note where the update was, and no "Post an update" bar.
-        ['shipped', 'Depot handover checklist on the tablet', 'The night shift hands over.', ''],
-      ] as const) {
-        ideas[shape] = (
-          await api<{ key: string }>(page, 'post', `/projects/${board.key}/issues`, {
-            title,
-            description,
-          })
-        ).key;
-        if (update)
-          await api(page, 'post', `/issues/${ideas[shape]}/updates`, {
-            health: 'on_track',
-            body: update,
-          });
-      }
-      const { statuses } = await api<{ statuses: { id: string; name: string }[] }>(
-        page,
-        'get',
-        `/projects/${board.key}`,
-      );
-      const { version } = await api<{ version: number }>(
-        page,
-        'get',
-        `/issues/${ideas['shipped']}`,
-      );
-      await api(page, 'post', `/issues/${ideas['shipped']}/transition`, {
-        version,
-        toStatusId: statuses.find((status) => status.name === 'Shipped')!.id,
-        note: 'Live in every depot.',
-      });
-      for (const [shape, idea] of Object.entries(ideas)) {
-        await page.goto(`/projects/${key}/ideas`);
-        const row = page.locator(`[role="tabpanel"]:not([hidden]) a[data-peek="${idea}"]`);
-        // The Shipped group starts closed.
-        if (shape === 'shipped')
-          await page.getByRole('button', { name: 'Shipped', exact: true }).click();
-        await expect(row).toBeVisible();
-        const scope = width < 900 ? 'main' : 'app-issue-preview';
-        await underHead(page, scope, `idea ${width} list ${shape}`, async () => {
-          if (width < 640) await row.tap();
-          else await row.click();
-        });
-        // A pasted link knows nothing of the idea: the header's default (a title and a pitch of two lines each, "Not in delivery yet", an update with its sentence) is a guess, reported.
-        await underHead(
-          page,
-          'main',
-          `idea ${width} pasted ${shape}`,
-          async () => {
-            await page.goto(`/issues/${idea}`);
-          },
-          { checked: false },
-        );
-      }
-    } finally {
-      await archive(page, key);
-      await context.close();
-    }
-  });
-
-/* ===== Another person on the same tab gets nothing of the last one's (review B1) ===== */
-
-test('after a sign-out, the next person on the tab gets neither the last one’s issue titles nor their boards’ lanes', async ({
-  browser,
-}) => {
-  const run = stamp();
-  const key = `SO${run}`;
-  // Anna on the tab that is measured, and Anna beside it, who makes the project and archives it.
-  const { context, page } = await person(browser, 1440);
-  const owner = await person(browser, 1440);
-  try {
-    await api(owner.page, 'post', '/projects', { key, name: 'Dispatch', template: 'software' });
-    const { key: issue } = await api<{ key: string }>(
-      owner.page,
-      'post',
-      `/projects/${key}/issues`,
-      {
-        title: 'Contract renewal for the depot lease',
-      },
-    );
-    // Anna's board keeps its lanes; her list notes the title; Enter opens the page in the app.
-    await page.goto(`/projects/${key}/board`);
-    await expect(page.locator('app-board-column').first()).toBeVisible();
-    await page.goto(`/projects/${key}/issues`);
-    const row = page.locator(`a[data-peek="${issue}"]`);
-    await expect(row).toBeVisible();
-    await row.focus();
-    await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(new RegExp(`/issues/${issue}$`));
-    const lanes = () =>
-      page.evaluate(
-        () =>
-          Object.keys(localStorage).filter((name) => name.startsWith('wilco.board-lanes:')).length,
-      );
-    const kept = await lanes();
-    // No reload from here on: what the app holds in memory would live on.
-    await page.evaluate(() => Object.assign(window, { sameTab: true }));
-    // The account menu's Sign out, at the sidebar's foot.
-    await page.getByRole('button', { name: /Signed in as Anna K\./ }).click();
-    await page.getByRole('menuitem', { name: 'Sign out' }).click();
-    await expect(page).toHaveURL(/\/sign-in$/);
-    const forgotten = await lanes();
-    // Rosa signs in on the same tab and goes back through the history to Anna's issue, its read held.
-    await signIn(page, run);
-    const release = await hold(page, (url) => url.pathname === `/api/v1/issues/${issue}`);
-    for (let back = 0; back < 4 && !page.url().endsWith(`/issues/${issue}`); back++)
-      await page.goBack();
-    await expect(page).toHaveURL(new RegExp(`/issues/${issue}$`));
-    await expect(page.locator('main app-issue-skeleton-head')).toBeAttached();
-    // Words laid out from what rows said (the title, the status row); the crumbs' are the address's key and Rosa's own project list.
-    const title = await page
-      .locator('main app-issue-skeleton-head app-skeleton-words')
-      .evaluateAll(
-        (words) => words.filter((each) => !each.closest('app-issue-crumbs-skeleton')).length,
-      );
-    // Still the document Anna signed out of: the app's memory lived through it all.
-    const sameTab = await page.evaluate(() => 'sameTab' in window);
-    await release();
-    expect({ kept, forgotten, sameTab, title }).toEqual({
-      kept: 1,
-      forgotten: 0,
-      sameTab: true,
-      title: 0,
-    });
-  } finally {
-    await archive(owner.page, key);
-    await owner.context.close();
-    await context.close();
-  }
-});
-
 /* ===== The crumbs: the skeleton lays them out from the project's known name, so the strip and the heading under it stand still ===== */
 
-// Last in the file: each project's Ideas it makes keeps its fields' names for the rest of the run, so a later idea's fields would be named "Horizon (Ideas 7)" and so on, and the idea skeleton's guess of which terms wrap (idea-skeleton-head.ts, `wraps`) misses some of those names by a line.
+// Before the idea test on purpose: each project's Ideas made here keeps its fields' names for the rest of the run, so a later idea's fields are named "Horizon (Ideas 7)" and so on, which the idea skeleton lays out by name (review-phone fix round: a guess by length missed them, and this pin had to run last).
 
 /** Project names of 25, 41 and 91 characters: one line at 1440 and 390, two at 390, and longer than the strip at 390 (review-phone I-2). */
 const NAMES = [
@@ -801,3 +638,176 @@ for (const width of [1440, 390])
       await context.close();
     }
   });
+
+/* ===== An idea: the blocks under its header stand where the skeleton drew them ===== */
+
+for (const width of [1440, 768, 390])
+  test(`an idea opened from the Ideas list or a pasted link keeps its blocks under the header, at ${width}`, async ({
+    browser,
+  }) => {
+    const run = stamp();
+    const key = `SD${run}`;
+    const { context, page } = await person(browser, width);
+    let field: string | null = null;
+    try {
+      // The organisation's Ideas first, as on every real database (ideas-per-project.spec.ts).
+      const org = await page.request.post('/api/v1/projects', {
+        data: { key: 'IDEA', name: 'Ideas', template: 'ideas' },
+        headers: origin(page),
+      });
+      expect([201, 409]).toContain(org.status());
+      await api(page, 'post', '/projects', { key, name: 'Dispatch', template: 'software' });
+      const board = await api<{ key: string }>(page, 'post', `/projects/${key}/ideas`, {});
+      // A field whose name takes three lines of Details' term column, as a database with many Ideas names theirs ("Customer segments (Ideas 7)"): the skeleton lays a term out as the rail will, whatever its length, so its row is as tall (review-phone fix round, `wraps`).
+      field = (
+        await api<{ id: string }>(page, 'post', `/projects/${board.key}/ideas/fields`, {
+          name: `Depots the night shift reaches ${run}`,
+          type: 'text',
+        })
+      ).id;
+      const ideas: Record<string, string> = {};
+      for (const [shape, title, description, update] of [
+        ['short, no pitch', 'Offline maps', '', ''],
+        [
+          'long, pitch',
+          'Drivers see the whole day’s route on the tablet before they leave the depot',
+          'Drivers lose the route in tunnels. Keep the whole day on the tablet so the route survives a dead zone and the night shift sees what is left.',
+          '',
+        ],
+        [
+          'update said',
+          'Photo proof at the gate',
+          'A photo at the gate settles a missed delivery.',
+          'Tunnel test passed at the Northgate depot. Two drivers kept the photos through the dead zone, and the night shift read every stop the next morning without calling the yard.',
+        ],
+        // Shipped: its note where the update was, and no "Post an update" bar.
+        ['shipped', 'Depot handover checklist on the tablet', 'The night shift hands over.', ''],
+      ] as const) {
+        ideas[shape] = (
+          await api<{ key: string }>(page, 'post', `/projects/${board.key}/issues`, {
+            title,
+            description,
+          })
+        ).key;
+        if (update)
+          await api(page, 'post', `/issues/${ideas[shape]}/updates`, {
+            health: 'on_track',
+            body: update,
+          });
+      }
+      const { statuses } = await api<{ statuses: { id: string; name: string }[] }>(
+        page,
+        'get',
+        `/projects/${board.key}`,
+      );
+      const { version } = await api<{ version: number }>(
+        page,
+        'get',
+        `/issues/${ideas['shipped']}`,
+      );
+      await api(page, 'post', `/issues/${ideas['shipped']}/transition`, {
+        version,
+        toStatusId: statuses.find((status) => status.name === 'Shipped')!.id,
+        note: 'Live in every depot.',
+      });
+      for (const [shape, idea] of Object.entries(ideas)) {
+        await page.goto(`/projects/${key}/ideas`);
+        const row = page.locator(`[role="tabpanel"]:not([hidden]) a[data-peek="${idea}"]`);
+        // The Shipped group starts closed.
+        if (shape === 'shipped')
+          await page.getByRole('button', { name: 'Shipped', exact: true }).click();
+        await expect(row).toBeVisible();
+        const scope = width < 900 ? 'main' : 'app-issue-preview';
+        await underHead(page, scope, `idea ${width} list ${shape}`, async () => {
+          if (width < 640) await row.tap();
+          else await row.click();
+        });
+        // A pasted link knows nothing of the idea: the header's default (a title and a pitch of two lines each, "Not in delivery yet", an update with its sentence) is a guess, reported.
+        await underHead(
+          page,
+          'main',
+          `idea ${width} pasted ${shape}`,
+          async () => {
+            await page.goto(`/issues/${idea}`);
+          },
+          { checked: false },
+        );
+      }
+    } finally {
+      if (field)
+        await page.request.post(`/api/v1/fields/${field}/retire`, { headers: origin(page) });
+      await archive(page, key);
+      await context.close();
+    }
+  });
+
+/* ===== Another person on the same tab gets nothing of the last one's (review B1) ===== */
+
+test('after a sign-out, the next person on the tab gets neither the last one’s issue titles nor their boards’ lanes', async ({
+  browser,
+}) => {
+  const run = stamp();
+  const key = `SO${run}`;
+  // Anna on the tab that is measured, and Anna beside it, who makes the project and archives it.
+  const { context, page } = await person(browser, 1440);
+  const owner = await person(browser, 1440);
+  try {
+    await api(owner.page, 'post', '/projects', { key, name: 'Dispatch', template: 'software' });
+    const { key: issue } = await api<{ key: string }>(
+      owner.page,
+      'post',
+      `/projects/${key}/issues`,
+      {
+        title: 'Contract renewal for the depot lease',
+      },
+    );
+    // Anna's board keeps its lanes; her list notes the title; Enter opens the page in the app.
+    await page.goto(`/projects/${key}/board`);
+    await expect(page.locator('app-board-column').first()).toBeVisible();
+    await page.goto(`/projects/${key}/issues`);
+    const row = page.locator(`a[data-peek="${issue}"]`);
+    await expect(row).toBeVisible();
+    await row.focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(new RegExp(`/issues/${issue}$`));
+    const lanes = () =>
+      page.evaluate(
+        () =>
+          Object.keys(localStorage).filter((name) => name.startsWith('wilco.board-lanes:')).length,
+      );
+    const kept = await lanes();
+    // No reload from here on: what the app holds in memory would live on.
+    await page.evaluate(() => Object.assign(window, { sameTab: true }));
+    // The account menu's Sign out, at the sidebar's foot.
+    await page.getByRole('button', { name: /Signed in as Anna K\./ }).click();
+    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    await expect(page).toHaveURL(/\/sign-in$/);
+    const forgotten = await lanes();
+    // Rosa signs in on the same tab and goes back through the history to Anna's issue, its read held.
+    await signIn(page, run);
+    const release = await hold(page, (url) => url.pathname === `/api/v1/issues/${issue}`);
+    for (let back = 0; back < 4 && !page.url().endsWith(`/issues/${issue}`); back++)
+      await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`/issues/${issue}$`));
+    await expect(page.locator('main app-issue-skeleton-head')).toBeAttached();
+    // Words laid out from what rows said (the title, the status row); the crumbs' are the address's key and Rosa's own project list.
+    const title = await page
+      .locator('main app-issue-skeleton-head app-skeleton-words')
+      .evaluateAll(
+        (words) => words.filter((each) => !each.closest('app-issue-crumbs-skeleton')).length,
+      );
+    // Still the document Anna signed out of: the app's memory lived through it all.
+    const sameTab = await page.evaluate(() => 'sameTab' in window);
+    await release();
+    expect({ kept, forgotten, sameTab, title }).toEqual({
+      kept: 1,
+      forgotten: 0,
+      sameTab: true,
+      title: 0,
+    });
+  } finally {
+    await archive(owner.page, key);
+    await owner.context.close();
+    await context.close();
+  }
+});

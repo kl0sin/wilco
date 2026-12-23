@@ -344,7 +344,7 @@ describe('IssueSkeleton', () => {
         ['idea-title', 'idea-say'],
       ]);
     });
-    it('Details as the idea’s part will count them: every field the board shows for a person on it, only those with a value for a reader, a long term on two lines; the stage and owner the summary says', () => {
+    it('Details as the idea’s part will count them: every field the board shows for a person on it, only those with a value for a reader, each field’s term by its name (laid out as the rail lays it, review-phone fix round); the stage and owner the summary says', () => {
       const values = { [IDEA_FIELDS.goal.id]: 'Fewer calls to the depot' };
       const idea = row({}, 'x', {
         customValues: values,
@@ -362,16 +362,16 @@ describe('IssueSkeleton', () => {
         ).details;
       expect(shape(true)).toEqual({
         groups: [
-          [false, false, false, false, false],
-          [false, false, false, false],
-          [false, false, true, false],
-          [false, false],
+          [false, false, 'Horizon', false, false],
+          ['Impact', 'Effort', 'Category', 'Confidence'],
+          ['Goal', 'Area', 'Customer segments', 'Customers'],
+          ['Start', 'Target'],
           [false],
         ],
         left: 2,
         summary: ['Being worked out'.length, IDEA_PEOPLE.jan.name.length],
       });
-      const reader = { groups: [[false, false, false, false], [false], [false]], left: 1 };
+      const reader = { groups: [[false, false, false, false], ['Goal'], [false]], left: 1 };
       expect([shape(false), shape(true, true)]).toEqual([
         { ...reader, summary: [16, IDEA_PEOPLE.jan.name.length] },
         { ...reader, summary: [16, IDEA_PEOPLE.jan.name.length] },
@@ -644,6 +644,39 @@ describe('IssueSkeleton', () => {
       details: { groups: [[false, false, false, false], [false]], left: 1, summary: [30, 10] },
     });
     expect(reader.querySelectorAll('.rail .rows > .row').length).toBe(5);
+  });
+  // Review-phone fix round: a guess by length ("over 16 characters wraps") missed terms such as "Horizon (Ideas 7)" and names of three lines by a line, so the card grew when the idea arrived.
+  it('lays a field’s term out by its name, unseen, in the rail’s term column and type, so its row is as tall as the drawn one whatever the name’s lines', async () => {
+    const name = 'Depots the night shift reaches (Ideas 7)';
+    const el = await render('all', false, {
+      ...FULL,
+      details: { groups: [[false, 'Horizon'], [name], [false]], left: 1, summary: [30, 10] },
+    });
+    const rows = [...el.querySelectorAll<HTMLElement>('.rail .rows > .row')];
+    const words = el.querySelector<HTMLElement>('.rows .term-words')!;
+    expect([
+      rows.map((row) => row.querySelector('.term-words')?.textContent?.trim() ?? null),
+      rows.map((row) => row.classList.contains('wrap')),
+      rows[2]!.querySelectorAll('.wl-skeleton').length,
+      [
+        declared(words, 'visibility'),
+        declared(words, 'inline-size'),
+        declared(words, 'font-size'),
+        declared(words, 'line-height'),
+        declared(words, 'padding-block'),
+      ],
+    ]).toEqual([
+      [null, 'Horizon', name, null],
+      [false, false, false, false],
+      2,
+      [
+        'hidden',
+        'var(--issue-skeleton-term-words)',
+        'var(--fs-small)',
+        'var(--lh-small)',
+        'calc((var(--issue-skeleton-row) - var(--lh-small)) / 2)',
+      ],
+    ]);
   });
   it('starts the rail’s values where the rail’s own values start, and draws the time as wide as frame 01', async () => {
     const el = await render();

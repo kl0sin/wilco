@@ -16,6 +16,8 @@ interface SkeletonRow {
   start?: true;
   hairline?: true;
   wrap?: true;
+  /** A field's name, laid out unseen in the term's column: the row is as tall as its lines. */
+  term?: string;
 }
 
 /** Each Details row's value bar, by the row it stands for. */
@@ -123,8 +125,16 @@ export interface SkeletonProject {
             [class.hairline]="row.hairline"
             [class.wrap]="row.wrap"
           >
-            <span class="wl-skeleton term"></span
-            ><span class="wl-skeleton value" [style.--w]="row.w"></span>
+            @if (row.term; as term) {
+              <!-- The name in the rail's term column and type, unseen under the term's bar (review-phone fix round). -->
+              <span class="term-box"
+                ><span class="wl-skeleton term"></span
+                ><span class="term-words">{{ term }}</span></span
+              >
+            } @else {
+              <span class="wl-skeleton term"></span>
+            }
+            <span class="wl-skeleton value" [style.--w]="row.w"></span>
           </div>
         }
       </div>
@@ -170,6 +180,7 @@ export interface SkeletonProject {
       --issue-skeleton-time: 90px;
       --issue-skeleton-group: 17px;
       --issue-skeleton-row: var(--control-sm);
+      --issue-skeleton-term-words: calc(112px - var(--space-8));
     }
     .head {
       grid-area: head;
@@ -223,6 +234,22 @@ export interface SkeletonProject {
     }
     .wrap {
       min-block-size: calc(var(--issue-skeleton-row) + var(--lh-small));
+    }
+    /* A named term: its words in the rail's term column (its 112 less the 8 before the words) and type, padded as the rail pads an idea's term, under the bar; the row grows by their lines as the drawn one does. */
+    .term-box {
+      display: grid;
+      align-items: center;
+      inline-size: var(--issue-skeleton-term);
+    }
+    .term-box > * {
+      grid-area: 1 / 1;
+    }
+    .term-words {
+      visibility: hidden;
+      inline-size: var(--issue-skeleton-term-words);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      padding-block: calc((var(--issue-skeleton-row) - var(--lh-small)) / 2);
     }
     .term {
       inline-size: var(--issue-skeleton-term);
@@ -406,7 +433,7 @@ export class IssueSkeleton {
   readonly crumbs = input<SkeletonCrumbs | null>(null);
   /** What the page knows of the project before the read: Details' Sprint and Environment rows. */
   readonly project = input<SkeletonProject | null>(null);
-  /** The rail's rows, as `details-rail.html` draws them for what the row and the project say (review-phone minor 7), a plain issue's where they say nothing: who (Status, Assignee, Reporter), what (Type, Priority, and Size unless an epic has none), the plan (Sprint unless sprints are off, Environment when the project has environments, Release, Parent for a standard issue of a project with an epic type or an epic's Colour, Labels), the project's fields for its type as the hint counts them, and Created; a group's gap before what, the fields and Created (the rail's 17: two 6s, its 1 px rule and the grid's two 2s); on a sheet 640 to 960 wide in two columns, the second from the plan's first row (`start`). An idea's are its Details' (`IdeaShape.details`): its groups behind the rail's gap (`hairline`), at every width, the right column from the first group after who and what, a two-line term's row a line taller (`wrap`). */
+  /** The rail's rows, as `details-rail.html` draws them for what the row and the project say (review-phone minor 7), a plain issue's where they say nothing: who (Status, Assignee, Reporter), what (Type, Priority, and Size unless an epic has none), the plan (Sprint unless sprints are off, Environment when the project has environments, Release, Parent for a standard issue of a project with an epic type or an epic's Colour, Labels), the project's fields for its type as the hint counts them, and Created; a group's gap before what, the fields and Created (the rail's 17: two 6s, its 1 px rule and the grid's two 2s); on a sheet 640 to 960 wide in two columns, the second from the plan's first row (`start`). An idea's are its Details' (`IdeaShape.details`): its groups behind the rail's gap (`hairline`), at every width, the right column from the first group after who and what, a field's row as tall as its name's lines (`term`), a guessed two-line term's a line taller (`wrap`). */
   protected readonly rows = computed<readonly SkeletonRow[]>(() => {
     const idea = this.idea();
     if (!idea) {
@@ -436,10 +463,11 @@ export class IssueSkeleton {
     const { groups, left } = idea.details ?? TEMPLATE_DETAILS;
     return groups
       .flatMap((group, g) =>
-        group.map((wrap, n) => ({
+        group.map((term, n) => ({
           ...(n === 0 && g > 0 && { hairline: true as const }),
           ...(n === 0 && g === left && { start: true as const }),
-          ...(wrap && { wrap: true as const }),
+          ...(term === true && { wrap: true as const }),
+          ...(typeof term === 'string' && { term }),
         })),
       )
       .map((row, at) => ({ w: FIELD_WIDTHS[at % 8]!, ...row }));

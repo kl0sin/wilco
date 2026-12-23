@@ -9,7 +9,7 @@ import { SkeletonWords } from './skeleton-words';
 export interface IdeaShape {
   share: 'line' | 'bar' | 'not-yet' | null;
   last: 'sentence' | 'set' | 'signed' | 'alone' | null;
-  /** Details, as the idea's part will count it (`ideaRail`): its groups, each row true when its term takes a second line; how many groups stand on the left on a sheet 640 to 960 wide; and the closed Details' summary under 640, the stage's and the owner's words, in characters. Left out, the template board's (`TEMPLATE_DETAILS`). */
+  /** Details, as the idea's part will count it (`ideaRail`): its groups, each row a field's term by its name (the skeleton lays it out as the rail does), or for a term the board's answer does not name, true when it takes a second line; how many groups stand on the left on a sheet 640 to 960 wide; and the closed Details' summary under 640, the stage's and the owner's words, in characters. Left out, the template board's (`TEMPLATE_DETAILS`). */
   details?: IdeaDetailsShape;
   /** The person is not on a live board: the header ends in the reader's line ("You can read everything here; …"). */
   reader?: boolean;
@@ -20,7 +20,7 @@ export interface IdeaShape {
 }
 
 export interface IdeaDetailsShape {
-  groups: readonly (readonly boolean[])[];
+  groups: readonly (readonly (boolean | string)[])[];
   left: number;
   summary: readonly [stage: number, owner: number];
 }
@@ -45,9 +45,6 @@ export interface IdeaPlace {
   archived: boolean;
 }
 
-// ponytail: a term wraps in the rail's 112 column (104 of text at 13 px) past about 16 characters; measure the words if a board's names ever miss it.
-const wraps = (name: string | undefined) => (name?.length ?? 0) > 16;
-
 /** An idea's shape from its row on the Ideas list and its board, by the rules `app-idea-head` draws by: the share when work is attached, its line when some of it is moving, it grew in a week or a Target is set; "Not in delivery yet" only for an open idea. An open idea's last line is its latest update with the sentence under it, a health-only one's "Set to At risk" too, else "No update yet"; a done one's is its done words: Shipped (the board's first done stage) always signs a line, its note under it, Not doing only with its words. With no row (a pasted link, a reload, For you, an idea the list did not read), an idea not in delivery yet (13 of the 18 seeded open ones) with an update. Details are counted as the idea's part counts them (`ideaRail`), with the row's values, or with none when the board was read without the row for a person on it; with no board, the template's for a person on it and the usual reader's (`READER_DETAILS`) for one who may not change it, by the board's answer or the session's `place`. */
 export function ideaShapeOf(
   row: IdeaRow | undefined,
@@ -63,12 +60,14 @@ export function ideaShapeOf(
       : null;
   const template = may ? TEMPLATE_DETAILS : READER_DETAILS;
   const details: IdeaDetailsShape = {
+    // A field's term by its name, laid out unseen as the rail lays it: a guess by its length missed names such as "Horizon (Ideas 7)" by a line (review-phone fix round).
     groups: rail
       ? rail.rail.map((group) =>
           group.map(
             (each) =>
-              typeof each === 'object' &&
-              wraps(board?.fields.find((field) => field.id === each.field)?.name),
+              (typeof each === 'object' &&
+                board?.fields.find((field) => field.id === each.field)?.name) ||
+              false,
           ),
         )
       : template.groups,
