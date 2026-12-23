@@ -859,6 +859,7 @@ test('a project’s own idea’s crumbs keep each word whole at 390, and the tit
   try {
     for (const name of [
       'Dispatch',
+      'Dispatch north yard crews',
       'Dispatch central operations planning for the northern depots and the night shift yard crews',
     ]) {
       const key = `CR${RUN.slice(-5).toUpperCase()}${keys.length}`;
@@ -890,7 +891,12 @@ test('a project’s own idea’s crumbs keep each word whole at 390, and the tit
         if (crumbs[at]!.top < crumbs[at - 1]!.bottom)
           expect(crumbs[at]!.left).toBeGreaterThanOrEqual(crumbs[at - 1]!.right);
       // The title is cut on one line, beside "Ideas ›".
-      expect([title.whole, title.bottom - title.top <= 24]).toEqual([false, true]);
+      const ideas = crumbs.at(-3)!;
+      expect([title.whole, title.bottom - title.top <= 24, title.top < ideas.bottom]).toEqual([
+        false,
+        true,
+        true,
+      ]);
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
       ).toBeLessThanOrEqual(0);

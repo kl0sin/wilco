@@ -181,6 +181,12 @@ const COMMENT_FRAGMENT = /^comment-([0-9a-f-]{36})$/;
       white-space: nowrap;
       text-overflow: ellipsis;
     }
+    /* On a phone the crumbs stay short: the title keeps to the line "Ideas ›" ends on, however little is left. */
+    @container sheet (width < 640px) {
+      .idea-crumbs .epic-crumb {
+        flex-basis: 0;
+      }
+    }
     .epic-crumb .cut {
       min-inline-size: 0;
       overflow: hidden;
