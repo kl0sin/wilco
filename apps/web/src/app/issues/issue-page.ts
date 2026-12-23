@@ -87,7 +87,7 @@ const COMMENT_FRAGMENT = /^comment-([0-9a-f-]{36})$/;
       >
         <ng-template let-issue let-project="project" let-idea="idea">
           @if (idea) {
-            <!-- An idea's crumbs (ideas design): Ideas › its title, cut with an ellipsis on the line "Ideas ›" ends; a project's own idea's begin with its project (Ideas per project design, "The page"). -->
+            <!-- An idea's crumbs (ideas design): Ideas › its title, cut with an ellipsis where its line ends; a project's own idea's begin with its project (Ideas per project design, "The page"). -->
             <nav crumb class="wl-crumbs idea-crumbs" aria-label="Breadcrumb" i18n-aria-label>
               @if (project && parentOf(project.key); as parent) {
                 <a appLink tone="crumb" [routerLink]="['/projects', parent]">{{ project.name }}</a>
@@ -173,9 +173,9 @@ const COMMENT_FRAGMENT = /^comment-([0-9a-f-]{36})$/;
     .epic-crumb {
       max-inline-size: 100%;
     }
-    /* The idea's title takes what is left of the line "Ideas ›" ends on, never a line of its own (a basis of 0), and is cut there; the crumbs before it stay whole (page-text.css). */
+    /* The idea's title takes what is left of the line "Ideas ›" ends on and is cut there; with less than 160 px left (a long project name at 1440) it takes a line of its own. The crumbs before it stay whole (page-text.css). */
     .idea-crumbs .epic-crumb {
-      flex: 1 1 0;
+      flex: 1 1 calc(var(--space-40) * 4);
       min-inline-size: 0;
       overflow: hidden;
       white-space: nowrap;

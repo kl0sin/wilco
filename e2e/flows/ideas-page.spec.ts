@@ -849,7 +849,9 @@ test('reduced motion: the idea’s page runs nothing that moves', async ({ brows
 });
 
 // A project's own idea's crumbs at 390 (minors round 3; review-skeletons minor 14): "Dispatch › Ideas" each whole, never drawn over each other ("Dispatchldeas"), the title alone cut with an ellipsis on the first line; a project's name longer than the line wraps inside its crumb, and nothing goes sideways.
-test('a project’s own idea’s crumbs keep each word whole at 390', async ({ browser }) => {
+test('a project’s own idea’s crumbs keep each word whole at 390, and the title room to be read at 1440', async ({
+  browser,
+}) => {
   const ctx = await context(browser, 390, 'light');
   const page = await ctx.newPage();
   await signIn(page, 'anna@example.com', 'Anna K.');
@@ -892,6 +894,15 @@ test('a project’s own idea’s crumbs keep each word whole at 390', async ({ b
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
       ).toBeLessThanOrEqual(0);
+      // At 1440 beside a long name the title keeps 160 px at least, on a line of its own if need be.
+      const phone = page.viewportSize()!;
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await expect
+        .poll(() =>
+          nav.evaluate((node) => Math.round(node.lastElementChild!.getBoundingClientRect().width)),
+        )
+        .toBeGreaterThanOrEqual(160);
+      await page.setViewportSize(phone);
     }
   } finally {
     for (const key of keys) {
