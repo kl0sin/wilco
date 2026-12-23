@@ -1388,11 +1388,17 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           const fileId = id ?? uuidv7();
           const markdown = attachmentLink({ id: fileId, name, look: lookOf(kind) });
           const picture = lookOf(kind) === 'image';
-          // A file under a comment is held for it, but the upload takes a file whose id the description links into the description: the comment would then refuse it after it was stored (minors line 28).
+          // A file under a comment is held for it, but the upload takes a file whose id the description links into the description: the comment would then refuse it after it was stored (minors line 28). A repeat of the caller's own call answers first, as the repeat rule does.
           if (
             comment !== undefined &&
             !picture &&
-            attachmentIdsIn(issue.description).includes(fileId)
+            attachmentIdsIn(issue.description).includes(fileId) &&
+            !(await context.attachments.get(access, fileId).then(
+              ({ attachment }) =>
+                attachment.issueKey === issue.key &&
+                attachment.uploader.id === access.caller.userId,
+              () => false,
+            ))
           )
             throw idConflict();
           const body = comment !== undefined && picture ? `${comment}\n\n${markdown}` : comment;

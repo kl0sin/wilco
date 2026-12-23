@@ -345,6 +345,37 @@ describe('MCP file tools', () => {
     ).toEqual([]);
   });
 
+  it('answers a repeat of its own call first, when the description came to link the file meanwhile (minors line 28)', async () => {
+    const made = (
+      await as(f.anna).post('/projects/DSP/issues', { title: 'Night shift tally' }).expect(201)
+    ).body as { key: string };
+    const call = {
+      key: made.key,
+      name: 'night-tally.csv',
+      content: 'bay,count\n7,12\n',
+      encoding: 'text',
+      to: 'comment',
+      comment: 'The night tally.',
+      id: await newId(),
+    };
+    const first = await callTool(anna, 'add_attachment', call);
+    expect(first.structured).toMatchObject({ created: true });
+    await as(f.anna)
+      .patch(`/issues/${made.key}`, {
+        description: `The tally: [night-tally.csv](/api/v1/attachments/${call.id})`,
+        version: 1,
+      })
+      .expect(200);
+    const repeat = await callTool(anna, 'add_attachment', call);
+    expect(repeat.structured).toMatchObject({ created: false, attachment: { id: call.id } });
+    expect(repeat.text).toMatch(
+      /^Already added by your earlier call with this id: night-tally\.csv/,
+    );
+    expect(
+      await rows(sql`select 1 from issue_comment where body = 'The night tally.'`),
+    ).toHaveLength(1);
+  });
+
   it('holds an upload for a comment until add_comment links it', async () => {
     const asked = await callTool(anna, 'request_upload', {
       key: 'DSP-2',
