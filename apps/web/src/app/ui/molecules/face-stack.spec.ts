@@ -10,9 +10,10 @@ const PEOPLE: PersonRef[] = [
   { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Jan S.', image: null },
 ];
 
-async function render(people: readonly PersonRef[]) {
+async function render(people: readonly PersonRef[], decorative = false) {
   const fixture = TestBed.createComponent(FaceStack);
   fixture.componentRef.setInput('people', people);
+  fixture.componentRef.setInput('decorative', decorative);
   await fixture.whenStable();
   const host = fixture.nativeElement as HTMLElement;
   return {
@@ -60,6 +61,11 @@ describe('FaceStack', () => {
     TestBed.configureTestingModule({ providers: [{ provide: LOCALE_ID, useValue: 'pl' }] });
     const { named } = await render(PEOPLE.slice(0, 3));
     expect(named[1]).toBe('Recently active: Anna K., Piotr i Tom R.');
+  });
+
+  it('has no role and no name when decorative, for a control that names the people itself (minors line 123)', async () => {
+    const { named, faces } = await render(PEOPLE.slice(0, 2), true);
+    expect([named, faces.length]).toEqual([[null, null], 2]);
   });
 
   it('renders nothing, and no image, when nobody was active', async () => {
