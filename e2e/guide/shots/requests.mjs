@@ -3,7 +3,7 @@ const SERVICE = {
   publicName: 'Route planner',
   info: 'Route planning and the driver app for your vans.',
   supportHours: 'Mon to Fri, 8:00 to 18:00 CET',
-  contact: 'Vans stopped on the road? Call the duty line, +48 22 555 01 20.',
+  contact: 'Vans stopped on the road? Call the duty line, +44 20 7946 0120.',
   targets: { firstReplyMinutes: 240, solveMinutes: 2 * 1440, workingHours: null, timeZone: null },
 };
 const COMPANIES = [
