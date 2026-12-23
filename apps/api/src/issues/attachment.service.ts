@@ -40,6 +40,7 @@ import { AuditLogService, byCaller, Denied } from '../audit/audit-log.service.js
 import { CONFIG, type Config } from '../config/config.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
+import { containsPattern } from '../db/like.js';
 import { UUID } from '../fields/custom-values.js';
 import { apiError, forbidden, validationFailed } from '../http/api-error.js';
 import { httpsImage } from '../people/https-image.js';
@@ -720,7 +721,7 @@ async function linkedElsewhere(
     )
     .where('i.id', '!=', at.issueId)
     .where('i.deleted_at', 'is', null)
-    .where('i.description', 'ilike', `%${id}%`)
+    .where('i.description', 'ilike', containsPattern(id))
     .execute();
   for (const text of texts)
     if (
