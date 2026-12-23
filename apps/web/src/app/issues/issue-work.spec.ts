@@ -1,4 +1,5 @@
 import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
+import { Dialog, type DialogConfig } from '@angular/cdk/dialog';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -19,7 +20,8 @@ import { IssueStore } from './issue.store';
 import { IssueEditor } from './issue-editor';
 import { IssueWork, type IssueHolder } from './issue-work';
 import type { IssueSeed } from '../commands/issue-seed';
-import { FLEET, PEOPLE, fleetIssue } from './testing';
+import { FLEET, PEOPLE, fleetIssue, issueLink } from './testing';
+import type { NewIssueData } from './new-issue';
 import type { Editor } from '@tiptap/core';
 import { DescriptionEditor } from './description-editor';
 import { DESCRIPTION_EDITOR } from './description-field';
@@ -759,6 +761,34 @@ describe('IssueWork, the quiet read for a pane over the page (issue preview plan
       (work.componentInstance as IssueWork).fieldOpen(),
       text.editor.state.doc.textContent,
     ]).toEqual([[], true, true, '@pi']);
+  });
+});
+
+describe('IssueWork, Link a new issue (team review I5)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('says after the link what the dialog could not add, as every page’s created toast does (review minor 1)', async () => {
+    const { instances } = await render({
+      second: null,
+      routes: { 'POST /issues/FLT-449/links': ok(issueLink('FLT-9', 'blocked_by')) },
+    });
+    const work = instances()[0]!;
+    let data: NewIssueData | undefined;
+    vi.spyOn(work.injector.get(Dialog), 'open').mockImplementation((_, config) => {
+      data = (config as DialogConfig<NewIssueData>).data ?? undefined;
+      return {} as ReturnType<Dialog['open']>;
+    });
+    const opener = document.createElement('button');
+    await (
+      work.componentInstance as unknown as { newLinkedIssue(opener: HTMLElement): Promise<void> }
+    ).newLinkedIssue(opener);
+    data!.created({ key: 'FLT-9', sprint: null, sprintFailed: null, another: false, notAdded: 2 });
+    const toasts = TestBed.inject(ToastService);
+    await vi.waitFor(() =>
+      expect(toasts.current()?.text).toBe(
+        'Created FLT-9, blocking this request. 2 files were not added.',
+      ),
+    );
   });
 });
 
