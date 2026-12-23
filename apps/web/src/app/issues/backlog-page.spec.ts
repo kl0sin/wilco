@@ -2193,6 +2193,84 @@ describe('BacklogPage, grouped by epic', () => {
     expect(back.querySelector('li[data-key="FLT-5"]')).not.toBeNull();
     again.destroy();
   });
+
+  describe('on Back, what is read again (review I1, I2)', () => {
+    const STOP = { ...OFFLINE, key: 'FLT-240', title: 'Stop sheet redesign' };
+    const YARD = { ...OFFLINE, key: 'FLT-250', title: 'Yard gate' };
+    const GATE = { ...OFFLINE, key: 'FLT-260', title: 'Gate log' };
+    const MORE_ROWS = `${group('FLT-180', 50)}&cursor=g1`;
+    const MORE_1 = 'GET /projects/FLT/epics?limit=20&cursor=c1';
+    const MORE_2 = 'GET /projects/FLT/epics?limit=20&cursor=c2';
+    const MORE_3 = 'GET /projects/FLT/epics?limit=20&cursor=c3';
+    const epicOf = (epic: typeof OFFLINE) => ({ ...EPICS.items[0]!, ...epic });
+
+    /** The person's Show more of Offline mode's rows and Show more epics, then `key` opened from its row, and Back. */
+    async function backFrom(key: string, routes: Record<string, Reply | readonly Reply[]>) {
+      const { fixture, el, text, router, server } = await render({
+        ...GROUPED,
+        [EPICS_PAGE]: ok({ ...EPICS, nextCursor: 'c1' }),
+        [group('FLT-180')]: page(inEpic(OFFLINE, 'FLT-1', 'FLT-2'), 'g1'),
+        [MORE_ROWS]: page(inEpic(OFFLINE, 'FLT-4', 'FLT-5')),
+        ...routes,
+      });
+      const button = (name: string, within = '') =>
+        [...el.querySelectorAll<HTMLButtonElement>(`${within} button`.trim())].find(
+          (each) => text(each) === name,
+        );
+      button('Show more', 'app-backlog-group')?.click();
+      await fixture.whenStable();
+      button('Show more epics')?.click();
+      await fixture.whenStable();
+      el.querySelector<HTMLElement>(`li[data-key="${key}"] a`)?.focus();
+      expect(document.activeElement?.closest('li')?.getAttribute('data-key')).toBe(key);
+      await router.navigateByUrl(`/issues/${key}`);
+      fixture.destroy();
+      const scrolled = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+      vi.spyOn(router, 'currentNavigation').mockReturnValue({
+        trigger: 'popstate',
+        extractedUrl: router.parseUrl('/'),
+        finalUrl: router.parseUrl('/'),
+      } as Navigation);
+      const again = TestBed.createComponent(BacklogPage);
+      await again.whenStable();
+      await vi.waitFor(() => expect(scrolled).toHaveBeenCalled());
+      const sent = (path: string) => server.calls.filter((call) => `GET ${call.path}` === path);
+      return { again, sent };
+    }
+
+    it('reads no page of the epics or of the groups below a row in the first group', async () => {
+      const { again, sent } = await backFrom('FLT-1', {
+        [MORE_1]: ok({ items: [epicOf(STOP)], nextCursor: null }),
+        [group('FLT-240')]: page(inEpic(STOP, 'FLT-8')),
+      });
+      // The person's pages only: Back reads none of them again.
+      expect([sent(MORE_ROWS).length, sent(MORE_1).length]).toEqual([1, 1]);
+      expect(sent(group('FLT-240'))).toHaveLength(1);
+      const back = again.nativeElement as HTMLElement;
+      expect(document.activeElement).toBe(back.querySelector('li[data-key="FLT-1"] a'));
+      again.destroy();
+    });
+
+    it('reads no more epics pages than the person had when the row’s epic has left the epics, and gives the heading focus', async () => {
+      const { again, sent } = await backFrom('FLT-8', {
+        // The person's Show more epics brings Stop sheet; on Back that epic is gone (its last open issue closed).
+        [MORE_1]: [
+          ok({ items: [epicOf(STOP)], nextCursor: 'c2' }),
+          ok({ items: [epicOf(YARD)], nextCursor: 'c2' }),
+        ],
+        [MORE_2]: ok({ items: [epicOf(GATE)], nextCursor: 'c3' }),
+        [MORE_3]: ok({ items: [], nextCursor: null }),
+        [group('FLT-240')]: page(inEpic(STOP, 'FLT-8')),
+        [group('FLT-250')]: page([]),
+        [group('FLT-260')]: page([]),
+      });
+      expect([sent(MORE_1).length, sent(MORE_2).length, sent(MORE_3).length]).toEqual([2, 0, 0]);
+      // Offline mode's page stands above where the group stood: it is read again.
+      expect(sent(MORE_ROWS)).toHaveLength(2);
+      expect(document.activeElement?.tagName).toBe('H1');
+      again.destroy();
+    });
+  });
 });
 
 describe('BacklogPage, under a filter (filters design)', () => {

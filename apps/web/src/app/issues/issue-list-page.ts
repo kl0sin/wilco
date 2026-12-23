@@ -490,6 +490,7 @@ export class IssueListPage {
     keepPlace({
       host: this.host,
       rows: () => new Map([['issues', this.store.items().map((item) => item.key)]]),
+      pages: () => this.store.shownPages(),
       peek: () => this.peek(),
       state: () => this.store.state(),
       more: () => this.store.more(),

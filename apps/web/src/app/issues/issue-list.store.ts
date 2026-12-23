@@ -169,6 +169,11 @@ export class IssueListStore {
     return this.choices.loadSprints();
   }
 
+  /** The pages of Show more on screen beyond the first: Back draws as many again, no more (list-spot). */
+  shownPages(): number {
+    return this.pages - 1;
+  }
+
   /** The project's epics, once per project (for the epic filter); `text` finds more beyond the first 100. */
   loadEpics(text?: string): Promise<void> {
     return text ? this.choices.searchEpics(text) : this.choices.loadEpics();

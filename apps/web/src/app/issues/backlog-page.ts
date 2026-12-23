@@ -661,21 +661,28 @@ export class BacklogPage {
     // The backlog's place (minors round 2), as the issue list's: Back to it draws the rows each list drew (Show more, and the next epics for a group past those shown), the scroll and focus on the row that was opened; the folds are this browser's already. A closed fold draws no row.
     keepPlace({
       host: this.host,
-      rows: () =>
-        new Map(
-          [...this.store.lists()]
-            .filter(([id]) => !isGroup(id) || !this.closed().has(id))
-            .map(([id, items]) => [id, items.map((item) => item.key)]),
-        ),
+      // In the screen's order: One list's backlog, or the epics (the groups their pages bring) and the open groups; then the sprints.
+      rows: () => {
+        const lists = this.store.lists();
+        const keys = (id: ListId) => (lists.get(id) ?? []).map((item) => item.key);
+        const backlog: [string, string[]][] = lists.has('backlog')
+          ? [['backlog', keys('backlog')]]
+          : [
+              ['epics', (this.store.epics()?.items ?? []).map(groupOf)],
+              ...this.groups()
+                .filter((group) => group.open)
+                .map(({ id }): [string, string[]] => [id, keys(id)]),
+            ];
+        const sprints = this.sprintLists().map(({ sprint }): [number, string[]] => [
+          sprint.number,
+          keys(sprint.number),
+        ]);
+        return new Map<string | number, string[]>([...backlog, ...sprints]);
+      },
+      pages: (list) => this.store.shownPages(list as ListId | 'epics'),
       peek: () => this.paneKey(),
       state: () => this.store.state(),
-      more: (list) => {
-        const id = list as ListId;
-        const shown = this.store.epics()?.items.some((epic) => groupOf(epic) === id);
-        return isGroup(id) && !this.store.lists().has(id) && !shown
-          ? this.store.moreEpics()
-          : this.store.more(id);
-      },
+      more: (list) => (list === 'epics' ? this.store.moreEpics() : this.store.more(list as ListId)),
     });
     let loaded: string | null = null;
     effect(() => {

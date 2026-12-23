@@ -239,6 +239,8 @@ export class BacklogStore {
   private readonly rereads = new Set<Promise<unknown>>();
   /** The pages Show more brought to each list beyond its first: a read again reads each list on by as many, never by the rows a move brought in (a list a move grew is not a page longer). */
   private extraPages = new Map<ListId, number>();
+  /** The pages Show more epics brought beyond the first. */
+  private epicsPages = 0;
   private planning = false;
   /** How the page shows a group read back after a join that kept its place, so its rows slide to make room for the row instead of jumping (the page's reorder motion); at once when unset. */
   slide: ((change: () => void, lists: readonly ListId[]) => Promise<void>) | null = null;
@@ -268,6 +270,7 @@ export class BacklogStore {
     this.planning = false;
     this.loadingMore = new Set();
     this.extraPages.clear();
+    this.epicsPages = 0;
     this.epicMoves = new OwnChanges();
     this.adds = new OwnChanges();
     this.pending = [];
@@ -521,7 +524,13 @@ export class BacklogStore {
     this.wanted = view;
     this.stale();
     this.extraPages.clear();
+    this.epicsPages = 0;
     return this.reload(this.run);
+  }
+
+  /** The pages of Show more a list shows beyond its first, or of Show more epics (`'epics'`): Back draws as many again, no more (list-spot). */
+  shownPages(list: ListId | 'epics'): number {
+    return list === 'epics' ? this.epicsPages : (this.extraPages.get(list) ?? 0);
   }
 
   /** The row of `issue`, as the server answered it, patched in place in whichever list shows it (issue preview design, call 41): a change made in the preview. A row no list shows is left out; one whose sprint changed shows in its new list once the page reads again, when the pane closes. */
@@ -1165,6 +1174,7 @@ export class BacklogStore {
         const adds = this.adds.mark();
         const groups = await this.readGroups(key, fresh.map(groupOf), filters);
         if (this.run !== run || this.generation !== generation) return null;
+        ++this.epicsPages;
         this.merge(groups, adds);
         return true;
       } finally {
