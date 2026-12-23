@@ -761,3 +761,38 @@ test('a reorder never fades the page: the page transition rules skip the reorder
     'the reorder type keeps the root out of the transition',
   );
 });
+
+/** A length token of tokens.css in px, through the var() it names. */
+const px = (name) => {
+  const value = new RegExp(`(?<![\\w-])${name}\\s*:\\s*([^;]+);`).exec(css)?.[1].trim();
+  assert.ok(value, `${name} is declared`);
+  const named = /^var\((--[\w-]+)\)$/.exec(value);
+  return named ? px(named[1]) : parseFloat(value);
+};
+
+// The board's lanes fill its strip in whole lanes (board-lanes.css, the owner 2026-12-20): k lanes fit from k × (--lane-min + --board-gap), less the last gap, with the gutter (--board-gutter, which is --sheet-pad) before the first lane and --space-4 after the last, written as a number in each container query. A token changed without them would clamp the lanes at --lane-min and cut the last one at the strip's edge.
+test('the board’s whole-lane breakpoints follow --lane-min, --board-gap, --sheet-pad and the 4 px end', () => {
+  const lanes = readFileSync('apps/web/src/app/issues/board-lanes.css', 'utf8');
+  assert.match(lanes, /max\(\s*var\(--lane-min\),/);
+  assert.match(
+    lanes,
+    /100cqi - var\(--board-gutter\) - var\(--space-4\) - \(var\(--lane-share\) - 1\) \* var\(--board-gap\)/,
+  );
+  assert.match(
+    readFileSync('apps/web/src/app/issues/board-page.css', 'utf8'),
+    /--board-gutter: var\(--sheet-pad\);/,
+  );
+  const fits = [
+    ...lanes.matchAll(
+      /@container board-strip \(width >= (\d+)px\) \{\s*\.columns \{\s*--lane-fit: (\d+);/g,
+    ),
+  ];
+  assert.ok(fits.length >= 2, `${fits.length} breakpoints`);
+  const [lane, gap] = [px('--lane-min'), px('--board-gap')];
+  for (const [, width, k] of fits)
+    assert.equal(
+      Number(width),
+      Number(k) * (lane + gap) - gap + px('--sheet-pad') + px('--space-4'),
+      `${k} lanes`,
+    );
+});
