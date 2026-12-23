@@ -112,5 +112,7 @@
   "packages/contracts/src/mentions": ["issue"],
   "packages/contracts/src/sprints": ["backlog"],
   "packages/contracts/src/views": ["backlog"],
-  "package.json": "*"
+  "package.json": "*",
+  "pnpm-workspace.yaml": "*",
+  ".npmrc": "*"
 }
