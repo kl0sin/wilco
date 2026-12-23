@@ -99,20 +99,64 @@ for (const width of [1440, 390]) {
         }
       });
 
-      // The skeleton with its head, as a frame draws it while an issue or an idea is read: in each frame, and inside it.
+      // The skeleton with its head, as a frame draws it while an issue or an idea is read: in each frame, and inside it. An idea never opens in the board's modal, so only the pane draws its skeleton.
       test('the skeletons with their heads, an issue’s and an idea’s, stand inside each frame', async ({
         page,
       }) => {
-        for (const frame of ['pane', 'wide']) {
+        for (const [frame, states] of [
+          ['pane', ['skeleton-issue', 'skeleton-idea']],
+          ['wide', ['skeleton-issue']],
+        ] as const) {
           const at = (state: string) =>
             page.locator(`app-preview-parts [data-frame="${frame}"] [data-state="${state}"]`);
           await expect(at('skeleton-issue').locator('app-issue-skeleton-head')).toHaveCount(1);
-          await expect(at('skeleton-idea').locator('app-idea-skeleton-head')).toHaveCount(1);
-          for (const state of ['skeleton-issue', 'skeleton-idea'])
+          await expect(at('skeleton-idea').locator('app-idea-skeleton-head')).toHaveCount(
+            states.length - 1,
+          );
+          for (const state of states)
             expect(
               await at(state).evaluate((el) => el.scrollWidth - el.clientWidth),
               `${frame} ${state} overflows`,
             ).toBeLessThanOrEqual(0);
+        }
+      });
+
+      // The skeletons on the issue page's grid: in the wide frame at 1440 (the board's modal), Details 32 beside the head and the body, as the app draws them; in the pane, one column, Details between them.
+      test('the skeletons stand on the issue page’s grid, Details beside them in the wide frame', async ({
+        page,
+      }) => {
+        for (const frame of ['pane', 'wide']) {
+          for (const state of ['skeleton', 'skeleton-issue']) {
+            const boxes = await page
+              .locator(`app-preview-parts [data-frame="${frame}"] [data-state="${state}"]`)
+              .evaluate((el) => {
+                const box = (part: string) => {
+                  const r = el
+                    .querySelector(`app-issue-skeleton > ${part}`)
+                    ?.getBoundingClientRect();
+                  if (!r) return null;
+                  const [x, y, right, bottom, width] = [r.x, r.y, r.right, r.bottom, r.width].map(
+                    Math.round,
+                  );
+                  return { x: x!, y: y!, right: right!, bottom: bottom!, width: width! };
+                };
+                return { head: box('.head'), rail: box('.rail'), body: box('.body') };
+              });
+            const { head, rail, body } = boxes;
+            const top = head ?? body!;
+            if (frame === 'wide' && width === 1440) {
+              expect(rail!.x - top.right, `${state}: Details 32 beside`).toBe(32);
+              expect(rail!.width, `${state}: Details 380 wide`).toBe(380);
+              expect(rail!.y, `${state}: Details at the top`).toBe(top.y);
+              if (head)
+                expect(body!.y - head.bottom, `${state}: the body 28 under the head`).toBe(28);
+            } else {
+              expect(rail!.x, `${frame} ${state}: one column`).toBe(body!.x);
+              if (head)
+                expect(rail!.y - head.bottom, `${frame} ${state}: Details under the head`).toBe(24);
+              expect(body!.y - rail!.bottom, `${frame} ${state}: the body under Details`).toBe(24);
+            }
+          }
         }
       });
 
