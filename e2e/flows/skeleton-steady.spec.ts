@@ -712,7 +712,12 @@ test('after a sign-out, the next person on the tab gets neither the last one’s
       await page.goBack();
     await expect(page).toHaveURL(new RegExp(`/issues/${issue}$`));
     await expect(page.locator('main app-issue-skeleton-head')).toBeAttached();
-    const title = await page.locator('main app-issue-skeleton-head app-skeleton-words').count();
+    // Words laid out from what rows said (the title, the status row); the crumbs' are the address's key and Rosa's own project list.
+    const title = await page
+      .locator('main app-issue-skeleton-head app-skeleton-words')
+      .evaluateAll(
+        (words) => words.filter((each) => !each.closest('app-issue-crumbs-skeleton')).length,
+      );
     // Still the document Anna signed out of: the app's memory lived through it all.
     const sameTab = await page.evaluate(() => 'sameTab' in window);
     await release();
