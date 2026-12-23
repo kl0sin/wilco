@@ -1159,7 +1159,7 @@ export class IssueStore {
     );
   }
 
-  /** A live read (live updates design, decision 9): once every write here has its answer, the issue and its links are read again quietly, then Activity's first page when their answer will be drawn, and both are drawn in one paint; open editors keep what was typed and earlier entries stay (`reloadActivity`). An issue gone, deleted or out of reach shows what a reload would, and a deleted one that came back is shown again. Answers the issue as it was before and the entries the read brought, for the page's marks; null when nothing was read. `painting` runs just before the answer is drawn, for the page to see where its rows stand then (a FLIP's first look). */
+  /** A live read (live updates design, decision 9): once every write here has its answer, the issue, its links and Activity's first page are read again quietly and drawn in one paint, and a read dropped once the issue answered ends then, without waiting for Activity; open editors keep what was typed and earlier entries stay (`reloadActivity`). An issue gone, deleted or out of reach shows what a reload would, and a deleted one that came back is shown again. Answers the issue as it was before and the entries the read brought, for the page's marks; null when nothing was read. `painting` runs just before the answer is drawn, for the page to see where its rows stand then (a FLIP's first look). */
   async live(painting?: () => void): Promise<{ before: Issue; fresh: StreamItem[] } | null> {
     // A nudge during the page's load is read once it answered: the load may have begun before the change.
     for (let first = this.loading; first && this.state() === 'loading'; first = this.loading) {
@@ -1177,6 +1177,8 @@ export class IssueStore {
     const seen = new Set(this.activity().map(entryKey));
     return trackPending(this.tasks, async () => {
       const path = `/issues/${encodeURIComponent(this.key)}`;
+      // Activity's first page beside the issue, so a change shows in Details and Activity in one paint.
+      const activity = this.readActivity();
       const { begun } = this;
       // A write began meanwhile, even one that has ended: these answers may have left before it, and its own read or answer shows it. One that ended meanwhile confirmed a newer version than this answer holds.
       const dropped = (answer: Issue) =>
@@ -1193,9 +1195,8 @@ export class IssueStore {
         if (issue.status === 404) await this.load(this.key, true);
         return null;
       }
-      // Activity's first page only for a read that will be drawn (minors line 184), then the change shows in Details and Activity in one paint.
+      // A dropped read ends here: Activity's answer is left unread and nothing waits for it (minors line 184).
       if (dropped(issue.data)) return null;
-      const activity = this.readActivity();
       await activity.page;
       if (dropped(issue.data)) return null;
       painting?.();

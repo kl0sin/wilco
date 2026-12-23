@@ -231,72 +231,115 @@ describe('IssueStore', () => {
     expect(store.issue()).toEqual(fresh);
   });
 
-  describe('reads no Activity for a live read it drops (minors line 184)', () => {
-    const activityReads = (server: { calls: readonly { path: string }[] }) =>
-      server.calls.filter((call) => call.path.startsWith('/issues/FLT-449/activity')).length;
+  describe('ends a live read it drops without waiting for Activity, and draws nothing from it (minors line 184)', () => {
+    const entry = {
+      type: 'change' as const,
+      requestId: '019aa0c0-0000-7000-8000-000000000613',
+      occurredAt: '2026-11-23T09:03:00.000Z',
+      actor: PEOPLE[1] ?? null,
+      via: 'web' as const,
+      clientName: null,
+      changes: [],
+    };
+    const activity = {
+      'GET /issues/FLT-449/activity': [
+        ok({ items: [], nextCursor: null }),
+        ok({ items: [entry], nextCursor: null }),
+      ],
+    };
+    // Holds the live read's Activity answer, which brings an entry, and with `issueToo` the issue's; set up after the page's load.
+    const hold = (issueToo = false) => {
+      const gate = () => {
+        let open = () => undefined as void;
+        const held = new Promise<void>((resolve) => (open = resolve));
+        return { held, open };
+      };
+      const issue = gate();
+      const answer = gate();
+      const state = { issueAsked: false, activityAnswered: false };
+      const fetch = vi.mocked(globalThis.fetch).getMockImplementation()!;
+      vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+        const path = String(input);
+        if (path.includes('/issues/FLT-449/activity')) {
+          await answer.held;
+          const reply = await fetch(input, init);
+          state.activityAnswered = true;
+          return reply;
+        }
+        if (issueToo && (init?.method ?? 'GET') === 'GET' && path.endsWith('/issues/FLT-449')) {
+          state.issueAsked = true;
+          await issue.held;
+        }
+        return fetch(input, init);
+      });
+      return { state, openIssue: issue.open, openActivity: answer.open };
+    };
+    const ended = (live: Promise<unknown>) => {
+      const state = { ended: false };
+      void live.then(() => (state.ended = true));
+      return state;
+    };
 
     it('when a write began while the issue was read', async () => {
       let release = () => undefined as void;
       const writes = new Promise<void>((resolve) => (release = resolve));
-      const { store, server } = await setup(
-        { 'PATCH /issues/FLT-449': ok(fleetIssue({ version: 6, title: 'Mine' })) },
+      const { store } = await setup(
+        { ...activity, 'PATCH /issues/FLT-449': ok(fleetIssue({ version: 6, title: 'Mine' })) },
         writes,
       );
-      let open = () => undefined as void;
-      const gate = new Promise<void>((resolve) => (open = resolve));
-      let asked = false;
-      const fetch = vi.mocked(globalThis.fetch).getMockImplementation()!;
-      vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
-        if ((init?.method ?? 'GET') === 'GET' && String(input).endsWith('/issues/FLT-449')) {
-          asked = true;
-          await gate;
-        }
-        return fetch(input, init);
-      });
+      const { state, openIssue, openActivity } = hold(true);
       const live = store.live();
-      await vi.waitFor(() => expect(asked).toBe(true));
+      const read = ended(live);
+      await vi.waitFor(() => expect(state.issueAsked).toBe(true));
       const saving = store.update({ title: 'Mine' });
-      open();
+      openIssue();
+      // Activity's answer is still held.
+      await vi.waitFor(() => expect(read.ended).toBe(true));
       expect(await live).toBeNull();
-      expect(activityReads(server)).toBe(1);
+      openActivity();
+      await vi.waitFor(() => expect(state.activityAnswered).toBe(true));
+      expect(store.activity()).toEqual([]);
       release();
       expect(await saving).toEqual({ ok: true });
-    });
-
-    it('and draws nothing when a write began while Activity was read after it', async () => {
-      const { store } = await setup({
-        'PATCH /issues/FLT-449': ok(fleetIssue({ version: 6, title: 'Mine' })),
-      });
-      let open = () => undefined as void;
-      const gate = new Promise<void>((resolve) => (open = resolve));
-      let asked = false;
-      const fetch = vi.mocked(globalThis.fetch).getMockImplementation()!;
-      vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
-        if (String(input).includes('/issues/FLT-449/activity')) {
-          asked = true;
-          await gate;
-        }
-        return fetch(input, init);
-      });
-      const live = store.live();
-      await vi.waitFor(() => expect(asked).toBe(true));
-      const saving = store.update({ title: 'Mine' });
-      open();
-      expect(await live).toBeNull();
-      expect(await saving).toEqual({ ok: true });
-      expect([store.issue()?.title, store.issue()?.version]).toEqual(['Mine', 6]);
     });
 
     it.each([
       ['an older version than the page holds', ok(fleetIssue({ version: 4 }))],
       ['a failed issue read', refused(500, 'internal')],
     ])('when the issue answers %s', async (_, answer) => {
-      const { store, server } = await setup({
+      const { store } = await setup({
+        ...activity,
         'GET /issues/FLT-449': [ok(fleetIssue({ version: 5 })), answer],
       });
-      expect(await store.live()).toBeNull();
-      expect(activityReads(server)).toBe(1);
-      expect(store.issue()?.version).toBe(5);
+      const { state, openActivity } = hold();
+      const live = store.live();
+      const read = ended(live);
+      await vi.waitFor(() => expect(read.ended).toBe(true));
+      expect(await live).toBeNull();
+      openActivity();
+      await vi.waitFor(() => expect(state.activityAnswered).toBe(true));
+      expect([store.issue()?.version, store.activity()]).toEqual([5, []]);
+    });
+
+    it('and draws nothing when a write began while Activity was read after the issue', async () => {
+      const { store } = await setup({
+        ...activity,
+        'PATCH /issues/FLT-449': ok(fleetIssue({ version: 6, title: 'Mine' })),
+      });
+      const { openActivity } = hold();
+      // The issue passed its first check (the live read's first ask of `busy`): a write begins while Activity is on its way.
+      const busy = store.busy.bind(store);
+      let saving: Promise<unknown> | undefined;
+      vi.spyOn(store, 'busy').mockImplementation(() => {
+        saving ??= Promise.resolve().then(() => store.update({ title: 'Mine' }));
+        return busy();
+      });
+      const live = store.live();
+      await vi.waitFor(() => expect(saving).toBeDefined());
+      openActivity();
+      expect(await live).toBeNull();
+      expect(await saving).toEqual({ ok: true });
+      expect([store.issue()?.title, store.issue()?.version]).toEqual(['Mine', 6]);
     });
   });
 
