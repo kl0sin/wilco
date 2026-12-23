@@ -231,6 +231,75 @@ describe('IssueStore', () => {
     expect(store.issue()).toEqual(fresh);
   });
 
+  describe('reads no Activity for a live read it drops (minors line 184)', () => {
+    const activityReads = (server: { calls: readonly { path: string }[] }) =>
+      server.calls.filter((call) => call.path.startsWith('/issues/FLT-449/activity')).length;
+
+    it('when a write began while the issue was read', async () => {
+      let release = () => undefined as void;
+      const writes = new Promise<void>((resolve) => (release = resolve));
+      const { store, server } = await setup(
+        { 'PATCH /issues/FLT-449': ok(fleetIssue({ version: 6, title: 'Mine' })) },
+        writes,
+      );
+      let open = () => undefined as void;
+      const gate = new Promise<void>((resolve) => (open = resolve));
+      let asked = false;
+      const fetch = vi.mocked(globalThis.fetch).getMockImplementation()!;
+      vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+        if ((init?.method ?? 'GET') === 'GET' && String(input).endsWith('/issues/FLT-449')) {
+          asked = true;
+          await gate;
+        }
+        return fetch(input, init);
+      });
+      const live = store.live();
+      await vi.waitFor(() => expect(asked).toBe(true));
+      const saving = store.update({ title: 'Mine' });
+      open();
+      expect(await live).toBeNull();
+      expect(activityReads(server)).toBe(1);
+      release();
+      expect(await saving).toEqual({ ok: true });
+    });
+
+    it('and draws nothing when a write began while Activity was read after it', async () => {
+      const { store } = await setup({
+        'PATCH /issues/FLT-449': ok(fleetIssue({ version: 6, title: 'Mine' })),
+      });
+      let open = () => undefined as void;
+      const gate = new Promise<void>((resolve) => (open = resolve));
+      let asked = false;
+      const fetch = vi.mocked(globalThis.fetch).getMockImplementation()!;
+      vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+        if (String(input).includes('/issues/FLT-449/activity')) {
+          asked = true;
+          await gate;
+        }
+        return fetch(input, init);
+      });
+      const live = store.live();
+      await vi.waitFor(() => expect(asked).toBe(true));
+      const saving = store.update({ title: 'Mine' });
+      open();
+      expect(await live).toBeNull();
+      expect(await saving).toEqual({ ok: true });
+      expect([store.issue()?.title, store.issue()?.version]).toEqual(['Mine', 6]);
+    });
+
+    it.each([
+      ['an older version than the page holds', ok(fleetIssue({ version: 4 }))],
+      ['a failed issue read', refused(500, 'internal')],
+    ])('when the issue answers %s', async (_, answer) => {
+      const { store, server } = await setup({
+        'GET /issues/FLT-449': [ok(fleetIssue({ version: 5 })), answer],
+      });
+      expect(await store.live()).toBeNull();
+      expect(activityReads(server)).toBe(1);
+      expect(store.issue()?.version).toBe(5);
+    });
+  });
+
   it('shows what a reload would when the issue is gone on a live read', async () => {
     const { store } = await setup({
       'GET /issues/FLT-449': [ok(fleetIssue()), refused(404, 'issue_not_found')],
