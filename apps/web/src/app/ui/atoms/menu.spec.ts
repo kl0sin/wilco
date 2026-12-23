@@ -1,4 +1,10 @@
-import { CdkMenu, CdkMenuItem, CdkMenuItemRadio, CdkMenuTrigger } from '@angular/cdk/menu';
+import {
+  CdkMenu,
+  CdkMenuGroup,
+  CdkMenuItem,
+  CdkMenuItemRadio,
+  CdkMenuTrigger,
+} from '@angular/cdk/menu';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MENU_POSITIONS, MenuHeld, MenuItem, MenuPanel } from './menu';
@@ -94,29 +100,46 @@ const SORTS = [
   'Last active',
 ];
 
+const GROUPS = ['No groups', 'Group by status'];
+
 @Component({
-  imports: [CdkMenuTrigger, CdkMenu, CdkMenuItemRadio, MenuPanel, MenuItem],
+  imports: [CdkMenuTrigger, CdkMenu, CdkMenuGroup, CdkMenuItemRadio, MenuPanel, MenuItem],
   template: `
-    <button type="button" [cdkMenuTriggerFor]="menu" i18n>Sort</button>
+    <button type="button" [cdkMenuTriggerFor]="menu" i18n>View</button>
     <ng-template #menu>
       <div appMenuPanel>
         <div cdkMenu>
-          @for (sort of sorts; track sort) {
-            <button
-              type="button"
-              cdkMenuItemRadio
-              appMenuItem
-              [cdkMenuItemChecked]="sort === chosen()"
-            >
-              {{ sort }}
-            </button>
-          }
+          <div cdkMenuGroup>
+            @for (group of groups; track group) {
+              <button
+                type="button"
+                cdkMenuItemRadio
+                appMenuItem
+                [cdkMenuItemChecked]="group === groups[0]"
+              >
+                {{ group }}
+              </button>
+            }
+          </div>
+          <div cdkMenuGroup>
+            @for (sort of sorts; track sort) {
+              <button
+                type="button"
+                cdkMenuItemRadio
+                appMenuItem
+                [cdkMenuItemChecked]="sort === chosen()"
+              >
+                {{ sort }}
+              </button>
+            }
+          </div>
         </div>
       </div>
     </ng-template>
   `,
 })
 class SortHost {
+  protected readonly groups = GROUPS;
   protected readonly sorts = SORTS;
   readonly chosen = signal(SORTS[0]!);
 }
@@ -128,14 +151,17 @@ describe('MenuPanel with a chosen item', () => {
     document.querySelectorAll('.cdk-overlay-container').forEach((node) => node.replaceChildren());
   });
 
-  it('opens on the chosen item when it lies past the panel’s end, by click or by key; on the first item when the chosen one is in view', async () => {
-    // The panel shows three items of 40 px: the fourth on lies past its end.
+  it('opens on a chosen item that lies past the panel’s end, by click or by key, though a chosen Group above it is in view; on the first item when every chosen one is in view', async () => {
+    // The panel shows four items of 40 px, the two groups' first: the fifth on lies past its end.
     const rect = HTMLElement.prototype.getBoundingClientRect;
+    const ITEMS = [...GROUPS, ...SORTS];
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: HTMLElement,
     ) {
-      if (this.classList.contains('wl-menu-panel')) return new DOMRect(0, 100, 200, 120);
-      const at = SORTS.indexOf(this.textContent?.trim() ?? '');
+      if (this.classList.contains('wl-menu-panel')) return new DOMRect(0, 100, 200, 160);
+      const at = this.matches('[role="menuitemradio"]')
+        ? ITEMS.indexOf(this.textContent?.trim() ?? '')
+        : -1;
       return at < 0 ? rect.call(this) : new DOMRect(0, 100 + at * 40, 200, 40);
     });
     const fixture = TestBed.createComponent(SortHost);
@@ -174,7 +200,7 @@ describe('MenuPanel with a chosen item', () => {
       );
       await fixture.whenStable();
     }
-    expect(opened).toEqual(['Joined, oldest first', 'Last active', 'Person, A to Z']);
+    expect(opened).toEqual(['Joined, oldest first', 'Last active', 'No groups']);
   });
 });
 

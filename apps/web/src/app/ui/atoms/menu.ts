@@ -46,15 +46,18 @@ export class MenuPanel {
   constructor() {
     const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
     const own = inject(CdkMenu, { self: true, optional: true });
-    // A tall menu opens on its first item; when the chosen one lies past the panel's end (a Sort of twelve at 390), it takes the focus instead, which scrolls it into view (minors round 3, R2-2).
+    // A tall menu opens on its first item; when a chosen item lies past the panel's end (a Sort of twelve at 390, the View menu's Sort under its Group), the first such takes the focus instead, which scrolls it into view (minors round 3, R2-2).
     afterNextRender(() => {
       const menu = own ?? this.inner();
-      const chosen = host.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]');
-      if (!menu || !chosen) return;
+      if (!menu) return;
       const panel = host.getBoundingClientRect();
-      const { top, bottom } = chosen.getBoundingClientRect();
-      if (top >= panel.top && bottom <= panel.bottom) return;
-      const item = menu.items.find((each) => each._elementRef.nativeElement === chosen);
+      const hidden = [
+        ...host.querySelectorAll<HTMLElement>('[role="menuitemradio"][aria-checked="true"]'),
+      ].find((chosen) => {
+        const { top, bottom } = chosen.getBoundingClientRect();
+        return top < panel.top || bottom > panel.bottom;
+      });
+      const item = menu.items.find((each) => each._elementRef.nativeElement === hidden);
       if (item) menu.setActiveMenuItem(item);
     });
   }
