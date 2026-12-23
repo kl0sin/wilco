@@ -397,7 +397,8 @@ let frames = 0;
         max-inline-size: none;
       }
     }
-    @media (width < 640px) {
+    /* Under 640 of sheet too: at a 640 window the sheet is 624 and Details is open, filling the column as at 600 and at 768 (minors round 3, review-cs2 note). */
+    @container sheet (width < 640px) {
       app-details-rail {
         max-inline-size: none;
       }
