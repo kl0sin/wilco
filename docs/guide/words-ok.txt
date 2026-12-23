@@ -1,9 +1,10 @@
 # Quoted or bold words in the docs that are not the app's own, on purpose: scripts/docs-drift.mjs leaves these out of its Words section. One per line, exactly as written between the quotes or the ** marks. Keep it short: a line here is a deliberate exception, never a way to quiet a real change.
-# Other products' screens, named in the self-host pages: Google Cloud, Cloudflare, Jira.
+# Other products' screens, named in the self-host pages and the CHANGELOG: Google Cloud, Cloudflare, Jira, GitHub.
 Web application
 DNS only
 Full (strict)
 Story point estimate
+Subscribe to events
 # A section of CONTRIBUTING.md.
 Demo data
 # Live examples: one of the app's sentences filled in with the demo's names, keys, statuses, times or shares, as a person sees it on a given day (the rule's line and Put back in Activity, a rule's Recent, the portal's preview bar, Reply to customer's line, a request's time, the pace line, the epic's share line, an idea's target, Just put in, a board toast, For you and a card's live line).
