@@ -1,7 +1,7 @@
 // A bare @Name in text from the terminal, as a mention wilco stores: `[@Tom R.](mention:user/<id>)` (For you design, "Mentions"; the label is the name with `\`, `[` and `]` escaped). It becomes one when the words after the @ start with the whole name, or are the email address, of exactly one person the finder knows (the people who can read the project). Code, an email address or a link that holds an @, a lone @ and a mention already written are left as they are.
 
 import type { Context } from './command.js';
-import { usage } from './errors.js';
+import { CliError, usage } from './errors.js';
 import type { Wilco } from './wilco.js';
 
 export type Person = { id: string; name: string };
@@ -88,6 +88,8 @@ export async function resolveMentions(
 }
 
 const SEND_ANYWAY = 'Nothing was sent. Add --as-text to send the @ as plain text.';
+// How the MCP SDK refuses arguments a tool does not take: "Input validation error: Invalid arguments for tool find_users: Invalid input".
+const TOO_OLD = /^Input validation error\b/;
 
 /** The text to send: each bare @Name as a mention of the one person who can read `project` it names. An @ that names no one, or several people, stops the command with a usage error that says so when a person is at the terminal (both ends a terminal), unless --as-text; anywhere else (a pipe, a file, a script's argument) it goes as plain text with a line on stderr for each, so a commit message with `@types/node` or `@here` never stops a script. */
 export async function withMentions(
@@ -99,10 +101,12 @@ export async function withMentions(
   // ponytail: 20 people per first word of a name, find_users' most; a larger team with many alike names gets "no one" for a name past them.
   const { body, unresolved } = await resolveMentions(text, async (query) => {
     const args = { query, limit: 20 };
-    // An older wilco takes no project: it looks among everyone the token may read.
-    const found = await wilco
-      .call('find_users', { ...args, project })
-      .catch(() => wilco.call('find_users', args));
+    // An older wilco takes no project: it refuses the argument as the SDK refuses any (no wilco error code), and is asked again without it, looking among everyone the token may read. Any other failure is said as it is.
+    const found = await wilco.call('find_users', { ...args, project }).catch((error: unknown) => {
+      if (error instanceof CliError && error.code === undefined && TOO_OLD.test(error.message))
+        return wilco.call('find_users', args);
+      throw error;
+    });
     return found.structured['users'] as Person[];
   });
   if (unresolved.length === 0 || ctx.values['as-text'] === true) return body;

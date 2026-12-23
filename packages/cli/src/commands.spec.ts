@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { COMMANDS, type Context, helpText, parse } from './commands.js';
 import { configPath, readLogin, saveLogin } from './config.js';
-import { AUTH, CliError, USAGE } from './errors.js';
+import { AUTH, CliError, REFUSED, USAGE } from './errors.js';
 import { PLAIN } from './format.js';
 import type { Wilco } from './wilco.js';
 
@@ -597,7 +597,12 @@ describe('comment', () => {
     const ctx = context(
       {
         find_users: (args) => {
-          if ('project' in args) throw new Error('Input validation error: project');
+          // As callTool reads an older wilco's refusal of an argument it does not take.
+          if ('project' in args)
+            throw new CliError(
+              'Input validation error: Invalid arguments for tool find_users: Invalid input.',
+              REFUSED,
+            );
           return { users: twins };
         },
       },
@@ -611,6 +616,25 @@ describe('comment', () => {
       ['find_users', { query: 'piotr', project: 'DSP', limit: 20 }],
       ['find_users', { query: 'piotr', limit: 20 }],
     ]);
+  });
+
+  it('asks again without the project only when wilco is too old for it, and says any other failure', async () => {
+    for (const failure of [
+      new CliError('Too many requests. Try again in 30 seconds.', REFUSED, 'rate_limited'),
+      new CliError('Cannot reach wilco at https://wilco.example.com (ECONNRESET).', AUTH),
+      new CliError('Project not found.', REFUSED, 'project_not_found'),
+    ]) {
+      const ctx = context(
+        {
+          find_users: () => {
+            throw failure;
+          },
+        },
+        { args: ['DSP-7', '@Piotr, can you review?'], interactive: true, stdinIsTTY: true },
+      );
+      await expect(COMMANDS['issue comment']!.run(ctx)).rejects.toBe(failure);
+      expect(ctx.calls).toEqual([['find_users', { query: 'piotr', project: 'DSP', limit: 20 }]]);
+    }
   });
 
   it('says a comment on a customer’s request is an internal note the customer does not see', async () => {
