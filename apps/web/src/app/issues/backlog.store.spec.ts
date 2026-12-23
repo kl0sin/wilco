@@ -518,6 +518,63 @@ describe('BacklogStore', () => {
       expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-7']);
     });
 
+    it('keeps it in the list the person moved it to during a read that began before the add, not in its first list (minors line 160)', async () => {
+      const read = gate();
+      let reached = false;
+      let reads = 0;
+      // The read again's backlog (the second) waits until the add and the move have answered.
+      const held = {
+        get [BACKLOG]() {
+          if (++reads !== 2) return Promise.resolve();
+          reached = true;
+          return read.promise;
+        },
+      };
+      const { store, keys } = setup(
+        { 'POST /projects/FLT/issues': { status: 201, body: created }, [ORDER]: placed('FLT-7') },
+        held,
+      );
+      await store.load('FLT');
+      const refreshing = store.refresh();
+      await vi.waitFor(() => expect(reached).toBe(true));
+      expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
+      expect(await store.place(['FLT-7'], 15, { at: 'top' })).toEqual({ ok: true });
+      expect([keys('backlog'), keys(15)]).toEqual([['FLT-1', 'FLT-2', 'FLT-3'], ['FLT-7']]);
+      read.open();
+      await refreshing;
+      expect([keys('backlog'), keys(15)]).toEqual([['FLT-1', 'FLT-2', 'FLT-3'], ['FLT-7']]);
+    });
+
+    it('keeps it in its group when it answered while a switch to Grouped by epic was read (minors line 160)', async () => {
+      const read = gate();
+      let reached = false;
+      const held = {
+        get [EPICS_PAGE_PATH]() {
+          reached = true;
+          return read.promise;
+        },
+      };
+      const { store, keys } = setup(
+        {
+          'POST /projects/FLT/issues': { status: 201, body: created },
+          [EPICS_PAGE_PATH]: ok(EPICS),
+          'GET /projects/FLT/issues?sprint=backlog&epic=FLT-180&limit=20': page([]),
+          'GET /projects/FLT/issues?sprint=backlog&epic=FLT-212&limit=20': page([]),
+          'GET /projects/FLT/issues?sprint=backlog&epic=none&limit=50': page(list('FLT-6')),
+        },
+        held,
+      );
+      await store.load('FLT');
+      const switching = store.switchView('grouped');
+      await vi.waitFor(() => expect(reached).toBe(true));
+      expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-7']);
+      read.open();
+      await switching;
+      expect(store.view()).toBe('grouped');
+      expect(keys('epic:none')).toEqual(['FLT-6', 'FLT-7']);
+    });
+
     it('takes the server’s word from a read that began after the add answered', async () => {
       const { store, keys } = setup({
         'POST /projects/FLT/issues': { status: 201, body: created },
@@ -1881,6 +1938,68 @@ describe('BacklogStore', () => {
         read.open();
         expect(await retried).toBe(true);
         expect(keys('epic:none')).toEqual(['FLT-6', 'FLT-7']);
+      });
+
+      it('keeps it in a group that was not on screen when it answered, over a failed group’s Try again on its way (minors line 147)', async () => {
+        const read = gate();
+        let reached = false;
+        let reads = 0;
+        const held = {
+          get [NONE]() {
+            if (++reads !== 2) return Promise.resolve();
+            reached = true;
+            return read.promise;
+          },
+        };
+        const { store, keys } = setup(
+          { ...GROUPED, ...ADD, [NONE]: ['offline', page(list('FLT-6'))] },
+          held,
+        );
+        await store.load('FLT', { view: 'grouped' });
+        expect(store.failedGroups().has('epic:none')).toBe(true);
+        const retried = store.retry('epic:none');
+        await vi.waitFor(() => expect(reached).toBe(true));
+        expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
+        read.open();
+        expect(await retried).toBe(true);
+        expect(keys('epic:none')).toEqual(['FLT-6', 'FLT-7']);
+      });
+
+      it('keeps it in the group of an epic Show more epics brought, over that group’s read on its way (minors line 147)', async () => {
+        const read = gate();
+        let reached = false;
+        const held = {
+          get [G212]() {
+            reached = true;
+            return read.promise;
+          },
+        };
+        const { store, keys } = setup(
+          {
+            ...GROUPED,
+            [EPICS_PAGE]: ok({ items: [EPICS.items[0]], nextCursor: 'e1' }),
+            'GET /projects/FLT/epics?limit=20&cursor=e1': ok({
+              items: [EPICS.items[1]],
+              nextCursor: null,
+            }),
+            'POST /projects/FLT/issues': {
+              status: 201,
+              body: {
+                ...created,
+                parentId: '019aa0c0-0000-7000-8000-000000000212',
+                parent: HANDOVER,
+              },
+            },
+          },
+          held,
+        );
+        await store.load('FLT', { view: 'grouped' });
+        const more = store.moreEpics();
+        await vi.waitFor(() => expect(reached).toBe(true));
+        expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
+        read.open();
+        expect(await more).toBe(true);
+        expect(keys('epic:FLT-212')).toEqual(['FLT-3', 'FLT-7']);
       });
 
       it('leaves it where the person moved it during a group’s Try again, not in the group as well', async () => {

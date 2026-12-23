@@ -226,8 +226,8 @@ export class BacklogStore {
   private reloading = 0;
   /** The epics moved here (`moveEpic`): a read that began before one, or answered while it was on its way, shows it on top of its own order. */
   private epicMoves = new OwnChanges<EpicMove>();
-  /** The rows added here (`add`): a read that began before the add answered may not hold one, so it stays at the bottom of its list over that read. Every read takes `after`, never `since`: a full read, an early end's and a group's answer in any order, and one that answers first says nothing of what an older one holds (minors 147, 183); `load` forgets them. */
-  private adds = new OwnChanges<{ list: ListId; item: IssueListItem }>();
+  /** The rows added here (`add`), also those no list shows yet: a read that began before the add answered may not hold one, so it stays at the bottom of its list over that read (`keepAdds`). Every read takes `after`, never `since`: a full read, an early end's and a group's answer in any order, and one that answers first says nothing of what an older one holds (minors 147, 183); `load` forgets them. */
+  private adds = new OwnChanges<IssueListItem>();
   private sprintReads = 0;
   /** Counts refused moves: a move still waiting behind a refused one is given up. */
   private epoch = 0;
@@ -505,12 +505,13 @@ export class BacklogStore {
       if (this.run !== run) return answer;
       // Not in a list it does not match (filters design, "Rows that stop matching").
       if (!matches(item, this.shownValue(), me)) return { ...answer, hidden: true as const };
+      // Kept over the reads on their way, also one of a list not shown yet (a group's Try again, the next epics' groups).
+      this.adds.saved(item);
       if (!this.base.has(list) || this.cursorsValue().get(list) !== null) return answer;
       const shown = this.base.get(list) ?? [];
       // A repeated create answers with the issue it made first.
       if (!shown.some((existing) => existing.id === item.id))
         this.paint(new Map(this.base).set(list, [...shown, item]));
-      this.adds.saved({ list, item });
       return answer;
     });
   }
@@ -965,18 +966,23 @@ export class BacklogStore {
     return { ...loaded, lists, cursors, epics: { ...epics, items } };
   }
 
-  /** The rows added here that `lists` (a read's answer) cannot hold yet (`adds`, from `this.adds`) and does not (nor `elsewhere`, the rows of the lists it leaves as they are), put back at the bottom of their list where `add` put them: only a list read to its end, as `add` does. */
+  /** The rows added here that `lists` (a read's answer) cannot hold yet (`adds`, from `this.adds.after`) and does not, put back at the bottom of their list, as `add` put them: only a list the answer reads to its end. Which list is known as the answer comes (minors 160): the one the screen shows the row in now (the person moved it there meanwhile), in the backlog's part the row's own list in the answer's view (a switch of view was read meanwhile); a row the screen does not show only when the screen holds no such list yet (a read of it was on its way), since a list shown without it took the server's word. A row moved into a group the page does not hold (`away`) stays out. */
   private keepAdds(
     lists: Map<ListId, IssueListItem[]>,
     cursors: ReadonlyMap<ListId, string | null>,
-    adds: readonly { list: ListId; item: IssueListItem }[],
-    elsewhere: readonly IssueListItem[] = [],
+    adds: readonly IssueListItem[],
   ): void {
-    const held = new Set([...lists.values(), elsewhere].flat().map((item) => item.id));
-    for (const { list, item } of adds) {
-      const rows = lists.get(list);
-      if (rows && (cursors.get(list) ?? null) === null && !held.has(item.id))
-        lists.set(list, [...rows, item]);
+    const held = new Set([...lists.values()].flat().map((item) => item.id));
+    for (const added of adds) {
+      if (held.has(added.id) || this.away.has(added.key)) continue;
+      const shown = [...this.base].find(([, rows]) => rows.some((row) => row.id === added.id));
+      const row = shown?.[1].find((each) => each.id === added.id) ?? added;
+      const own: ListId = lists.has('backlog') ? 'backlog' : groupOf(row.parent);
+      const list =
+        shown && !inBacklog(shown[0]) ? shown[0] : shown || !this.base.has(own) ? own : null;
+      const rows = list === null ? undefined : lists.get(list);
+      if (list !== null && rows && (cursors.get(list) ?? null) === null)
+        lists.set(list, [...rows, row]);
     }
   }
 
@@ -1179,9 +1185,7 @@ export class BacklogStore {
     { lists, cursors, failed }: Pick<Backlog, 'lists' | 'cursors' | 'failed'>,
     adds: number,
   ): void {
-    // A row the lists not read hold (moved there meanwhile) is not put back here too.
-    const elsewhere = [...this.base].flatMap(([id, rows]) => (lists.has(id) ? [] : rows));
-    this.keepAdds(lists, cursors, this.adds.after(adds), elsewhere);
+    this.keepAdds(lists, cursors, this.adds.after(adds));
     this.failedValue.update((now) => {
       const next = new Set([...now].filter((id) => !lists.has(id)));
       failed.forEach((id) => next.add(id));
