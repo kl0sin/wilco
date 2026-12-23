@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { access, chmod, lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { AUTH, CliError, usage } from './errors.js';
@@ -196,17 +196,76 @@ async function fromKeychain(url: string, keychain: Keychain | null): Promise<str
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-// Where saveLogin kept the token: the keychain's name, or the file; `refused` says why the keychain did not take it.
-export type Kept = { path: string; keychain: string | null; refused?: string };
+// Where saveLogin kept the token: the keychain's name, or the file; `refused` says why the keychain did not take it. `aside`: the file could not be read and is kept there; `lost`: the other addresses it held that could not be read, signed out now.
+export type Kept = {
+  path: string;
+  keychain: string | null;
+  refused?: string;
+  aside?: string;
+  lost?: string[];
+};
 
-// Adds the address, or replaces what it kept, and makes it the active one. The token goes to `keychain` when there is one, `inKeychain` is not false (--insecure-storage) and it takes it, else into the file (0600); a token the keychain kept for the address before is removed when the file takes the new one.
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+// The file for a sign-in. One that cannot be read is never written over: it is moved aside (config.json.broken, readable by its owner only, as it may hold tokens), and the addresses it holds that can be read are kept. Those that cannot be read are signed out, their tokens taken out of the keychain, so it keeps none that no file names; an address is found in a file that is no JSON by its quoted name before a colon.
+async function forLogin(
+  env: Env,
+  keychain: Keychain | null,
+): Promise<{ config: Config; aside?: string; unread: string[] }> {
+  try {
+    return { config: await readConfig(env), unread: [] };
+  } catch (error) {
+    if (!(error instanceof CliError) || error.exitCode !== AUTH) throw error;
+  }
+  const path = configPath(env);
+  const text = await readFile(path, 'utf8').catch(() => '');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    parsed = null;
+  }
+  const kept = isRecord(parsed) && isRecord(parsed['hosts']) ? parsed['hosts'] : null;
+  const hosts: Record<string, Host> = {};
+  for (const [url, value] of Object.entries(kept ?? {})) {
+    const host = hostOf(value);
+    if (host !== null) hosts[url] = host;
+  }
+  const named = kept
+    ? Object.keys(kept)
+    : [...text.matchAll(/"(https?:\/\/[^"\\\s]+)"\s*:/g)].map((found) => found[1] ?? '');
+  const unread = named.filter((url) => !(url in hosts));
+  for (const url of unread) await keychain?.remove(url).catch(() => undefined);
+  let aside = `${path}.broken`;
+  for (
+    let n = 2;
+    await access(aside).then(
+      () => true,
+      () => false,
+    );
+    n++
+  )
+    aside = `${path}.broken-${n}`;
+  await rename(path, aside);
+  // A link is moved as a link, and what it points to is left as it is.
+  if ((await lstat(aside)).isFile()) await chmod(aside, 0o600).catch(() => undefined);
+  const active = isRecord(parsed) ? word(parsed['active']) : undefined;
+  return {
+    config: { active: active !== undefined && active in hosts ? active : null, hosts },
+    aside,
+    unread,
+  };
+}
+
+// Adds the address, or replaces what it kept, and makes it the active one. The token goes to `keychain` when there is one, `inKeychain` is not false (--insecure-storage) and it takes it, else into the file (0600); a token the keychain kept for the address before is removed when the file takes the new one. A file that cannot be read is kept aside (`forLogin`).
 export async function saveLogin(
   login: Login,
   env: Env = process.env,
   keychain: Keychain | null = null,
   useKeychain = true,
 ): Promise<Kept> {
-  const config = await readConfig(env).catch(() => ({ active: null, hosts: {} }) as Config);
+  const { config, aside, unread } = await forLogin(env, keychain);
   const { url, token, ...rest } = login;
   const before = config.hosts[url];
   let refused: string | undefined;
@@ -230,6 +289,7 @@ export async function saveLogin(
     path,
     keychain: inKeychain ? (keychain?.name ?? null) : null,
     ...(refused === undefined ? {} : { refused }),
+    ...(aside === undefined ? {} : { aside, lost: unread.filter((each) => each !== url) }),
   };
 }
 

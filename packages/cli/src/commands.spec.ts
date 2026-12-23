@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { COMMANDS, type Context, helpText, parse } from './commands.js';
@@ -267,6 +267,31 @@ describe('login', () => {
       token: 'wl_t',
       auth: 'token',
       scope: 'issues:write',
+    });
+  });
+});
+
+describe('login over a file that cannot be read', () => {
+  it('says the file is kept aside, and which addresses to sign in to again', async () => {
+    const env = { XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), 'wilco-cli-')) };
+    mkdirSync(join(env.XDG_CONFIG_HOME, 'wilco'));
+    writeFileSync(
+      configPath(env),
+      '{"hosts": {"https://yard.example.com": {"auth": "token", "token": "y"},}}',
+    );
+    const result = await COMMANDS['login']!.run(
+      context(
+        { list_projects: () => ({ projects: [] }) },
+        { env, values: { url: 'https://wilco.example.com' }, readStdin: async () => 'wl_t' },
+      ),
+    );
+    expect(result.lines?.slice(0, 2)).toEqual([
+      `${configPath(env)} could not be read, so it is kept as ${configPath(env)}.broken.`,
+      'It held https://yard.example.com as well: sign in to it again with wilco login --url https://yard.example.com.',
+    ]);
+    expect(result.data).toMatchObject({
+      aside: `${configPath(env)}.broken`,
+      signedOut: ['https://yard.example.com'],
     });
   });
 });

@@ -167,8 +167,18 @@ export const COMMANDS: Record<string, Command> = {
           config: kept.path,
           storage: kept.keychain === null ? 'file' : 'keychain',
           expiresAt: login.expiresAt ?? null,
+          ...(kept.aside === undefined ? {} : { aside: kept.aside, signedOut: kept.lost ?? [] }),
         },
         lines: [
+          // A file that could not be read is kept, never written over (config.ts, forLogin).
+          ...(kept.aside === undefined
+            ? []
+            : [`${kept.path} could not be read, so it is kept as ${kept.aside}.`]),
+          ...(kept.lost?.length
+            ? [
+                `It held ${new Intl.ListFormat('en').format(kept.lost)} as well: sign in to ${kept.lost.length === 1 ? 'it' : 'each'} again with wilco login --url ${kept.lost.length === 1 ? kept.lost[0] : 'ADDRESS'}.`,
+              ]
+            : []),
           sentence(`Signed in to ${url}${owner ? ` as ${owner}` : ''}`),
           ...(login.expiresAt
             ? [`The sign-in lasts until ${dayOf(login.expiresAt.slice(0, 10), ctx.now)}.`]
