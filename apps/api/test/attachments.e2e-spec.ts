@@ -568,6 +568,21 @@ describe('attachments over /api/v1', () => {
     expect([his.held, his.inDescription]).toEqual([false, true]);
   });
 
+  it("refuses an id another person's description links on another issue before the file is read, so its writer's upload still lands", async () => {
+    const id = await uuidv7();
+    const made = await createIssue(f, {
+      title: 'Anna’s new picture',
+      description: `See ![pad-before.png](/api/v1/attachments/${id})`,
+    });
+    // Piotr read the id in Anna's text and sends a file under it to an issue of his own first.
+    const his = (await createIssue(f, { title: 'Piotr’s copy' }, f.piotr)).key;
+    const refused = await upload(f.app, f.piotr, his, 'copy.png', files.png, { id, held: true });
+    expect([refused.status, refused.body.code]).toEqual([409, 'id_conflict']);
+    expect((await list(his, f.piotr)).items).toEqual([]);
+    const mine = await added(made.key, 'pad-before.png', files.png, { id, held: true });
+    expect([mine.id, mine.held, mine.inDescription]).toEqual([id, false, true]);
+  });
+
   it('leaves an upload held when only another issue’s description links its id', async () => {
     const id = await uuidv7();
     await createIssue(f, {
