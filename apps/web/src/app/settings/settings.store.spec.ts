@@ -83,14 +83,19 @@ describe('SettingsStore', () => {
     expect(calls.filter((call) => call.method === 'GET')).toHaveLength(2);
   });
 
-  it('answers refused with the code for a rule and reads again', async () => {
+  it('answers refused with the code and the server’s sentence for a rule and reads again', async () => {
     const { store, calls } = setup({
       'GET /projects/FLT/settings': ok(FLEET_SETTINGS),
       'POST /projects/FLT/types/x/retire': refused(409, 'last_standard_type'),
     });
     await store.load('FLT');
     const outcome = await store.send('type:x', 'post', '/types/x/retire', {});
-    expect(outcome).toEqual({ ok: false, reason: 'refused', code: 'last_standard_type' });
+    expect(outcome).toEqual({
+      ok: false,
+      reason: 'refused',
+      code: 'last_standard_type',
+      message: 'Refused.',
+    });
     expect(calls.filter((call) => call.method === 'GET')).toHaveLength(2);
   });
 

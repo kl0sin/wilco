@@ -1,4 +1,4 @@
-import { Component, ElementRef, computed, inject, type Signal } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, type Signal } from '@angular/core';
 import { sizeWords, type AttachmentLook } from '@wilco/contracts';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
@@ -12,17 +12,19 @@ interface Row {
   look: AttachmentLook;
   size: number;
   progress: Signal<number> | null;
+  /** "×" stands: on a file kept till Create, and on one going up while its bytes still go out (a comment's, being held, stops at any point); on a stored file only in a comment, which can still leave it out. */
+  removable: boolean;
 }
 
-/** The files a comment being written carries as rows (attachments design, "A comment with files"): under its text, each with its glyph, name and size ("Uploading" with its bar while it goes) and "×" ("Remove sizes.csv"), which stops an upload or leaves the file out of the comment. A picture is in the text instead. */
+/** The files a draft carries as rows (attachments design, "A comment with files" and "Files outside the text"): under the text of a comment being written or of the New issue dialog's description, each with its glyph, its whole name (wrapped, never cut), its size ("Uploading" with its bar while it goes; a file kept till Create shows its size) and "×" ("Remove sizes.csv"), which stops an upload or leaves the file out. In the New issue dialog a file whose bytes are all out is the new issue's already: its row loses "×" (and shows its size once it lands), its column kept so nothing moves (the strip's rows trade "×" for their menu the same way). A picture is in the text instead. */
 @Component({
   selector: 'app-composer-files',
   imports: [Enter, ButtonDirective, FileGlyph, Icon],
   template: `
     @if (rows().length) {
-      <ul>
+      <ul aria-label="Files" i18n-aria-label>
         @for (row of rows(); track row.id) {
-          <li [appEnter]="'wl-enter'">
+          <li [appEnter]="'wl-enter'" [class.up]="!!row.progress" [attr.data-id]="row.id">
             <app-file-glyph class="look" [name]="row.look" />
             <span class="name">{{ row.name }}</span>
             <span class="size">
@@ -32,15 +34,17 @@ interface Row {
                 {{ size(row.size) }}
               }
             </span>
-            <button
-              type="button"
-              appButton="ghost"
-              size="sm"
-              [attr.aria-label]="removeLabel(row.name)"
-              (click)="remove(row.id, $any($event.currentTarget))"
-            >
-              <app-icon name="close" [size]="10" />
-            </button>
+            @if (row.removable) {
+              <button
+                type="button"
+                appButton="ghost"
+                size="sm"
+                [attr.aria-label]="removeLabel(row.name)"
+                (click)="remove(row.id)"
+              >
+                <app-icon name="close" [size]="10" />
+              </button>
+            }
             @if (row.progress; as progress) {
               <span class="bar" [style.--p]="progress()"></span>
             }
@@ -67,19 +71,24 @@ interface Row {
       column-gap: var(--space-10);
       align-items: center;
       min-block-size: var(--row-h);
-      padding-inline: var(--space-8) 0;
+      /* Room under a wrapped name's last line for the bar; "×" gives it back, so a one-line row stays 32 px. */
+      padding: var(--space-4) 0 var(--space-4) var(--space-8);
       font-size: var(--fs-small);
       line-height: var(--lh-small);
+    }
+    li > button {
+      margin-block: calc(-1 * var(--space-2));
     }
     .look,
     .size {
       color: var(--text3);
     }
+    .up .size {
+      color: var(--text2);
+    }
     .name {
       min-inline-size: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      overflow-wrap: anywhere;
       color: var(--text);
     }
     .bar {
@@ -107,12 +116,23 @@ export class ComposerFiles {
             name: upload.name,
             look: upload.look,
             size: upload.size,
-            progress: upload.progress,
+            progress: upload.kept() ? null : upload.progress,
+            // In New issue a file whose bytes are all out is stored all the same, so it is left to finish, as Escape leaves it.
+            removable: !this.files.keepUnsent || upload.kept() || upload.progress() < 1,
           },
         ];
       const file = this.files.items().find((each) => each.id === id);
       return file
-        ? [{ id, name: file.name, look: file.look, size: file.size, progress: null }]
+        ? [
+            {
+              id,
+              name: file.name,
+              look: file.look,
+              size: file.size,
+              progress: null,
+              removable: !this.files.keepUnsent,
+            },
+          ]
         : [];
     }),
   );
@@ -125,15 +145,32 @@ export class ComposerFiles {
     return $localize`Remove ${name}:name:`;
   }
 
-  /** "×": an upload stops; a stored file is left out of the comment (held, it is swept a day later). Focus first goes to the next (or last) row's "×", else the comment's text, so it never falls to the body. */
-  protected remove(id: string, button: HTMLElement): void {
-    const item = button.closest('li');
-    const near = item?.nextElementSibling ?? item?.previousElementSibling;
-    (
-      near?.querySelector<HTMLElement>('button') ??
-      this.host.closest('app-comment-form')?.querySelector<HTMLElement>('.ProseMirror, textarea')
-    )?.focus();
+  constructor() {
+    // A "×" that goes while it holds focus (in New issue, once its file's bytes are all out) hands focus on first. A component's effect runs before its rows are drawn again, while that button still stands.
+    effect(() => {
+      const rows = this.rows();
+      const focused = this.host.ownerDocument.activeElement;
+      const id = this.host.contains(focused) ? focused?.closest('li')?.dataset['id'] : undefined;
+      if (id && !rows.some((row) => row.id === id && row.removable)) this.handOn(id);
+    });
+  }
+
+  /** "×": an upload stops, a file kept till Create is left out; a stored file is left out of the comment (held, it is swept a day later). */
+  protected remove(id: string): void {
+    this.handOn(id);
     this.files.stop(id);
     this.files.composerIds.update((ids) => ids.filter((each) => each !== id));
+  }
+
+  /** Focus goes on before the "×" of `id` goes: to the next row's "×" still standing (else the one before), else the draft's text in view (the editor, or its Markdown source; never Title), so it never falls to the page. A row already being removed is out of `rows()` at once, so two quick "×" never hand focus to a dying one. */
+  private handOn(id: string): void {
+    const rows = this.rows().filter((row) => row.removable || row.id === id);
+    const at = rows.findIndex((row) => row.id === id);
+    const next = rows[at + 1] ?? rows[at - 1];
+    const draft = this.host.closest('app-comment-form, app-new-issue-dialog');
+    (
+      (next && this.host.querySelector<HTMLElement>(`li[data-id="${next.id}"] button`)) ||
+      draft?.querySelector<HTMLElement>(':not([hidden]) > .ProseMirror, textarea:not(.title)')
+    )?.focus();
   }
 }

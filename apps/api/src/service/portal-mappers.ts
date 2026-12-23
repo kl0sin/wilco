@@ -9,6 +9,7 @@ import type {
 } from '@wilco/contracts';
 import { httpsImage } from '../people/https-image.js';
 import { portalState } from './request-clock.js';
+import { writeUntilOf } from './request-reads.js';
 
 // The portal's answers, each built from named columns (Customer Service design, "Allowlisted output"): never a spread row, never a team DTO. Every value a customer gets passes through one of these.
 
@@ -47,17 +48,21 @@ export const toPortalProject = (
   kinds: kinds.map((kind) => ({ id: kind.id, label: kind.label, description: kind.description })),
 });
 
-// What a request's state is read from: its status's category, its resolution and whether the team spoke last.
+// What a request's state is read from: its status's category, its resolution, whether the team spoke last, whether its customer was told for its current Done and whether they wrote after it (solved-when-shipped design).
 export type RequestStateRow = {
   category: string;
   resolution: string | null;
   waiting_since: Date | null;
+  told: boolean;
+  wrote_after_done: boolean;
 };
 export const stateOf = (row: RequestStateRow) =>
   portalState({
     category: row.category as StatusCategory,
     resolution: row.resolution,
     waitingSince: row.waiting_since,
+    told: row.told,
+    wroteAfterDone: row.wrote_after_done,
   });
 
 // The company as its portal names it: whether the person shown (`viewer`) is its only one who can sign in, and up to three of the others by name, `more` when there are further ones. `people` are the company's active people in name order, at least five of them when it has that many.
@@ -121,7 +126,7 @@ export const toPortalMessage = (
   files: row.files,
 });
 
-// A request's head: the kind's label as the customer chose it (null once the product dropped it), the earlier request it follows, and when it was finished, while it is.
+// A request's head: the kind's label as the customer chose it (null once the product dropped it), the earlier request it follows, when the team fixed it while its customer waits for the fix (never what holds it), when its customer was told it is finished, while it is, until when they can still write on it, and whether a ship told it (never which release).
 export type PortalRequestSource = RequestStateRow & {
   number: number;
   title: string;
@@ -132,6 +137,11 @@ export type PortalRequestSource = RequestStateRow & {
   kind: string | null;
   follows: number | null;
   resolved_at: Date | null;
+  told_at: Date | null;
+  told_release_id: string | null;
+  // The database's time of the read, and the zone the request's days are said in.
+  now: Date;
+  zone: string;
 };
 export const toPortalRequest = (
   row: PortalRequestSource,
@@ -146,8 +156,14 @@ export const toPortalRequest = (
   kind: row.kind,
   follows: row.follows,
   state: stateOf(row),
-  finishedAt:
-    row.category === 'done' && row.resolved_at !== null ? row.resolved_at.toISOString() : null,
+  finishedAt: row.told && row.told_at !== null ? row.told_at.toISOString() : null,
+  fixedAt:
+    row.category === 'done' && row.resolution === null && !row.told && row.resolved_at !== null
+      ? row.resolved_at.toISOString()
+      : null,
+  closed: row.resolution !== null,
+  writeUntil: writeUntilOf(row.told_at, row.told, row.now, row.zone),
+  withUpdate: row.told && row.told_release_id !== null,
   messages,
 });
 

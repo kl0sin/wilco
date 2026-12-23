@@ -50,6 +50,34 @@ describe('callTool', () => {
     });
   });
 
+  it('names the fields after wilco’s own "Some fields are not valid.", and only there', async () => {
+    const refused = (error: object) =>
+      callTool(
+        fake(['update_issue'], async () => ({
+          isError: true,
+          content: [{ type: 'text', text: '…' }],
+          structuredContent: { error: { code: 'validation_failed', ...error } },
+        })),
+        'update_issue',
+        {},
+        none,
+      );
+    await expect(
+      refused({
+        message: 'Some fields are not valid.',
+        fields: { assignee: 'unknown', parent: 'unknown' },
+      }),
+    ).rejects.toMatchObject({ message: 'Some fields are not valid: assignee, parent.' });
+    await expect(
+      refused({
+        message: 'Due takes a date as YYYY-MM-DD. Also not valid: assignee.',
+        fields: { assignee: 'unknown', 'fields.Due': 'invalid' },
+      }),
+    ).rejects.toMatchObject({
+      message: 'Due takes a date as YYYY-MM-DD. Also not valid: assignee.',
+    });
+  });
+
   it('ends a message the service wrote without a full stop with one', async () => {
     const client = fake(['get_issue'], async () => ({
       isError: true,

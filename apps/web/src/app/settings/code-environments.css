@@ -18,6 +18,11 @@
 .dimmed .where {
   color: var(--text3);
 }
+/* No environment and nothing to add: one quiet line under the lead, where a drawing stood (code settings setup design). */
+.none {
+  margin: 0;
+  color: var(--text2);
+}
 .add {
   display: flex;
   flex-direction: column;

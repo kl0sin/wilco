@@ -142,10 +142,13 @@
   "apps/web/src/app/issues/comment-": [
     "issues/comment-and-mention-people.md",
     "issues/answer-a-customer.md",
-    "images/comment-mention.png"
+    "images/comment-mention.png",
+    "images/request-reply.png"
   ],
   "apps/web/src/app/issues/request": [
-    "issues/answer-a-customer.md"
+    "issues/answer-a-customer.md",
+    "issues/tell-a-customer-it-is-solved.md",
+    "images/request-queue.png"
   ],
   "apps/web/src/app/issues/notify-requests.ts": [
     "issues/answer-a-customer.md",
@@ -201,13 +204,20 @@
     "admin/run-customer-service.md"
   ],
   "apps/web/src/app/settings/service": [
+    "admin/run-customer-service.md",
+    "images/service-settings.png"
+  ],
+  "apps/web/src/app/settings/solved-when-part.ts": [
+    "issues/tell-a-customer-it-is-solved.md",
     "admin/run-customer-service.md"
   ],
   "apps/web/src/app/settings/kinds-editor.ts": [
-    "admin/run-customer-service.md"
+    "admin/run-customer-service.md",
+    "images/service-settings.png"
   ],
   "apps/web/src/app/settings/targets-part.ts": [
-    "admin/run-customer-service.md"
+    "admin/run-customer-service.md",
+    "images/service-settings.png"
   ],
   "apps/web/src/app/settings/settings-page": [
     "admin/change-statuses-types-and-workflow.md",
@@ -594,6 +604,18 @@
   "apps/web/src/app/support/": [
     "admin/run-customer-service.md"
   ],
+  "apps/web/src/app/support/preview": [
+    "admin/run-customer-service.md",
+    "images/service-preview.png"
+  ],
+  "apps/web/src/app/support/dashboard-page": [
+    "admin/run-customer-service.md",
+    "images/service-preview.png"
+  ],
+  "apps/web/src/app/support/request-list": [
+    "admin/run-customer-service.md",
+    "images/service-preview.png"
+  ],
   "apps/web/src/app/ui/atoms/mark.ts": [
     "../readme/banner-light.png",
     "../readme/banner-dark.png"
@@ -637,7 +659,8 @@
   ],
   "apps/api/src/service/": [
     "admin/run-customer-service.md",
-    "issues/answer-a-customer.md"
+    "issues/answer-a-customer.md",
+    "issues/tell-a-customer-it-is-solved.md"
   ],
   "apps/api/src/for-you/": [
     "start/see-what-needs-you.md"

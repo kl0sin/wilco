@@ -26,20 +26,23 @@ import {
   search,
   sentence,
   str,
+  unseen,
   who,
 } from './command.js';
 import {
   type Login,
   baseUrl,
   configPath,
-  forgetClient,
+  keepClient,
   readConfig,
   removeHost,
   saveLogin,
   switchHost,
+  UNOPENABLE,
 } from './config.js';
 import { completion } from './completion.js';
 import { GROUP_COMMANDS } from './groups.js';
+import { AS_TEXT, withMentions } from './mentions.js';
 import { browserSignIn } from './oauth.js';
 import { CliError, REFUSED, usage } from './errors.js';
 import { dayOf, lastChange, localTimes, paragraphs, plainText, table, wrap } from './format.js';
@@ -110,6 +113,11 @@ export const COMMANDS: Record<string, Command> = {
         ctx.values['with-token'] === true || (!ctx.stdinIsTTY && ctx.values['web'] !== true);
       const insecure = ctx.values['insecure'] === true || ctx.env['WILCO_ALLOW_HTTP'] === '1';
       const url = baseUrl(typed ?? (await ctx.ask("wilco's address: ")), insecure);
+      // A file that cannot be opened is refused before a token is asked for or a connection made in wilco; one that cannot be read is kept aside later (saveLogin).
+      const before = await readConfig(ctx.env).catch((error: unknown) => {
+        if (error instanceof CliError && error.code === UNOPENABLE) throw error;
+        return null;
+      });
       let login: Login;
       if (withToken) {
         const token = (
@@ -122,18 +130,24 @@ export const COMMANDS: Record<string, Command> = {
         login = { url, token, ...(insecure && url.startsWith('http:') ? { insecure: true } : {}) };
       } else {
         // The client id of the last sign-in to this address, so wilco replaces that connection instead of adding one.
-        const kept = (await readConfig(ctx.env).catch(() => null))?.hosts[url]?.clientId;
-        const granted = await browserSignIn({
-          url,
-          ...(kept ? { clientId: kept } : {}),
-          ...(ctx.values['no-browser'] === true ? {} : { open: ctx.openBrowser }),
-          say: ctx.say,
-        }).catch(async (error: unknown) => {
-          // No answer at all may mean wilco no longer knows the kept client (its page then says the link is not valid): the next sign-in registers anew.
-          if (kept && error instanceof CliError && error.code === 'timeout')
-            await forgetClient(url, ctx.env);
+        const kept = before?.hosts[url]?.clientId;
+        // A wilco that no longer knows the kept client shows the person a page saying the link is not valid, and nothing comes back here: they stop the command (Ctrl-C), or the five minutes run out. So the id is dropped before the browser opens, and the next sign-in registers anew; any answer from wilco shows it knows the client, and puts the id back.
+        if (kept) await keepClient(url, undefined, ctx.env);
+        let answered = true;
+        let granted: Awaited<ReturnType<typeof browserSignIn>>;
+        try {
+          granted = await browserSignIn({
+            url,
+            ...(kept ? { clientId: kept } : {}),
+            ...(ctx.values['no-browser'] === true ? {} : { open: ctx.openBrowser }),
+            say: ctx.say,
+          });
+        } catch (error) {
+          answered = !(error instanceof CliError && error.code === 'timeout');
           throw error;
-        });
+        } finally {
+          if (kept && answered) await keepClient(url, kept, ctx.env);
+        }
         login = {
           url,
           token: granted.token,
@@ -165,8 +179,18 @@ export const COMMANDS: Record<string, Command> = {
           config: kept.path,
           storage: kept.keychain === null ? 'file' : 'keychain',
           expiresAt: login.expiresAt ?? null,
+          ...(kept.aside === undefined ? {} : { aside: kept.aside, signedOut: kept.lost ?? [] }),
         },
         lines: [
+          // A file that could not be read is kept, never written over (config.ts, forLogin).
+          ...(kept.aside === undefined
+            ? []
+            : [`${kept.path} could not be read, so it is kept as ${kept.aside}.`]),
+          ...(kept.lost?.length
+            ? [
+                `It held ${new Intl.ListFormat('en').format(kept.lost)} as well: sign in to ${kept.lost.length === 1 ? 'it' : 'each'} again with wilco login --url ${kept.lost.length === 1 ? kept.lost[0] : 'ADDRESS'}.`,
+              ]
+            : []),
           sentence(`Signed in to ${url}${owner ? ` as ${owner}` : ''}`),
           ...(login.expiresAt
             ? [`The sign-in lasts until ${dayOf(login.expiresAt.slice(0, 10), ctx.now)}.`]
@@ -466,6 +490,9 @@ export const COMMANDS: Record<string, Command> = {
         ['Can move to', issue.transitions.map((t) => t.name).join(', ') || null],
       ];
       const description = plainText(issue.description);
+      // A customer's request: its own lines (who raised it, due times, whose message it waits on, follow-ups), as get_issue says them.
+      const said =
+        (read.structured['request'] as { said?: string[] } | null | undefined)?.said ?? [];
       const latest = (every ? comments : comments.slice(0, 3)).reverse();
       return {
         data: every ? { comments, ...read.structured } : read.structured,
@@ -478,6 +505,7 @@ export const COMMANDS: Record<string, Command> = {
             rows.flatMap(([label, value]) => (value === null ? [] : [[label, value]])),
             ctx.width,
           ),
+          ...(said.length === 0 ? [] : ['', ...said.flatMap((line) => wrap(line, ctx.width))]),
           ...(description === '' ? [] : ['', ...paragraphs(description, ctx.width)]),
           ...(read.structured['descriptionNextCursor']
             ? ['', `The description goes on in the app: ${pageOf(url, key)}`]
@@ -678,12 +706,15 @@ export const COMMANDS: Record<string, Command> = {
           throw error;
         });
       const after = moved.structured['issue'] as Issue;
+      // On a customer's request moved into done: who hears it is solved, and when.
+      const { hears } = moved.structured as { hears?: unknown };
       return {
         data: moved.structured,
         lines: [
           after.version === before.version
             ? `${key} is already in ${after.status.name}.`
             : `Moved ${key} from ${before.status.name} to ${after.status.name}.`,
+          ...(typeof hears === 'string' ? [hears] : []),
         ],
       };
     },
@@ -709,10 +740,10 @@ export const COMMANDS: Record<string, Command> = {
   },
 
   'issue comment': {
-    usage: 'wilco issue comment KEY [TEXT] [--body-file FILE]',
+    usage: 'wilco issue comment KEY [TEXT] [--body-file FILE] [--as-text]',
     about: 'Comment on an issue (TEXT, a file, stdin or your editor)',
     args: ['KEY', 'TEXT?'],
-    options: { 'body-file': fieldsHelp['body-file'] },
+    options: { 'body-file': fieldsHelp['body-file'], 'as-text': AS_TEXT },
     async run(ctx) {
       const key = issueKey(ctx.args[0]);
       const file = str(ctx, 'body-file');
@@ -727,8 +758,16 @@ export const COMMANDS: Record<string, Command> = {
             : await ctx.readStdin())
       )?.trim();
       if (!body) throw usage('The comment is empty: nothing was sent.');
-      const { structured } = await (await ctx.wilco()).call('add_comment', { key, body });
-      return { data: structured, lines: [`Commented on ${key}.`] };
+      const wilco = await ctx.wilco();
+      const { structured } = await wilco.call('add_comment', {
+        key,
+        body: await withMentions(ctx, wilco, key.split('-')[0]!, body),
+      });
+      const note = unseen(structured);
+      return {
+        data: structured,
+        lines: [note ? `Added an internal note on ${key}. ${note}` : `Commented on ${key}.`],
+      };
     },
   },
 
@@ -804,7 +843,7 @@ export const COMMANDS: Record<string, Command> = {
 
   'for-you': {
     usage: 'wilco for-you',
-    about: 'What needs you, and what moved on what you follow',
+    about: 'What needs you, your work, and what is coming',
     async run(ctx) {
       const { structured, text } = await (await ctx.wilco()).call('get_for_you');
       return {

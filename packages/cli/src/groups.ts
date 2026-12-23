@@ -16,9 +16,11 @@ import {
   projectKey,
   sentence,
   str,
+  unseen,
   yes,
 } from './command.js';
 import { CliError, usage } from './errors.js';
+import { AS_TEXT, withMentions } from './mentions.js';
 import { dayOf, lastChange, paragraphs, plainText, table, wrap } from './format.js';
 
 // Shapes read from the structured answers, as far as they are read.
@@ -234,10 +236,10 @@ export const GROUP_COMMANDS: Record<string, Command> = {
   },
 
   'comment edit': {
-    usage: 'wilco comment edit ID [TEXT] [--body-file FILE]',
+    usage: 'wilco comment edit ID [TEXT] [--body-file FILE] [--as-text]',
     about: 'Change the text of your comment',
     args: ['ID', 'TEXT?'],
-    options: { 'body-file': bodyFile },
+    options: { 'body-file': bodyFile, 'as-text': AS_TEXT },
     async run(ctx) {
       const id = ctx.args[0] ?? '';
       const body = await textOf(ctx, ctx.args[1]);
@@ -245,10 +247,15 @@ export const GROUP_COMMANDS: Record<string, Command> = {
       const before = (await wilco.call('get_comment', { id })).structured['comment'] as Comment & {
         version: number;
         issueKey: string;
+        visibility?: string;
       };
       const { structured } = await wilco.call('edit_comment', {
         id,
-        body,
+        // A reply the customer sees mentions nobody (Customer Service design): its @ stays words, as in the web's reply box.
+        body:
+          before.visibility === 'public'
+            ? body
+            : await withMentions(ctx, wilco, before.issueKey.split('-')[0]!, body),
         version: before.version,
       });
       return { data: structured, lines: [`Changed your comment on ${before.issueKey}.`] };
@@ -347,7 +354,17 @@ export const GROUP_COMMANDS: Record<string, Command> = {
           comment,
         });
         const file = structured['attachment'] as Attachment;
-        return { data: structured, lines: [`Added ${file.name} to ${key} (id ${file.id}).`] };
+        const note = unseen(structured);
+        return {
+          data: structured,
+          lines: [
+            note === null
+              ? `Added ${file.name} to ${key} (id ${file.id}).`
+              : to === 'comment'
+                ? `Added ${file.name} to ${key} (id ${file.id}) in an internal note. ${note}`
+                : `Added ${file.name} to ${key} (id ${file.id}). ${note}`,
+          ],
+        };
       }
       // Larger: a link that takes the file, sent here; then the comment or the description takes it.
       const { structured } = await wilco.call('request_upload', { key, name, size, to });
@@ -360,8 +377,13 @@ export const GROUP_COMMANDS: Record<string, Command> = {
       if (sent === null || sent === 'redirect' || !sent.ok)
         throw new CliError(`wilco did not take ${name}${answered(sent)}. Nothing was added.`);
       const markdown = structured['markdown'] as string;
-      if (to === 'comment')
-        await wilco.call('add_comment', { key, body: `${comment ?? ''}\n\n${markdown}` });
+      // Who does not see it: the comment's answer, else the link's (an older wilco's link names no one).
+      const said =
+        to === 'comment'
+          ? (await wilco.call('add_comment', { key, body: `${comment ?? ''}\n\n${markdown}` }))
+              .structured
+          : structured;
+      const note = unseen(said);
       if (to === 'description') {
         // The whole description, every part get_issue answers, so nothing past the first part is lost.
         const read = await wilco.call('get_issue', { key });
@@ -379,9 +401,16 @@ export const GROUP_COMMANDS: Record<string, Command> = {
             description.trim() === '' ? markdown : `${description.trimEnd()}\n\n${markdown}`,
         });
       }
+      const added = `Added ${name} to ${key} (id ${String(structured['id'])})`;
       return {
-        data: { id: structured['id'], name, markdown, to },
-        lines: [`Added ${name} to ${key} (id ${String(structured['id'])}).`],
+        data: { id: structured['id'], name, markdown, to, hiddenFrom: said['hiddenFrom'] ?? null },
+        lines: [
+          note === null
+            ? `${added}.`
+            : to === 'comment'
+              ? `${added} in an internal note. ${note}`
+              : `${added}. ${note}`,
+        ],
       };
     },
   },
@@ -548,6 +577,9 @@ export const GROUP_COMMANDS: Record<string, Command> = {
       const issues = structured['issues'] as { key: string; title: string; status: string }[];
       const suggestions = structured['suggestions'] as Suggestion[];
       const notes = plainText(structured['notes'] as string);
+      const customers = (structured['customers'] ?? []) as { line: string }[];
+      const hidden = structured['customersHidden'] === true;
+      const reached = release.state === 'shipped';
       return {
         data: structured,
         lines: [
@@ -575,6 +607,23 @@ export const GROUP_COMMANDS: Record<string, Command> = {
           ...(suggestions.some((each) => each.answer === null)
             ? ['', `The code suggests moves: wilco release suggestions ${project} ${release.name}`]
             : []),
+          // The customers it names (solved-when-shipped design, "What MCP and the CLI show").
+          ...(customers.length === 0 && !hidden
+            ? []
+            : [
+                '',
+                ctx.style.bold(reached ? 'Customers it reached' : 'Customers waiting for it'),
+                '',
+                ...customers.flatMap((each) => wrap(each.line, ctx.width, 2)),
+                ...(hidden
+                  ? wrap(
+                      reached
+                        ? 'It reached customers of requests you cannot see too.'
+                        : 'Customers of requests you cannot see wait for it too.',
+                      ctx.width,
+                    )
+                  : []),
+              ]),
           ...(notes === ''
             ? []
             : ['', ctx.style.bold('Notes'), '', ...paragraphs(notes, ctx.width)]),
@@ -713,6 +762,8 @@ export const GROUP_COMMANDS: Record<string, Command> = {
         unfinished,
       });
       const left = structured['unfinished'] as string[];
+      // Who the ship told that their request is solved, in the tool's words.
+      const told = typeof structured['toldLine'] === 'string' ? structured['toldLine'] : '';
       return {
         data: structured,
         lines: [
@@ -724,6 +775,7 @@ export const GROUP_COMMANDS: Record<string, Command> = {
                   ? `${listed(left)} moved to ${String(structured['movedTo'])}.`
                   : `${listed(left)} left the release.`,
               ]),
+          ...(told === '' ? [] : wrap(told, ctx.width, 2)),
           ...wrap(String(structured['next'] ?? ''), ctx.width).filter(Boolean),
         ],
       };
@@ -797,7 +849,7 @@ export const GROUP_COMMANDS: Record<string, Command> = {
 
   'idea list': {
     usage:
-      'wilco idea list [--project KEY] [--search TEXT] [--health WORD]... [--owner WHO]... [--stage NAME]... [--group NAME] [--sort NAME]',
+      'wilco idea list [--project KEY] [--search TEXT] [--health WORD]... [--owner WHO]... [--stage NAME]... [--field NAME=VALUE]... [--group NAME] [--sort NAME]',
     about: 'The Ideas board, or a project’s ideas, in its groups',
     options: {
       project: { type: 'string', help: "A project's own ideas", value: 'KEY' },
@@ -810,6 +862,12 @@ export const GROUP_COMMANDS: Record<string, Command> = {
       },
       owner: { type: 'string', help: 'me, none or an id', value: 'WHO', multiple: true },
       stage: { type: 'string', help: 'A stage, such as Exploring', value: 'NAME', multiple: true },
+      field: {
+        type: 'string',
+        help: 'A field and one of its options or none, such as "Area=Depot floor"; give it again for more',
+        value: 'NAME=VALUE',
+        multiple: true,
+      },
       group: { type: 'string', help: 'stage, owner, health, none or a field', value: 'NAME' },
       sort: {
         type: 'string',
@@ -826,6 +884,17 @@ export const GROUP_COMMANDS: Record<string, Command> = {
       const health = many('health')?.map((each) =>
         each.trim().toLowerCase() === 'none' ? 'none' : oneOf(each, HEALTH, 'the health'),
       );
+      // As list_ideas takes them: the values of one field together (any of them), the fields each (all of them); a name in any case.
+      const fields: Record<string, string[]> = {};
+      for (const pair of many('field') ?? []) {
+        const at = pair.indexOf('=');
+        const name = pair.slice(0, at).trim();
+        const value = pair.slice(at + 1).trim();
+        if (at < 1 || name === '' || value === '')
+          throw usage('--field takes NAME=VALUE, such as --field "Area=Depot floor".');
+        const same = Object.keys(fields).find((each) => each.toLowerCase() === name.toLowerCase());
+        (fields[same ?? name] ??= []).push(value);
+      }
       const { structured } = await (
         await ctx.wilco()
       ).call('list_ideas', {
@@ -834,6 +903,7 @@ export const GROUP_COMMANDS: Record<string, Command> = {
         health,
         owner: many('owner'),
         stage: many('stage'),
+        fields: Object.keys(fields).length === 0 ? undefined : fields,
         group: str(ctx, 'group'),
         sort: str(ctx, 'sort'),
       });
@@ -943,13 +1013,16 @@ export const GROUP_COMMANDS: Record<string, Command> = {
                 .join(': '),
             ]),
           ),
-          ...section(
-            'Sprints',
-            sprints.map((each) => [
-              `  ${each.name}`,
-              `${each.state === 'active' ? 'running' : 'planned'}, ${dayOf(each.startDate, ctx.now)} to ${dayOf(each.endDate, ctx.now)}`,
-            ]),
-          ),
+          // A project with sprints off says so (sprints switch design); an older server sends no flag.
+          ...(structured['usesSprints'] === false
+            ? ['', 'Sprints: off']
+            : section(
+                'Sprints',
+                sprints.map((each) => [
+                  `  ${each.name}`,
+                  `${each.state === 'active' ? 'running' : 'planned'}, ${dayOf(each.startDate, ctx.now)} to ${dayOf(each.endDate, ctx.now)}`,
+                ]),
+              )),
         ],
       };
     },

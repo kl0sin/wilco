@@ -517,6 +517,35 @@ describe('live updates', () => {
       }
     });
 
+    it('leaves a disabled person out of the read while the roster still holds them (minors line 123)', async () => {
+      const issue = await createIssue(f, { title: 'Yard check rota' });
+      const { id: project } = await one(
+        sql<{ id: string }>`select id from project where key = 'FLT'`,
+      );
+      const from = anna.events.length;
+      // Another process's entry: no stream here holds it, so disabling Piotr ends nothing of it before it goes stale.
+      const entry = {
+        stream: '019b4c00-0000-7000-8000-0000000000aa',
+        user: f.piotr.userId,
+        key: issue.key,
+        project,
+        since: Date.now(),
+        on: true,
+      };
+      await rows(sql`select pg_notify('wilco_presence', ${JSON.stringify(entry)})`);
+      await anna.presence(issue.key, from);
+      expect(await here(f.app, f.anna, issue.key)).toEqual(['Piotr']);
+      await rows(sql`update "user" set disabled_at = now() where id = ${f.piotr.userId}`);
+      try {
+        expect(await here(f.app, f.anna, issue.key)).toEqual([]);
+      } finally {
+        await rows(sql`update "user" set disabled_at = null where id = ${f.piotr.userId}`);
+        await rows(
+          sql`select pg_notify('wilco_presence', ${JSON.stringify({ ...entry, on: false })})`,
+        );
+      }
+    });
+
     it('is shared by two API processes: a stream on one, its PUT and the read on the other', async () => {
       const issue = await createIssue(f, { title: 'Two processes, one roster' });
       const second = await startApp();

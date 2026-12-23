@@ -14,7 +14,7 @@ wilco keeps every change to an issue: who made it, when, and how. You read it in
 1. Open the issue.
 2. Under **Activity**, choose **Changes** to see only the changes, or **Everything** to see them with the comments.
 
-![Activity of DSP-12 under Changes: Piotr linked this issue, blocked by DSP-13; Piotr moved this to 1.1; Tom R. and Maja W. added files; Maja W. moved this from Done to Reopened, with her note under it. Each line ends with web and the time.](../images/history-changes.png)
+![Activity of DSP-12 under Changes: Piotr linked this issue, blocked by DSP-13; Piotr moved this to 1.1; Tom R. and Maja W. added files; Maja W. moved this from Done to Reopened, with Maja's note under it. Each line ends with web and the time.](../images/history-changes.png)
 
 The newest change is at the top. Each line says:
 

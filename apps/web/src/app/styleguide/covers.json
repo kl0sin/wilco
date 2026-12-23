@@ -25,6 +25,7 @@
   "apps/web/src/app/help/help-pane.ts": [],
   "apps/web/src/app/ideas/": ["backlog", "ideas"],
   "apps/web/src/app/ideas/idea-rail.ts": ["backlog", "board", "ideas", "issue"],
+  "apps/web/src/app/ideas/idea-words.ts": ["backlog", "board", "ideas", "issue"],
   "apps/web/src/app/issues/": ["backlog", "board", "issue"],
   "apps/web/src/app/issues/placement.ts": ["backlog", "board", "issue", "support"],
   "apps/web/src/app/issues/mention-picker.ts": ["backlog", "board", "issue", "support"],
@@ -51,6 +52,7 @@
   "apps/web/src/app/people/person-projects.css": ["controls"],
   "apps/web/src/app/people/people-table.css": ["controls"],
   "apps/web/src/app/people/more-button.css": ["controls"],
+  "apps/web/src/app/people/people-sort.css": ["controls"],
   "apps/web/src/app/people/row-actions.ts": ["controls"],
   "apps/web/src/app/live/": ["backlog", "board", "issue"],
   "apps/web/src/app/live/flip.ts": ["backlog", "board", "ideas", "issue"],
@@ -111,5 +113,6 @@
   "packages/contracts/src/sprints": ["backlog"],
   "packages/contracts/src/views": ["backlog"],
   "package.json": "*",
-  "pnpm-lock.yaml": "*"
+  "pnpm-workspace.yaml": "*",
+  ".npmrc": "*"
 }

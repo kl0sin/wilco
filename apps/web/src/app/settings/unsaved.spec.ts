@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import type { ConfirmDialog, ConfirmRequest } from '../ui/molecules/confirm-dialog';
 import { askToLeave, warnBeforeUnload } from './unsaved';
 
-function guard(page: { dirty: () => boolean }, answer: boolean) {
+function guard(page: { dirty: () => boolean; saving?: () => boolean }, answer: boolean) {
   const asked: ConfirmRequest[] = [];
   const dialog = {
     confirm: (request: ConfirmRequest) => {
@@ -11,7 +11,7 @@ function guard(page: { dirty: () => boolean }, answer: boolean) {
       return Promise.resolve(answer);
     },
   } as ConfirmDialog;
-  return { result: askToLeave(dialog, page.dirty()), asked };
+  return { result: askToLeave(dialog, page.dirty(), page.saving?.() ?? false), asked };
 }
 
 @Component({ template: '' })
@@ -25,6 +25,11 @@ class Draft {
 describe('askToLeave', () => {
   it('lets a clean page go', async () => {
     const { result, asked } = guard({ dirty: () => false }, false);
+    expect([await result, asked]).toEqual([true, []]);
+  });
+
+  it('lets a dirty page go without asking while its Save is on its way', async () => {
+    const { result, asked } = guard({ dirty: () => true, saving: () => true }, false);
     expect([await result, asked]).toEqual([true, []]);
   });
 

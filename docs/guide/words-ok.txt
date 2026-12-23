@@ -1,8 +1,26 @@
 # Quoted or bold words in the docs that are not the app's own, on purpose: scripts/docs-drift.mjs leaves these out of its Words section. One per line, exactly as written between the quotes or the ** marks. Keep it short: a line here is a deliberate exception, never a way to quiet a real change.
-# Other products' screens, named in the self-host pages: Google Cloud, Cloudflare, Jira.
+# Other products' screens, named in the self-host pages and the CHANGELOG: Google Cloud, Cloudflare, Jira, GitHub.
 Web application
 DNS only
 Full (strict)
 Story point estimate
+Subscribe to events
 # A section of CONTRIBUTING.md.
 Demo data
+# Live examples: one of the app's sentences filled in with the demo's names, keys, statuses, times or shares, as a person sees it on a given day (the rule's line and Put back in Activity, a rule's Recent, the portal's preview bar, Reply to customer's line, a request's time, the pace line, the epic's share line, an idea's target, Just put in, a board toast, For you and a card's live line).
+DSP-230 stayed: another pull request for it is still open
+wilco moved this from Code review to Ready for QA by the rule Merged into main · #128 by maja-w
+You are seeing the support of Northwind Logistics as Lena P. sees it. Nothing can be sent from here.
+by the end of January, in two months
+Just put in: Drivers see tomorrow's first stop before they leave, under Not placed.
+Lena P. gets it by email: they opened the request or wrote on it. Everyone at Northwind Logistics sees it in the portal.
+Reply 2 h late
+Solve 5 h late
+Last 30 days: first reply in 3 h · solved in 2 days · 9 in 10 on time
+Piotr moved this from To do to In progress over MCP · Claude Code
+Moved DSP-14 to Closed. The workflow does not lead back to In progress.
+44% in main · 22% only in the branch · 33% not in yet
+wilco moved it to Ready for QA
+Piotr moved this to Code review, just now
+# Azure portal blade named in self-host/install-on-a-server.md (Mail for Customer Service)
+SMTP Usernames

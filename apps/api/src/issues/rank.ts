@@ -24,6 +24,8 @@ export async function neighbours(
   at: 'top' | 'bottom' | undefined,
   anchor: { field: 'before' | 'after'; number: number } | undefined,
   target: Target | undefined,
+  // What "the backlog" holds: a project with sprints off has every open issue there (sprints switch design).
+  backlog = inBacklog,
 ): Promise<Between | null> {
   const others = sql<SqlBool>`issue.project_id = ${project.id} and not (issue.id = any(${ids}::uuid[]))`;
   const below = async (rank: string) =>
@@ -61,7 +63,7 @@ export async function neighbours(
   if (at === undefined) return null;
   const inList = target
     ? sql<SqlBool>`issue.sprint_id = ${target.id} and issue.deleted_at is null`
-    : inBacklog;
+    : backlog;
   const words = `${at} of ${target ? target.name : 'the backlog'}`;
   const { rows } = await sql<{ rank: string }>`
     select rank from issue where ${others} and ${inList}

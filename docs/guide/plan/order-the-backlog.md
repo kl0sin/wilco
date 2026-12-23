@@ -9,7 +9,7 @@ also: backlog, rank, ranking, prioritise, reorder, order, grooming, refinement, 
 
 Every project has one order of its issues, set by hand. The backlog, the sprints and the board's columns all show that one order. Priority says how important an issue is; the order says what is worked on next. Changing one never changes the other.
 
-Open **Backlog** in the project's sidebar. The issues that are in no sprint are on the left, the sprints on the right.
+Open **Backlog** in the project's sidebar. The issues that are in no sprint are on the left, the sprints on the right. In a project with sprints off, the backlog is one list of every open issue across the page: see [Create a project](../admin/create-a-project.md#sprints-on-or-off).
 
 ![The Backlog of Dispatch, Grouped by epic: the filters, the Depot handover group with its share done, its rows, and the Sprints pane beside it.](../images/backlog-grouped.png)
 
@@ -22,7 +22,7 @@ Open **Backlog** in the project's sidebar. The issues that are in no sprint are 
 - **Grouped by epic** (the first choice) shows each epic's issues under its name, in the epics' order, and **No epic** last. Inside each group the issues keep the project's order. The top of the page is not always what is next.
 - **One list** shows the whole order from top to bottom: the first issue is worked on next. Epics are rows of it too, drawn quietly; where an epic sits sets where its group sits in **Grouped by epic**.
 
-Your choice and the groups you fold are kept in this browser. A project without an Epic type shows one list only.
+Your choice and the groups you fold are kept in this browser. Back from an issue you opened brings you to the same place in the backlog, on that issue. A project without an Epic type shows one list only.
 
 The backlog follows other people's changes as they happen: rows they add or move slide into place, and rows they remove fade out, without a reload.
 

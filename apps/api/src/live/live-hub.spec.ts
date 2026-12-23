@@ -365,6 +365,40 @@ describe('LiveHub', () => {
       expect(hub.here('DSP-6', 'anna')).toEqual(['piotr']);
     });
 
+    it('keeps a person’s first arrival on their new stream once the old stream’s entry has gone (minors line 123)', async () => {
+      await open('anna', ['p1']);
+      const maja = await open('maja', ['p1']);
+      const piotr = await open('piotr', ['p1']);
+      await shows(maja, 'maja');
+      await vi.advanceTimersByTimeAsync(5);
+      await shows(piotr, 'piotr');
+      await vi.advanceTimersByTimeAsync(5);
+      const again = await open('maja', ['p1']);
+      await shows(again, 'maja');
+      // The page's PUT on the new stream lets the old entry go (`was`).
+      await hub.show({ stream: streamOf(maja), user: 'maja', key: 'DSP-16', project: '' }, false);
+      expect(hub.here('DSP-16', 'anna')).toEqual(['maja', 'piotr']);
+    });
+
+    it('lists a person by their earliest arrival when another process says it after a later one (minors line 123)', () => {
+      const at = Date.now();
+      const said = (stream: string, user: string, since: number) =>
+        hub.presence(
+          JSON.stringify({ stream, user, key: 'DSP-16', project: 'p1', since, on: true }),
+        );
+      said('s1', 'tom', at + 5);
+      said('s2', 'piotr', at + 3);
+      said('s3', 'tom', at);
+      expect(hub.here('DSP-16', 'anna')).toEqual(['tom', 'piotr']);
+    });
+
+    it('lists no one unheard for a minute, before the sweep takes them (minors line 123)', async () => {
+      heard('elsewhere', 'tom', 'DSP-16');
+      const roster = (hub as unknown as { roster: Map<string, unknown> }).roster;
+      await vi.advanceTimersByTimeAsync(61_000);
+      expect([hub.here('DSP-16', 'anna'), roster.size]).toEqual([[], 1]);
+    });
+
     it('sweeps entries nobody said for a minute on its own, in a process with no streams', async () => {
       heard('elsewhere', 'tom', 'DSP-16');
       const roster = (hub as unknown as { roster: Map<string, unknown> }).roster;

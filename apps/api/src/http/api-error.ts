@@ -10,9 +10,12 @@ export function apiError(
   return new HttpException({ statusCode, code, message, ...extra }, statusCode);
 }
 
+// The service's own words for a refusal of fields: they name none, the body's `fields` does.
+export const NOT_VALID = 'Some fields are not valid.';
+
 // 422 naming each field that failed with a code word, never its value.
 export function validationFailed(fields: Record<string, string>): HttpException {
-  return apiError(422, 'validation_failed', 'Some fields are not valid.', { fields });
+  return apiError(422, 'validation_failed', NOT_VALID, { fields });
 }
 
 // 403 for every refusal that must not say why: the ability's, and stillActive's.

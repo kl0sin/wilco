@@ -43,6 +43,21 @@ class DialogHost {
   readonly got: File[][] = [];
 }
 
+@Component({
+  selector: 'app-description-card',
+  imports: [FieldStub],
+  template: `<app-description-field />`,
+})
+class CardStub {}
+
+/** An issue page as the veil sees it: its main sheet, the description card open in it, and its veil. */
+@Component({
+  imports: [DropVeil, CardStub],
+  template: `<main><app-description-card /></main>
+    <app-drop-veil [issueKey]="'DSP-221'" />`,
+})
+class PageHost {}
+
 describe('DropVeil', () => {
   afterEach(() => vi.restoreAllMocks());
 
@@ -88,10 +103,10 @@ describe('DropVeil', () => {
     const el = fixture.nativeElement as HTMLElement;
     document.body.append(el);
     await fixture.whenStable();
-    // A dialog 800 px high, its description field from 100 to 400.
+    // A dialog 800 px high, its description field from 100 to 700: room under it for the dialog's first guess of the words (72), not the page's (96; minors round 5, review W12).
     Object.defineProperty(el.querySelector('form'), 'clientHeight', { value: 800 });
     el.querySelector('app-description-field')!.getBoundingClientRect = () =>
-      new DOMRect(0, 100, 600, 300);
+      new DOMRect(0, 100, 600, 600);
     const shot = new File(['x'], 'screenshot.png');
     const pill = el.querySelector('button')!;
     drag('dragenter', pill, [shot]);
@@ -100,7 +115,7 @@ describe('DropVeil', () => {
     expect([
       [...el.querySelectorAll('.words p')].map((p) => p.textContent?.trim()),
       field.classList.contains('wl-droplit'),
-    ]).toEqual([['Drop into the description'], true]);
+    ]).toEqual([['Drop to add to the description'], true]);
     const dropped = drag('drop', pill, [shot]);
     const paste = (target: Element) => {
       const event = new Event('paste', { bubbles: true, cancelable: true });
@@ -145,6 +160,50 @@ describe('DropVeil', () => {
     el.remove();
   });
 
+  // Files D review minor 13: over a tall open description the card rose and its words stood under it, out of the window.
+  // Fix round B1: a card whose top is scrolled above the window still rises when the words have room under it in sight.
+  it('on the page raises an open description with the words under it, its top in view or scrolled above it, and keeps one too tall to leave them room in sight down, the words in the middle of the sheet, saying where the drop goes', async () => {
+    await render();
+    const fixture = TestBed.createComponent(PageHost);
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.append(el);
+    await fixture.whenStable();
+    // A sheet 700 px high in the window.
+    el.querySelector('main')!.getBoundingClientRect = () => new DOMRect(0, 0, 1200, 700);
+    const card = el.querySelector('app-description-card')!;
+    const over = async (height: number, top = 100) => {
+      card.getBoundingClientRect = () => new DOMRect(0, top, 800, height);
+      drag('dragenter', el.querySelector('app-description-field p')!, [
+        new File(['x'], 'handover.pdf'),
+      ]);
+      await fixture.whenStable();
+      const said = [
+        card.classList.contains('wl-droplit'),
+        el.querySelector<HTMLElement>('.words')?.style.top,
+        el.querySelector('.words .lead')?.textContent?.trim(),
+      ];
+      drag('dragleave', el.querySelector('app-description-field p')!);
+      await fixture.whenStable();
+      return said;
+    };
+    // Minors round 5 m3: before the words are first drawn, the page's guess is its words' height with the limit line (91 at 1440), not the dialog's (67): a card that would fit under the dialog's guess but not the page's stays down from the first event, so it never rises and then drops.
+    expect([
+      await over(300),
+      await over(300, -40),
+      await over(560),
+      await over(500),
+      await over(480),
+    ]).toEqual([
+      [true, '424px', 'Drop to add to the description'],
+      [true, '284px', 'Drop to add to the description'],
+      [false, '', 'Drop to add to the description'],
+      [false, '', 'Drop to add to the description'],
+      [true, '604px', 'Drop to add to the description'],
+    ]);
+    fixture.destroy();
+    el.remove();
+  });
+
   it('attaches a file pasted outside every field to the issue, and leaves a field’s paste to it', async () => {
     const { attach } = await render();
     const shot = new File(['x'], 'screenshot.png');
@@ -160,5 +219,19 @@ describe('DropVeil', () => {
     paste(document.body);
     expect(attach.mock.calls).toEqual([[[shot], 'issue']]);
     field.remove();
+  });
+
+  it('hands what a paste on the page started to the strip check, which says “Added” when its row is out of sight (review I1: one check for both)', async () => {
+    const { attach } = await render();
+    const files = TestBed.inject(AttachmentsStore);
+    const said = vi.spyOn(files, 'sayUnseen').mockReturnValue();
+    const started = [{ id: 'shot', name: 'screenshot.png' }] as ReturnType<typeof files.attach>;
+    attach.mockReturnValue(started);
+    const event = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', {
+      value: { files: [new File(['x'], 'screenshot.png')], getData: () => '' },
+    });
+    document.body.dispatchEvent(event);
+    expect(said.mock.calls).toEqual([[started]]);
   });
 });

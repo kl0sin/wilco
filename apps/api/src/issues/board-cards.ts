@@ -86,7 +86,7 @@ export async function cardSignals(
         select array_agg(d order by d) from (
           select distinct ((e.occurred_at at time zone ${orgZone})::date)::text as d
           from issue_event e
-          where e.issue_id = i.id and e.field_key is distinct from 'rank' and e.kind not in ('commented', 'comment_edited', 'comment_deleted', 'request_late') and e.link_id is null
+          where e.issue_id = i.id and e.field_key is distinct from 'rank' and e.kind not in ('commented', 'comment_edited', 'comment_deleted', 'request_late', 'request_told', 'request_settled') and e.link_id is null
             and (e.occurred_at at time zone ${orgZone})::date >= ${from}::date
         ) days
       ), '{}') as ticks,
@@ -94,7 +94,7 @@ export async function cardSignals(
         select from issue_event e
         where e.issue_id = i.id and e.occurred_at > ${since}::timestamptz
           and e.field_key is distinct from 'rank' and e.actor_id is distinct from ${viewer}::uuid
-          and e.kind not in ('commented', 'comment_edited', 'comment_deleted', 'request_late') and e.link_id is null
+          and e.kind not in ('commented', 'comment_edited', 'comment_deleted', 'request_late', 'request_told', 'request_settled') and e.link_id is null
       )) as changed,
       (${today} - (coalesce((select max(e.occurred_at) from issue_event e where e.issue_id = i.id and e.kind = 'transitioned'), i.created_at) at time zone ${orgZone})::date) as days
     from issue i
@@ -102,7 +102,7 @@ export async function cardSignals(
     left join lateral (
       select e.kind, e.field_key, e.new_display, e.actor_id, e.via, e.client_name, e.occurred_at
       from issue_event e
-      where e.issue_id = i.id and e.field_key is distinct from 'rank' and e.kind not in ('commented', 'comment_edited', 'comment_deleted', 'request_late') and e.link_id is null
+      where e.issue_id = i.id and e.field_key is distinct from 'rank' and e.kind not in ('commented', 'comment_edited', 'comment_deleted', 'request_late', 'request_told', 'request_settled') and e.link_id is null
       order by e.occurred_at desc, e.id desc
       limit 1
     ) last on true

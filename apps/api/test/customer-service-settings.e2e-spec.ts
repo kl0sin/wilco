@@ -147,6 +147,34 @@ describe('customer service settings', () => {
       );
   });
 
+  // Solved-when-shipped design, "The setting": When its fix ships by default, one more field of the same save and the same entry.
+  it('reads When its fix ships by default and saves When it is Done as one change', async () => {
+    const before = await read();
+    expect(before.solvedWhen).toBe('ships');
+    await as(piotr)
+      .patch('/projects/DSP/service', { version: before.version, solvedWhen: 'done' })
+      .expect(403);
+    await as(anna)
+      .patch('/projects/DSP/service', { version: before.version, solvedWhen: 'later' })
+      .expect(422);
+    const saved = projectServiceSchema.parse(
+      (
+        await as(anna)
+          .patch('/projects/DSP/service', { version: before.version, solvedWhen: 'done' })
+          .expect(200)
+      ).body,
+    );
+    expect(saved).toMatchObject({ solvedWhen: 'done', version: before.version + 1 });
+    expect((await read(piotr)).solvedWhen).toBe('done');
+    expect((await auditRows('customer_service_changed')).at(-1)).toMatchObject({
+      outcome: 'success',
+      details: { fields: ['solvedWhen'] },
+    });
+    await as(anna)
+      .patch('/projects/DSP/service', { version: saved.version, solvedWhen: 'ships' })
+      .expect(200);
+  });
+
   it('keeps at least one kind while on, each on a live type', async () => {
     const service = await read();
     await as(anna)

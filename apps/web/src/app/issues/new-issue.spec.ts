@@ -1,9 +1,10 @@
 import { Dialog } from '@angular/cdk/dialog';
 import { ToastService } from '../toasts/toast.service';
 import { By } from '@angular/platform-browser';
-import { Component, signal } from '@angular/core';
+import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { Editor } from '@tiptap/core';
+import type { ProjectDetail } from '@wilco/contracts';
 import { DescriptionEditor } from './description-editor';
 import { DESCRIPTION_EDITOR } from './description-field';
 import { provideRouter } from '@angular/router';
@@ -17,6 +18,8 @@ import { runningTransition } from '../ui/atoms/testing';
 import { FakeXhr, provideFakeXhr, stored } from '../attachments/testing';
 import {
   NewIssueButton,
+  createdSaid,
+  earlyNewIssue,
   opensOnKey,
   parseLabels,
   type NewIssueCreated,
@@ -40,6 +43,29 @@ describe('parseLabels', () => {
     expect(parseLabels('')).toEqual([]);
     expect(parseLabels(Array.from({ length: 21 }, (_, i) => `l${i}`).join(','))).toBeNull();
     expect(parseLabels('x'.repeat(51))).toBeNull();
+  });
+});
+
+describe('createdSaid', () => {
+  it('says after what was made how many files were not added, one in a word (no “DSP-12. 1 file”), and nothing more when all were', () => {
+    expect([0, 1, 2].map((notAdded) => createdSaid('Created DSP-12.', notAdded))).toEqual([
+      'Created DSP-12.',
+      'Created DSP-12. One file was not added.',
+      'Created DSP-12. 2 files were not added.',
+    ]);
+  });
+
+  it('names the one file refused or failed after Create, with the words its own toast says (review I2)', () => {
+    expect([
+      createdSaid('Created DSP-12.', {
+        name: 'walkthrough.mp4',
+        said: 'Too large: 25 MB at most.',
+      }),
+      createdSaid('Created DSP-12.', { name: 'handover.pdf', said: '' }),
+    ]).toEqual([
+      'Created DSP-12. walkthrough.mp4 was not added. Too large: 25 MB at most.',
+      'Created DSP-12. handover.pdf was not added.',
+    ]);
   });
 });
 
@@ -76,7 +102,7 @@ describe('opensOnKey', () => {
 @Component({
   imports: [NewIssueButton],
   template: `<app-new-issue-button
-    [project]="project"
+    [project]="project()"
     [sprint]="sprint()"
     [submit]="submit"
     [refused]="refused"
@@ -84,7 +110,7 @@ describe('opensOnKey', () => {
   />`,
 })
 class Host {
-  readonly project = FLEET;
+  readonly project = signal<ProjectDetail>(FLEET);
   readonly sprint = signal<number | null>(null);
   readonly made: NewIssueCreated[] = [];
   readonly refusals: string[] = [];
@@ -100,6 +126,35 @@ class Host {
     );
   };
   readonly refused = (message: string) => this.refusals.push(message);
+}
+
+/** A page whose New issue waits for its project's read, as Issues, Backlog and Board draw it (`@if (project && may())`), with the page's early C (`earlyNewIssue`). */
+@Component({
+  imports: [NewIssueButton],
+  host: { '(document:keydown)': 'early($event)' },
+  template: `@if (known() && may()) {
+    <app-new-issue-button [project]="project" [submit]="submit" [refused]="refused" />
+  }`,
+})
+class EarlyHost {
+  readonly project = FLEET;
+  readonly known = signal(false);
+  /** The project read's state, as the pages' stores say it. */
+  readonly state = signal<'loading' | 'ready' | 'missing' | 'failed'>('loading');
+  /** The page's key, from its address. */
+  readonly key = signal('FLT');
+  readonly may = signal(true);
+  readonly submit: NewIssueSubmit = () =>
+    Promise.resolve({ ok: true, status: 201, data: { key: 'FLT-1' } });
+  readonly refused = () => undefined;
+  private readonly button = viewChild(NewIssueButton);
+  protected readonly early = earlyNewIssue(
+    this.button,
+    { project: () => (this.known() ? this.project : null), state: this.state },
+    this.key,
+    this.may,
+    inject<ElementRef<HTMLElement>>(ElementRef).nativeElement,
+  );
 }
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
@@ -248,8 +303,34 @@ describe('NewIssueButton and its dialog', () => {
         labels: ['maps', 'ui'],
       },
     ]);
-    expect(host.made).toEqual([{ key: 'FLT-1', sprint: null, sprintFailed: null, another: false }]);
+    expect(host.made).toEqual([
+      { key: 'FLT-1', sprint: null, sprintFailed: null, another: false, notAdded: 0 },
+    ]);
     expect(document.activeElement).toBe(button());
+  });
+
+  it('offers you right after Unassigned as “Anna K. (you)”, drawn and named; the pill names you as anyone', async () => {
+    const { open, fixture } = await render({
+      'GET /projects/FLT/people': ok([PEOPLE.anna, PEOPLE.piotr]),
+    });
+    const dialog = await open();
+    const pill = () => pills(dialog).find((each) => named(each).startsWith('Assignee:'));
+    pill()?.click();
+    await fixture.whenStable();
+    const options = [
+      ...document.querySelectorAll<HTMLElement>('.cdk-overlay-container [role="option"]'),
+    ];
+    expect(options.map((option) => squeeze(spoken(option)))).toEqual([
+      'Unassigned',
+      'Anna K. (you)',
+      'Piotr',
+    ]);
+    expect(squeeze(options[1]?.querySelector('.drawn')?.textContent ?? '')).toBe('Anna K. (you)');
+    options[1]?.click();
+    await fixture.whenStable();
+    expect(named(pill())).toBe('Assignee: Anna K.');
+    // Drawn so too (review m5).
+    expect(squeeze(pill()?.querySelector('.drawn')?.textContent ?? '')).toBe('Anna K.');
   });
 
   describe('the Parent pill (epics design, "The web: New issue and the command menu")', () => {
@@ -332,6 +413,22 @@ describe('NewIssueButton and its dialog', () => {
     });
   });
 
+  it('offers no Sprint in a project with sprints off, and reads no sprints (sprints switch design)', async () => {
+    const { host, open, server, fixture } = await render();
+    host.project.set({ ...FLEET, sprints: false });
+    await fixture.whenStable();
+    const dialog = await open();
+    expect(pills(dialog).map((pill) => named(pill))).toEqual([
+      'Type: Task',
+      'Parent: No epic',
+      'Priority: Medium',
+      'Assignee: Unassigned',
+      'Size: None',
+      'Labels: none',
+    ]);
+    expect(server.calls.map((call) => call.path)).not.toContain('/projects/FLT/sprints');
+  });
+
   it('says a missing title on its field and sends nothing', async () => {
     const { host, open, fixture } = await render();
     const dialog = await open();
@@ -412,13 +509,38 @@ describe('NewIssueButton and its dialog', () => {
       { keys: ['FLT-2'], sprint: 15, at: 'bottom' },
     ]);
     expect(host.made).toEqual([
-      { key: 'FLT-1', sprint: 15, sprintFailed: null, another: false },
+      { key: 'FLT-1', sprint: 15, sprintFailed: null, another: false, notAdded: 0 },
       {
         key: 'FLT-2',
         sprint: null,
         sprintFailed:
           'Created FLT-2 in the backlog: it could not be added to Sprint 15, because the sprint no longer takes it.',
         another: false,
+        notAdded: 0,
+      },
+    ]);
+  });
+
+  it("says the server's sentence, naming no sprint, when the project turned sprints off while the dialog was open (sprints switch review M3)", async () => {
+    const said = 'Fleet does not use sprints. A project Admin turns them on in Settings.';
+    const { host, open, fixture } = await render({
+      'POST /projects/FLT/order': {
+        status: 409,
+        body: { statusCode: 409, code: 'sprints_off', message: said },
+      },
+    });
+    host.sprint.set(15);
+    fixture.detectChanges();
+    const dialog = await open();
+    createInDialog(dialog, 'First');
+    await dialogClosed();
+    expect(host.made).toEqual([
+      {
+        key: 'FLT-1',
+        sprint: null,
+        sprintFailed: `Created FLT-1. ${said}`,
+        another: false,
+        notAdded: 0,
       },
     ]);
   });
@@ -780,6 +902,91 @@ describe('NewIssueButton and its dialog', () => {
     ]);
   });
 
+  // Files D review minor 6: C pressed as soon as the page's heading shows, while its project is still read, was lost until New issue was drawn.
+  // Minors round 5 m1: a kept press never expired, so a project changed on the same page, a menu open when the button came, or Try again after a failed read opened New issue long after the press. M10: the rights' drop was unpinned (a press kept waiting looked the same as one dropped).
+  it('keeps a C pressed before the page knows the project and opens New issue once it is drawn; drops it when the rights say no, when a field took focus, on the next key or pointer press, when the page moves to another project, or when the read ends without one', async () => {
+    const opened = async (then: (host: EarlyHost, settled: () => Promise<void>) => unknown) => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([]),
+          { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
+        ],
+      });
+      await TestBed.inject(SessionStore).load();
+      const open = vi.spyOn(NewIssueButton.prototype, 'open').mockResolvedValue();
+      const fixture = TestBed.createComponent(EarlyHost);
+      document.body.append(fixture.nativeElement as HTMLElement);
+      await fixture.whenStable();
+      const event = new KeyboardEvent('keydown', { key: 'c', bubbles: true, cancelable: true });
+      document.body.dispatchEvent(event);
+      await fixture.whenStable();
+      const kept = open.mock.calls.length;
+      await then(fixture.componentInstance, () => fixture.whenStable());
+      await fixture.whenStable();
+      const said = [event.defaultPrevented, kept, open.mock.calls.length];
+      (document.activeElement as HTMLElement | null)?.blur();
+      fixture.destroy();
+      (fixture.nativeElement as HTMLElement).remove();
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+      return said;
+    };
+    const field = document.body.appendChild(document.createElement('input'));
+    const key = (init: KeyboardEventInit) =>
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init }));
+    expect([
+      await opened((host) => host.known.set(true)),
+      // The rights said no, then yes (a role given back): the press was dropped, not kept waiting.
+      await opened(async (host, settled) => {
+        host.may.set(false);
+        host.known.set(true);
+        await settled();
+        host.may.set(true);
+      }),
+      await opened((host) => {
+        field.focus();
+        host.known.set(true);
+      }),
+      await opened((host) => {
+        key({ key: 'Escape' });
+        host.known.set(true);
+      }),
+      // A held C's repeats are the same press.
+      await opened((host) => {
+        key({ key: 'c', repeat: true });
+        host.known.set(true);
+      }),
+      await opened((host) => {
+        document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        host.known.set(true);
+      }),
+      await opened(async (host, settled) => {
+        host.key.set('DPF');
+        await settled();
+        host.known.set(true);
+      }),
+      // The read failed; Try again read the project.
+      await opened(async (host, settled) => {
+        host.state.set('failed');
+        await settled();
+        host.state.set('loading');
+        await settled();
+        host.state.set('ready');
+        host.known.set(true);
+      }),
+    ]).toEqual([
+      [true, 0, 1],
+      [true, 0, 0],
+      [true, 0, 0],
+      [true, 0, 0],
+      [true, 0, 1],
+      [true, 0, 0],
+      [true, 0, 0],
+      [true, 0, 0],
+    ]);
+    field.remove();
+  });
+
   it('opens on C outside fields, and Ctrl+Enter anywhere creates', async () => {
     const { host, fixture } = await render();
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }));
@@ -908,8 +1115,25 @@ describe('NewIssueButton and its dialog', () => {
         ),
       );
     const opened = () => FakeXhr.made.filter((xhr) => xhr.url);
+    const createNow = (editor: Editor) =>
+      editor.view.dom.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
 
-    it('takes a pasted picture and an attached PDF into the text, sends nothing till the issue exists, then sends them to it and closes once they landed', async () => {
+    /** The rows under the description: each one's name, what its size says, and whether its bar stands. */
+    const rowsIn = (dialog: HTMLElement) =>
+      [...dialog.querySelectorAll('app-composer-files li')].map((row) => [
+        row.querySelector('.name')?.textContent?.trim(),
+        row.querySelector('.size')?.textContent?.trim(),
+        !!row.querySelector('.bar'),
+      ]);
+
+    it('takes a pasted picture into the text and an attached PDF as a row under it, sends nothing till the issue exists, then sends the picture held and the PDF as Attach a file does, and closes once they landed', async () => {
       const { host, open, type, fixture } = await render({}, { editor: true });
       const dialog = await open();
       const editor = await editorIn(dialog, fixture);
@@ -927,40 +1151,42 @@ describe('NewIssueButton and its dialog', () => {
       await fixture.whenStable();
       const image = () => dialog.querySelector('.ProseMirror .wl-file-image');
       const shot = /img src="\/api\/v1\/attachments\/([^"]+)"/.exec(editor.getHTML())?.[1];
-      // Drawn at full strength from the local file, with no bar: nothing is on its way yet.
-      expect([opened().length, image()?.classList.contains('up')]).toEqual([0, false]);
-      editor.view.dom.dispatchEvent(
-        new KeyboardEvent('keydown', {
-          key: 'Enter',
-          ctrlKey: true,
-          bubbles: true,
-          cancelable: true,
-        }),
-      );
+      // Drawn at full strength from the local file, with no bar: nothing is on its way yet. The PDF is a row with its size, never a link in the text.
+      expect([
+        opened().length,
+        image()?.classList.contains('up'),
+        rowsIn(dialog),
+        editor.getText().includes('handover.pdf'),
+        dialog.querySelector('app-composer-files button')?.getAttribute('aria-label'),
+      ]).toEqual([0, false, [['handover.pdf', '1 KB', false]], false, 'Remove handover.pdf']);
+      createNow(editor);
       await vi.waitFor(() => expect(opened().length).toBe(2));
       const [picture, sheet] = opened();
       const description = host.sent[0]?.description ?? '';
       expect([
         description.includes(`![bay-7-photo.png](/api/v1/attachments/${shot})`),
-        description.includes(`[handover.pdf](/api/v1/attachments/${sheet!.query()['id']})`),
+        description.includes('handover.pdf'),
         [picture, sheet].map((xhr) => [xhr!.url.split('?')[0], xhr!.query()['held']]),
         picture!.query()['id'],
       ]).toEqual([
         true,
-        true,
+        false,
         [
           ['/api/v1/issues/FLT-1/attachments', 'true'],
-          ['/api/v1/issues/FLT-1/attachments', 'true'],
+          ['/api/v1/issues/FLT-1/attachments', undefined],
         ],
         shot,
       ]);
-      // Create waits for them, the picture at 55 % with its bar meanwhile.
+      // Create waits for them, the picture at 55 % with its bar meanwhile, the row "Uploading" with its bar growing.
+      sheet!.progress(0.4);
       await fixture.whenStable();
       expect([
         document.querySelector('app-new-issue-dialog') !== null,
         host.made,
         image()?.classList.contains('up'),
-      ]).toEqual([true, [], true]);
+        rowsIn(dialog),
+        dialog.querySelector<HTMLElement>('app-composer-files .bar')?.style.getPropertyValue('--p'),
+      ]).toEqual([true, [], true, [['handover.pdf', 'Uploading', true]], '0.4']);
       picture!.answer(201, stored(picture!, { held: false, inDescription: true }));
       sheet!.answer(500, {});
       await dialogClosed();
@@ -969,6 +1195,300 @@ describe('NewIssueButton and its dialog', () => {
         host.made.map((made) => made.key),
         TestBed.inject(ToastService).current()?.text,
       ]).toEqual([['FLT-1'], 'Not added: handover.pdf']);
+    });
+
+    it('a row that landed shows its size again while another file still goes up, with no “×”: the file is the new issue’s already', async () => {
+      const { open, type, fixture } = await render({}, { editor: true });
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      type(dialog, 'textarea.title', 'Pad off centre');
+      editor.commands.focus('end');
+      paste(editor, new File(['%PDF'], 'handover.pdf'));
+      paste(editor, new File(['x'], 'pad-sizes.csv'));
+      createNow(editor);
+      await vi.waitFor(() => expect(opened().length).toBe(2));
+      const [sheet, sizes] = opened();
+      sheet!.answer(201, stored(sheet!, { size: 1_258_291 }));
+      await fixture.whenStable();
+      expect([
+        rowsIn(dialog),
+        [...dialog.querySelectorAll('app-composer-files li')].map((row) =>
+          row.querySelector('button')?.getAttribute('aria-label'),
+        ),
+      ]).toEqual([
+        [
+          ['handover.pdf', '1.2 MB', false],
+          ['pad-sizes.csv', 'Uploading', true],
+        ],
+        [undefined, 'Remove pad-sizes.csv'],
+      ]);
+      sizes!.answer(201, stored(sizes!));
+      await dialogClosed();
+    });
+
+    // Files D review minor 8: with the Markdown source shown a PDF was refused ("The description cannot take a file now") though it never goes into the text.
+    it('with the Markdown source shown, takes a file that is not a picture as a row, and still refuses a picture, alone or with others, with today’s words', async () => {
+      const { open, type, fixture } = await render({}, { editor: true });
+      const dialog = await open();
+      await editorIn(dialog, fixture);
+      type(dialog, 'textarea.title', 'Pad off centre');
+      dialog
+        .querySelector<HTMLButtonElement>('[role="toolbar"] button[aria-label="Markdown source"]')!
+        .click();
+      await fixture.whenStable();
+      const pasteOnTitle = async (...files: File[]) => {
+        const event = new Event('paste', { bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'clipboardData', { value: { files, getData: () => '' } });
+        dialog.querySelector('textarea.title')!.dispatchEvent(event);
+        await fixture.whenStable();
+        return [
+          rowsIn(dialog).map(([name]) => name),
+          dialog.querySelector('.said')?.textContent?.trim() || null,
+        ];
+      };
+      expect([
+        await pasteOnTitle(new File(['x'], 'bay-7-photo.png')),
+        await pasteOnTitle(new File(['%PDF'], 'handover.pdf'), new File(['x'], 'bay-7-photo.png')),
+        await pasteOnTitle(new File(['%PDF'], 'handover.pdf')),
+      ]).toEqual([
+        [[], 'The description cannot take a file now.'],
+        [[], 'The description cannot take a file now.'],
+        [['handover.pdf'], null],
+      ]);
+      expect(document.activeElement?.getAttribute('aria-label')).not.toBe('Description');
+      expect(opened()).toEqual([]);
+    });
+
+    // Files D review minor 11: in-app Back while the create or its files were on their way took the page and the button with it, and the "Created …" its \`created\` output carried went nowhere.
+    it('says “Created …” all the same when the page went while the create or its file was on its way', async () => {
+      const left = async (hold: 'create' | 'file') => {
+        const { host, open, type, fixture } = await render({}, { editor: true });
+        const show = vi.spyOn(TestBed.inject(ToastService), 'show');
+        let answer = () => undefined as void;
+        if (hold === 'create') host.gate = new Promise((done) => (answer = done));
+        const dialog = await open();
+        const editor = await editorIn(dialog, fixture);
+        type(dialog, 'textarea.title', 'Pad off centre');
+        editor.commands.focus('end');
+        paste(editor, new File(['%PDF'], 'handover.pdf'));
+        createNow(editor);
+        if (hold === 'create') await vi.waitFor(() => expect(host.sent.length).toBe(1));
+        else await vi.waitFor(() => expect(opened().length).toBe(1));
+        fixture.destroy();
+        answer();
+        const [sheet] = await vi.waitFor(() => {
+          expect(opened().length).toBe(1);
+          return opened();
+        });
+        sheet!.answer(201, stored(sheet!));
+        await vi.waitFor(() => expect(show).toHaveBeenCalled());
+        const said = show.mock.calls.map(([words, tone, link]) => [words, tone, link]);
+        await dialogClosed();
+        TestBed.resetTestingModule();
+        vi.restoreAllMocks();
+        return said;
+      };
+      expect([await left('create'), await left('file')]).toEqual([
+        [['Created FLT-1.', 'done', ['/issues', 'FLT-1']]],
+        [['Created FLT-1.', 'done', ['/issues', 'FLT-1']]],
+      ]);
+    });
+
+    it('a row whose bytes are all out loses its “×”, as Escape leaves such a file alone: it is stored all the same, so nothing counts it as not added (review B1)', async () => {
+      const { host, open, type, fixture } = await render({}, { editor: true });
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      type(dialog, 'textarea.title', 'Pad off centre');
+      editor.commands.focus('end');
+      paste(editor, new File(['%PDF'], 'handover.pdf'));
+      paste(editor, new File(['x'], 'pad-sizes.csv'));
+      createNow(editor);
+      await vi.waitFor(() => expect(opened().length).toBe(2));
+      const [sheet, sizes] = opened();
+      sheet!.progress(1);
+      sizes!.progress(0.3);
+      await fixture.whenStable();
+      expect([
+        rowsIn(dialog),
+        [...dialog.querySelectorAll('app-composer-files li')].map((row) =>
+          row.querySelector('button')?.getAttribute('aria-label'),
+        ),
+      ]).toEqual([
+        [
+          ['handover.pdf', 'Uploading', true],
+          ['pad-sizes.csv', 'Uploading', true],
+        ],
+        [undefined, 'Remove pad-sizes.csv'],
+      ]);
+      sheet!.answer(201, stored(sheet!));
+      sizes!.answer(201, stored(sizes!));
+      await dialogClosed();
+      expect([sheet!.aborted, host.made.map((made) => made.notAdded)]).toEqual([false, [0]]);
+    });
+
+    describe('focus after “×” (review minor 3): it never falls to the page', () => {
+      const removeIn = (dialog: HTMLElement, name: string) =>
+        dialog.querySelector<HTMLButtonElement>(
+          `app-composer-files button[aria-label="Remove ${name}"]`,
+        )!;
+
+      it('a “×” that goes while it holds focus (its bytes all out) hands it to the next row’s “×” first', async () => {
+        const { open, type, fixture } = await render({}, { editor: true });
+        const dialog = await open();
+        const editor = await editorIn(dialog, fixture);
+        type(dialog, 'textarea.title', 'Pad off centre');
+        editor.commands.focus('end');
+        paste(editor, new File(['%PDF'], 'handover.pdf'));
+        paste(editor, new File(['x'], 'pad-sizes.csv'));
+        createNow(editor);
+        await vi.waitFor(() => expect(opened().length).toBe(2));
+        const [sheet, sizes] = opened();
+        await fixture.whenStable();
+        removeIn(dialog, 'handover.pdf').focus();
+        sheet!.progress(1);
+        await fixture.whenStable();
+        expect(document.activeElement?.getAttribute('aria-label')).toBe('Remove pad-sizes.csv');
+        sheet!.answer(201, stored(sheet!));
+        sizes!.answer(201, stored(sizes!));
+        await dialogClosed();
+      });
+
+      it('with the Markdown source shown, the last row’s “×” hands focus to the source, never the hidden editor or Title', async () => {
+        const { open, type, fixture } = await render({}, { editor: true });
+        const dialog = await open();
+        const editor = await editorIn(dialog, fixture);
+        type(dialog, 'textarea.title', 'Pad off centre');
+        editor.commands.focus('end');
+        paste(editor, new File(['%PDF'], 'handover.pdf'));
+        dialog
+          .querySelector<HTMLButtonElement>(
+            '[role="toolbar"] button[aria-label="Markdown source"]',
+          )!
+          .click();
+        await fixture.whenStable();
+        removeIn(dialog, 'handover.pdf').focus();
+        removeIn(dialog, 'handover.pdf').click();
+        await fixture.whenStable();
+        expect([rowsIn(dialog), document.activeElement?.getAttribute('aria-label')]).toEqual([
+          [],
+          'Description, Markdown source',
+        ]);
+      });
+
+      it('two quick “×” on two rows: the second skips the row already going and hands focus to the text', async () => {
+        const { open, type, fixture } = await render({}, { editor: true });
+        const dialog = await open();
+        const editor = await editorIn(dialog, fixture);
+        type(dialog, 'textarea.title', 'Pad off centre');
+        editor.commands.focus('end');
+        paste(editor, new File(['%PDF'], 'handover.pdf'));
+        paste(editor, new File(['x'], 'pad-sizes.csv'));
+        await fixture.whenStable();
+        removeIn(dialog, 'handover.pdf').focus();
+        removeIn(dialog, 'handover.pdf').click();
+        (document.activeElement as HTMLButtonElement).click();
+        await fixture.whenStable();
+        expect([rowsIn(dialog), document.activeElement]).toEqual([
+          [],
+          dialog.querySelector('.ProseMirror'),
+        ]);
+      });
+    });
+
+    it('“×” on a row before Create leaves the file out: nothing is sent for it, nothing counts it, and focus goes to the text', async () => {
+      const { host, open, type, fixture } = await render({}, { editor: true });
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      type(dialog, 'textarea.title', 'Pad off centre');
+      editor.commands.focus('end');
+      paste(editor, new File(['%PDF'], 'handover.pdf'));
+      await fixture.whenStable();
+      dialog.querySelector<HTMLButtonElement>('app-composer-files button')!.click();
+      await fixture.whenStable();
+      expect([rowsIn(dialog), document.activeElement]).toEqual([
+        [],
+        dialog.querySelector('.ProseMirror'),
+      ]);
+      createNow(editor);
+      await dialogClosed();
+      expect([opened(), host.made.map((made) => made.notAdded)]).toEqual([[], [0]]);
+    });
+
+    it('“×” on a row while it goes up stops it: the issue and the other files stay, the toast counts it', async () => {
+      const { host, open, type, fixture } = await render({}, { editor: true });
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      type(dialog, 'textarea.title', 'Pad off centre');
+      editor.commands.focus('end');
+      paste(editor, new File(['%PDF'], 'handover.pdf'));
+      paste(editor, new File(['x'], 'pad-sizes.csv'));
+      createNow(editor);
+      await vi.waitFor(() => expect(opened().length).toBe(2));
+      const [sheet, sizes] = opened();
+      sheet!.progress(0.3);
+      await fixture.whenStable();
+      dialog.querySelector<HTMLButtonElement>('app-composer-files button')!.click();
+      await fixture.whenStable();
+      expect([sheet!.aborted, rowsIn(dialog), TestBed.inject(ToastService).current()]).toEqual([
+        true,
+        [['pad-sizes.csv', 'Uploading', true]],
+        null,
+      ]);
+      sizes!.answer(201, stored(sizes!));
+      await dialogClosed();
+      expect(host.made.map((made) => made.notAdded)).toEqual([1]);
+    });
+
+    it('Create another clears the rows with the text, and the next draft sends none of them again', async () => {
+      const { host, open, type, fixture } = await render({}, { editor: true });
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      (dialog.querySelector('[role="switch"]') as HTMLElement).click();
+      await fixture.whenStable();
+      type(dialog, 'textarea.title', 'First');
+      editor.commands.focus('end');
+      paste(editor, new File(['%PDF'], 'handover.pdf'));
+      createNow(editor);
+      await vi.waitFor(() => expect(opened().length).toBe(1));
+      opened()[0]!.answer(201, stored(opened()[0]!));
+      await vi.waitFor(() => expect(host.made.length).toBe(1));
+      await fixture.whenStable();
+      expect(rowsIn(dialog)).toEqual([]);
+      createInDialog(dialog, 'Second');
+      await vi.waitFor(() => expect(host.made.length).toBe(2));
+      expect(opened().length).toBe(1);
+    });
+
+    it('asks before discarding a draft that holds only a row, saying what was added is lost; typed text keeps its words (review minor 5)', async () => {
+      const { open, type, fixture } = await render({}, { editor: true });
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      editor.commands.focus('end');
+      paste(editor, new File(['%PDF'], 'handover.pdf'));
+      await fixture.whenStable();
+      const asked = async () => {
+        escape(dialog);
+        await vi.waitFor(() =>
+          expect(document.querySelector('app-confirm-dialog')?.textContent).toContain(
+            'Discard this issue?',
+          ),
+        );
+        const confirm = document.querySelector('app-confirm-dialog')!;
+        const words = confirm.textContent;
+        [...confirm.querySelectorAll('button')]
+          .find((b) => b.textContent?.trim() === 'Keep writing')!
+          .click();
+        await fixture.whenStable();
+        await vi.waitFor(() => expect(document.querySelector('app-confirm-dialog')).toBeNull());
+        return [
+          words?.includes('Discard this issue?'),
+          words?.includes('What you added is not saved.'),
+          words?.includes('What you typed is not saved.'),
+        ];
+      };
+      expect(await asked()).toEqual([true, true, false]);
+      type(dialog, 'textarea.title', 'Pad off centre');
+      expect(await asked()).toEqual([true, false, true]);
     });
 
     it('says a refused file in its foot line, as an open editor does, and sends nothing', async () => {
@@ -1050,6 +1570,229 @@ describe('NewIssueButton and its dialog', () => {
       opened()[0]!.answer(201, stored(opened()[0]!, { held: false, inDescription: true }));
       await vi.waitFor(() => expect(host.made.length).toBe(1));
       expect(leave()).toBe(false);
+    });
+
+    const stopBy = {
+      Escape: (dialog: HTMLElement) => escape(dialog),
+      Cancel: (dialog: HTMLElement) =>
+        [...dialog.querySelectorAll('button')]
+          .find((button) => button.textContent?.trim() === 'Cancel')!
+          .click(),
+      Close: (dialog: HTMLElement) =>
+        dialog.querySelector<HTMLElement>('button[aria-label="Close"]')!.click(),
+    };
+
+    it.each(['Escape', 'Cancel', 'Close'] as const)(
+      '%s while the files go up stops those still sending, leaves one whose bytes are all out to finish without waiting for it, keeps the issue and the files added, and tells the page how many were not added (review I1)',
+      async (how) => {
+        const { host, open, type, fixture } = await render({}, { editor: true });
+        const dialog = await open();
+        const editor = await editorIn(dialog, fixture);
+        type(dialog, 'textarea.title', 'Pad off centre');
+        editor.commands.focus('end');
+        paste(editor, new File(['x'], 'bay-7-photo.png'));
+        paste(editor, new File(['x'], 'pad-sizes.csv'));
+        paste(editor, new File(['%PDF'], 'handover.pdf'));
+        createNow(editor);
+        await vi.waitFor(() => expect(opened().length).toBe(3));
+        const [photo, sizes, sheet] = opened();
+        photo!.answer(201, stored(photo!, { held: false, inDescription: true }));
+        // All its bytes are out, but no answer came: aborted now, the server would store it all the same, so it is left to finish; and the dialog does not wait for it, so a server that never answers cannot hold the dialog.
+        sizes!.progress(1);
+        sheet!.progress(0.4);
+        stopBy[how](dialog);
+        await dialogClosed();
+        expect([
+          [photo, sizes, sheet].map((xhr) => xhr!.aborted),
+          document.querySelector('app-confirm-dialog'),
+          host.made,
+        ]).toEqual([
+          [false, false, true],
+          null,
+          [{ key: 'FLT-1', sprint: null, sprintFailed: null, another: false, notAdded: 1 }],
+        ]);
+        // It lands later: nothing more is told.
+        sizes!.answer(201, stored(sizes!));
+        await fixture.whenStable();
+        expect(host.made.length).toBe(1);
+      },
+    );
+
+    it.each([
+      [
+        'refused',
+        (xhr: FakeXhr) =>
+          xhr.answer(413, {
+            statusCode: 413,
+            code: 'too_large',
+            message: 'Too large: 25 MB at most.',
+          }),
+        { name: 'walkthrough.mp4', said: 'Too large: 25 MB at most.' },
+      ],
+      ['failed', (xhr: FakeXhr) => xhr.answer(500, {}), { name: 'walkthrough.mp4', said: '' }],
+    ] as const)(
+      'names the one file %s after Create, as its own toast is replaced by the page’s (review I2)',
+      async (_, end, notAdded) => {
+        const { host, open, type, fixture } = await render({}, { editor: true });
+        const dialog = await open();
+        const editor = await editorIn(dialog, fixture);
+        type(dialog, 'textarea.title', 'Pad off centre');
+        editor.commands.focus('end');
+        paste(editor, new File(['x'], 'bay-7-photo.png'));
+        paste(editor, new File(['x'], 'walkthrough.mp4'));
+        createNow(editor);
+        await vi.waitFor(() => expect(opened().length).toBe(2));
+        const [photo, video] = opened();
+        photo!.answer(201, stored(photo!, { held: false, inDescription: true }));
+        end(video!);
+        await dialogClosed();
+        expect(host.made.map((made) => made.notAdded)).toEqual([notAdded]);
+      },
+    );
+
+    it('counts two files refused after Create rather than naming one', async () => {
+      const { host, open, type, fixture } = await render({}, { editor: true });
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      type(dialog, 'textarea.title', 'Pad off centre');
+      editor.commands.focus('end');
+      paste(editor, new File(['x'], 'walkthrough.mp4'));
+      paste(editor, new File(['%PDF'], 'handover.pdf'));
+      createNow(editor);
+      await vi.waitFor(() => expect(opened().length).toBe(2));
+      for (const xhr of opened()) xhr.answer(500, {});
+      await dialogClosed();
+      expect(host.made.map((made) => made.notAdded)).toEqual([2]);
+    });
+
+    it('does nothing on a click beside the dialog while its files go up (review minor 1)', async () => {
+      const { host, open, type, fixture } = await render({}, { editor: true });
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      type(dialog, 'textarea.title', 'Pad off centre');
+      editor.commands.focus('end');
+      paste(editor, new File(['x'], 'pad-sizes.csv'));
+      createNow(editor);
+      await vi.waitFor(() => expect(opened().length).toBe(1));
+      document.querySelector<HTMLElement>('.cdk-overlay-backdrop')!.click();
+      await fixture.whenStable();
+      expect([
+        document.querySelector('app-new-issue-dialog') !== null,
+        opened()[0]!.aborted,
+        host.made,
+      ]).toEqual([true, false, []]);
+      opened()[0]!.answer(201, stored(opened()[0]!));
+      await dialogClosed();
+    });
+
+    it('Escape while the issue is being created waits for its answer, sends no file, and closes even with Create another on', async () => {
+      const { host, open, type, fixture } = await render({}, { editor: true });
+      let answer!: () => void;
+      host.gate = new Promise((done) => (answer = done));
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      (dialog.querySelector('[role="switch"]') as HTMLElement).click();
+      await fixture.whenStable();
+      type(dialog, 'textarea.title', 'Pad off centre');
+      editor.commands.focus('end');
+      paste(editor, new File(['x'], 'bay-7-photo.png'));
+      paste(editor, new File(['x'], 'pad-sizes.csv'));
+      createNow(editor);
+      await vi.waitFor(() => expect(host.sent.length).toBe(1));
+      escape(dialog);
+      await fixture.whenStable();
+      // The issue may exist already: the dialog waits for the answer and asks nothing.
+      expect([
+        document.querySelector('app-new-issue-dialog') !== null,
+        document.querySelector('app-confirm-dialog'),
+      ]).toEqual([true, null]);
+      answer();
+      await dialogClosed();
+      expect([opened(), host.made]).toEqual([
+        [],
+        [{ key: 'FLT-1', sprint: null, sprintFailed: null, another: false, notAdded: 2 }],
+      ]);
+    });
+
+    it('Escape while the chosen epic is read creates nothing (review minor 1)', async () => {
+      let answer!: () => void;
+      const gate = new Promise<void>((done) => (answer = done));
+      const { host, open, server, fixture } = await render({
+        'GET /issues/FLT-180': ok(
+          fleetIssue({ id: '019aa0c0-0000-7000-8000-000000000180', key: 'FLT-180' }),
+        ),
+      });
+      const dialog = await open();
+      pills(dialog)
+        .find((each) => named(each).startsWith('Parent:'))
+        ?.click();
+      await fixture.whenStable();
+      document
+        .querySelectorAll<HTMLElement>('.cdk-overlay-container .panel [role="option"]')[1]
+        ?.click();
+      await fixture.whenStable();
+      let asked = false;
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        if (String(input).endsWith('/issues/FLT-180')) {
+          asked = true;
+          await gate;
+        }
+        return server.fetch(input, init);
+      });
+      createInDialog(dialog, 'Pad off centre');
+      await vi.waitFor(() => expect(asked).toBe(true));
+      escape(dialog);
+      answer();
+      await vi.waitFor(() =>
+        expect(document.querySelector('app-confirm-dialog')?.textContent).toContain(
+          'Discard this issue?',
+        ),
+      );
+      expect([host.sent, host.made]).toEqual([[], []]);
+    });
+
+    it('Escape, then a refusal that closes the dialog at once under reduced motion: nothing asks over a page with no dialog (review minor 1)', async () => {
+      vi.stubGlobal('matchMedia', () => ({ matches: true }) as MediaQueryList);
+      try {
+        const { host, open, fixture } = await render();
+        let answer!: () => void;
+        host.gate = new Promise((done) => (answer = done));
+        host.answers = [
+          { ok: false, status: 403, error: { statusCode: 403, code: 'forbidden', message: 'x' } },
+        ];
+        const dialog = await open();
+        createInDialog(dialog, 'Half a thought');
+        await vi.waitFor(() => expect(host.sent.length).toBe(1));
+        escape(dialog);
+        answer();
+        await dialogClosed();
+        await fixture.whenStable();
+        expect([document.querySelector('app-confirm-dialog'), host.made]).toEqual([null, []]);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('Escape while a create is on its way that is then refused acts as on a draft: it asks before discarding what was typed', async () => {
+      const { host, open, fixture } = await render();
+      let answer!: () => void;
+      host.gate = new Promise((done) => (answer = done));
+      host.answers = [
+        { ok: false, status: 0, error: { statusCode: 0, code: 'network', message: 'x' } },
+      ];
+      const dialog = await open();
+      createInDialog(dialog, 'Half a thought');
+      await vi.waitFor(() => expect(host.sent.length).toBe(1));
+      escape(dialog);
+      await fixture.whenStable();
+      expect(document.querySelector('app-confirm-dialog')).toBeNull();
+      answer();
+      await vi.waitFor(() =>
+        expect(document.querySelector('app-confirm-dialog')?.textContent).toContain(
+          'Discard this issue?',
+        ),
+      );
+      expect(host.made).toEqual([]);
     });
 
     it('says in its foot line when the description cannot take a file now, instead of losing it', async () => {

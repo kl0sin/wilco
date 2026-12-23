@@ -598,10 +598,14 @@ describe('environments', () => {
         by: { login: 'maja-w' },
       });
       const code = (await as(f.anna).get(`/issues/${item.key}/code`).expect(200)).body as {
-        branches: { name: string; pullRequest: { number: number; state: string } | null }[];
+        branches: {
+          name: string;
+          pullRequest: { number: number; state: string; base: string } | null;
+          pushedSinceMerge: boolean;
+        }[];
       };
-      expect(code.branches.map((b) => [b.name, b.pullRequest])).toEqual([
-        ['keyless-p6', { number: 300, state: 'merged' }],
+      expect(code.branches.map((b) => [b.name, b.pullRequest, b.pushedSinceMerge])).toEqual([
+        ['keyless-p6', { number: 300, state: 'merged', base: 'main' }, false],
       ]);
     });
 

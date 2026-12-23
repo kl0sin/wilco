@@ -128,6 +128,8 @@ export const issueSchema = z.object({
   parent: z.nullable(epicRefSchema), // the live epic, by the read rule
   epicColor: z.nullable(epicColorSchema), // an epic's colour; null for a standard issue
   children: z.nullable(childCountsSchema), // an epic's counts; null for a standard issue
+  // A live epic of a delivery project: how many of the repositories its project uses hold its branch (the rows of its Code card), so the page holds the card's room from the first paint; absent on any other issue.
+  epicBranches: z.optional(z.int().check(z.nonnegative())),
   // Optional only while the web's fixtures are older than this field; the API always sends it (decision 24).
   sprint: z.optional(z.nullable(sprintRefSchema)),
   // The ended sprint the issue still points at, null otherwise: a done issue stays in the sprint it was finished in (P2A decision 38), and its Details name it with "· ended" (flow scan 2026-12-18); an open one there is in the backlog (decision 18). `sprint` keeps meaning the open sprint. Optional as `sprint` is: the API always sends it.
@@ -190,7 +192,12 @@ export const deletedIssueListSchema = z.object({
 });
 export type DeletedIssueList = z.infer<typeof deletedIssueListSchema>;
 export const issueListSchema = z.object({
-  items: z.array(issueListItemSchema),
+  items: z.array(
+    z.extend(issueListItemSchema, {
+      // An epic's counts, on the issue list's rows only (`GET /projects/:key/issues`), so the issue's loading picture draws the share its header will (minors round 5); absent on a standard issue's row. Nullable as the issue's own, so an issue stands for its row.
+      children: z.optional(z.nullable(childCountsSchema)),
+    }),
+  ),
   nextCursor: z.nullable(z.string()),
 });
 export type IssueList = z.infer<typeof issueListSchema>;
@@ -219,6 +226,8 @@ export const historyChangeSchema = z.object({
     'link_removed',
     'attachment_added', // newId the attachment's id, newDisplay its name (attachments design)
     'attachment_removed', // oldId the attachment's id, oldDisplay its name
+    'request_told', // the customer was told the request is finished (`told`)
+    'request_settled', // the team said a customer's message needs no answer
   ]),
   field: z.nullable(z.string()),
   oldId: z.nullable(z.string()),
@@ -234,6 +243,12 @@ export const historyChangeSchema = z.object({
   // Set on a `parent` change only: each epic as it is now while it is still a live epic, else absent (the key is in the display).
   oldEpic: z.optional(z.nullable(epicRefSchema)),
   newEpic: z.optional(z.nullable(epicRefSchema)),
+  // Set on a `request_told` change only (solved-when-shipped design): the release whose ship told it while the reader may read its project, else null; who got the email; whether it was closed.
+  told: z.optional(
+    z.object({ release: z.nullable(z.string()), people: z.array(z.string()), closed: z.boolean() }),
+  ),
+  // Set on a `request_settled` change only: true when it took back an earlier "Nothing to answer".
+  undo: z.optional(z.boolean()),
 });
 export type HistoryChange = z.infer<typeof historyChangeSchema>;
 export const historyEntrySchema = z.object({

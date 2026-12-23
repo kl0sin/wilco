@@ -17,6 +17,7 @@ import {
   installationPayload,
   installationRepositoriesPayload,
   pullRequestPayload,
+  pullRequestReviewPayload,
   pushPayload,
 } from './github-payloads.js';
 import { arrivePullRequest, arrivePush, environmentsFor } from './arrivals.js';
@@ -40,7 +41,13 @@ import { signedByGitHub } from './signature.js';
 // The largest body read (design, "What GitHub sends"); GitHub caps a payload at 25 MB. An event wilco does not read is only checked, so it is taken far smaller (GitHub's ping is under 10 kB).
 const BODY_LIMIT = 26 * 1024 * 1024;
 const UNREAD_LIMIT = 64 * 1024;
-const READ_EVENTS = new Set(['push', 'pull_request', 'installation', 'installation_repositories']);
+const READ_EVENTS = new Set([
+  'push',
+  'pull_request',
+  'pull_request_review',
+  'installation',
+  'installation_repositories',
+]);
 // Bodies read before their signature is checked, at once: past it 503, so unsigned senders cannot hold more memory than this many bodies. A sender gets GitHub's own 10 s to finish one.
 const UNVERIFIED_MAX = 4;
 const READ_MS = 10_000;
@@ -179,9 +186,11 @@ export class WebhookHandler {
         ? this.push(parse(pushPayload))
         : event === 'pull_request'
           ? this.pullRequest(parse(pullRequestPayload))
-          : event === 'installation'
-            ? this.installation(parse(installationPayload), req)
-            : this.installationRepositories(parse(installationRepositoriesPayload));
+          : event === 'pull_request_review'
+            ? this.review(parse(pullRequestReviewPayload))
+            : event === 'installation'
+              ? this.installation(parse(installationPayload), req)
+              : this.installationRepositories(parse(installationRepositoriesPayload));
 
     return this.db.transaction().execute(async (trx) => {
       const recorded = await trx
@@ -332,7 +341,8 @@ export class WebhookHandler {
         : null;
       let branchId: string | null = null;
       let deletedAt: Date | null = null;
-      let wasDeletedAt: Date | null = null;
+      // Text, so the line keeps its microseconds: a Date holds milliseconds, and a link first seen in the same millisecond before the deletion would read as after it (minors line 177).
+      let wasDeletedAt: string | null = null;
       if (branchIssues.length > 0 || kept.length > 0 || environments.length > 0 || epicBranch) {
         const branch = await trx
           .insertInto('code_branch')
@@ -350,7 +360,11 @@ export class WebhookHandler {
               ...(marks.forced_at === undefined ? {} : { forced_at: marks.forced_at }),
             }),
           )
-          .returning(['id', 'deleted_at', sql<Date | null>`old.deleted_at`.as('was_deleted_at')])
+          .returning([
+            'id',
+            'deleted_at',
+            sql<string | null>`old.deleted_at::text`.as('was_deleted_at'),
+          ])
           .executeTakeFirstOrThrow();
         branchId = branch.id;
         deletedAt = branch.deleted_at;
@@ -437,7 +451,7 @@ export class WebhookHandler {
                 .select('issue_id')
                 .where('branch_id', '=', branchId)
                 .where('source', '=', 'branch_name')
-                .where('first_seen_at', '>=', wasDeletedAt)
+                .where('first_seen_at', '>=', sql<Date>`${wasDeletedAt}::timestamptz`)
                 .where('issue_id', 'in', branchIssues)
                 .execute()
             ).map((l) => l.issue_id)
@@ -494,6 +508,38 @@ export class WebhookHandler {
         trx,
         links.map((l) => l.issue_id),
       );
+    };
+  }
+
+  // A submitted review ends its reviewer's wait: `requested_reviewers` is the event's list without the reviewer, or the stored one without them when the event has none, and never gains the reviewer back. Only that column, and only an open pull request wilco already holds; a review that reached wilco after a newer pull request event is old news. (Whether GitHub lists the reviewer still is not known without a test App, so the reviewer is removed whatever the list says.)
+  private review(payload: z.infer<typeof pullRequestReviewPayload>) {
+    return async ({ trx, installationId }: Work): Promise<void> => {
+      if (payload.action !== 'submitted') return;
+      const reviewer = (payload.review.user?.login ?? payload.sender?.login)?.toLowerCase();
+      if (reviewer === undefined) return;
+      const pr = payload.pull_request;
+      const row = await trx
+        .selectFrom('code_pull_request as p')
+        .innerJoin('code_repository as r', 'r.id', 'p.repository_id')
+        .select(['p.id', 'p.requested_reviewers', 'p.updated_at'])
+        .where('r.github_id', '=', String(payload.repository.id))
+        .where('r.installation_id', '=', installationId)
+        .where('r.removed_at', 'is', null)
+        .where('p.number', '=', pr.number)
+        .where('p.state', '=', 'open')
+        .executeTakeFirst();
+      if (row === undefined) return;
+      if (pr.updated_at !== undefined && new Date(pr.updated_at) < row.updated_at) return;
+      const listed =
+        pr.requested_reviewers?.flatMap((r) => (r.login === undefined ? [] : [r.login])) ??
+        (row.requested_reviewers as string[]);
+      await trx
+        .updateTable('code_pull_request')
+        .set({
+          requested_reviewers: JSON.stringify(listed.filter((l) => l.toLowerCase() !== reviewer)),
+        })
+        .where('id', '=', row.id)
+        .execute();
     };
   }
 

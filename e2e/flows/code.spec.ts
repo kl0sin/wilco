@@ -70,6 +70,7 @@ const PROJECT_CODE = {
     },
     account: 'dispatch-team',
     accountType: 'Organization',
+    startedBy: { id: '019aa0c0-0000-7000-8000-000000000001', name: 'Anna K.', image: null },
     since: '2026-11-12T10:00:00.000Z',
     lastHeardAt: '2026-12-01T09:00:00.000Z',
     manageUrl: 'https://github.com/organizations/dispatch-team/settings/installations/1',
@@ -84,7 +85,9 @@ const PROJECT_CODE = {
     },
   ],
   branchPrefix: 'feature/',
+  hiddenTicks: false,
   environments: [],
+  nextIssueNumber: 48,
 };
 /** An issue's code with one open pull request: the folded head says its newest words, on a second line under 640. */
 const issueCode = (issue: string) => ({

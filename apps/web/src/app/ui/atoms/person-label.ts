@@ -10,7 +10,7 @@ import { Face, type FaceSize } from './face';
     @if (person(); as who) {
       <app-face [person]="who" [size]="size()" [decorative]="!faceOnly()" />
       @if (!faceOnly()) {
-        <span class="name">{{ who.name }}</span>
+        <span class="name">{{ you() ? yours(who.name) : who.name }}</span>
       }
     } @else {
       <svg
@@ -86,4 +86,7 @@ export class PersonLabel {
   /** What no person is called here: "Unassigned" (the rail's Reporter never passes null). */
   readonly empty = input<string>($localize`Unassigned`);
   readonly faceOnly = input(false, { transform: booleanAttribute });
+  /** The person is the reader: "Anna K. (you)", as a picker's list says it (the command menu's Assign). */
+  readonly you = input(false, { transform: booleanAttribute });
+  protected readonly yours = (name: string) => $localize`${name}:name: (you)`;
 }

@@ -2,6 +2,7 @@ import { subject } from '@casl/ability';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   type ForYou,
+  type ForYouItem,
   type ForYouLook,
   type ForYouQuery,
   mentionsIn,
@@ -21,6 +22,8 @@ import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { countingLink } from '../issues/delivers.js';
 import { classified } from './classify.js';
+import { comingOf, type DeskFact, planOf, standsOf, withActs, workItemOf, workOf } from './desk.js';
+import { readDesk } from './desk-read.js';
 import { type ActRow, FOR_YOU_CAP, fold, type MentionNames } from './for-you-rows.js';
 import { WAITING_SOURCES } from './waits.js';
 
@@ -98,7 +101,12 @@ export class ForYouService {
             t.name as type_name, t.icon as type_icon,
             st.name as status_name, st.color as status_color, st.category as status_category,
             (select coalesce(cc.short_name, cc.name) from service_request sr join customer_company cc on cc.id = sr.company_id
-              where sr.issue_id = r.id) as customer
+              where sr.issue_id = r.id) as customer,
+            -- A customer's message on the request after its current Done: after the tell of that Done (solved, or closed with a resolution), else while its fix was on its way (solved-when-shipped design, "For you").
+            case when a.kind = 'commented' and a.via_portal and a.on_id = r.id and a.at > r.resolved_at then (
+              select case when sr.told_at >= r.resolved_at and a.at >= sr.told_at
+                then case when r.resolution is null then 'solved' else 'closed' end else 'fixed' end
+              from service_request sr where sr.issue_id = r.id) end as after
           from picked a
           join per_row w on w.row_id = a.row_id and w.part = a.part
           join issue r on r.id = a.row_id
@@ -115,12 +123,74 @@ export class ForYouService {
           where ${cap === null ? sql`a.part = 'needs'` : sql`w.n <= ${cap + 1}`}
           order by a.part, w.n, a.at, a.event_id`.execute(trx);
         for (const row of rows) this.checkRead(access, row);
-        return {
-          readAt: now.toISOString(),
-          look: look?.toISOString() ?? null,
-          ...fold(rows, cap, access.caller.userId, await this.mentionNames(trx, rows)),
-        };
+        const folded = fold(rows, cap, access.caller.userId, await this.mentionNames(trx, rows));
+        const answer = { readAt: now.toISOString(), look: look?.toISOString() ?? null, ...folded };
+        // The foot lines (`?project=`) read no work, no facts and no strip (2026-12-21 For you home design, "What does not change").
+        return project ? answer : this.desk(trx, access, answer, rows);
       });
+  }
+
+  /** The desk (2026-12-21 For you home design, "The read the API needs"): my work in its groups, what is coming for my open work, and every row's facts, in the read's own snapshot. Each issue once: an issue in Needs you is in no group of my work, and a followed issue of my work drawn in its group leaves Moved on what you follow, its acts told on its work row. The strip reads all of my open work, wherever its row stands. */
+  private async desk(
+    trx: Kysely<DB>,
+    access: Access,
+    answer: ForYou,
+    rows: readonly ActRow[],
+  ): Promise<ForYou> {
+    const { mine, facts, names, today } = await readDesk(
+      trx,
+      access,
+      rows.map((row) => row.row_id),
+    );
+    const stands = (fact: DeskFact) => standsOf(fact, names.get(fact.project.id) ?? new Map());
+    // Every project a fact names: the issue's own, its blocker's, its delivering work's.
+    for (const fact of facts.values()) {
+      this.readable(access, fact.project.id, fact.project.visibility, fact.id);
+      if (fact.blocker)
+        this.readable(access, fact.blocker.project.id, fact.blocker.project.visibility, fact.id);
+      if (fact.built)
+        this.readable(access, fact.built.project.id, fact.built.project.visibility, fact.id);
+    }
+    // Each issue once (design "Which group an issue is in"): Needs you over my work, my work over Moved on what you follow, whose acts on my work are told on its row (call 4).
+    const inNeeds = new Set(answer.needs.map((item) => item.issue.key));
+    const told = new Map(answer.follow.map((item) => [item.issue.key, item]));
+    const work = mine.filter((fact) => !inNeeds.has(fact.key));
+    const { work: groups, olderWork } = workOf(
+      work.map((fact) => {
+        const item = { ...workItemOf(fact), stands: stands(fact) };
+        const acts = told.get(fact.key);
+        return { fact, item: acts ? withActs(item, acts) : item };
+      }),
+    );
+    // The rows drawn in my work, after the cut: a row cut past a hundred keeps its acts under Moved, once.
+    const ofMine = new Set(
+      Object.values(groups)
+        .flat()
+        .map((item) => item.issue.key),
+    );
+    const withFacts = (item: ForYouItem): ForYouItem => {
+      const fact = facts.get(item.issue.key);
+      // The read's rows and the facts go through the same filters in one snapshot: a row with no facts is a drift.
+      if (!fact) throw drifted('issue', item.issue.key);
+      return {
+        ...item,
+        issue: { ...item.issue, request: fact.request },
+        since: fact.since.toISOString(),
+        plan: planOf(fact),
+        stands: stands(fact),
+      };
+    };
+    return {
+      ...answer,
+      needs: answer.needs.map(withFacts),
+      follow: answer.follow.filter((item) => !ofMine.has(item.issue.key)).map(withFacts),
+      work: groups,
+      coming: comingOf(
+        mine.filter((fact) => fact.resolvedAt === null),
+        today,
+      ),
+      older: { ...answer.older, work: olderWork },
+    };
   }
 
   /** The current names of the people the quoted comments mention, per row project: only that project's readers now (as the issue draws a mention), so anyone else keeps the stored words. One read per project whose comments mention someone, in the read's own snapshot. */
@@ -174,18 +244,20 @@ export class ForYouService {
     access: Access,
     row: Pick<ActRow, 'project_id' | 'visibility' | 'on_project_id' | 'on_visibility' | 'row_id'>,
   ): void {
-    for (const [id, visibility] of [
-      [row.project_id, row.visibility],
-      [row.on_project_id, row.on_visibility],
-    ] as const)
-      if (
-        !allowed(
-          access.ability,
-          'read',
-          subject('Project', { id, visibility: visibility as Visibility }),
-        )
+    this.readable(access, row.project_id, row.visibility, row.row_id);
+    this.readable(access, row.on_project_id, row.on_visibility, row.row_id);
+  }
+
+  // checkRead for one project a row names: the row's own, a blocker's, a delivering item's.
+  private readable(access: Access, id: string, visibility: string, rowId: string): void {
+    if (
+      !allowed(
+        access.ability,
+        'read',
+        subject('Project', { id, visibility: visibility as Visibility }),
       )
-        throw drifted('issue', row.row_id);
+    )
+      throw drifted('issue', rowId);
   }
 
   /**

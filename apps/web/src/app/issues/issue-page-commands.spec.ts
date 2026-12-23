@@ -627,6 +627,20 @@ describe('IssuePage, its commands for the command menu', () => {
       expect(shape(planned.step('sprint'))[0]?.options).toEqual(['Backlog']);
     });
 
+    it('is not offered in a project with sprints off, whose issues carry no sprint, nor are its sprints read', async () => {
+      const hidden: Issue = fleetIssue({});
+      delete hidden.sprint;
+      delete hidden.endedSprint;
+      const { commands, server } = await render(hidden, {
+        project: { ...FLEET, sprints: false },
+        routes: {
+          'GET /projects/FLT/sprints': ok({ ...SPRINTS, sprints: [], lastEnded: null, ended: [] }),
+        },
+      });
+      expect(commands()?.verbs.map((verb) => verb.id)).not.toContain('sprint');
+      expect(server.calls.map((call) => call.path)).not.toContain('/projects/FLT/sprints');
+    });
+
     it('offers Backlog first for an issue in a sprint, leaves its own out, and says Last day on a sprint’s last day', async () => {
       const { step } = await render(REVIEW, {
         routes: { 'GET /projects/FLT/sprints': ok({ ...SPRINTS, today: '2026-11-26' }) },

@@ -76,7 +76,8 @@ An organisation Owner or Admin adds **customer companies** and their **customer 
 - wilco starts sending email, for Customer Service only: the sign-in link, "The team replied to your request", "Your request is solved". Plain text with a light HTML version, the organisation's name, the request’s number and title and a link to it on the portal; no tracking pixels, no team member's email address anywhere (From is `MAIL_FROM`).
 - Set up by the installation: `SMTP_URL` (for example `smtps://user:pass@smtp.example:465`) and `MAIL_FROM`, in `.env` and `deploy/compose.yml`, documented in `docs/self-host/settings.md`. Without them the project switch is disabled and says why ("This install cannot send email yet. Its administrator sets SMTP_URL and MAIL_FROM."), and the organisation's Customers page says the same once.
 - Who gets them (my call): the "replied" email goes to the requester and to every person of the company who has written on the request, and carries the reply's text with a link (the text is public to them anyway). The "solved" email goes to the same people once each time the request enters the done category from outside it, whatever moved it; it names nobody and quotes nothing ("Your request 14, <title>, is solved."), as the move may come from an internal note, a rule or a merge.
-- Sending is a queued job with retries (a table `mail_outbox`, my call: survives a restart, a failed send is retried with backoff and visible to Owners on the Customers page as "Some emails could not be sent"). The text of a mail never includes an internal note.
+  - **2026-12-21:** the "solved" email goes once each time the request enters the done category **and its fix has shipped**: at once with the project setting "When it is Done" or for a closed (won't-do) request, else when the release holding its fix ships. See `2026-12-21-wilco-cs-solved-when-shipped-design.md`, "Telling".
+- Sending is a queued job with retries (a table `mail_outbox`, my call: survives a restart, a failed send is retried with backoff and visible to Owners on the Customers page as "Some emails could not be sent"). The text of a mail never includes an internal note. A sent mail is removed 30 days after it was sent, and a mail given up (after its eighth failure, or a sign-in link that expired before it went) 30 days after it was queued, so no recipient's address is kept for good (minors round 3). While mail is turned off, a pass still gives up a sign-in or welcome mail whose link expired and does this removal; a reply or a solve waits for mail to be on again (minors round 5).
 
 ## The separation, in the API
 
@@ -104,7 +105,11 @@ All under `/api/v1/portal`, all scoped to the caller's company and the projects 
 
 **A solved request** has no reply box in the portal; instead "Need more help with this? Raise a new request" opens New request with a line naming the earlier request (my call: no reopening logic in v1).
 
+**2026-12-21:** a solved or closed request keeps its reply box for 7 days after its customer was told, to midnight after the seventh day in its zone (2026-12-22); a message then brings it back to the team's queue. After the week the foot above stands. See `2026-12-21-wilco-cs-solved-when-shipped-design.md`, decision 3 and "The portal (Lena P.)".
+
 **The state in words**, never a workflow's status names (they are internal): "Solved" when the issue's status is in the done category, or "Closed" when it got there with a resolution of the won't-do kind; otherwise "The team replied" when the last public comment is the team's (it never claims the customer owes an answer); otherwise "With the team".
+
+**2026-12-21:** a Done request whose fix is on its way reads "Fixed, on its way" (the team's words "Fixed, not out yet"), and "Solved" only once its customer was told; a Done request whose customer wrote after Done reads "With the team". See `2026-12-21-wilco-cs-solved-when-shipped-design.md`, "Told, stored once".
 
 **No team numbering reaches a customer** (reviews; owner, 2026-12-17): a request has a number per company ("Request 14", `service_request.number`, counted per company), shown in the portal, in emails and beside the issue key on the team's issue page. The portal never shows an issue key, and shows each project by its "name customers see" (`project_service.public_name`, default the project's name), never its key.
 
@@ -167,7 +172,7 @@ A request is an ordinary issue, so it lands in Issues, the backlog and the board
 
 - A customer cannot authorise an assistant or the CLI, and has no API tokens.
 - Text written by a customer (a request's title and description, their comments) is marked as untrusted in MCP tool output, as the product design planned for outside text (section on MCP); the mark follows where the text came from.
-- The team's MCP tools see a request as an issue with `requester`, `customerCompany`, `waitingSince` and its due times, and each comment's `visibility`. Writing a reply to a customer through MCP is not offered in v1 (my call: a reply is a deliberate act in the app).
+- The team's MCP tools see a request as an issue with `requester`, `customerCompany`, `waitingSince` and its due times, and each comment's `visibility`. Writing a reply to a customer through MCP is not offered in v1 (my call: a reply is a deliberate act in the app). So a comment written through MCP or the CLI on a request is an internal note, and every place says it (role scan fix, 2026-12-20): `add_comment`'s description, its answer ("Added an internal note on DSP-47 (…). Lena P. (the customer) does not see it; replies to the customer are written in the app."), `add_attachment`'s description and answer for any file on a request (a comment there is an internal note; the files under the description are the team's, the portal shows only a reply's own files), both structured answers' `hiddenFrom` (the requester, else the company; null on a team issue), and the CLI's printed line.
 
 ## The look
 

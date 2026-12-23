@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import {
   type ForYou,
   type ForYouItem,
+  type ForYouWorkGroup,
   forYouNewSchema,
   forYouSchema,
   type Issue,
@@ -24,7 +25,7 @@ export async function forYou(app: INestApplication, who: Person, query = ''): Pr
     (await client(app, who).get(`/me/for-you${query}`).expect(200)).body,
   );
   if (query === '') {
-    const rows = [...answer.needs, ...answer.follow];
+    const rows = [...answer.needs, ...answer.follow, ...Object.values(answer.work ?? {}).flat()];
     const fresh = rows.some(
       (item) => !item.opened && (answer.look === null || item.at > answer.look),
     );
@@ -33,15 +34,30 @@ export async function forYou(app: INestApplication, who: Person, query = ''): Pr
   return answer;
 }
 
-/** The row of `key` and its part, or null. */
+/** The row of `key` and its part (Needs you, a group of my work, or Moved on what you follow), or null. */
 export function rowOf(
   answer: ForYou,
   key: string,
-): { part: 'needs' | 'follow'; item: ForYouItem } | null {
+): { part: 'needs' | 'follow' | ForYouWorkGroup; item: ForYouItem } | null {
   const needs = answer.needs.find((item) => item.issue.key === key);
   if (needs) return { part: 'needs', item: needs };
+  const group = workGroupOf(answer, key);
+  if (group) return { part: group, item: workRowOf(answer, key)! };
   const follow = answer.follow.find((item) => item.issue.key === key);
   return follow ? { part: 'follow', item: follow } : null;
+}
+
+/** The group of my work that holds `key`, or null. */
+export function workGroupOf(answer: ForYou, key: string): ForYouWorkGroup | null {
+  const groups = Object.entries(answer.work ?? {}) as [ForYouWorkGroup, ForYouItem[]][];
+  return groups.find(([, items]) => items.some((item) => item.issue.key === key))?.[0] ?? null;
+}
+
+/** The row of `key` in my work, or null. */
+export function workRowOf(answer: ForYou, key: string): ForYouItem | null {
+  for (const items of Object.values(answer.work ?? {}))
+    for (const item of items) if (item.issue.key === key) return item;
+  return null;
 }
 
 /** The part and the kinds of the acts of `key`'s row, or null. */

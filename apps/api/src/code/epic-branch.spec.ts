@@ -4,10 +4,10 @@ import {
   type CommitRow,
   isMainMerge,
   mergeThatTook,
-  pickBranch,
   type PullRow,
   standingOf,
 } from './epic-branch.js';
+import { pickBranch } from './epic-branches.js';
 
 // The epic's branch's rules as pure functions (design 2026-12-18-wilco-epic-branch, "How the page decides").
 

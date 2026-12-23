@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { Me, ProjectService } from '@wilco/contracts';
-import { fakeServer, type Reply } from '../api/testing';
+import { fakeServer, holdWrites, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
@@ -35,6 +35,7 @@ const SERVICE: ProjectService = {
   mailReady: true,
   dayMinutes: 480,
   pace: { firstReplyMinutes: 180, solveMinutes: 960, onTimeInTen: 9, dayMinutes: 480 },
+  solvedWhen: 'ships',
   version: 4,
 };
 const ok = (body: unknown): Reply => ({ status: 200, body });
@@ -138,6 +139,26 @@ describe('ServiceSection', () => {
     expect(section.dirty()).toBe(true);
     expect(await section.canLeave()).toBe(true);
     expect(asked.at(-1)?.heading).toBe('Leave without saving?');
+  });
+
+  // Review I3: while its Save is on its way the person may go without the question; a draft typed after the answer asks again.
+  it('lets the person leave while the Save is on its way, and asks again for a draft typed after the answer', async () => {
+    const { fixture, type, section, asked } = await render(SERVICE, {
+      more: {
+        'PATCH /projects/FLT/service': ok({ ...SERVICE, supportHours: 'Always', version: 5 }),
+      },
+    });
+    await type('Support hours', 'Always');
+    const release = holdWrites();
+    const saved = (section as unknown as { save(): Promise<void> }).save();
+    expect(await section.canLeave()).toBe(true);
+    expect(asked).toEqual([]);
+    release();
+    await saved;
+    await fixture.whenStable();
+    await type('Support hours', 'Weekdays 8 to 16');
+    await section.canLeave();
+    expect(asked.map((request) => request.heading)).toEqual(['Leave without saving?']);
   });
 
   it('shows targets in days back as days, and sends them in the clock’s minutes', () => {
@@ -253,5 +274,84 @@ describe('ServiceSection', () => {
       path: `/projects/FLT/service/watchers/${ANNA.user.id}`,
     });
     expect(TASK.level).toBe('standard');
+  });
+
+  // Solved-when-shipped design, "The setting".
+  const solvedSection = (el: HTMLElement) =>
+    el.querySelector('section[aria-labelledby="cs-solved"]');
+  const pick = async (
+    fixture: { whenStable(): Promise<unknown>; detectChanges(): void },
+    el: HTMLElement,
+    value: string,
+  ) => {
+    const radio = solvedSection(el)!.querySelector<HTMLInputElement>(`input[value="${value}"]`)!;
+    radio.checked = true;
+    radio.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+  it('offers Tell the customer it is solved after Response targets, one radio group, saved in the same PATCH', async () => {
+    const { el, fixture, calls } = await render(SERVICE, {
+      more: { 'PATCH /projects/FLT/service': ok({ ...SERVICE, solvedWhen: 'done', version: 5 }) },
+    });
+    const sections = [...el.querySelectorAll('section')].map((each) =>
+      each.getAttribute('aria-labelledby'),
+    );
+    expect(sections.indexOf('cs-solved')).toBe(sections.indexOf('cs-targets') + 1);
+    const section = solvedSection(el)!;
+    expect(text(section.querySelector('h2'))).toBe('Tell the customer it is solved');
+    expect(text(section.querySelector('.lead'))).toBe(
+      'A request is solved for the team when it is Done. The customer hears it when the fix reaches them.',
+    );
+    const radios = [...section.querySelectorAll<HTMLInputElement>('input[type=radio][appRadio]')];
+    expect(radios.map((radio) => [radio.value, radio.checked])).toEqual([
+      ['ships', true],
+      ['done', false],
+    ]);
+    expect(new Set(radios.map((radio) => radio.name)).size).toBe(1);
+    expect(
+      radios.map((radio) => [
+        text(radio.closest('label')!.querySelector('b')),
+        text(radio.closest('label')!.querySelector('small')),
+      ]),
+    ).toEqual([
+      [
+        'When its fix ships',
+        'While the request or an issue that blocks it is in a release not shipped yet, the portal says “Fixed, on its way”. The email goes when that release ships. With nothing in a release, at Done.',
+      ],
+      ['When it is Done', 'The email goes when the request is Done, whatever its fix.'],
+    ]);
+    expect(text(section)).toContain(
+      'Choose “When it is Done” if Fleet does not ship releases in wilco: with “When its fix ships”, a release nobody ships keeps its customers waiting.',
+    );
+    await pick(fixture, el, 'done');
+    expect(text(el.querySelector('app-save-bar'))).toContain('Unsaved changes');
+    el.querySelector<HTMLButtonElement>('app-save-bar button')!.click();
+    await fixture.whenStable();
+    expect(calls.filter((call) => call.method === 'PATCH').map((call) => call.body)).toEqual([
+      { version: 4, solvedWhen: 'done' },
+    ]);
+  });
+
+  it('says the 10 minutes line only while the draft is When it is Done and the stored value is When its fix ships', async () => {
+    const line = 'Requests fixed and not out yet hear it is solved in about 10 minutes.';
+    const { el, fixture } = await render(SERVICE);
+    expect(text(solvedSection(el))).not.toContain(line);
+    await pick(fixture, el, 'done');
+    expect(text(solvedSection(el))).toContain(line);
+    await pick(fixture, el, 'ships');
+    expect(text(solvedSection(el))).not.toContain(line);
+    TestBed.resetTestingModule();
+    const stored = await render({ ...SERVICE, solvedWhen: 'done' });
+    expect(text(solvedSection(stored.el))).not.toContain(line);
+  });
+
+  it('a Member reads the choice, disabled', async () => {
+    const { el } = await render(SERVICE, { settings: settingsAs('Member') });
+    const radios = [...solvedSection(el)!.querySelectorAll<HTMLInputElement>('input[type=radio]')];
+    expect(radios.map((radio) => [radio.checked, radio.matches(':disabled')])).toEqual([
+      [true, true],
+      [false, true],
+    ]);
   });
 });

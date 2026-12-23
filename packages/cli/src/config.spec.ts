@@ -88,12 +88,16 @@ describe('config', () => {
     mkdirSync(folder);
     const elsewhere = join(env.XDG_CONFIG_HOME, 'elsewhere.json');
     writeFileSync(elsewhere, 'untouched');
+    chmodSync(elsewhere, 0o644);
     symlinkSync(elsewhere, configPath(env));
     await saveLogin({ url: 'https://wilco.example.com', token: 't' }, env);
     expect(lstatSync(configPath(env)).isSymbolicLink()).toBe(false);
     expect(mode(configPath(env))).toBe(0o600);
     expect(readFileSync(elsewhere, 'utf8')).toBe('untouched');
-    expect(readdirSync(folder)).toEqual(['config.json']);
+    // It could not be read, so the link is kept aside as it was, and the file it points to keeps its mode.
+    expect(readdirSync(folder)).toEqual(['config.json', 'config.json.broken']);
+    expect(lstatSync(`${configPath(env)}.broken`).isSymbolicLink()).toBe(true);
+    expect(mode(elsewhere)).toBe(0o644);
   });
 
   it('works from the environment alone, even beside a broken file', async () => {
@@ -285,6 +289,139 @@ describe('the token in the system keychain', () => {
       message:
         'The token for https://wilco.example.com is in a keychain this computer cannot open. Run wilco login --url https://wilco.example.com.',
     });
+  });
+});
+
+describe('a file that cannot be read, at sign-in', () => {
+  const yard = 'https://yard.example.com';
+  const depot = 'https://depot.example.com';
+
+  it('is kept aside, never written over, and its other addresses are signed out of the keychain too', async () => {
+    const env = home();
+    const keychain = memory();
+    keychain.items.set(yard, 'yard-token');
+    keychain.items.set(depot, 'depot-token');
+    mkdirSync(join(env.XDG_CONFIG_HOME, 'wilco'));
+    // A comma too many, typed by hand.
+    const broken = `{"active": "${yard}", "hosts": {"${yard}": {"auth": "token", "keychain": true}, "${depot}": {"auth": "browser", "keychain": true},}}`;
+    writeFileSync(configPath(env), broken, { mode: 0o644 });
+    const kept = await saveLogin({ url: depot, token: 'new' }, env, keychain);
+    expect(kept).toEqual({
+      path: configPath(env),
+      keychain: 'the macOS keychain',
+      aside: `${configPath(env)}.broken`,
+      lost: [yard],
+    });
+    expect(readFileSync(`${configPath(env)}.broken`, 'utf8')).toBe(broken);
+    expect(mode(`${configPath(env)}.broken`)).toBe(0o600);
+    expect(Object.keys((await readConfig(env)).hosts)).toEqual([depot]);
+    // No token is left in the keychain that no file names.
+    expect([...keychain.items]).toEqual([[depot, 'new']]);
+    // A second broken file does not take the first one's place.
+    writeFileSync(configPath(env), 'not json');
+    expect((await saveLogin({ url: depot, token: 'again' }, env, keychain)).aside).toBe(
+      `${configPath(env)}.broken-2`,
+    );
+    expect(readFileSync(`${configPath(env)}.broken`, 'utf8')).toBe(broken);
+  });
+
+  it('keeps the addresses that can still be read', async () => {
+    const env = home();
+    const keychain = memory();
+    keychain.items.set(yard, 'yard-token');
+    keychain.items.set('https://old.example.com', 'old-token');
+    mkdirSync(join(env.XDG_CONFIG_HOME, 'wilco'));
+    writeFileSync(
+      configPath(env),
+      JSON.stringify({
+        active: yard,
+        hosts: { [yard]: { auth: 'token', keychain: true }, 'https://old.example.com': 'gone' },
+      }),
+    );
+    expect(await saveLogin({ url: depot, token: 'new' }, env, keychain, false)).toMatchObject({
+      aside: `${configPath(env)}.broken`,
+      lost: ['https://old.example.com'],
+    });
+    expect((await readConfig(env)).hosts).toEqual({
+      [yard]: { auth: 'token', keychain: true },
+      [depot]: { auth: 'token', token: 'new' },
+    });
+    expect((await readLogin(env, yard, new Date(), keychain)).token).toBe('yard-token');
+    expect([...keychain.items.keys()]).toEqual([yard]);
+  });
+
+  it('is refused when it cannot be opened, and nothing changes: the file, its folder and the keychain stay', async () => {
+    const env = home();
+    const keychain = memory();
+    keychain.items.set(yard, 'yard-token');
+    keychain.items.set(depot, 'depot-token');
+    const folder = join(env.XDG_CONFIG_HOME, 'wilco');
+    mkdirSync(folder);
+    const text = JSON.stringify({
+      active: yard,
+      hosts: {
+        [yard]: { auth: 'token', keychain: true },
+        [depot]: { auth: 'token', keychain: true },
+      },
+    });
+    writeFileSync(configPath(env), text, { mode: 0o000 });
+    const refusal = {
+      message: `${configPath(env)} cannot be opened for lack of permission: run chmod 600 ${configPath(env)}, then try again.`,
+      exitCode: AUTH,
+    };
+    await expect(saveLogin({ url: depot, token: 'new' }, env, keychain)).rejects.toMatchObject(
+      refusal,
+    );
+    await expect(readLogin(env, yard, new Date(), keychain)).rejects.toMatchObject(refusal);
+    expect([readdirSync(folder), mode(configPath(env))]).toEqual([['config.json'], 0]);
+    expect([...keychain.items]).toEqual([
+      [yard, 'yard-token'],
+      [depot, 'depot-token'],
+    ]);
+    chmodSync(configPath(env), 0o600);
+    expect(readFileSync(configPath(env), 'utf8')).toBe(text);
+    // A folder in its place.
+    const other = home();
+    mkdirSync(configPath(other), { recursive: true });
+    await expect(saveLogin({ url: depot, token: 'new' }, other, keychain)).rejects.toMatchObject({
+      message: `${configPath(other)} is a folder, not a file: move it away, then try again.`,
+      exitCode: AUTH,
+    });
+    expect(statSync(configPath(other)).isDirectory()).toBe(true);
+  });
+
+  it('removes the keychain items of the addresses it cannot read only once the new file is written', async () => {
+    const env = home();
+    const keychain = memory();
+    keychain.items.set(yard, 'yard-token');
+    const folder = join(env.XDG_CONFIG_HOME, 'wilco');
+    mkdirSync(folder);
+    writeFileSync(configPath(env), `{"hosts": {"${yard}": {"keychain": true},}}`);
+    // A folder that cannot be written: the file cannot be moved aside, nor the new one written.
+    chmodSync(folder, 0o500);
+    await expect(saveLogin({ url: depot, token: 'new' }, env, keychain, false)).rejects.toThrow();
+    chmodSync(folder, 0o700);
+    expect([readdirSync(folder), [...keychain.items]]).toEqual([
+      ['config.json'],
+      [[yard, 'yard-token']],
+    ]);
+  });
+
+  it('sets aside a first-version file whose address holds a name and password', async () => {
+    const env = home();
+    mkdirSync(join(env.XDG_CONFIG_HOME, 'wilco'));
+    const first = JSON.stringify({ url: 'https://ewa:pw@yard.example.com', token: 'y' });
+    writeFileSync(configPath(env), first);
+    await expect(readLogin(env)).rejects.toMatchObject({
+      message: `${configPath(env)} cannot be read. Run wilco login again.`,
+      exitCode: AUTH,
+    });
+    expect(await saveLogin({ url: depot, token: 'new' }, env, null)).toMatchObject({
+      aside: `${configPath(env)}.broken`,
+      lost: [],
+    });
+    expect(readFileSync(`${configPath(env)}.broken`, 'utf8')).toBe(first);
+    expect(Object.keys((await readConfig(env)).hosts)).toEqual([depot]);
   });
 });
 

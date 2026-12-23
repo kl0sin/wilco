@@ -382,6 +382,17 @@ describe('undoReason', () => {
       reason: 'sprint_ended',
       sprint: 'Sprint 14 has ended.',
     });
+    // A tab left open across the sprints switch: the server's sentence, as it said it (sprints switch review M3).
+    expect(
+      refused(
+        409,
+        'sprints_off',
+        'Yard check does not use sprints. A project Admin turns them on in Settings.',
+      ),
+    ).toEqual({
+      reason: 'sprints_off',
+      sprint: 'Yard check does not use sprints. A project Admin turns them on in Settings.',
+    });
     // The epic an Undo would put the issue back in was deleted or turned standard: the server's sentence names it.
     expect(refused(409, 'epic_gone', 'DSP-193 was deleted or is no longer an epic.')).toEqual({
       reason: 'epic_gone',

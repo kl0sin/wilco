@@ -21,15 +21,17 @@ The file shows at once, with a bar while it uploads. To stop an upload, click **
 
 ## Put a file in a text
 
-While you write a description or a comment, paste or drop a picture into the text: it lands where the caret or the pointer is. **Attach a file** in the editor's toolbar picks one. Over an open editor the page says "Drop into the description" or "Drop into the comment".
+While you write a description or a comment, paste or drop a picture into the text: it lands where the caret or the pointer is. **Attach a file** in the editor's toolbar picks one. Over an open editor the page says "Drop to add to the description" or "Drop into the comment".
 
-A picture shows in the text. Any other file becomes a link in a description, and a line under the text in a comment. A file put in a text is also in the issue's files.
+A picture shows in the text, and is also one of the issue's files. Any other file stays out of the text. In a comment you write it shows as a line under the text; in a posted comment you edit it goes in as a link with its name. In a description it joins the issue's files under the description at once, as with **Attach a file** beside **Description**, and stays there if you cancel the edit. When the files are out of sight, wilco says "Added" with the file's name.
 
-The **New issue** dialog's description takes files the same way. A file dropped anywhere on the dialog, or a picture pasted while you type the title, goes into the description. The files are sent when you click **Create issue**, which waits for them and says "Adding the files…" meanwhile; nobody sees them before the issue exists. **Cancel** drops them. If a file cannot be added, wilco says so and the issue is created with the rest.
+The **New issue** dialog's description takes files the same way: a picture in the text, and any other file as a line under it with its size and **×** to leave it out. A file dropped anywhere on the dialog, or a picture pasted while you type the title, goes to the description. The files are sent when you click **Create issue**, which waits for them and turns into a spinner meanwhile, with a bar under each line; nobody sees them before the issue exists. On the new issue the picture is in its text and the other files are under the description. **Cancel** drops them. If a file cannot be added, wilco says so and the issue is created with the rest.
 
-The dialog checks a file's size only when it is sent, so a file that is too large is said after **Create issue**: wilco names it and says "Too large: 25 MB at most." While the Markdown source is shown, or while the issue is being created, the description takes no file, and the dialog says "The description cannot take a file now."
+To stop one file while the files go up, click **×** on its line. Once a file is sent whole, its **×** goes: it is on the issue already. To stop waiting, press Escape or click **Cancel** or the dialog's **×**. The issue and the files already added stay, the files still being sent stop, and wilco says how many were not added: "Created DSP-42. 2 files were not added." A file already sent whole still goes to the issue: the dialog closes without waiting for it. Pressed while the issue is still being created, it waits for the issue first.
 
-While the issue is being created with files, closing or reloading the tab makes your browser ask first: leaving then would leave links to files that never arrived. Closing the dialog then does not stop the files; they still go to the new issue.
+The dialog checks a file's size only when it is sent, so a file that is too large is said after **Create issue**. When it is the only file not added, wilco names it with the reason: "Created DSP-42. walkthrough.mp4 was not added. Too large: 25 MB at most." When more than one was not added, it says how many. While the Markdown source is shown the description takes no picture, and while the issue is being created no file: the dialog then says "The description cannot take a file now."
+
+While the issue is being created with files, closing or reloading the tab makes your browser ask first: leaving then would lose the files that had not arrived. Going back to the page before (Back) does not stop the files; they still go to the new issue.
 
 ## Where files show
 
@@ -38,6 +40,7 @@ While the issue is being created with files, closing or reloading the tab makes 
 - Pictures, PDFs and videos show as tiles under the description, newest first.
 - Other files show as rows: the name, the size, who added it and when.
 - Files of a comment show under the comment too, and in the description card with "in Jan S.'s comment".
+- On a customer's request, the files the customer sent stand below the team's, headed "From the customer". See [Answer a customer](answer-a-customer.md).
 
 A picture already in the description's text is not shown again as a tile.
 

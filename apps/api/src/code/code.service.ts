@@ -35,7 +35,14 @@ import { forbidden, apiError } from '../http/api-error.js';
 import { readerIssue } from '../for-you/seen.service.js';
 import { issueNotFound } from '../issues/issue.service.js';
 import { configCommandAnswering, type RecordChange } from '../projects/config-command.js';
-import { epicBranch, epicBranchChoices, epicRow, setEpicBranch } from './epic-branch.js';
+import {
+  epicBranch,
+  epicBranchChoices,
+  epicRow,
+  isMainMerge,
+  mergeThatTook,
+  setEpicBranch,
+} from './epic-branch.js';
 import { branchMatches } from './environments.service.js';
 import {
   appJwt,
@@ -44,6 +51,8 @@ import {
   installedRepositories,
   lastFailed,
 } from './github-client.js';
+import { actorNames } from './actor-names.js';
+import { usedRepositories } from './epic-branches.js';
 import { openSealed, seal, sealedAt } from './seal.js';
 import { recordInstallation } from './webhook.js';
 
@@ -559,7 +568,7 @@ function installedOf(db: Kysely<DB>, orgId: string) {
     .execute();
 }
 
-/** The project's code settings as the contract answers them. A project Admin gets every repository of the installation, others the used ones. Environments in the order code moves. */
+/** The project's code settings as the contract answers them. A project Admin gets every repository of the installation, others the used ones; whether it ticks one GitHub no longer lets wilco read, to everyone. Environments in the order code moves. */
 export async function codeProjectOf(
   db: Kysely<DB>,
   config: Config,
@@ -568,7 +577,15 @@ export async function codeProjectOf(
 ): Promise<CodeProject> {
   const project = await db
     .selectFrom('project')
-    .select(['key', 'kind', 'visibility', 'config_version', 'code_branch_prefix', 'org_id'])
+    .select([
+      'key',
+      'kind',
+      'visibility',
+      'config_version',
+      'code_branch_prefix',
+      'org_id',
+      'next_issue_number',
+    ])
     .where('id', '=', projectId)
     .executeTakeFirstOrThrow();
   if (project.kind !== 'delivery') throw projectNotFound();
@@ -586,7 +603,9 @@ export async function codeProjectOf(
         .execute()
     ).map((r) => r.repository_id),
   );
-  const installed = (await installedOf(db, project.org_id)).filter((r) => admin || used.has(r.id));
+  const live = await installedOf(db, project.org_id);
+  const installed = live.filter((r) => admin || used.has(r.id));
+  const heard = new Set(live.map((r) => r.id));
   // The other live projects that tick each repository, for the project's Admin only (the one who ticks).
   const usedBy =
     admin && installed.length
@@ -608,6 +627,7 @@ export async function codeProjectOf(
     version: project.config_version,
     connection: await connectionOf(db, config, project.org_id),
     repositories,
+    hiddenTicks: [...used].some((id) => !heard.has(id)),
     branchPrefix: project.code_branch_prefix,
     environments: (
       await db
@@ -637,6 +657,7 @@ export async function codeProjectOf(
       headSha: e.head_sha,
       lastArrivalAt: iso(e.last_arrival_at),
     })),
+    nextIssueNumber: project.next_issue_number,
   };
 }
 
@@ -675,8 +696,20 @@ async function connectionOf(
 ): Promise<CodeConnection> {
   const connection = await db
     .selectFrom('code_connection')
-    .select(['id', 'slug', 'account', 'account_type', 'github_url', 'created_at', 'last_heard_at'])
-    .where('org_id', '=', orgId)
+    .leftJoin('user', 'user.id', 'code_connection.created_by')
+    .select([
+      'code_connection.id',
+      'code_connection.slug',
+      'code_connection.account',
+      'code_connection.account_type',
+      'code_connection.github_url',
+      'code_connection.created_at',
+      'code_connection.last_heard_at',
+      'user.id as started_by_id',
+      'user.name as started_by',
+      'user.image as started_by_image',
+    ])
+    .where('code_connection.org_id', '=', orgId)
     .executeTakeFirst();
   if (!connection)
     return {
@@ -684,6 +717,7 @@ async function connectionOf(
       app: null,
       account: null,
       accountType: null,
+      startedBy: null,
       since: null,
       lastHeardAt: null,
       manageUrl: null,
@@ -715,28 +749,18 @@ async function connectionOf(
     account: installations[0]?.account ?? connection.account,
     // The column's check allows only these two (migration 0032); null for a connection made before wilco kept it.
     accountType: connection.account_type as CodeConnection['accountType'],
+    startedBy:
+      connection.started_by_id === null || connection.started_by === null
+        ? null
+        : {
+            id: connection.started_by_id,
+            name: connection.started_by,
+            image: connection.started_by_image,
+          },
     since: connection.created_at.toISOString(),
     lastHeardAt: iso(connection.last_heard_at),
     manageUrl,
   };
-}
-
-/** The repositories a project uses now, on a live installation: what every read of its code shows, as [id, full name]. */
-export async function usedRepositories(
-  db: Kysely<DB>,
-  projectId: string,
-): Promise<(readonly [string, string])[]> {
-  return (
-    await db
-      .selectFrom('project_repository as pr')
-      .innerJoin('code_repository as r', 'r.id', 'pr.repository_id')
-      .innerJoin('code_installation as i', 'i.id', 'r.installation_id')
-      .select(['r.id', 'r.full_name'])
-      .where('pr.project_id', '=', projectId)
-      .where('r.removed_at', 'is', null)
-      .where('i.removed_at', 'is', null)
-      .execute()
-  ).map((r) => [r.id, r.full_name] as const);
 }
 
 /* ===== The issue's code ===== */
@@ -750,6 +774,9 @@ type CommitRow = {
   author_name: string;
   authored_at: Date;
   url: string;
+  // When it reached the branch it is listed under, and whether that push was its first anywhere (null: heard before the mark).
+  pushed_at: Date;
+  first_push: boolean | null;
 };
 
 /** A project's main branches per repository, as patterns: the repository's default branch and the branches its environments read. A commit first pushed to one of them is a direct commit. */
@@ -823,7 +850,7 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
         eb
           .selectFrom('code_pull_request as p')
           .select(
-            sql<string>`json_build_object('number', p.number, 'state', p.state, 'draft', p.draft, 'merged', p.merged_at is not null)::text`.as(
+            sql<string>`json_build_object('number', p.number, 'state', p.state, 'draft', p.draft, 'merged', p.merged_at is not null, 'base', p.base_branch)::text`.as(
               'pr',
             ),
           )
@@ -853,6 +880,8 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
             'c.author_name',
             'c.authored_at',
             'c.url',
+            sql<Date>`coalesce(bc.pushed_at, bc.first_seen_at)`.as('pushed_at'),
+            'bc.first_push',
           ])
           .where(
             'bc.branch_id',
@@ -870,7 +899,12 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
         eb
           .selectFrom('code_branch_commit as bc')
           .innerJoin('code_branch as b', 'b.id', 'bc.branch_id')
-          .select(['b.id as branch_id', 'b.name as branch'])
+          .select([
+            'b.id as branch_id',
+            'b.name as branch',
+            sql<Date>`coalesce(bc.pushed_at, bc.first_seen_at)`.as('pushed_at'),
+            'bc.first_push',
+          ])
           .whereRef('bc.commit_id', '=', 'c.id')
           .orderBy('bc.first_seen_at')
           .orderBy('b.name')
@@ -889,6 +923,8 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
       'c.url',
       'seen.branch_id',
       'seen.branch',
+      'seen.pushed_at',
+      'seen.first_push',
     ])
     .where('c.id', 'in', links.select('commit_id').where('commit_id', 'is not', null))
     .where('c.repository_id', 'in', repositories)
@@ -959,6 +995,32 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
       .map((k) => k.row.id),
   );
 
+  // Whether the issue's work on a branch came after the branch's last merge into its pull request's base (`pushedSinceMerge`): a merge takes what reached the branch before it, as the epic's branch counts "in main" (`mergeThatTook`). A commit pushed elsewhere first (a merge brought it) or a merge of the base back into the branch is not the issue's new work.
+  const merges =
+    order.length === 0
+      ? []
+      : await db
+          .selectFrom('code_pull_request')
+          .select(['repository_id', 'head_branch', 'base_branch', 'number', 'merged_at'])
+          .where('merged_at', 'is not', null)
+          .where('repository_id', 'in', repositories)
+          .where('head_branch', 'in', [...new Set(order.map(({ branch }) => branch.name))])
+          .execute();
+  const sinceMerge = ({ branch, commits }: Fold, base: string): boolean => {
+    const pushed = commits
+      .filter((c) => c.first_push !== false && !isMainMerge(c.first_line, base))
+      .reduce<Date | null>((at, c) => (at === null || c.pushed_at > at ? c.pushed_at : at), null);
+    const took = merges
+      .filter(
+        (m) =>
+          m.repository_id === branch.repository_id &&
+          m.head_branch === branch.name &&
+          m.base_branch === base,
+      )
+      .map((m) => ({ number: m.number, mergedAt: m.merged_at! }));
+    return pushed !== null && mergeThatTook(took, pushed) === null;
+  };
+
   const names = await actorNames(
     db,
     repositories,
@@ -993,7 +1055,8 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
     waitingFor:
       p.state === 'open' ? (p.requested_reviewers as string[]).map((login) => actor(login)) : [],
   }));
-  answer.branches = order.map(({ branch, commits }): CodeBranch => {
+  answer.branches = order.map((fold): CodeBranch => {
+    const { branch, commits } = fold;
     const shown = commits.filter((c) => newest.has(c.id) && placed.get(c.id) === branch.id);
     const pr =
       branch.pull_request === null
@@ -1003,6 +1066,7 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
             state: string;
             draft: boolean;
             merged: boolean;
+            base: string;
           });
     return {
       repository: repositoryName.get(branch.repository_id)!,
@@ -1018,7 +1082,9 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
                 draft: pr.draft,
                 merged_at: pr.merged ? new Date(0) : null,
               }),
+              base: pr.base,
             },
+      pushedSinceMerge: pr !== null && pr.merged && sinceMerge(fold, pr.base),
       lastCommitAt: iso(commits[0]?.authored_at ?? null),
       commits: shown.map(commit),
     };
@@ -1039,19 +1105,4 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
       answer.direct.reduce((n, d) => n + d.commits.length, 0),
   };
   return answer;
-}
-
-// GitHub people by login (design, "Privacy"): the newest stored commit author name with that login in the project's repositories, otherwise the login itself. Never a wilco person.
-export async function actorNames(
-  db: Kysely<DB>,
-  repositories: readonly string[],
-  logins: readonly (string | null)[],
-): Promise<Map<string, string>> {
-  const wanted = [...new Set(logins.filter((l): l is string => l !== null))];
-  if (wanted.length === 0) return new Map();
-  const { rows } = await sql<{ author_login: string; author_name: string }>`
-    select distinct on (author_login) author_login, author_name from code_commit
-    where author_login = any(${wanted}::text[]) and repository_id = any(${repositories}::uuid[])
-    order by author_login, authored_at desc`.execute(db);
-  return new Map(rows.map((r) => [r.author_login, r.author_name]));
 }

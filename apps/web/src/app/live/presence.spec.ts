@@ -6,7 +6,18 @@ import { fakeLive } from './testing';
 const MAJA = { id: '00000000-0000-4000-8000-000000000005', name: 'Maja W.', image: null };
 const PIOTR = { id: '00000000-0000-4000-8000-000000000002', name: 'Piotr', image: null };
 
-function setUp(people: readonly (typeof MAJA)[][] = [[MAJA]]) {
+/** An answer the spec lets through when it chooses. */
+function gate(): { promise: Promise<void>; open: () => void } {
+  let open = () => undefined as void;
+  const promise = new Promise<void>((resolve) => (open = resolve));
+  return { promise, open };
+}
+
+/** `held`: requests ("PUT /live/…") answered only once their gate opens; `sent` lists every request as it leaves, held or not. */
+function setUp(
+  people: readonly (typeof MAJA)[][] = [[MAJA]],
+  held: Record<string, Promise<void>> = {},
+) {
   const server = fakeServer({
     'PUT /live/presence/DSP-16?stream=s1': { status: 204 },
     'PUT /live/presence/DSP-16?stream=s2&was=s1': { status: 204 },
@@ -14,7 +25,14 @@ function setUp(people: readonly (typeof MAJA)[][] = [[MAJA]]) {
     'DELETE /live/presence/DSP-16?stream=s1': { status: 204 },
     'GET /live/presence/DSP-16': people.map((list) => ({ status: 200, body: { people: list } })),
   });
-  vi.stubGlobal('fetch', server.fetch);
+  const sent: string[] = [];
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const call = `${(init?.method ?? 'GET').toUpperCase()} ${url.replace('/api/v1', '')}`;
+    sent.push(call);
+    await held[call];
+    return server.fetch(input, init);
+  });
   const presence = TestBed.inject(Presence);
   const live = fakeLive();
   const settle = async () => {
@@ -23,7 +41,7 @@ function setUp(people: readonly (typeof MAJA)[][] = [[MAJA]]) {
     await new Promise((done) => setTimeout(done));
   };
   const calls = () => server.calls.map((call) => `${call.method} ${call.path}`);
-  return { presence, live, settle, calls };
+  return { presence, live, settle, calls, sent };
 }
 
 describe('Presence (live updates design, "Presence")', () => {
@@ -88,5 +106,55 @@ describe('Presence (live updates design, "Presence")', () => {
       'DELETE /live/presence/DSP-16?stream=s1',
       'DELETE /live/presence/DSP-17?stream=s1',
     ]);
+  });
+
+  it('sends its writes one after another: a leave waits for the say before it to answer (minors line 123)', async () => {
+    const said = gate();
+    const { presence, live, settle, sent } = setUp([[MAJA]], {
+      'PUT /live/presence/DSP-16?stream=s1': said.promise,
+    });
+    live.stream.set({ id: 's1' });
+    const page = presence.show('DSP-16');
+    await settle();
+    page.stop();
+    await settle();
+    expect(sent).toEqual(['PUT /live/presence/DSP-16?stream=s1']);
+    said.open();
+    await settle();
+    expect(sent).toEqual([
+      'PUT /live/presence/DSP-16?stream=s1',
+      'DELETE /live/presence/DSP-16?stream=s1',
+    ]);
+  });
+
+  it('skips the say of an issue the page left before its turn came (minors line 123)', async () => {
+    const first = gate();
+    const { presence, live, settle, sent } = setUp([[MAJA]], {
+      'PUT /live/presence/DSP-17?stream=s1': first.promise,
+    });
+    live.stream.set({ id: 's1' });
+    presence.show('DSP-17');
+    presence.show('DSP-16').stop();
+    first.open();
+    await settle();
+    expect(sent.filter((call) => call.includes('DSP-16'))).toEqual([
+      'DELETE /live/presence/DSP-16?stream=s1',
+    ]);
+  });
+
+  it('keeps who was there forgotten when a read answers after the stream closed (minors line 123)', async () => {
+    const read = gate();
+    const { presence, live, settle, sent } = setUp([[MAJA]], {
+      'GET /live/presence/DSP-16': read.promise,
+    });
+    live.stream.set({ id: 's1' });
+    const shown = presence.show('DSP-16');
+    await settle();
+    expect(sent).toContain('GET /live/presence/DSP-16');
+    live.stream.set(null);
+    await settle();
+    read.open();
+    await settle();
+    expect(shown.people()).toEqual([]);
   });
 });

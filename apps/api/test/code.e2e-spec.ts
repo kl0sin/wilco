@@ -24,6 +24,7 @@ import {
   installationEvent,
   installationRepositoriesEvent,
   pullRequestEvent,
+  pullRequestReviewEvent,
   pushEvent,
   type Repo,
   seedConnection,
@@ -161,6 +162,161 @@ describe('code linked to issues', () => {
       expect(heard.at).not.toBeNull();
     });
 
+    describe('a review given', () => {
+      const waiting = async (key: string) =>
+        (await code(key)).pullRequests.map((p) => p.waitingFor.map((w) => w.login));
+      const opened = async (title: string, number: number, reviewers: string[]) => {
+        const item = await issue(title);
+        const pr = {
+          number,
+          title: `${title}. Fixes ${item.key.toLowerCase()}.`,
+          head: `review-${number}`,
+          reviewers,
+          openedAt: '2026-12-02T08:00:00Z',
+          updatedAt: '2026-12-02T08:00:00Z',
+        };
+        await send('pull_request', pullRequestEvent(DISPATCH_WEB, pr)).expect(200);
+        return { item, pr };
+      };
+
+      it("ends the submitter's wait and keeps the others waiting, whatever list the event carries", async () => {
+        const { item, pr } = await opened('Review ends the wait', 801, ['tom-r', 'maja-w']);
+        expect(await waiting(item.key)).toEqual([['tom-r', 'maja-w']]);
+        // GitHub's own shape: the review's pull request already lists the others only.
+        await send(
+          'pull_request_review',
+          pullRequestReviewEvent(
+            DISPATCH_WEB,
+            {
+              ...pr,
+              title: 'Another title',
+              reviewers: ['maja-w'],
+              updatedAt: '2026-12-02T09:00:00Z',
+            },
+            'tom-r',
+          ),
+        ).expect(200);
+        expect(await waiting(item.key)).toEqual([['maja-w']]);
+        // Only the list moved: not the title, the state or the links.
+        const read = (await code(item.key)).pullRequests[0]!;
+        expect([read.title, read.state]).toEqual([pr.title, 'open']);
+
+        // A list that still names the submitter, or none at all: the submitter is removed from what is stored.
+        const again = await opened('Review that still lists its reviewer', 802, [
+          'tom-r',
+          'maja-w',
+        ]);
+        await send(
+          'pull_request_review',
+          pullRequestReviewEvent(
+            DISPATCH_WEB,
+            { ...again.pr, reviewers: ['Tom-R', 'maja-w'], updatedAt: '2026-12-02T09:00:00Z' },
+            'tom-r',
+          ),
+        ).expect(200);
+        expect(await waiting(again.item.key)).toEqual([['maja-w']]);
+        const bare = await opened('Review whose event lists nobody', 803, ['tom-r', 'maja-w']);
+        const noList = pullRequestReviewEvent(
+          DISPATCH_WEB,
+          { ...bare.pr, updatedAt: '2026-12-02T09:00:00Z' },
+          'maja-w',
+        ) as { pull_request: Record<string, unknown> };
+        delete noList.pull_request.requested_reviewers;
+        await send('pull_request_review', noList).expect(200);
+        expect(await waiting(bare.item.key)).toEqual([['tom-r']]);
+      });
+
+      it('moves nothing for an edited or dismissed review, a late one, a closed pull request or one wilco never heard', async () => {
+        const { item, pr } = await opened('Review that changes nothing', 804, ['tom-r']);
+        for (const action of ['edited', 'dismissed'])
+          await send(
+            'pull_request_review',
+            pullRequestReviewEvent(
+              DISPATCH_WEB,
+              { ...pr, reviewers: [], updatedAt: '2026-12-02T09:00:00Z' },
+              'tom-r',
+              action,
+            ),
+          ).expect(200);
+        expect(await waiting(item.key)).toEqual([['tom-r']]);
+
+        // Asked again at 10:00; a review of 09:00 reaching wilco after that does not end the new request.
+        await send(
+          'pull_request',
+          pullRequestEvent(
+            DISPATCH_WEB,
+            { ...pr, reviewers: ['tom-r'], updatedAt: '2026-12-02T10:00:00Z' },
+            'review_requested',
+          ),
+        ).expect(200);
+        await send(
+          'pull_request_review',
+          pullRequestReviewEvent(
+            DISPATCH_WEB,
+            { ...pr, reviewers: [], updatedAt: '2026-12-02T09:00:00Z' },
+            'tom-r',
+          ),
+        ).expect(200);
+        expect(await waiting(item.key)).toEqual([['tom-r']]);
+
+        // Closed: the row is left as it is.
+        const closed = await opened('Review of a closed pull request', 805, ['tom-r']);
+        await send(
+          'pull_request',
+          pullRequestEvent(
+            DISPATCH_WEB,
+            { ...closed.pr, closedAt: '2026-12-02T09:00:00Z', reviewers: ['tom-r'] },
+            'closed',
+          ),
+        ).expect(200);
+        await send(
+          'pull_request_review',
+          pullRequestReviewEvent(
+            DISPATCH_WEB,
+            {
+              ...closed.pr,
+              closedAt: '2026-12-02T09:00:00Z',
+              reviewers: [],
+              updatedAt: '2026-12-02T09:30:00Z',
+            },
+            'tom-r',
+          ),
+        ).expect(200);
+        const stored = await one(
+          sql<{
+            r: string[];
+          }>`select requested_reviewers as r from code_pull_request where number = 805`,
+        );
+        expect(stored.r).toEqual(['tom-r']);
+
+        // A pull request wilco never heard: answered, and nothing is written.
+        const count = async () =>
+          (await one(sql<{ n: number }>`select count(*)::int as n from code_pull_request`)).n;
+        const before = await count();
+        await send(
+          'pull_request_review',
+          pullRequestReviewEvent(
+            DISPATCH_WEB,
+            { number: 899, title: 'Never heard', head: 'never-heard', reviewers: [] },
+            'tom-r',
+          ),
+        ).expect(200);
+        expect(await count()).toBe(before);
+      });
+
+      it('checks the signature as for every other event', async () => {
+        const { pr } = await opened('Review with a wrong signature', 806, ['tom-r']);
+        const [before, audit] = [await deliveries(), (await auditRows()).length];
+        const answer = await send(
+          'pull_request_review',
+          pullRequestReviewEvent(DISPATCH_WEB, { ...pr, reviewers: [] }, 'tom-r'),
+          { secret: 'another-secret-another-secret' },
+        );
+        expect(answer.status).toBe(401);
+        expect([await deliveries(), (await auditRows()).length]).toEqual([before, audit]);
+      });
+    });
+
     // Sends the headers and `sent` bytes of a body of `length`, and keeps the request open: its answer, if one comes before `client.destroy()`.
     const opened = (event: string, appId: number, length: number | null, sent = 0) => {
       let client!: ClientRequest;
@@ -286,7 +442,8 @@ describe('code linked to issues', () => {
         repository: 'dispatch-team/dispatch-web',
         name: branch,
         deleted: false,
-        pullRequest: { number: 133, state: 'open' },
+        pullRequest: { number: 133, state: 'open', base: 'main' },
+        pushedSinceMerge: false,
         lastCommitAt: '2026-12-01T09:30:00.000Z',
       });
       expect(read.branches[0]!.commits.map((c) => c.firstLine)).toEqual([
@@ -302,7 +459,8 @@ describe('code linked to issues', () => {
           repository: 'dispatch-team/dispatch-web',
           name: branch,
           deleted: false,
-          pullRequest: { number: 133, state: 'open' },
+          pullRequest: { number: 133, state: 'open', base: 'main' },
+          pushedSinceMerge: false,
           lastCommitAt: '2026-12-01T09:30:00.000Z',
           commits: [
             expect.objectContaining({
@@ -356,7 +514,8 @@ describe('code linked to issues', () => {
           repository: 'dispatch-team/dispatch-web',
           name: 'stop-list-scroll',
           deleted: true,
-          pullRequest: { number: 170, state: 'closed' },
+          pullRequest: { number: 170, state: 'closed', base: 'main' },
+          pushedSinceMerge: false,
           lastCommitAt: '2026-12-01T09:00:00.000Z',
           commits: [
             expect.objectContaining({
@@ -384,6 +543,183 @@ describe('code linked to issues', () => {
       } finally {
         await mcp.close();
       }
+    });
+
+    it('says when an issue’s commits came to a branch after its last merge, and where each pull request went', async () => {
+      const early = await issue('Count the invoice runs');
+      const late = await issue('Send the invoice run summary');
+      const child = await issue('Export the invoice runs');
+      const shared = 'billing-export';
+      // Before the shared branch goes into main.
+      await send(
+        'push',
+        pushEvent(
+          DISPATCH_WEB,
+          shared,
+          [{ message: `Count the runs, ${early.key}`, at: '2026-12-18T09:00:00Z' }],
+          { pushedAt: '2026-12-18T09:05:00Z' },
+        ),
+      ).expect(200);
+      await send(
+        'pull_request',
+        pullRequestEvent(
+          DISPATCH_WEB,
+          {
+            number: 260,
+            title: `${child.key} Export the runs`,
+            head: `feature/${child.key.toLowerCase()}-export`,
+            base: shared,
+            merged: { at: '2026-12-18T10:00:00Z', by: 'piotr', sha: sha('merge:260') },
+          },
+          'closed',
+        ),
+      ).expect(200);
+      await send(
+        'pull_request',
+        pullRequestEvent(
+          DISPATCH_WEB,
+          {
+            number: 258,
+            title: 'Billing export',
+            head: shared,
+            merged: { at: '2026-12-19T12:37:00Z', by: 'piotr', sha: sha('merge:258') },
+          },
+          'closed',
+        ),
+      ).expect(200);
+      // After it: pushed straight to the shared branch, in main only with its next merge.
+      await send(
+        'push',
+        pushEvent(
+          DISPATCH_WEB,
+          shared,
+          [
+            {
+              message: `Send the summary, ${late.key}`,
+              at: '2026-12-20T02:37:00Z',
+              author: { name: 'Maja W.', username: 'maja-w' },
+            },
+          ],
+          { pushedAt: '2026-12-20T02:37:30Z' },
+        ),
+      ).expect(200);
+
+      const merged = { number: 258, state: 'merged', base: 'main' };
+      expect((await code(early.key)).branches).toEqual([
+        expect.objectContaining({ name: shared, pullRequest: merged, pushedSinceMerge: false }),
+      ]);
+      expect((await code(late.key)).branches).toEqual([
+        expect.objectContaining({ name: shared, pullRequest: merged, pushedSinceMerge: true }),
+      ]);
+      const token = await tokenFor(f.app, f.anna, { scope: 'issues:read' });
+      const mcp = await mcpClient(f.app, token.secret, 'modern');
+      try {
+        const line = async (key: string) =>
+          (await callTool(mcp, 'get_issue', { key })).text
+            .split('\n')
+            .find((one) => one.startsWith('Code: '));
+        expect(await line(early.key)).toBe(`Code: branch ${shared}, merged into main in #258`);
+        expect(await line(late.key)).toBe(
+          `Code: branch ${shared}, commits since #258 not in main yet`,
+        );
+        expect(await line(child.key)).toBe(`Code: #260 merged into ${shared} 2026-12-18`);
+      } finally {
+        await mcp.close();
+      }
+    });
+
+    it('does not call a branch that took main after its merge "not in main yet", and reads the merges into its own base', async () => {
+      // Merged, then main brought in: main's commit (pushed before elsewhere) and the merge of main.
+      const synced = await issue('Sort the depot list by name');
+      const branch = `feature/${synced.key.toLowerCase()}-sort`;
+      await send(
+        'push',
+        pushEvent(
+          DISPATCH_WEB,
+          branch,
+          [{ message: 'Sort the depot list', at: '2026-12-18T09:00:00Z' }],
+          { created: true, pushedAt: '2026-12-18T09:05:00Z' },
+        ),
+      ).expect(200);
+      await send(
+        'pull_request',
+        pullRequestEvent(
+          DISPATCH_WEB,
+          {
+            number: 262,
+            title: 'Sort the depot list',
+            head: branch,
+            merged: { at: '2026-12-18T12:00:00Z', by: 'piotr', sha: sha('merge:262') },
+          },
+          'closed',
+        ),
+      ).expect(200);
+      await send(
+        'push',
+        pushEvent(
+          DISPATCH_WEB,
+          branch,
+          [
+            { message: 'Tidy the stop list', at: '2026-12-18T15:00:00Z', distinct: false },
+            { message: `Merge branch 'main' into ${branch}`, at: '2026-12-19T09:00:00Z' },
+          ],
+          { pushedAt: '2026-12-19T09:00:30Z' },
+        ),
+      ).expect(200);
+      expect((await code(synced.key)).branches).toEqual([
+        expect.objectContaining({
+          name: branch,
+          pullRequest: { number: 262, state: 'merged', base: 'main' },
+          pushedSinceMerge: false,
+        }),
+      ]);
+
+      // Merged into a release branch, pushed, and only then its older pull request into main merged: the release branch has not taken that push.
+      const release = await issue('Print the depot labels');
+      const labels = `feature/${release.key.toLowerCase()}-labels`;
+      await send(
+        'push',
+        pushEvent(
+          DISPATCH_WEB,
+          labels,
+          [{ message: 'Print the labels', at: '2026-12-18T09:00:00Z' }],
+          { created: true, pushedAt: '2026-12-18T09:05:00Z' },
+        ),
+      ).expect(200);
+      const into = (number: number, base: string, openedAt: string, at: string) =>
+        send(
+          'pull_request',
+          pullRequestEvent(
+            DISPATCH_WEB,
+            {
+              number,
+              title: 'Print the labels',
+              head: labels,
+              base,
+              openedAt,
+              merged: { at, by: 'piotr', sha: sha(`merge:${number}`) },
+            },
+            'closed',
+          ),
+        ).expect(200);
+      await into(265, 'release/1.2', '2026-12-18T10:00:00Z', '2026-12-18T11:00:00Z');
+      await send(
+        'push',
+        pushEvent(
+          DISPATCH_WEB,
+          labels,
+          [{ message: 'Print the labels in landscape', at: '2026-12-18T13:00:00Z' }],
+          { pushedAt: '2026-12-18T13:05:00Z' },
+        ),
+      ).expect(200);
+      await into(264, 'main', '2026-12-18T09:30:00Z', '2026-12-18T16:00:00Z');
+      expect((await code(release.key)).branches).toEqual([
+        expect.objectContaining({
+          name: labels,
+          pullRequest: { number: 265, state: 'merged', base: 'release/1.2' },
+          pushedSinceMerge: true,
+        }),
+      ]);
     });
 
     it('lists a rebase-merged commit of a branch without the key once, under that branch', async () => {
@@ -560,7 +896,10 @@ describe('code linked to issues', () => {
       ]);
       expect(after.map((c) => c.direct)).toEqual([[], []]);
       // The squash's pull request names no key: the branch's head branch links it.
-      expect(after[0]!.branches[0]!.pullRequest).toEqual({ number: 140, state: 'merged' });
+      expect(after[0]!.branches[0]).toMatchObject({
+        pullRequest: { number: 140, state: 'merged', base: 'main' },
+        pushedSinceMerge: false,
+      });
     });
 
     it('names a login-only merger by a commit author name with that login', async () => {
@@ -668,11 +1007,20 @@ describe('code linked to issues', () => {
       expect((await code(asked.key)).pullRequests[0]!.waitingFor).toEqual([
         { login: 'ewa-n', name: 'ewa-n' },
       ]);
+      expect((await project('DPF')).hiddenTicks).toBe(false);
       await send('installation', installationEvent('deleted', [], 7700999)).expect(200);
       expect((await project()).repositories.map((r) => r.fullName)).toEqual([
         'dispatch-team/dispatch-api',
         'dispatch-team/dispatch-web',
       ]);
+      // Depot floor's tick stays, hidden: its read says so (to a Member too), never which repository.
+      const depotFloor = await project('DPF');
+      expect([depotFloor.hiddenTicks, depotFloor.repositories.some((r) => r.used)]).toEqual([
+        true,
+        false,
+      ]);
+      expect(await project('DPF', tom)).toMatchObject({ repositories: [], hiddenTicks: true });
+      expect((await project()).hiddenTicks).toBe(false);
       expect(await code(depot.key)).toMatchObject({
         connected: false,
         counts: { pullRequests: 0, commits: 0 },
@@ -733,6 +1081,7 @@ describe('code linked to issues', () => {
       expect(shown.repositories.map((r) => [r.fullName, r.used])).toEqual([
         ['dispatch-team/dispatch-web', true],
       ]);
+      expect(shown.hiddenTicks).toBe(true);
       const before = (await auditRows()).length;
       const saved = codeProjectSchema.parse(
         (
@@ -753,6 +1102,7 @@ describe('code linked to issues', () => {
         ['dispatch-team/dispatch-api', true],
         ['dispatch-team/dispatch-web', true],
       ]);
+      expect((await project()).hiddenTicks).toBe(false);
       expect((await code(item.key)).branches.map((b) => b.commits.map((c) => c.firstLine))).toEqual(
         [[`${item.key} Print`]],
       );
@@ -909,6 +1259,13 @@ describe('code linked to issues', () => {
       }
     });
 
+    it("answers the number the project's next issue takes, to every reader, so the example never names a real issue", async () => {
+      const made = await issue('Gate scanner beeps twice');
+      const number = Number(made.key.split('-')[1]);
+      expect((await project()).nextIssueNumber).toBe(number + 1);
+      expect((await project('DSP', tom)).nextIssueNumber).toBe(number + 1);
+    });
+
     it('changes the branch prefix for a project Admin only, versioned, audited, refusing a prefix git would not take', async () => {
       const { version } = await project();
       const before = (await auditRows()).length;
@@ -1041,7 +1398,7 @@ describe('code linked to issues', () => {
         redirect_url: 'http://localhost:3000/api/v1/code/github/manifest-return',
         setup_url: 'http://localhost:3000/api/v1/code/github/setup',
         public: false,
-        default_events: ['push', 'pull_request'],
+        default_events: ['push', 'pull_request', 'pull_request_review'],
       });
       const own = await as(f.anna).get('/code/github/connect?account=').expect(200);
       expect(own.text).toContain(`action="${stubUrl}/settings/apps/new?state=`);
@@ -1085,10 +1442,12 @@ describe('code linked to issues', () => {
       expect(JSON.stringify(read)).not.toMatch(/secret|PRIVATE|pem/i);
       // The new App is not installed yet: the old App's installation ended with it.
       // The kind of account GitHub named for the App's owner.
+      // Who created it, by name, for the step that says the App is not installed yet (minors line 284).
       expect(read.connection).toMatchObject({
         state: 'created',
         app: { slug: 'wilco-dispatch' },
         accountType: 'Organization',
+        startedBy: { id: f.anna.userId, name: 'Anna K.', image: null },
       });
       expect(read.repositories).toEqual([]);
     });

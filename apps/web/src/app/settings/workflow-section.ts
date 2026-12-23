@@ -148,7 +148,7 @@ export class WorkflowSection implements HasDraft {
   }
 
   canLeave(): boolean | Promise<boolean> {
-    return askToLeave(this.confirm, this.dirty());
+    return askToLeave(this.confirm, this.dirty(), this.store.busy().has('workflow'));
   }
 
   protected edit(draft: WorkflowDraft): void {

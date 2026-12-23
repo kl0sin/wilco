@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import type { Status } from '@wilco/contracts';
 import { MovePanel } from './move-panel';
 import { ID_PREFIX } from './id-prefix';
@@ -112,6 +113,55 @@ describe('MovePanel', () => {
       section?.classList.contains('wl-enter'),
       section?.classList.contains('wl-card'),
     ]).toEqual([true, true]);
+  });
+});
+
+// Solved-when-shipped design, "The request page and the Move panel": a move to Done on a request says when its customer hears.
+describe('MovePanel, on a request', () => {
+  const HELD =
+    'Lena P. hears request 14 is solved when 1.1 ships, the release with its fix DSP-55 (target Thu 24 Dec). Until then the portal says “Fixed, on its way”.';
+  async function renderHear(hear: unknown) {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(MovePanel);
+    fixture.componentRef.setInput('status', status('Done'));
+    fixture.componentRef.setInput('hear', hear);
+    await fixture.whenStable();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('says who hears and when above the note, with the setting’s link', async () => {
+    const el = await renderHear({
+      text: HELD,
+      setting: { label: 'Dispatch’s setting', link: ['/projects', 'DSP', 'settings', 'service'] },
+    });
+    const say = el.querySelector('.hear')!;
+    expect(say.textContent?.replace(/\s+/g, ' ').trim()).toBe(`${HELD} Dispatch’s setting`);
+    expect(say.querySelector('app-icon')?.getAttribute('name')).toBe('mail');
+    // The key never breaks at its hyphen.
+    expect([...say.querySelectorAll('app-whole-keys .key')].map((key) => key.textContent)).toEqual([
+      'DSP-55',
+    ]);
+    expect(say.querySelector('a')?.getAttribute('href')).toBe('/projects/DSP/settings/service');
+    // Above the note, under the heading.
+    const note = el.querySelector('app-form-field')!;
+    expect(say.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(say.previousElementSibling?.tagName).toBe('H2');
+    // Focus still goes to the note first, not the link.
+    await new Promise((done) => setTimeout(done));
+    expect(document.activeElement?.tagName).not.toBe('A');
+  });
+
+  it('says the sentence alone without a setting to point at, and nothing without one', async () => {
+    const now = await renderHear({
+      text: 'Lena P. gets an email now that request 14 is solved.',
+      setting: null,
+    });
+    expect(now.querySelector('.hear')?.textContent?.trim()).toBe(
+      'Lena P. gets an email now that request 14 is solved.',
+    );
+    expect(now.querySelector('.hear a')).toBeNull();
+    TestBed.resetTestingModule();
+    expect((await renderHear(null)).querySelector('.hear')).toBeNull();
   });
 });
 

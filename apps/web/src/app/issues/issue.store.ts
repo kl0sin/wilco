@@ -38,7 +38,7 @@ import { DeletedIssues, type DeletedOutcome } from '../api/deleted-issues';
 import { trackPending } from '../api/pending';
 import { FilterChoices } from './filter-choices';
 import { LINK_ORDER } from './link-order';
-import { orderRefusal, undoReason, type UndoReason } from './placement';
+import { orderRefusal, sprintsOffSaid, undoReason, type UndoReason } from './placement';
 import { ForYouClient } from '../session/for-you.client';
 import { mayWork } from '../session/project-role';
 import { SessionStore } from '../session/session.store';
@@ -48,10 +48,10 @@ type State = 'loading' | 'ready' | 'missing' | 'failed' | 'deleted';
 
 /** Why a save was refused. `forbidden`: the caller's role in the project no longer lets them change issues (the project was read again). `archived`: the project was archived meanwhile, so it is read-only (the project was read again, plan M7 decision 17). `dropped`: never sent (queued behind a failure) or answered for an issue no longer shown; it has no sentence. */
 export type SaveReason = 'conflict' | 'gone' | 'forbidden' | 'archived' | 'not_saved' | 'dropped';
-/** `invalid`: the server refused custom values (plan M7 decisions 21, 22), by field id, each with its code word (`required`, `invalid_value`, or `unknown` when the field is no longer set here: the project and the issue were read again). */
+/** `invalid`: the server refused custom values (plan M7 decisions 21, 22), by field id, each with its code word (`required`, `invalid_value`, or `unknown` when the field is no longer set here: the project and the issue were read again). `said`: the server's sentence for a project that turned sprints off meanwhile (`sprintsOffSaid`), shown in place of the page's own. */
 export type SaveOutcome =
   | { ok: true }
-  | { ok: false; reason: SaveReason }
+  | { ok: false; reason: SaveReason; said?: string }
   | { ok: false; reason: 'invalid'; fields: Readonly<Record<string, string>> };
 
 /** A parent change (epics design, "The web: the Parent row"): `move` is the request an Undo names, absent when the order wrote nothing; `epic`, the key of the epic picked when it was deleted or is no longer an epic. */
@@ -262,12 +262,18 @@ export class IssueStore {
   /** `quiet`: the page shown stays until the answers are in (a restore, and its Undo, turn a deleted page into the live one and back), instead of the skeleton. */
   load(key: string, quiet = false): Promise<void> {
     const run = ++this.run;
+    // Counted from the start: a write begun during the issue's read may answer after the other reads left.
+    const { begun } = this;
+    // A quiet read of the issue shown keeps the save queue and what the server confirmed, so a save begun meanwhile is sent (review P1).
+    const same = quiet && key === this.key;
     this.key = key;
     this.loadingMore.set(false);
     this.generation++;
-    this.queue = Promise.resolve();
+    if (!same) {
+      this.queue = Promise.resolve();
+      this.confirmed = null;
+    }
     this.waiting = 0;
-    this.confirmed = null;
     this.activityLoads++;
     this.pending.set(new Set());
     if (!quiet) {
@@ -313,11 +319,17 @@ export class IssueStore {
         this.state.set('failed');
         return;
       }
-      this.confirmed = issue.data;
-      this.issue.set(issue.data);
+      // A write began while this read quietly (a save, a link, a comment): these answers left before its answer, which shows it already, and a link or a comment changes no version, so they would paint over it (review P1, P2).
+      const fresh = !quiet || this.begun === begun;
+      if (fresh) {
+        this.confirmed = issue.data;
+        this.issue.set(issue.data);
+      }
       this.project.set(project.data);
-      this.placeActivity(show, activity.data, true);
-      this.links.set(links.data.items);
+      if (fresh) {
+        this.placeActivity(show, activity.data, true);
+        this.links.set(links.data.items);
+      }
       // Without the people the page still works: the assignee menu offers "Unassigned" only.
       this.people.set(people.ok ? people.data : []);
       // Without its answer the page still works, with no follow line.
@@ -472,7 +484,8 @@ export class IssueStore {
 
   private async readSprints(run: number): Promise<void> {
     const key = this.project()?.key;
-    if (key === undefined) return;
+    // A project with sprints off has none to choose (sprints switch design): the Sprint row and its verb are not drawn.
+    if (key === undefined || !this.project()?.sprints) return;
     const sprints = await this.api.get(
       `/projects/${encodeURIComponent(key)}/sprints`,
       sprintListSchema,
@@ -875,7 +888,9 @@ export class IssueStore {
           this.issue.set(this.confirmed);
           return { ok: false, reason };
         }
-        if (reason !== 'gone') await this.reloadProject(run);
+        // Sprints turned off meanwhile: the project read again takes the Sprint row away.
+        const said = sprintsOffSaid(result);
+        if (reason !== 'gone' || said.said) await this.reloadProject(run);
         await this.readSprints(run);
         if (!(await this.refresh(run))) {
           if (this.run !== run) return DROPPED;
@@ -887,7 +902,7 @@ export class IssueStore {
           await this.epicChoices.reloadEpics();
           return { ok: false, reason: 'gone', epic: body.parent };
         }
-        return { ok: false, reason };
+        return { ok: false, reason, ...said };
       } finally {
         if (this.run === run) this.waiting--;
       }
@@ -1144,7 +1159,7 @@ export class IssueStore {
     );
   }
 
-  /** A live read (live updates design, decision 9): once every write here has its answer, the issue, its links and Activity's first page are read again quietly; open editors keep what was typed and earlier entries stay (`reloadActivity`). An issue gone, deleted or out of reach shows what a reload would, and a deleted one that came back is shown again. Answers the issue as it was before and the entries the read brought, for the page's marks; null when nothing was read. `painting` runs just before the answer is drawn, for the page to see where its rows stand then (a FLIP's first look). */
+  /** A live read (live updates design, decision 9): once every write here has its answer, the issue, its links and Activity's first page are read again quietly and drawn in one paint, and a read dropped once the issue answered ends then, without waiting for Activity; open editors keep what was typed and earlier entries stay (`reloadActivity`). An issue gone, deleted or out of reach shows what a reload would, and a deleted one that came back is shown again. Answers the issue as it was before and the entries the read brought, for the page's marks; null when nothing was read. `painting` runs just before the answer is drawn, for the page to see where its rows stand then (a FLIP's first look). */
   async live(painting?: () => void): Promise<{ before: Issue; fresh: StreamItem[] } | null> {
     // A nudge during the page's load is read once it answered: the load may have begun before the change.
     for (let first = this.loading; first && this.state() === 'loading'; first = this.loading) {
@@ -1165,23 +1180,25 @@ export class IssueStore {
       // Activity's first page beside the issue, so a change shows in Details and Activity in one paint.
       const activity = this.readActivity();
       const { begun } = this;
+      // A write began meanwhile, even one that has ended: these answers may have left before it, and its own read or answer shows it. One that ended meanwhile confirmed a newer version than this answer holds.
+      const dropped = (answer: Issue) =>
+        this.run !== run ||
+        this.busy() ||
+        this.begun !== begun ||
+        (this.confirmed !== null && answer.version < this.confirmed.version);
       const [issue, links] = await Promise.all([
         this.api.get(path, issueSchema),
         this.api.get(`${path}/links`, issueLinksSchema),
-        activity.page,
       ]);
       if (this.run !== run) return null;
       if (!issue.ok) {
         if (issue.status === 404) await this.load(this.key, true);
         return null;
       }
-      // A write began meanwhile, even one that has ended: these answers may have left before it, and its own read or answer shows it. One that ended meanwhile confirmed a newer version than this answer holds.
-      if (
-        this.busy() ||
-        this.begun !== begun ||
-        (this.confirmed && issue.data.version < this.confirmed.version)
-      )
-        return null;
+      // A dropped read ends here: Activity's answer is left unread and nothing waits for it (minors line 184).
+      if (dropped(issue.data)) return null;
+      await activity.page;
+      if (dropped(issue.data)) return null;
       painting?.();
       this.confirmed = issue.data;
       this.issue.set(issue.data);

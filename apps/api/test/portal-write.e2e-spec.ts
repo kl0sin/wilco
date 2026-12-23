@@ -189,14 +189,21 @@ describe('portal writes', () => {
     ).toBe('It broke');
   });
 
-  it('refuses a reply on a solved request, and on another company’s', async () => {
+  it('refuses a reply on a request solved more than a week ago, and on another company’s', async () => {
     const solved = await d.raise(d.lena, 'Done soon');
-    const { key } = await issueOf(solved.number, d.northwind);
+    const { id, key } = await issueOf(solved.number, d.northwind);
     const done = d.dsp.statuses.find((status) => status.name === 'Done')!;
     const current = issueSchema.parse((await client(d.app, d.anna).get(`/issues/${key}`)).body);
     await client(d.app, d.anna)
       .post(`/issues/${key}/transition`, { version: current.version, toStatusId: done.id })
       .expect(200);
+    // Its week to answer is over: the Done and its tell 8 days ago (solved-when-shipped design, decision 3).
+    await rows(
+      sql`update service_request set told_at = told_at - interval '8 days' where issue_id = ${id}::uuid`,
+    );
+    await rows(
+      sql`update issue set resolved_at = resolved_at - interval '8 days' where id = ${id}::uuid`,
+    );
     await d
       .portal(d.lena)
       .post(`/requests/${solved.number}/replies`, { text: 'Thanks' })

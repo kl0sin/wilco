@@ -139,9 +139,19 @@ export class StatusControl {
   protected readonly positions = MENU_POSITIONS_START;
   protected readonly headingId = `status-moves-${++controls}`;
   private readonly pill = viewChild<ElementRef<HTMLButtonElement>>('pill');
+  private readonly trigger = viewChild(CdkMenuTrigger);
 
   protected statusOf(id: string): Status | null {
     return this.statuses().find((status) => status.id === id) ?? null;
+  }
+
+  /** Opens the menu of moves with its first move focused, as a key press on the pill would (a request's Reopen); false when there is no pill. */
+  open(): boolean {
+    const trigger = this.trigger();
+    if (!trigger || !this.focus()) return false;
+    trigger.open();
+    trigger.getMenu()?.focusFirstItem('keyboard');
+    return true;
   }
 
   /** Focuses the pill; false when there is none (read-only, or no move left), so the page puts focus elsewhere. */

@@ -621,3 +621,102 @@ test('the grouped backlog under reduced motion: a fold, a reorder and the switch
     await context.close();
   }
 });
+
+// Minors round 2, line 273: Back to the backlog keeps its place as the issue list does (list-spot.ts): the rows each list drew (Show more again), the folds, the scroll and focus on the row that was opened, by the issue's page from a row or from the pane's Open, grouped and in One list.
+for (const viewport of [
+  { width: 1440, height: 900, touch: false },
+  { width: 390, height: 844, touch: true },
+] as const)
+  test(`Back from an issue opened on the backlog lands on its row, the folds and the scroll kept, at ${viewport.width}`, async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const context = await browser.newContext({
+      viewport: { width: viewport.width, height: viewport.height },
+      hasTouch: viewport.touch,
+    });
+    const page = await context.newPage();
+    const key = `K${stamp()}${viewport.width === 390 ? 'N' : 'W'}`;
+    const wide = viewport.width >= 900;
+    try {
+      await signIn(page);
+      const s = await seed(page, key);
+      const backlog = new RegExp(`/projects/${key}/backlog$`);
+      const link = (issue: string) => page.getByRole('link', { name: new RegExp(`^${issue} `) });
+      /** Where the row stands in the window, and the window's scroll. */
+      const spot = (issue: string) =>
+        link(issue).evaluate((row) => ({
+          top: Math.round(row.getBoundingClientRect().top),
+          scrollY: Math.round(window.scrollY),
+        }));
+      /** Opens the issue's page from its row: Enter, or a tap below 900 px. */
+      const open = async (issue: string) => {
+        if (wide) {
+          await link(issue).focus();
+          await page.keyboard.press('Enter');
+        } else await link(issue).tap();
+        await expect(page).toHaveURL(new RegExp(`/issues/${issue}$`));
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      };
+      const back = async (issue: string, was: { top: number; scrollY: number }) => {
+        await page.goBack();
+        await expect(page).toHaveURL(backlog);
+        await expect(link(issue)).toBeFocused();
+        const now = await spot(issue);
+        expect(Math.abs(now.top - was.top)).toBeLessThanOrEqual(2);
+        expect(Math.abs(now.scrollY - was.scrollY)).toBeLessThanOrEqual(2);
+      };
+
+      // Grouped: Depot handover folded, the driver app group past its first page, a row of its second page opened.
+      await page.goto(`/projects/${key}/backlog`);
+      await loaded(page);
+      await expect.poll(() => folds(page)).toEqual([DRIVER, HANDOVER, BILLING, STOP, 'No epic']);
+      await fold(page, HANDOVER).click();
+      await expect(fold(page, HANDOVER)).toHaveAttribute('aria-expanded', 'false');
+      await group(page, DRIVER).getByRole('button', { name: 'Show more' }).click();
+      await expect.poll(() => keysOf(group(page, DRIVER))).toEqual(s.d);
+      const opened = s.d[20]!;
+      await link(opened).scrollIntoViewIfNeeded();
+      const was = await spot(opened);
+      expect(was.scrollY).toBeGreaterThan(200);
+      await open(opened);
+      await back(opened, was);
+      await expect.poll(() => keysOf(group(page, DRIVER))).toEqual(s.d);
+      await expect(fold(page, HANDOVER)).toHaveAttribute('aria-expanded', 'false');
+
+      // From the pane (from 900 px): a click previews, Open goes to the page in its step; Back lands on the row where it stood with the pane open.
+      if (wide) {
+        const peeked = s.d[21]!;
+        await link(peeked).click();
+        await expect(page).toHaveURL(new RegExp(`[?&]peek=${peeked}$`));
+        const pane = page.getByRole('region', { name: /^Preview of / });
+        await expect(pane.locator('app-details-rail')).toBeVisible();
+        const before = await spot(peeked);
+        await pane.getByRole('button', { name: `Open ${peeked}` }).click();
+        await expect(page).toHaveURL(new RegExp(`/issues/${peeked}$`));
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        await back(peeked, before);
+      }
+
+      // One list: a row low on the page.
+      const toggle = page
+        .getByRole('group', { name: 'Backlog view' })
+        .getByRole('button', { name: 'One list' });
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('app-backlog-group')).toHaveCount(0);
+      const low = s.n[2]!;
+      await link(low).scrollIntoViewIfNeeded();
+      const there = await spot(low);
+      expect(there.scrollY).toBeGreaterThan(200);
+      await open(low);
+      await back(low, there);
+
+      const project = (await (await page.request.get(`/api/v1/projects/${key}`)).json()) as {
+        configVersion: number;
+      };
+      await post(page, `/projects/${key}/archive`, { version: project.configVersion });
+    } finally {
+      await context.close();
+    }
+  });

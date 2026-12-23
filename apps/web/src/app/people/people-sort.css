@@ -1,0 +1,41 @@
+/* The stacked People table's Sort (people-table.ts), apart from the table's own sheet for the component style budget: only while the headers are gone, in the header row's place. */
+.sorting {
+  display: none;
+}
+/* Quiet text, its value in semibold, as the Ideas list's Sort (view-menus.ts). */
+.sorting button {
+  gap: var(--space-6);
+  padding-inline: var(--space-8);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  color: var(--text2);
+}
+.sorting b {
+  font-weight: var(--fw-strong);
+  color: var(--text);
+}
+/* Never past the window's 16 px margin: the margin is the panel's own (margined positions), its height capped to the larger side's room. */
+.sort-menu {
+  --menu-min-width: 200px;
+  box-sizing: border-box;
+  margin-block: var(--space-16);
+  max-block-size: min(70dvh, var(--menu-room, 70dvh));
+  overflow-y: auto;
+}
+/* The menu's heading, as the Ideas list's Sort has it (view-menus.ts). */
+.heading {
+  margin: 0;
+  padding: var(--space-4) var(--space-10);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--text3);
+}
+@container sheet (width < 960px) {
+  /* The button's words line up with the rows' values under it. */
+  .sorting {
+    display: flex;
+    padding: var(--space-8) var(--space-16) var(--space-8) calc(var(--space-16) - var(--space-8));
+    box-shadow: var(--divider-below);
+  }
+}

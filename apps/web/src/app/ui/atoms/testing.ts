@@ -20,9 +20,10 @@ export const declared = (element: Element, property: string, media?: string): st
     .filter(Boolean)
     .join(' | ');
 
-/** For specs only: fakes the clock from now on and answers a step that renders, lets `ms` of the product's time pass (its timers run, each in order) and renders again, so a test waits for a delay exactly instead of sleeping for it on a machine that may be slow. Call it after the first `whenStable()`: the zoneless scheduler's own timer would never run before it. A timer the product set before on the real clock still goes when the product clears it. The test setup takes the real clock back after each test. */
+/** For specs only: fakes the clock from now on and answers a step that renders, lets `ms` of the product's time pass (its timers run, each in order) and renders again, so a test waits for a delay exactly instead of sleeping for it on a machine that may be slow. Call it after the first `whenStable()`: the zoneless scheduler's own timer would never run before it. A timer the product set before on the real clock still goes when the product clears it. A second render in the same test keeps the clock the first one faked while something is due on it, as faking it again would drop that. The test setup takes the real clock back after each test. */
 export function fakeClock(fixture: { detectChanges(): void }): (ms: number) => Promise<void> {
-  vi.useFakeTimers({ shouldClearNativeTimers: true });
+  if (!vi.isFakeTimers() || vi.getTimerCount() === 0)
+    vi.useFakeTimers({ shouldClearNativeTimers: true });
   return async (ms) => {
     fixture.detectChanges();
     await vi.advanceTimersByTimeAsync(ms);

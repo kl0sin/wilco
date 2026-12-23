@@ -72,12 +72,13 @@ export type CodeActor = z.infer<typeof codeActorSchema>;
 export const codeConnectionStateSchema = z.enum(['none', 'created', 'installed', 'suspended']);
 export type CodeConnectionState = z.infer<typeof codeConnectionStateSchema>;
 
-/** The organisation's one GitHub connection. `account`: the GitHub organisation or user the App belongs to. `accountType`: GitHub's kind of that account (`Organization`, or `User` for a person's own), null without an App or for one made before wilco kept it. `installUrl`: wilco's own `GET /api/v1/code/github/install` (absolute, from `WILCO_BASE_URL`; organisation Owner or Admin), which mints the one-use `state` bound to the person and answers 302 to `https://github.com/apps/<slug>/installations/new?state=…`, since GitHub passes `state` on to the setup URL only when the installation URL had one. `manageUrl` opens GitHub. */
+/** The organisation's one GitHub connection. `account`: the GitHub organisation or user the App belongs to. `accountType`: GitHub's kind of that account (`Organization`, or `User` for a person's own), null without an App or for one made before wilco kept it. `installUrl`: wilco's own `GET /api/v1/code/github/install` (absolute, from `WILCO_BASE_URL`; organisation Owner or Admin), which mints the one-use `state` bound to the person and answers 302 to `https://github.com/apps/<slug>/installations/new?state=…`, since GitHub passes `state` on to the setup URL only when the installation URL had one. `manageUrl` opens GitHub. `startedBy`: the person who created the App from wilco, null without an App or when that is not known. */
 export const codeConnectionSchema = z.strictObject({
   state: codeConnectionStateSchema,
   app: z.nullable(z.strictObject({ slug: z.string(), installUrl: url })),
   account: z.nullable(z.string()),
   accountType: z.nullable(z.enum(['User', 'Organization'])),
+  startedBy: z.nullable(personRefSchema),
   since: z.nullable(dbDateTime),
   lastHeardAt: z.nullable(dbDateTime),
   manageUrl: z.nullable(url),
@@ -160,13 +161,15 @@ export const codeEnvironmentSchema = z.strictObject({
 });
 export type CodeEnvironment = z.infer<typeof codeEnvironmentSchema>;
 
-/** `GET /projects/:key/code` (every reader of the project). `repositories`: a project Admin gets every repository of the installation, others the used ones only. `version`: the project's configuration version, sent back by every command below. */
+/** `GET /projects/:key/code` (every reader of the project). `repositories`: a project Admin gets every repository of the installation, others the used ones only. `hiddenTicks`: the project ticks a repository GitHub no longer lets wilco read (taken from the app, or its installation removed), kept hidden and unheard until GitHub gives it back; never which one. `version`: the project's configuration version, sent back by every command below. `nextIssueNumber`: the number the project's next issue takes, so the page's example names an issue past the last. */
 export const codeProjectSchema = z.strictObject({
   version: versionSchema,
   connection: codeConnectionSchema,
   repositories: z.array(codeRepositorySchema),
+  hiddenTicks: z.boolean(),
   branchPrefix: codeBranchPrefixSchema,
   environments: z.array(codeEnvironmentSchema),
+  nextIssueNumber: z.int().check(z.positive()),
 });
 export type CodeProject = z.infer<typeof codeProjectSchema>;
 
@@ -239,14 +242,19 @@ export const codeCommitSchema = z.strictObject({
 });
 export type CodeCommit = z.infer<typeof codeCommitSchema>;
 
-/** A branch whose name names the issue, with its commits, or a branch that does not, with only its commits that name the issue; newest commit first. `pullRequest`: the newest pull request from it, or null ("no pull request"). */
+/** A branch whose name names the issue, with its commits, or a branch that does not, with only its commits that name the issue; newest commit first. `pullRequest`: the newest pull request from it, or null ("no pull request"), with the branch it goes into (`base`). `pushedSinceMerge`: that pull request is merged, and commits of the issue were first pushed to the branch after its last merge into `base` (a merge takes what reached the branch before it, as the epic's branch counts "in main"): they are not in `base` yet. */
 export const codeBranchSchema = z.strictObject({
   repository: z.string(),
   name: z.string(),
   deleted: z.boolean(),
   pullRequest: z.nullable(
-    z.strictObject({ number: z.int().check(z.positive()), state: codePullRequestStateSchema }),
+    z.strictObject({
+      number: z.int().check(z.positive()),
+      state: codePullRequestStateSchema,
+      base: z.string(),
+    }),
   ),
+  pushedSinceMerge: z.boolean(),
   lastCommitAt: z.nullable(dbDateTime),
   commits: z.array(codeCommitSchema),
 });
@@ -611,7 +619,26 @@ export const codeReleaseSuggestionSchema = z.strictObject({
 });
 export type CodeReleaseSuggestion = z.infer<typeof codeReleaseSuggestionSchema>;
 
-/** `GET /projects/:key/releases/:name` (every reader; `:name` may be `next`). `next`: it is the project's next release. `target`/`targetSetAt` and `plannedBy` (null: wilco made it). `cutFrom`/`shipsTo`: where it is cut from and ships to; a planned release by environments names the project's environments now. `cutAt` null while planned. `from`: the previous cut release and its last commit; `to`, `toBranch`, `compareUrl` as before. `counts`: its issues' status counts (the share bar). `issues`: each with the furthest environment it reached (`where`), how it came in (`how`), its group and, on the next release, whether Ship or Cut would leave it behind (`unfinished`: not Done by Done, not on `cutFrom` by environments). The next release's issues include its computed fact set. `suggestions`: pending and kept ones in both directions (to this release, and for its issues to another), by environments only. `version`: sent back by the patch. */
+/** A customer's request a release names (solved-when-shipped design, "The release page and the Ship dialog"): on a planned or open release, a request not told yet whose fix has an issue in it; on a shipped one, a request it told (`told_release_id`). `mark`: the company's short name, else its name. `people`: who gets the mail by its own rule (none once the request is not live); on a shipped release, who got it. `fixedBy`: the issues of its fix in this release, the request itself left out (`self`: it is in it). `hears`, the first that applies: `told` (a shipped release), `at_done` (its project tells at Done), `fix_open` (an issue of its fix in this release is not Done), `request_open`, `later` (another release, `later` by name, or work the reader cannot read, null; `reopened`: the key of a readable blocker open again since the request's Done, which it waits for first), `nobody` (no one to mail), `ship`; `hears` reads as if the unfinished issues move on (the Ship dialog's default). `whenOut`, by Done on a release not shipped: whether the ship tells it when they are taken out of any release instead, `ship` (by its own telling) or `pass` (taken out, they hold nothing, so the minute pass tells it about 10 minutes later), null when it still waits. `laterEnvironment`: `later` names an environment (another project's, after its name), not a release. `toldAt`: when it was told, on a shipped release; `closed`: it was told as closed (a won't-do request). */
+export const codeReleaseCustomerSchema = z.strictObject({
+  key: issueKey,
+  title: z.string(),
+  number: z.int(),
+  company: z.strictObject({ name: z.string(), mark: z.string() }),
+  people: z.array(z.string()),
+  fixedBy: z.array(issueKey),
+  self: z.boolean(),
+  hears: z.enum(['ship', 'later', 'fix_open', 'request_open', 'at_done', 'nobody', 'told']),
+  whenOut: z.nullable(z.enum(['ship', 'pass'])),
+  later: z.nullable(z.string()),
+  laterEnvironment: z.boolean(),
+  reopened: z.nullable(issueKey),
+  toldAt: z.nullable(dbDateTime),
+  closed: z.boolean(),
+});
+export type CodeReleaseCustomer = z.infer<typeof codeReleaseCustomerSchema>;
+
+/** `GET /projects/:key/releases/:name` (every reader; `:name` may be `next`). `next`: it is the project's next release. `target`/`targetSetAt` and `plannedBy` (null: wilco made it). `cutFrom`/`shipsTo`: where it is cut from and ships to; a planned release by environments names the project's environments now. `cutAt` null while planned. `from`: the previous cut release and its last commit; `to`, `toBranch`, `compareUrl` as before. `counts`: its issues' status counts (the share bar). `issues`: each with the furthest environment it reached (`where`), how it came in (`how`), its group and, on the next release, whether Ship or Cut would leave it behind (`unfinished`: not Done by Done, not on `cutFrom` by environments). The next release's issues include its computed fact set. `suggestions`: pending and kept ones in both directions (to this release, and for its issues to another), by environments only. `customers`: the customers' requests it names, those of a project the reader cannot read left out, `customersHidden` true when any was; `hiddenHear`: whether someone hears at this ship among those left out, as the unfinished issues move on and as they are taken out (by Done, a release not shipped). `version`: sent back by the patch. */
 export const codeReleaseSchema = z.strictObject({
   name: z.string(),
   version: versionSchema,
@@ -641,6 +668,9 @@ export const codeReleaseSchema = z.strictObject({
   ),
   suggestions: z.array(codeReleaseSuggestionSchema),
   warnings: z.array(codeReleaseWarningSchema),
+  customers: z.array(codeReleaseCustomerSchema),
+  customersHidden: z.boolean(),
+  hiddenHear: z.strictObject({ move: z.boolean(), out: z.boolean() }),
 });
 export type CodeRelease = z.infer<typeof codeReleaseSchema>;
 

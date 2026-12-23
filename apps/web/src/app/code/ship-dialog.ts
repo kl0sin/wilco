@@ -1,15 +1,25 @@
 import { DIALOG_DATA, Dialog, DialogRef } from '@angular/cdk/dialog';
-import { Component, Injectable, Injector, LOCALE_ID, inject, signal } from '@angular/core';
-import type { CodeRelease, CodeReleaseShip } from '@wilco/contracts';
+import {
+  Component,
+  Injectable,
+  Injector,
+  LOCALE_ID,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
+import type { CodeRelease, CodeReleaseCustomer, CodeReleaseShip } from '@wilco/contracts';
 import { firstValueFrom } from 'rxjs';
 import { ToastService } from '../toasts/toast.service';
 import { ButtonDirective } from '../ui/atoms/button';
 import { IssueKey } from '../ui/atoms/issue-key';
 import { refocusAfterRender } from '../ui/atoms/refocus';
 import { RadioDirective } from '../ui/atoms/radio';
+import { RequestMark } from '../ui/atoms/request-mark';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { DialogCard, openDialogCard } from '../ui/molecules/confirm-dialog';
 import { CodeStore } from './code.store';
+import { nobodyWords, peopleWords } from './release-customers';
 import { nextReleaseName, shipVerb, targetDay } from './release-words';
 
 type Choice = CodeReleaseShip['unfinished'];
@@ -23,6 +33,14 @@ export interface ShipAsk {
   move: string;
   moveNote: string;
   outNote: string;
+  /** By Done, the customers the release names (solved-when-shipped design), each with what this ship does for it as the unfinished issues move on (`hears`) and as they are taken out (`whenOut`); whether one waits for a later release too; whether someone hears among the requests the reader cannot read, under each choice. The Cut names none. */
+  customers: readonly CodeReleaseCustomer[];
+  customersLater: boolean;
+  /** One waits for work the reader cannot read (a later release or a blocker open again), or for another project's environment: never called a later release. */
+  customersElsewhere: boolean;
+  /** One waits for a blocker open again since its request's Done (owner, 2026-12-22). */
+  customersReopened: boolean;
+  hiddenHear: { readonly move: boolean; readonly out: boolean };
   run: (choice: Choice) => Promise<void>;
 }
 
@@ -34,56 +52,104 @@ const REFUSED: Readonly<Record<string, string>> = {
 };
 
 /**
- * Ship (by Done) or Cut (by environments) with unfinished work (release planning design, "Ship and Cut with unfinished work"; the prototype's `dialogHtml`), on the End sprint pattern: the question, what happens, the planned issues it leaves behind as rows, then "Where they go": "Move to 2.6" (chosen) or "Take out of any release". Without unfinished issues, the sentence alone. Cancel has first focus; the action is in ink (orange stays on the page's button); it stays busy with Escape held until the answer. Under 640 the actions stack (the dialog card).
+ * Ship (by Done) or Cut (by environments) with unfinished work (release planning design, "Ship and Cut with unfinished work"; the prototype's `dialogHtml`), on the End sprint pattern: the question, what happens, the planned issues it leaves behind as rows, then "Where they go": "Move to 2.6" (chosen) or "Take out of any release". Without unfinished issues, the sentence alone. By Done, after them, "They hear their request is solved" (solved-when-shipped design): a row per request this ship tells under the chosen option (the company mark, the key, who gets the mail, "Request 14, Route export leaves out the last stop"; taken out, also those whose hold the take-out ends, "About 10 minutes after the ship" where the minute pass tells it), "One email each, with a link to their request.", and lines for a customer whose fix is in a later release too, waits for work in another project or for an issue open again, and for requests the reader cannot read, when one of those hears; absent when nobody hears. The rows share their columns, so the keys and names line up whatever the company's name. Cancel has first focus; the action is in ink (orange stays on the page's button); it stays busy with Escape held until the answer. Under 640 the actions stack (the dialog card).
  */
 @Component({
   selector: 'app-ship-dialog',
-  imports: [ButtonDirective, DialogCard, IssueKey, RadioDirective, StatusGlyph],
+  imports: [ButtonDirective, DialogCard, IssueKey, RadioDirective, RequestMark, StatusGlyph],
   template: `
     <app-dialog-card [heading]="data.heading">
       {{ data.body }}
-      @if (data.unfinished.length) {
+      @let hears = told().length > 0 || data.hiddenHear[choice()];
+      @if (data.unfinished.length || hears) {
         <div cardExtra>
-          <ul class="rows">
-            @for (issue of data.unfinished; track issue.key) {
-              <li>
-                <app-status-glyph [color]="issue.status.color" /><app-issue-key
-                  [key]="issue.key"
-                /><span class="title">{{ issue.title }}</span>
-              </li>
-            }
-          </ul>
-          <fieldset>
-            <legend i18n>Where they go</legend>
-            <label class="choice">
-              <input
-                type="radio"
-                appRadio
-                name="unfinished"
-                value="move"
-                [checked]="choice() === 'move'"
-                (change)="choice.set('move')"
-              />
-              <span
-                >{{ data.move }}&ngsp;<small>{{ data.moveNote }}</small></span
-              >
-            </label>
-            <label class="choice">
-              <input
-                type="radio"
-                appRadio
-                name="unfinished"
-                value="out"
-                [checked]="choice() === 'out'"
-                (change)="choice.set('out')"
-              />
-              <span
-                ><ng-container i18n>Take out of any release</ng-container>&ngsp;<small>{{
-                  data.outNote
-                }}</small></span
-              >
-            </label>
-          </fieldset>
+          @if (data.unfinished.length) {
+            <ul class="rows">
+              @for (issue of data.unfinished; track issue.key) {
+                <li>
+                  <app-status-glyph [color]="issue.status.color" /><app-issue-key
+                    [key]="issue.key"
+                  /><span class="title">{{ issue.title }}</span>
+                </li>
+              }
+            </ul>
+            <fieldset>
+              <legend i18n>Where they go</legend>
+              <label class="choice">
+                <input
+                  type="radio"
+                  appRadio
+                  name="unfinished"
+                  value="move"
+                  [checked]="choice() === 'move'"
+                  (change)="choice.set('move')"
+                />
+                <span
+                  >{{ data.move }}&ngsp;<small>{{ data.moveNote }}</small></span
+                >
+              </label>
+              <label class="choice">
+                <input
+                  type="radio"
+                  appRadio
+                  name="unfinished"
+                  value="out"
+                  [checked]="choice() === 'out'"
+                  (change)="choice.set('out')"
+                />
+                <span
+                  ><ng-container i18n>Take out of any release</ng-container>&ngsp;<small>{{
+                    data.outNote
+                  }}</small></span
+                >
+              </label>
+            </fieldset>
+          }
+          @if (hears) {
+            <section class="customers" aria-labelledby="ship-customers">
+              <h3 id="ship-customers" i18n>They hear their request is solved</h3>
+              @if (told().length) {
+                <ul class="rows">
+                  @for (one of told(); track one.key) {
+                    <li class="customer">
+                      <app-request-mark [mark]="one.company.mark" />&ngsp;<app-issue-key
+                        [key]="one.key"
+                      />&ngsp;<span class="who"
+                        ><span class="title">{{ who(one) }}</span
+                        >&ngsp;<small i18n>Request {{ one.number }}, {{ one.title }}</small>
+                        @if (one.whenOut === 'pass') {
+                          &ngsp;<small i18n>About 10 minutes after the ship</small>
+                        }
+                      </span>
+                    </li>
+                  }
+                </ul>
+              }
+              @if (mailed()) {
+                <p i18n>One email each, with a link to their request.</p>
+              }
+              @if (data.customersLater) {
+                <p i18n>
+                  Customers whose fix is also in a later release hear it when that one ships.
+                </p>
+              }
+              @if (data.customersElsewhere) {
+                <p i18n>
+                  Customers whose fix also waits for work in another project hear it when that work
+                  ships.
+                </p>
+              }
+              @if (data.customersReopened) {
+                <p i18n>
+                  Customers whose fix has an issue open again hear it once that issue is done again
+                  and ships.
+                </p>
+              }
+              @if (data.hiddenHear[choice()]) {
+                <p i18n>Customers of requests you cannot see hear it too.</p>
+              }
+            </section>
+          }
         </div>
       }
       <button
@@ -157,9 +223,50 @@ const REFUSED: Readonly<Record<string, string>> = {
       font-weight: var(--fw-regular);
       color: var(--text2);
     }
+    .customers {
+      margin-block-start: var(--space-16);
+    }
+    h3 {
+      margin: 0;
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+      font-weight: var(--fw-semibold);
+    }
+    /* One set of columns for every row (a subgrid): the keys and who gets the mail line up whatever the company's name. */
+    .customers .rows {
+      display: grid;
+      grid-template-columns: auto var(--space-72) minmax(0, 1fr);
+      column-gap: var(--space-10);
+      margin-block-start: var(--space-4);
+    }
+    li.customer {
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
+      padding-block: var(--space-8);
+    }
+    .who {
+      display: grid;
+      gap: var(--space-2);
+      min-inline-size: 0;
+    }
+    .customers p {
+      margin: var(--space-8) 0 0;
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      color: var(--text2);
+    }
     @media (width < 640px) {
       li {
         grid-template-columns: var(--space-14) var(--space-56) minmax(0, 1fr);
+      }
+      .customers .rows {
+        display: block;
+      }
+      li.customer {
+        grid-template-columns: auto minmax(0, 1fr);
+      }
+      li.customer .who {
+        grid-column: 1 / -1;
       }
     }
   `,
@@ -169,6 +276,20 @@ export class ShipDialog {
   protected readonly ref = inject<DialogRef<boolean>>(DialogRef);
   protected readonly choice = signal<Choice>('move');
   protected readonly busy = signal(false);
+  private readonly locale = inject(LOCALE_ID);
+  /** The requests this ship tells under the chosen option: as the unfinished issues move on, those whose customers hear and those with nobody left to mail; taken out, also those whose hold that ends (a pass row is never told as they move on). */
+  protected readonly told = computed(() =>
+    this.choice() === 'out'
+      ? this.data.customers.filter((one) => one.whenOut !== null)
+      : this.data.customers.filter((one) => one.hears === 'ship' || one.hears === 'nobody'),
+  );
+  /** An email goes to someone: "One email each" says how. */
+  protected readonly mailed = computed(() => this.told().some((one) => one.people.length > 0));
+
+  /** Who gets the mail, or "No one at Northwind gets the email". */
+  protected who(one: CodeReleaseCustomer): string {
+    return one.people.length ? peopleWords(one.people, this.locale) : nobodyWords(one);
+  }
 
   protected async act(): Promise<void> {
     if (this.busy()) return;
@@ -193,8 +314,8 @@ export class ShipRelease {
   private readonly injector = inject(Injector);
   private asking = false;
 
-  /** True once shipped or cut. */
-  async ask(project: string, returnTo?: HTMLElement): Promise<boolean> {
+  /** True once shipped or cut. `customerService`: the project takes customer requests, which join a release by code or plan, not by Done alone (solved-when-shipped design). */
+  async ask(project: string, returnTo?: HTMLElement, customerService = false): Promise<boolean> {
     if (this.asking) return false;
     this.asking = true;
     try {
@@ -205,10 +326,12 @@ export class ShipRelease {
       await this.code.loadRelease(project, name);
       const release = this.code.release(project, name);
       if (!release) return this.fail();
-      const ask = this.words(release, list.later[0] ?? null, [
-        ...list.later.map((one) => one.name),
-        ...list.releases.map((one) => one.name),
-      ]);
+      const ask = this.words(
+        release,
+        list.later[0] ?? null,
+        [...list.later.map((one) => one.name), ...list.releases.map((one) => one.name)],
+        customerService,
+      );
       let done = false;
       ask.run = async (choice) => {
         done = await this.ship(project, release, choice);
@@ -238,6 +361,7 @@ export class ShipRelease {
     release: CodeRelease,
     after: { name: string; target: string | null } | null,
     taken: readonly string[],
+    customerService: boolean,
   ): ShipAsk {
     const name = release.name;
     const env = release.cutFrom;
@@ -264,7 +388,32 @@ export class ShipRelease {
         : $localize`${created}:release: is planned for them, with no target yet.`,
       outNote: env
         ? $localize`They join a release again when their code reaches ${env.name}:environment:, or when someone plans them.`
-        : $localize`They join a release again when they are Done, or when someone plans them.`,
+        : customerService
+          ? $localize`They join a release again when they are Done (a customer’s request when code names it), or when someone plans them.`
+          : $localize`They join a release again when they are Done, or when someone plans them.`,
+      // By environments, customers hear when the release reaches its last environment, not at the cut: the Cut dialog names none.
+      customers: env ? [] : release.customers,
+      customersLater:
+        !env &&
+        release.customers.some(
+          (one) =>
+            one.hears === 'later' &&
+            one.reopened === null &&
+            one.later !== null &&
+            !one.laterEnvironment,
+        ),
+      customersElsewhere:
+        !env &&
+        release.customers.some(
+          // Work the reader cannot read, or another project's environment: no release to name (CS D2 review, minor 4).
+          (one) =>
+            one.hears === 'later' &&
+            one.reopened === null &&
+            (one.later === null || one.laterEnvironment),
+        ),
+      customersReopened:
+        !env && release.customers.some((one) => one.hears === 'later' && one.reopened !== null),
+      hiddenHear: env ? { move: false, out: false } : release.hiddenHear,
       run: () => Promise.resolve(),
     };
   }

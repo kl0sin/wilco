@@ -59,6 +59,58 @@ test('people: an Owner changes a role, disables and enables; a Member reads the 
       'aria-sort',
       'descending',
     );
+    // Minors line 10: stacked under 960 px the headers go and the table's own Sort takes their place, used by keyboard; at 1440 it is not there to tab to.
+    const sortBy = page.getByRole('button', { name: /^Sort: / });
+    await expect(sortBy).toBeHidden();
+    const wide = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByRole('columnheader')).toHaveCount(0);
+    await expect(sortBy).toHaveText('Sort: Last seen, most recent first');
+    const target = await sortBy.boundingBox();
+    expect(Math.min(target!.width, target!.height)).toBeGreaterThanOrEqual(24);
+    await sortBy.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menuitemradio', { name: 'Person, A to Z' })).toBeFocused();
+    // Twelve items, and the menu still keeps inside the window (review m8).
+    const menu = (await page.getByRole('menu', { name: 'Sort' }).boundingBox())!;
+    expect([menu.y >= 0, menu.y + menu.height <= 844]).toEqual([true, true]);
+    await checkAccessibility(page, 'the stacked people table, its Sort open');
+    await page.keyboard.press('Enter');
+    await expect(sortBy).toHaveText('Sort: Person, A to Z');
+    const people = await page
+      .locator('app-people-table tbody tr:not(.invited) .name')
+      .allTextContents();
+    expect(people).toEqual([...people].sort((a, b) => a.localeCompare(b)));
+    // A chosen sort below the menu's fold (10 of its 12 items show at 390 × 844) is in view when the menu opens, by a click or by Enter, and has the focus (minors round 3, R2-2 note).
+    await sortBy.click();
+    await page.getByRole('menuitemradio', { name: 'Joined, oldest first' }).click();
+    await expect(sortBy).toHaveText('Sort: Joined, oldest first');
+    for (const open of ['click', 'Enter'] as const) {
+      if (open === 'click') await sortBy.click();
+      else {
+        await sortBy.focus();
+        await page.keyboard.press('Enter');
+      }
+      const chosen = page.getByRole('menuitemradio', { name: 'Joined, oldest first' });
+      await expect(chosen).toBeFocused();
+      const inView = await chosen.evaluate((item) => {
+        const menu = item.closest('[role="menu"]')!.getBoundingClientRect();
+        const box = item.getBoundingClientRect();
+        return box.top >= menu.top && box.bottom <= menu.bottom;
+      });
+      expect(inView, `the chosen sort in view on ${open}`).toBe(true);
+      await page.keyboard.press('Escape');
+    }
+    await sortBy.click();
+    await page.getByRole('menuitemradio', { name: 'Person, A to Z' }).click();
+    await expect(sortBy).toHaveText('Sort: Person, A to Z');
+    await checkAccessibility(page, 'the stacked people table');
+    if (wide) await page.setViewportSize(wide);
+    await expect(sortBy).toBeHidden();
+    await expect(page.getByRole('columnheader', { name: 'Person' })).toHaveAttribute(
+      'aria-sort',
+      'ascending',
+    );
     const janRow = page.getByRole('row').filter({ hasText: JAN.email });
     const cell = (n: number) => janRow.getByRole('cell').nth(n);
     await expect(cell(2)).toHaveText('Today');
@@ -205,7 +257,9 @@ test('people: an Owner changes a role, disables and enables; a Member reads the 
     await page.getByRole('button', { name: 'Assignee', exact: true }).click();
     await page.getByRole('menuitemcheckbox', { name: `${PIOTR.name} (disabled)` }).click();
     await page.keyboard.press('Escape');
-    await expect(page.getByText(`Showing issues assigned to ${PIOTR.name}.`)).toBeVisible();
+    await expect(
+      page.getByRole('main').getByText(`Showing issues assigned to ${PIOTR.name}.`),
+    ).toBeVisible();
     await expect(page.locator('a[data-peek]')).toHaveText([/Depot handover on the tablet/]);
     await page.getByRole('link', { name: 'People', exact: true }).click();
     await page.getByRole('button', { name: `More for ${PIOTR.name}` }).click();

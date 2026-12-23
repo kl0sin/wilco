@@ -10,7 +10,7 @@ import {
   type ProjectErrors,
 } from './create-project-form';
 import { ProjectsStore } from './projects.store';
-import { TEMPLATES } from './templates';
+import { TEMPLATES, TEMPLATE_NAMES } from './templates';
 import { Icon } from '../ui/atoms/icon';
 import { LinkDirective } from '../ui/atoms/link';
 import { TypeIcon } from '../ui/atoms/type-icon';
@@ -76,6 +76,10 @@ export class NewProjectPage {
   protected readonly refused = computed(
     () => this.session.status() === 'ready' && !this.session.can('create', 'Project'),
   );
+  /** One Ideas board an organisation (ideas design, "One per organisation"): its template is offered only while there is none, archived or not. */
+  protected readonly templateNames = computed(() =>
+    this.session.ideasBoard() ? TEMPLATE_NAMES.filter((name) => name !== 'ideas') : TEMPLATE_NAMES,
+  );
   protected readonly template = signal<TemplateName>('software');
   protected readonly visibility = signal<Visibility>('organisation');
   protected readonly summary = computed(() => TEMPLATES[this.template()]);
@@ -97,6 +101,8 @@ export class NewProjectPage {
         const result = await this.store.create(project);
         if (result.ok) {
           this.toasts.dismiss();
+          // The organisation has its Ideas board now: the session says so, as "Start the Ideas board" does, so New project stops offering it.
+          if (project.template === 'ideas') await this.session.refresh();
           await this.router.navigateByUrl(`/projects/${result.data.key}`);
           return;
         }

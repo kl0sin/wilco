@@ -2,20 +2,51 @@ import {
   CUSTOMER,
   DUE,
   ESTIMATE,
+  FLEET,
   FLEET_FIELDS,
   NEEDS_DESIGN,
   PLATFORMS,
   RELEASE_NOTE,
   REVIEWER,
   SEVERITY,
+  status,
 } from './testing';
-import { dateWords, fieldsFor, refusalWords, valueFromInput, valueWords } from './custom-value';
+import {
+  dateWords,
+  fieldsFor,
+  hintMore,
+  refusalWords,
+  valueFromInput,
+  valueWords,
+} from './custom-value';
 
 const TASK = '019aa0c0-0000-7000-8000-000000000201';
 const BUG = '019aa0c0-0000-7000-8000-000000000202';
 const nobody = () => null;
 
 describe('custom values', () => {
+  it('says what a view knows of its rows from their project, for their skeletons: the fields, whether it has an epic-level type (Details’ Parent row), whether the person may work and Send to’s status as the issue page offers it (review I1, review-phone minor 7)', () => {
+    const task = FLEET.types[0]!;
+    const fleet = { ...FLEET, fields: [SEVERITY] };
+    const row = (name: string) => ({ type: task, status: status(name) });
+    const fields = fieldsFor([SEVERITY], task.id).length;
+    expect([
+      hintMore(null)(row('To do')),
+      hintMore(fleet)(row('To do')),
+      hintMore(fleet)(row('In progress')).next?.name,
+      hintMore(fleet)(row('Done')).next,
+      hintMore({ ...fleet, role: 'Viewer' })(row('To do')),
+      hintMore({ ...fleet, types: [task] })(row('To do')).epics,
+    ]).toEqual([
+      {},
+      { fields, epics: true, may: true, next: status('In progress') },
+      'Code review',
+      null,
+      { fields, epics: true, may: false, next: null },
+      false,
+    ]);
+  });
+
   it('shows a field for every type or for its types only', () => {
     const fields = [...FLEET_FIELDS, SEVERITY];
     expect(fieldsFor(fields, TASK).map((field) => field.name)).not.toContain('Severity');

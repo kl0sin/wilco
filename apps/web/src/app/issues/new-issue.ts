@@ -1,4 +1,5 @@
 import { Dialog, type DialogRef } from '@angular/cdk/dialog';
+import { DOCUMENT } from '@angular/common';
 import {
   Component,
   DestroyRef,
@@ -30,12 +31,28 @@ export type NewIssueSubmit = (
   body: CreateIssue & { id: string },
 ) => Promise<ApiResult<{ key: string }>>;
 
-/** One issue the dialog made: its key, the sprint it was placed in (null: the backlog), and when the sprint was asked for but could not be placed, the sentence that says so. `another`: the dialog stays open for the next one. */
+/** One issue the dialog made: its key, the sprint it was placed in (null: the backlog), and when the sprint was asked for but could not be placed, the sentence that says so. `another`: the dialog stays open for the next one. `notAdded`: the files its description linked that did not reach it, said by the page's toast (`createdSaid`). */
 export interface NewIssueCreated {
   key: string;
   sprint: number | null;
   sprintFailed: string | null;
   another: boolean;
+  notAdded: NotAdded;
+}
+
+/** The files a New issue did not add: how many (stopped by Escape, Cancel or Close, refused or failed), or the one refused or failed after Create, by its name and the words its own toast said after the name (empty for "Not added:"), since the page's toast replaces that one. */
+export type NotAdded = number | { readonly name: string; readonly said: string };
+
+/** The page's toast for an issue the dialog made: what it made, then the files not added, so none is lost without a word ("Created DSP-12. 2 files were not added.", "Created DSP-12. walkthrough.mp4 was not added. Too large: 25 MB at most."). */
+export function createdSaid(made: string, notAdded: NotAdded | undefined): string {
+  if (!notAdded) return made;
+  if (typeof notAdded === 'object')
+    return notAdded.said
+      ? $localize`${made}:made: ${notAdded.name}:name: was not added. ${notAdded.said}:reason:`
+      : $localize`${made}:made: ${notAdded.name}:name: was not added.`;
+  return notAdded === 1
+    ? $localize`${made}:made: One file was not added.`
+    : $localize`${made}:made: ${notAdded}:count: files were not added.`;
 }
 
 export interface NewIssueData {
@@ -84,6 +101,45 @@ export function newIssueVerb(button: () => NewIssueButton | undefined): CommandV
   };
 }
 
+/** C pressed on Issues, Backlog or Board while the page still reads its project, before its New issue is drawn (files-d review minor 6): the page keeps the press and New issue opens as soon as its button is drawn. Dropped by the next key or pointer press, when focus went into a field, when the page's key changes, when the read ends without a project (a later Try again opens nothing) or when the project's rights say the person may not create (minors round 5, m1). Call it in the page's injection context with its button, its store (the project, null until read, and the read's state), the page's key, whether the person may create there and its host; hand the answer every key of the page's `document:keydown`. Once the button is drawn its own listener takes C. */
+export function earlyNewIssue(
+  button: () => NewIssueButton | undefined,
+  read: { project: () => unknown; state: () => string },
+  key: () => string,
+  may: () => boolean,
+  host: Element,
+): (event: KeyboardEvent) => void {
+  const dialog = inject(Dialog);
+  const doc = inject(DOCUMENT);
+  /** The page's key when C was pressed, null with no press kept. */
+  const pressed = signal<string | null>(null);
+  const drop = () => pressed.set(null);
+  doc.addEventListener('pointerdown', drop, true);
+  inject(DestroyRef).onDestroy(() => doc.removeEventListener('pointerdown', drop, true));
+  effect(() => {
+    const at = pressed();
+    if (at === null) return;
+    const shown = button();
+    const known = !!read.project();
+    if (at !== key() || (!known && read.state() !== 'loading')) return drop();
+    if (!shown && (!known || may())) return;
+    drop();
+    const typing = doc.activeElement?.closest('input, textarea, select, [contenteditable]');
+    if (shown && !typing) untracked(() => void shown.open());
+  });
+  return (event) => {
+    // A held C's repeats are the same press.
+    if (event.repeat) return;
+    const early =
+      !button() &&
+      !read.project() &&
+      read.state() === 'loading' &&
+      opensOnKey(event, dialog.openDialogs.length, 'c', host);
+    pressed.set(early ? key() : null);
+    if (early) event.preventDefault();
+  };
+}
+
 export const LOAD_FAILED = $localize`The New issue form could not be loaded. Reload the page and try again.`;
 
 /** The page header's primary action on Issues, Backlog and Board (design 2026-11-23, "New issue"): the orange button with its key cap, and the C key anywhere on the page outside a field, menu or dialog. The dialog is loaded on first open (its own chunk); focus returns to this button when it closes. The page shows it only to people who may create issues in a project that is not archived. */
@@ -123,6 +179,7 @@ export class NewIssueButton {
   private readonly button = viewChild.required<ElementRef<HTMLButtonElement>>('button');
   protected readonly opening = signal(false);
   private readonly toasts = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
   /** The dialog's lazy chunk; it fails in a stale tab after a redeploy or offline. */
   protected load = () => import('./new-issue-dialog');
   private ref: Pick<DialogRef, 'close'> | null = null;
@@ -137,7 +194,7 @@ export class NewIssueButton {
         if (this.opened && now !== this.opened) this.ref?.close();
       });
     });
-    inject(DestroyRef).onDestroy(() => this.ref?.close());
+    this.destroyRef.onDestroy(() => this.ref?.close());
   }
 
   protected key(event: KeyboardEvent): void {
@@ -175,6 +232,16 @@ export class NewIssueButton {
         sprint: this.sprint(),
         submit: this.submit(),
         created: (outcome) => {
+          // The page went while the create or its files were on their way (in-app Back): nothing hears the output, so the toast is said here, plainly (files-d review minor 11).
+          if (this.destroyRef.destroyed) {
+            const { key, sprintFailed, notAdded } = outcome;
+            this.toasts.show(
+              createdSaid(sprintFailed ?? $localize`Created ${key}:key:.`, notAdded),
+              sprintFailed ? 'failure' : 'done',
+              ['/issues', key],
+            );
+            return;
+          }
           // After a create from the page focus comes back here, not to `returnTo`: an empty page's New issue leaves with its stage once the issue is there, and focus would fall to the page's body. The menu's opener keeps it.
           if (!how.fromMenu) ref.config.restoreFocus = button;
           this.created.emit(outcome);

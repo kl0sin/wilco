@@ -10,6 +10,7 @@ import { SaveBar } from './save-bar';
       [dirty]="dirty()"
       [busy]="busy()"
       [saved]="saved()"
+      [savedWords]="savedWords()"
       (save)="said.push('save')"
       (discard)="said.push('discard')"
     />
@@ -19,6 +20,7 @@ class Host {
   readonly dirty = signal(false);
   readonly busy = signal(false);
   readonly saved = signal(false);
+  readonly savedWords = signal<string | null>(null);
   readonly said: string[] = [];
 }
 
@@ -96,6 +98,35 @@ describe('SaveBar', () => {
     expect(announced()).toBe('Saved');
     save?.click();
     expect(host.said).toEqual([]);
+  });
+
+  it('with savedWords, says them in the label’s place after a save and gives them the focus, with no "Saved" beside Save', async () => {
+    const { fixture, el, region, button, host } = await render();
+    host.savedWords.set('Saved. From now on, code that names a Dispatch issue shows on it.');
+    host.dirty.set(true);
+    await fixture.whenStable();
+    // While there is something to save, the words wait.
+    expect(region()?.textContent).not.toContain('From now on');
+    button('Save')?.focus();
+    host.dirty.set(false);
+    host.saved.set(true);
+    await fixture.whenStable();
+    const words = [...el.querySelectorAll<HTMLElement>('[tabindex="-1"]')].find((node) =>
+      node.textContent?.includes('From now on'),
+    );
+    expect(region()?.getAttribute('aria-label')).toBe('Changes saved');
+    expect(words?.textContent?.trim()).toBe(
+      'Saved. From now on, code that names a Dispatch issue shows on it.',
+    );
+    expect(document.activeElement).toBe(words);
+    expect(button('Save')?.getAttribute('aria-disabled')).toBe('true');
+    expect(el.querySelector('.saved')).toBeNull();
+    // The next tick brings the bar back as it always is.
+    host.saved.set(false);
+    host.dirty.set(true);
+    await fixture.whenStable();
+    expect(region()?.textContent).toContain('Unsaved changes');
+    expect(region()?.textContent).not.toContain('From now on');
   });
 
   it('goes when neither dirty nor saved', async () => {

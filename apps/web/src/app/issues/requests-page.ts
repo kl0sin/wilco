@@ -1,37 +1,62 @@
-import { Component, LOCALE_ID, computed, effect, inject, untracked } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  LOCALE_ID,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  untracked,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import type { QueueRow } from '@wilco/contracts';
+import { mayWork } from '../session/project-role';
+import { ToastService } from '../toasts/toast.service';
+import { ButtonDirective } from '../ui/atoms/button';
 import { CustomerFace } from '../ui/atoms/customer-face';
 import { Face } from '../ui/atoms/face';
+import { Icon } from '../ui/atoms/icon';
 import { IssueKey } from '../ui/atoms/issue-key';
 import { LinkDirective } from '../ui/atoms/link';
 import { RequestMark } from '../ui/atoms/request-mark';
 import { RequestTime, type RequestTimeWords } from '../ui/atoms/request-time';
+import { formatDay } from '../ui/atoms/sprint-meter';
 import { DatePipe } from '../ui/format/date';
 import { NOW } from '../ui/format/now';
 import { paceWords } from '../ui/format/pace';
-import { VIEWER_ZONE, requestTimeWords } from '../ui/format/request-time';
+import {
+  VIEWER_ZONE,
+  dayWords,
+  nearDay,
+  requestTimeWords,
+  waitWords,
+} from '../ui/format/request-time';
 import { Page } from '../ui/layout/page';
 import { FilterMenu } from '../ui/molecules/filter-menu';
 import { FilterPill } from '../ui/molecules/filter-pill';
 import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
 import { NotifyRequests } from './notify-requests';
+import { namesWords } from './request-line';
 import { RequestsStore } from './requests.store';
+import { WholeKeys } from '../ui/atoms/whole-keys';
 
 /**
- * Customer requests (Customer Service design, "The Customer requests queue"; prototype screen 13): the page a team opens in the morning. The header's context is the pace line; the filter line holds the company filter (in the address, `?company=<id>`) and "Notify me about requests". "Waiting for the team" in the API's order (late first, then the soonest due, then the longest waiting) and "The team replied" newest first, each a table of the key, title, company mark, who raised it, who has it and its time. Solved requests are not here. No count anywhere. With Customer Service off the page is not found.
+ * Customer requests (Customer Service design, "The Customer requests queue"; prototype screen 13): the page a team opens in the morning. The header's context is the pace line; the filter line holds the company filter (in the address, `?company=<id>`) and "Notify me about requests". "Waiting for the team" in the API's order (late first, then the soonest due, then the longest waiting) and "The team replied" newest first, each a table of the key, title, company mark, who raised it, who has it and its time. Once the first reply is in, a waiting row shows "Waiting 1 h" beside its due time, the whole sentence its tip and name, and a quiet note under its title; between the two, "Fixed, not out yet": the held requests, with when each goes out (solved-when-shipped design, "The queue"). Solved requests are not here. No count anywhere. With Customer Service off the page is not found.
  */
 @Component({
   selector: 'app-requests-page',
   imports: [
+    ButtonDirective,
     CustomerFace,
     DatePipe,
     Face,
     FilterMenu,
     FilterPill,
+    Icon,
     IssueKey,
     LinkDirective,
     NgTemplateOutlet,
@@ -40,6 +65,7 @@ import { RequestsStore } from './requests.store';
     PageHeader,
     PageState,
     RequestMark,
+    WholeKeys,
     RequestTime,
     RouterLink,
   ],
@@ -103,12 +129,17 @@ import { RequestsStore } from './requests.store';
           <app-page-state kind="loading" message="Loading the requests…" i18n-message />
         } @else {
           <section aria-labelledby="requests-waiting">
-            <h2 id="requests-waiting" i18n>Waiting for the team</h2>
+            <!-- Focus comes here after Nothing to answer on the group's last row. -->
+            <h2 id="requests-waiting" tabindex="-1" i18n>Waiting for the team</h2>
             @if (queue.waiting.length) {
               <ng-container
                 *ngTemplateOutlet="
                   rows;
-                  context: { $implicit: queue.waiting, label: 'requests-waiting' }
+                  context: {
+                    $implicit: queue.waiting,
+                    label: 'requests-waiting',
+                    head: waitingHead,
+                  }
                 "
               />
             } @else if (companyName(); as name) {
@@ -117,13 +148,34 @@ import { RequestsStore } from './requests.store';
               <p class="none" i18n>Nothing waits for the team.</p>
             }
           </section>
+          @if (queue.fixed.length) {
+            <!-- Held requests (solved-when-shipped design, "The queue"): Done, their customer told when the fix ships; oldest Done first. -->
+            <section aria-labelledby="requests-fixed">
+              <h2 id="requests-fixed" i18n>Fixed, not out yet</h2>
+              <p class="lead" i18n>
+                Done, with a fix not shipped yet. The customer hears it is solved when the fix
+                ships.
+              </p>
+              <ng-container
+                *ngTemplateOutlet="
+                  rows;
+                  context: {
+                    $implicit: queue.fixed,
+                    label: 'requests-fixed',
+                    head: goesOutHead,
+                    fixed: true,
+                  }
+                "
+              />
+            </section>
+          }
           <section aria-labelledby="requests-replied">
             <h2 id="requests-replied" i18n>The team replied</h2>
             @if (queue.replied.length) {
               <ng-container
                 *ngTemplateOutlet="
                   rows;
-                  context: { $implicit: queue.replied, label: 'requests-replied' }
+                  context: { $implicit: queue.replied, label: 'requests-replied', head: dueHead }
                 "
               />
             } @else {
@@ -131,6 +183,7 @@ import { RequestsStore } from './requests.store';
             }
           </section>
           <p class="hint" i18n>
+            A message after “solved” brings a request back here for a week after it was solved.
             Solved requests leave this list. The issue list’s
             <a appLink [routerLink]="['/projects', key(), 'issues']" [queryParams]="{ customer: 1 }"
               >From customers</a
@@ -141,7 +194,7 @@ import { RequestsStore } from './requests.store';
       }
     </app-page>
 
-    <ng-template #rows let-rows let-label="label">
+    <ng-template #rows let-rows let-label="label" let-head="head" let-fixed="fixed">
       <div class="wl-card table">
         <table [attr.aria-labelledby]="label">
           <colgroup>
@@ -159,7 +212,7 @@ import { RequestsStore } from './requests.store';
               <th i18n>Company</th>
               <th i18n>Raised by</th>
               <th i18n>Has it</th>
-              <th class="due" i18n>Due</th>
+              <th class="due">{{ head }}</th>
             </tr>
           </thead>
           <tbody>
@@ -167,7 +220,15 @@ import { RequestsStore } from './requests.store';
               <tr>
                 <td class="key"><app-issue-key [key]="row.key" size="sm" /></td>
                 <td class="title">
-                  <a class="row-link" [routerLink]="['/issues', row.key]">{{ row.title }}</a>
+                  <a #link class="row-link" [routerLink]="['/issues', row.key]">{{ row.title }}</a>
+                  @if (noteOf(row); as note) {
+                    <span class="note">
+                      @if (row.note?.kind === 'follows') {
+                        <app-icon name="link" [size]="12" />
+                      }
+                      <app-whole-keys [text]="note"
+                    /></span>
+                  }
                 </td>
                 <td class="company"><app-request-mark [mark]="row.company.mark" /></td>
                 <td>
@@ -190,8 +251,44 @@ import { RequestsStore } from './requests.store';
                   }
                 </td>
                 <td class="due">
-                  @if (timeOf(row); as time) {
-                    <app-request-time [time]="time" />
+                  @let time = timeOf(row);
+                  @let wait = waitOf(row);
+                  @if (fixed) {
+                    @if (goesOutOf(row); as goes) {
+                      <app-request-time
+                        class="goes"
+                        [time]="{ text: goes, short: null, tone: 'plain' }"
+                      />
+                    }
+                  } @else if (time || wait) {
+                    <span class="times">
+                      @if (wait) {
+                        <app-request-time
+                          class="wait"
+                          role="img"
+                          [attr.aria-label]="wait.text"
+                          [attr.title]="wait.text"
+                          [time]="{ text: wait.lead, short: null, tone: 'plain' }"
+                          (click)="link.click()"
+                        />
+                      }
+                      @if (time) {
+                        <app-request-time [time]="time" />
+                      }
+                      @if (row.done && mayWork()) {
+                        <!-- A done request whose customer wrote after Done (solved-when-shipped design, decision 3): ends the wait with no mail, over the row's link. -->
+                        <button
+                          type="button"
+                          class="settle"
+                          appButton="line"
+                          size="sm"
+                          (click)="settle(row.key, $index)"
+                          i18n
+                        >
+                          Nothing to answer
+                        </button>
+                      }
+                    </span>
                   } @else {
                     <span class="quiet" i18n
                       >Replied {{ row.lastActivityAt | date: 'EEE d MMM' }}</span
@@ -208,7 +305,8 @@ import { RequestsStore } from './requests.store';
   styles: `
     :host {
       --key-width: 7.5rem;
-      --due-width: 14rem;
+      /* Two chips side by side: "Waiting 3 days" and "Solve by Wed 23 Dec". */
+      --due-width: 20rem;
       display: block;
     }
     .filters {
@@ -223,6 +321,12 @@ import { RequestsStore } from './requests.store';
     }
     section + section {
       margin-block-start: var(--space-32);
+    }
+    .lead {
+      margin: calc(-1 * var(--space-6)) 0 var(--space-12);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      color: var(--text2);
     }
     h2 {
       margin: 0 0 var(--space-12);
@@ -240,7 +344,7 @@ import { RequestsStore } from './requests.store';
     }
     .w-company,
     .w-who {
-      inline-size: 12%;
+      inline-size: 11%;
     }
     .w-due {
       inline-size: var(--due-width);
@@ -271,6 +375,13 @@ import { RequestsStore } from './requests.store';
     .due {
       text-align: end;
     }
+    /* "Goes out with …" names releases and projects people typed: it wraps whole words, and a long release name (no spaces) anywhere, rather than run past the cell. */
+    app-request-time.goes {
+      padding-block: var(--space-4);
+      white-space: normal;
+      overflow-wrap: anywhere;
+      text-align: start;
+    }
     tbody tr {
       position: relative;
     }
@@ -285,6 +396,37 @@ import { RequestsStore } from './requests.store';
     .title a {
       color: var(--text);
       text-decoration: none;
+    }
+    /* A follow-up's note: one quiet line under the title (the row stays one link). */
+    .note {
+      display: flex;
+      align-items: center;
+      gap: var(--space-4);
+      margin-block-start: var(--space-2);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      color: var(--text2);
+    }
+    .note app-icon {
+      flex: none;
+      color: var(--text3);
+    }
+    .times {
+      display: inline-flex;
+      flex-wrap: wrap;
+      justify-content: end;
+      gap: var(--space-6);
+    }
+    /* The waiting chip in ink, as the request page bolds it; over the row's link so its tip shows on hover, and a click on it opens the row's request (review I2). On touch the tip never shows: the request it opens says the same sentence on its targets line. */
+    .wait {
+      position: relative;
+      z-index: var(--z-content);
+      cursor: pointer;
+      color: var(--text);
+    }
+    .settle {
+      position: relative;
+      z-index: var(--z-content);
     }
     /* The whole row takes the click and the focus ring; the title is the link's only words. */
     .row-link::after {
@@ -371,6 +513,9 @@ import { RequestsStore } from './requests.store';
         margin-inline-start: auto;
         text-align: start;
       }
+      .times {
+        justify-content: start;
+      }
       td:has(> .label) {
         display: inline-flex;
         align-items: center;
@@ -385,6 +530,9 @@ import { RequestsStore } from './requests.store';
 })
 export class RequestsPage {
   protected readonly store = inject(RequestsStore);
+  private readonly toasts = inject(ToastService);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly now = inject(NOW);
@@ -406,6 +554,11 @@ export class RequestsPage {
     return this.store.queue()?.companies.find((company) => company.id === id)?.name ?? null;
   });
   protected readonly pace = computed(() => paceWords(this.store.queue()?.pace ?? null));
+  /** Whoever may change the project's issues may say a message needs no answer (the API's rule: update on the issue); a Viewer is never offered it. */
+  protected readonly mayWork = computed(() => mayWork(this.store.project()));
+  protected readonly waitingHead = $localize`Waiting and due`;
+  protected readonly dueHead = $localize`Due`;
+  protected readonly goesOutHead = $localize`Goes out`;
 
   constructor() {
     effect(() => {
@@ -413,6 +566,46 @@ export class RequestsPage {
       this.company();
       untracked(() => this.load());
     });
+  }
+
+  /** Nothing to answer on a waiting row: the toast with Undo, the queue read again, focus on the title of the row that took its place, or the group's heading when it was the last. Refused (someone answered first), said, and read again. */
+  protected async settle(key: string, index: number): Promise<void> {
+    const refused = await this.store.settle(key);
+    await this.store.load(this.key(), this.company());
+    if (refused !== null) {
+      this.toasts.show(refused.text, refused.tone);
+      return;
+    }
+    this.toasts.show($localize`Nothing to answer on ${key}:key:.`, 'done', undefined, {
+      label: $localize`Undo`,
+      run: () => void this.unsettle(key),
+    });
+    afterNextRender(
+      () => {
+        const links = this.host.querySelectorAll<HTMLElement>(
+          'section[aria-labelledby="requests-waiting"] .row-link',
+        );
+        (links[index] ?? this.host.querySelector<HTMLElement>('#requests-waiting'))?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /** The toast's Undo: the wait back, the queue read again, focus on the row's title. */
+  private async unsettle(key: string): Promise<void> {
+    const refused = await this.store.unsettle(key);
+    await this.store.load(this.key(), this.company());
+    if (refused !== null) {
+      this.toasts.show(refused.text, refused.tone);
+      return;
+    }
+    afterNextRender(
+      () =>
+        [...this.host.querySelectorAll<HTMLElement>('.row-link')]
+          .find((link) => link.getAttribute('href') === `/issues/${key}`)
+          ?.focus(),
+      { injector: this.injector },
+    );
   }
 
   protected load(): void {
@@ -430,6 +623,61 @@ export class RequestsPage {
 
   protected asRows(rows: readonly QueueRow[]): readonly QueueRow[] {
     return rows;
+  }
+
+  /** How long the customer has waited and since whose message: once the first reply is in, and on a done request whose customer wrote after Done, first reply or not (its clock is gone); none while the clock already says it (no targets) or before the first reply ("Reply due in …" says it). */
+  protected waitOf(row: QueueRow): { lead: string; text: string } | null {
+    if (!row.waitingSince) return null;
+    if (!row.done && (!row.replied || row.clock?.kind === 'waiting')) return null;
+    return waitWords(row.waitingSince, row.waitingBy, this.now(), VIEWER_ZONE, this.locale);
+  }
+
+  /** The quiet line under the title, as the read chose it (solved-when-shipped design, "The queue"): "Wrote after it was solved: “…”", "Follows DSP-54, solved Tue 15 Dec" ("Follows request 10" when the reader cannot see its project), "Fixed by DSP-55, Done Tue" ("Fixed by work in another project, Done Tue" for what the reader cannot read, "Done Tue" when nothing else blocks it; a blocker open again is never named as the fix, the read leaves it out). */
+  protected noteOf(row: QueueRow): string | null {
+    const note = row.note;
+    if (note === null) return null;
+    if (note.kind === 'wrote') {
+      const text = note.text;
+      if (note.after === 'fixed')
+        return $localize`Wrote while its fix is on its way: “${text}:text:”`;
+      return note.after === 'closed'
+        ? $localize`Wrote after it was closed: “${text}:text:”`
+        : $localize`Wrote after it was solved: “${text}:text:”`;
+    }
+    if (note.kind === 'fixed') {
+      const day = nearDay(note.doneAt, this.now(), VIEWER_ZONE, this.locale);
+      // What blocks it in a project the reader cannot read is named only as such (settled 4).
+      const by = note.hidden ? [...note.by, $localize`work in another project`] : note.by;
+      return by.length
+        ? $localize`Fixed by ${namesWords(by)}:keys:, Done ${day}:day:`
+        : $localize`Done ${day}:day:`;
+    }
+    if (note.key === null) return $localize`Follows request ${note.number}:number:`;
+    return note.solvedAt === null
+      ? $localize`Follows ${note.key}:key:`
+      : $localize`Follows ${note.key}:key:, solved ${dayWords(note.solvedAt, VIEWER_ZONE, this.locale)}:day:`;
+  }
+
+  /** In Fixed, not out yet: "Waits for DSP-55, open again" first, while a blocker open again since its Done holds it (owner, 2026-12-22); else "Goes out with 1.1, Thu 24 Dec" (its target, when it has one), "Goes out with 1.1 and 1.2", "Goes out with Depot floor 2.0", "Goes out with work in another project", "Its fix is on dev" when only an environment holds it. */
+  protected goesOutOf(row: QueueRow): string | null {
+    const goes = row.goesOut;
+    if (!goes) return null;
+    if (goes.reopened.length)
+      return $localize`Waits for ${namesWords(goes.reopened)}:keys:, open again`;
+    const names = goes.releases.map((release) =>
+      'hidden' in release
+        ? $localize`work in another project`
+        : release.project === null
+          ? release.name
+          : `${release.project} ${release.name}`,
+    );
+    const [one] = goes.releases;
+    if (names.length === 1 && one && !('hidden' in one) && one.target)
+      return $localize`Goes out with ${names[0]}:release:, ${formatDay(one.target, this.locale)}:target:`;
+    if (names.length) return $localize`Goes out with ${namesWords([...new Set(names)])}:releases:`;
+    return goes.environment === null
+      ? null
+      : $localize`Its fix is on ${goes.environment}:environment:`;
   }
 
   /** The request's time in the viewer's zone; null for a replied one with nothing due, which says when the team replied instead. */

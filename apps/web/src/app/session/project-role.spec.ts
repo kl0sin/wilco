@@ -31,6 +31,7 @@ describe('mayWork', () => {
       visibility: 'organisation',
       kind: 'delivery',
       archivedAt: null,
+      sprints: true,
       role: 'Member',
       assignedToMe: 0,
       activity: Array<number>(14).fill(0),

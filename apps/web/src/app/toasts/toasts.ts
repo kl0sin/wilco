@@ -3,11 +3,12 @@ import { RouterLink } from '@angular/router';
 import { ButtonDirective } from '../ui/atoms/button';
 import { ToastService } from './toast.service';
 import { Enter, Leave } from '../ui/atoms/enter-leave';
+import { WholeKeys } from '../ui/atoms/whole-keys';
 
-/** The one toast: fades in when a message appears and out when it is dismissed; a replaced message swaps its text in place. */
+/** The one toast: fades in when a message appears and out when it is dismissed; a replaced message swaps its text in place. An issue key in its words never breaks at its hyphen. */
 @Component({
   selector: 'app-toasts',
-  imports: [Enter, Leave, ButtonDirective, RouterLink],
+  imports: [Enter, Leave, ButtonDirective, RouterLink, WholeKeys],
   template: `
     @if (toasts.current(); as toast) {
       <div
@@ -16,9 +17,9 @@ import { Enter, Leave } from '../ui/atoms/enter-leave';
         [appEnter]="'wl-enter'"
         [appLeave]="'wl-exit'"
       >
-        <!-- One line, so the words carry no space at either end; the name (a branch) after one space, in mono. -->
+        <!-- One line, so the words carry no space at either end; each issue key in one piece ("DSP-51" never breaks at its hyphen at 390: minors round review, minor 4); the name (a branch) after one space, in mono. -->
         <!-- prettier-ignore -->
-        <p>@if (toast.parts; as parts) {@for (part of parts; track $index) {@if (part.bold) {<b>{{ part.text }}</b>} @else {{{ part.text }}}}} @else {{{ toast.text }}}@if (toast.mono) {&ngsp;<span class="mono">{{ toast.mono }}</span>}</p>
+        <p>@if (toast.parts; as parts) {@for (part of parts; track $index) {@if (part.bold) {<b>{{ part.text }}</b>} @else {{{ part.text }}}}} @else {<app-whole-keys [text]="toast.text" />}@if (toast.mono) {&ngsp;<span class="mono">{{ toast.mono }}</span>}</p>
         @if (toast.link; as link) {
           <a class="open" [routerLink]="link" i18n>Open</a>
         }

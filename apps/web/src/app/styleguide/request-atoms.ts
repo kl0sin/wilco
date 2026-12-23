@@ -2,8 +2,10 @@ import { Component } from '@angular/core';
 import { CustomerFace } from '../ui/atoms/customer-face';
 import { RequestMark } from '../ui/atoms/request-mark';
 import { RequestTime, type RequestTimeWords } from '../ui/atoms/request-time';
+import { requestStateWords } from '../ui/format/request-time';
+import type { RequestMark as Mark } from '@wilco/contracts';
 
-/** A customer's request's atoms (Customer Service design, "Keeping requests in sight"; prototype round 3): the company's mark in ink, a 24-character short name and a 40-character name; the time in its three tones (plain, soon with the orange ring and the words in ink, late in the blocked chip's tint) whole and short; the customer's dashed face at its three sizes. Invented data only. */
+/** A customer's request's atoms (Customer Service design, "Keeping requests in sight"; prototype round 3): the company's mark in ink, a 24-character short name and a 40-character name; the time in its three tones (plain, soon with the orange ring and the words in ink, late in the blocked chip's tint) whole and short; the request's state in the team's words ("Fixed, not out yet" with the solved-when-shipped design); the customer's dashed face at its three sizes. Invented data only. */
 @Component({
   selector: 'app-request-atoms',
   imports: [CustomerFace, RequestMark, RequestTime],
@@ -22,6 +24,13 @@ import { RequestTime, type RequestTimeWords } from '../ui/atoms/request-time';
         @if (time.short) {
           <li><app-request-time [time]="time" [short]="true" /></li>
         }
+      }
+    </ul>
+
+    <h3 i18n>The request's state in the team's words</h3>
+    <ul class="row">
+      @for (state of states; track state) {
+        <li>{{ words(state) }}</li>
       }
     </ul>
 
@@ -61,6 +70,14 @@ import { RequestTime, type RequestTimeWords } from '../ui/atoms/request-time';
   `,
 })
 export class RequestAtoms {
+  protected readonly states: readonly Mark['state'][] = [
+    'with_team',
+    'team_replied',
+    'fixed',
+    'solved',
+    'closed',
+  ];
+  protected readonly words = requestStateWords;
   protected readonly marks = [
     'Northwind',
     'Oakline Freight Partners',

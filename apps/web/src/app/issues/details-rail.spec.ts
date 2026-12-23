@@ -1,6 +1,12 @@
 import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
-import type { CodeIssueEnvironments, Issue, PersonRef, SprintList } from '@wilco/contracts';
+import type {
+  CodeIssueEnvironments,
+  Issue,
+  IssueRequest,
+  PersonRef,
+  SprintList,
+} from '@wilco/contracts';
 import { provideRouter } from '@angular/router';
 import {
   CODE_NOW,
@@ -9,6 +15,7 @@ import {
   DSP_224_WHERE,
   DSP_247_WHERE,
 } from '../code/testing';
+import { declared } from '../ui/atoms/testing';
 import { NOW } from '../ui/format/now';
 import { DetailsRail } from './details-rail';
 import { By } from '@angular/platform-browser';
@@ -77,6 +84,8 @@ const seen = (node: Node | null | undefined): string => {
   if (!node) return '';
   if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? '';
   if ((node as Element).classList?.contains('tw:sr-only')) return '';
+  // Words with their keys in runs of their own read as one text.
+  if ((node as Element).tagName === 'APP-WHOLE-KEYS') return node.textContent ?? '';
   return [...node.childNodes].map(seen).join(' ');
 };
 const tidy = (text: string) => text.replace(/\s+/g, ' ').trim();
@@ -186,7 +195,7 @@ describe('DetailsRail', () => {
     ]);
   });
 
-  it('draws a request’s customer as a customer and names who asked, the request and who sees it (review I3, I4)', async () => {
+  it('draws a request’s customer as a customer with the company’s short name, the request’s state and kind, and who sees it (details-request option A)', async () => {
     const lena = { id: '019aa0c0-0000-7000-8000-000000000911', name: 'Lena P.', image: null };
     const marek = { id: '019aa0c0-0000-7000-8000-000000000912', name: 'Marek D.', image: null };
     const request = {
@@ -206,8 +215,10 @@ describe('DetailsRail', () => {
       files: [],
       sentAt: '2026-12-17T09:20:00.000Z',
       follows: null,
+      followedBy: [],
       clock: null,
       waitingSince: '2026-12-17T09:20:00.000Z',
+      waitingBy: 'Lena P.',
       firstReplyDueAt: null,
       firstRepliedAt: null,
       firstReplyMinutes: null,
@@ -217,37 +228,47 @@ describe('DetailsRail', () => {
       solveTargetMinutes: null,
       dayMinutes: 480,
       live: true,
+      done: false,
+      toldAt: null,
+      toldWith: null,
+      toldTo: [],
+      solvedWhen: 'ships' as const,
+      fix: [],
+      writeUntil: null,
+      after: null,
     };
-    const { el, rows, fixture } = await render(
+    const requestIssue = (shown: IssueRequest) =>
       fleetIssue({
         id: '019aa0c0-0000-7000-8000-000000000555',
         key: 'FLT-14',
         reporter: lena,
-        request,
-        customer: { company: 'Northwind', state: 'with_team', clock: null },
-      }),
-    );
+        request: shown,
+        customer: { company: 'Northwind', state: shown.state, clock: null },
+      });
+    const { el, rows, fixture } = await render(requestIssue(request));
     const viewed = vi.fn();
     fixture.componentInstance.viewedAs.subscribe(viewed);
-    // Right under Reporter, before Type and the project's fields (design review I2), with the kind its customer chose.
+    // Right under Reporter, in a group of their own before Type and the project's fields (design review I2). No "Requested by": the reporter is the customer who asked.
     const terms = rows().map(([term]) => term);
-    expect(terms.slice(terms.indexOf('Reporter'), terms.indexOf('Reporter') + 5)).toEqual([
+    expect(terms.slice(terms.indexOf('Reporter'), terms.indexOf('Reporter') + 4)).toEqual([
       'Reporter',
-      'Requested by',
       'Request',
-      'Who sees it',
+      'Visible to',
       'Type',
     ]);
     expect(rows()).toEqual(
       expect.arrayContaining([
-        // The dashed face's initial, then the name.
-        ['Reporter', 'L Lena P.'],
-        ['Requested by', 'Lena P., Northwind Logistics'],
-        ['Request', '14 · Something is broken · Waiting for the team'],
-        ['Who sees it', 'Lena P. and Marek D.'],
+        // The dashed face's initial, the name, then the company's short name.
+        ['Reporter', 'L Lena P. · Northwind'],
+        // The state in the team's words, the kind under it; the number is the key line's.
+        ['Request', 'Waiting for the team Something is broken'],
+        ['Visible to', 'Everyone at Northwind'],
       ]),
     );
-    // The customer's face, never a colleague's, in Reporter; Requested by names them, as screen 8 does.
+    expect(
+      [...el.querySelectorAll('dl > div.group')].map((row) => row.querySelector('dt')?.textContent),
+    ).toContain('Request');
+    // The customer's face, never a colleague's, in Reporter.
     expect(el.querySelectorAll('dd app-customer-face')).toHaveLength(1);
     const link = [...el.querySelectorAll('a')].find((a) =>
       a.textContent?.includes('View as customer'),
@@ -256,6 +277,16 @@ describe('DetailsRail', () => {
     link.addEventListener('click', (event) => event.preventDefault());
     link.click();
     expect(viewed).toHaveBeenCalledTimes(1);
+    // Without a kind the state stands alone; once it is not live only the team sees it.
+    const off = await render(
+      requestIssue({ ...request, kind: null, state: 'solved', live: false, seenBy: [] }),
+    );
+    expect(off.rows()).toEqual(
+      expect.arrayContaining([
+        ['Request', 'Solved'],
+        ['Visible to', 'Only the team'],
+      ]),
+    );
   });
 
   it('lists the rows in the mockup’s order with their values', async () => {
@@ -353,18 +384,21 @@ describe('DetailsRail', () => {
     ]);
   });
 
-  it('offers you right after Unassigned, as the command menu’s Assign does (flow scan 2026-12-18)', async () => {
-    const { open } = await render(fleetIssue({ assignee: null }), {
+  it('offers you right after Unassigned, marked “(you)” in the list only, as the command menu’s Assign does (flow scan 2026-12-18)', async () => {
+    const { open, control } = await render(fleetIssue({ assignee: PIOTR }), {
       people: [ANNA_REF, LONG, PIOTR],
       me: PIOTR_ME,
     });
     await open('Assignee');
     expect(options().map((option) => tidy(spoken(option)))).toEqual([
       'Unassigned',
-      'Piotr',
+      'Piotr (you)',
       'Anna K.',
       LONG.name,
     ]);
+    // The trigger names the assignee as every other person is named, said and drawn (review m5).
+    expect(tidy(spoken(control('Assignee')))).not.toContain('(you)');
+    expect(tidy(control('Assignee')?.querySelector('.drawn')?.textContent ?? '')).toBe('Piotr');
   });
 
   it('shows a person no longer offered as the assignee, and offers Unassigned alone without people', async () => {
@@ -628,6 +662,24 @@ describe('DetailsRail', () => {
         ['Sprint', 'Sprint 14'],
         ['Size', 'Sprint', 'Parent'],
       ]);
+    });
+
+    it('is not drawn in a project with sprints off, Parent following Size (sprints switch design)', async () => {
+      // The API leaves the sprint out of an issue of such a project.
+      const hidden: Issue = fleetIssue({});
+      delete hidden.sprint;
+      delete hidden.endedSprint;
+      const { rows, el } = await render(hidden, {
+        project: { ...FLEET, sprints: false },
+        sprints: { today: '2026-11-21', sprints: [], lastEnded: null, ended: [] },
+      });
+      expect(sprintRow(rows)).toBeUndefined();
+      expect(
+        rows()
+          .map(([term]) => term)
+          .slice(5, 7),
+      ).toEqual(['Size', 'Parent']);
+      expect(el.textContent).not.toMatch(/sprint/i);
     });
 
     it('names the ended sprint a done issue stays in, and an open one there shows in the backlog (flow scan 2026-12-18)', async () => {
@@ -1076,5 +1128,125 @@ describe('DetailsRail, on an idea', () => {
     expect(await none({ ...free, environments: free.environments.slice(0, 1) })).toBe(
       'None joins the next release when Done',
     );
+  });
+
+  // Solved-when-shipped design, "Details' Release row": a request in no release says where its fix is.
+  it('says None · its fix, DSP-255, is in 2.5 on a request in no release', async () => {
+    const lena = { id: '019aa0c0-0000-7000-8000-000000000911', name: 'Lena P.', image: null };
+    const request = (fix: NonNullable<Issue['request']>['fix']): NonNullable<Issue['request']> => ({
+      number: 14,
+      kind: 'Something is broken',
+      state: 'with_team',
+      requester: lena,
+      company: {
+        id: '019aa0c0-0000-7000-8000-000000000990',
+        name: 'Northwind Logistics',
+        mark: 'Northwind',
+      },
+      emailed: [lena],
+      seenBy: [lena],
+      sentAt: '2026-12-01T09:20:00.000Z',
+      follows: null,
+      followedBy: [],
+      clock: null,
+      waitingSince: null,
+      waitingBy: null,
+      firstReplyDueAt: null,
+      firstRepliedAt: null,
+      firstReplyMinutes: null,
+      firstReplyTargetMinutes: null,
+      solveDueAt: null,
+      solveMinutes: null,
+      solveTargetMinutes: null,
+      dayMinutes: 480,
+      live: true,
+      done: false,
+      toldAt: null,
+      toldWith: null,
+      toldTo: [],
+      solvedWhen: 'ships',
+      fix,
+      writeUntil: null,
+      after: null,
+    });
+    const inRelease = {
+      key: 'DSP-255',
+      self: false,
+      release: { name: '2.5', target: '2026-12-11', project: null },
+      environment: null,
+      reopened: false,
+    };
+    const row = async (fix: NonNullable<Issue['request']>['fix'], canUpdate: boolean) => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([]),
+          { provide: NOW, useValue: () => CODE_NOW },
+          { provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } },
+        ],
+      });
+      const fixture = TestBed.createComponent(DetailsRail);
+      fixture.componentRef.setInput('issue', { ...issue, request: request(fix) });
+      fixture.componentRef.setInput('project', FLEET);
+      fixture.componentRef.setInput('people', [ANNA_REF, PIOTR]);
+      fixture.componentRef.setInput('canUpdate', canUpdate);
+      fixture.componentRef.setInput('environments', {
+        ...DSP_247_WHERE,
+        environments: DSP_247_WHERE.environments.slice(0, 1),
+        release: null,
+        suggestion: null,
+      });
+      await fixture.whenStable();
+      const el = fixture.nativeElement as HTMLElement;
+      const dd = [...el.querySelectorAll('dt')].find(
+        (dt) => dt.textContent?.trim() === 'Release',
+      )!.nextElementSibling!;
+      const said = tidy(seen(dd));
+      // Whole words: the trigger's one-line label (an ellipsis when narrow) is not used for it; each key in one piece.
+      const clipped = dd.querySelector('.line') !== null;
+      const keys = [...dd.querySelectorAll('app-whole-keys .key')].map((key) => key.textContent);
+      // The words wrap anywhere rather than run out of the rail (a long release name), for the reader who cannot change it too (CS D3 review).
+      const wraps = declared(dd.querySelector('app-whole-keys')!.parentElement!, 'overflow-wrap');
+      fixture.destroy();
+      expect(wraps).toBe('anywhere');
+      expect(keys).toEqual(said.match(/\b[A-Z][A-Z0-9]+-\d+\b/g) ?? []);
+      return clipped ? `${said} (clipped)` : said;
+    };
+    // The picker's trigger for a person who plans, the words for one who reads.
+    expect(await row([inRelease], true)).toBe('None · its fix, DSP-255, is in 2.5');
+    expect(await row([inRelease], false)).toBe('None · its fix, DSP-255, is in 2.5');
+    expect(await row([{ hidden: true }], false)).toBe(
+      'None · its fix is in work in another project',
+    );
+    expect(
+      await row(
+        [
+          inRelease,
+          {
+            key: 'DPF-31',
+            self: false,
+            release: { name: '1.4', target: null, project: 'Depot floor' },
+            environment: null,
+            reopened: false,
+          },
+        ],
+        true,
+      ),
+    ).toBe('None · its fix, DSP-255 and DPF-31, is in 2.5 and Depot floor 1.4');
+    // A blocker open again since the request's Done (owner, 2026-12-22): said as open again, never as in a release.
+    const again = { key: 'DSP-256', self: false, release: null, environment: null, reopened: true };
+    expect(await row([again], false)).toBe('None · its fix, DSP-256, is open again');
+    expect(await row([inRelease, again], true)).toBe(
+      'None · its fix, DSP-255, is in 2.5 and DSP-256 is open again',
+    );
+    expect(await row([{ hidden: true }, again], false)).toBe(
+      'None · its fix is in work in another project and DSP-256 is open again',
+    );
+    // Mixed: a release the reader reads and work they cannot (CS D3 review).
+    expect(await row([inRelease, { hidden: true }], false)).toBe(
+      'None · its fix, DSP-255, is in 2.5 and work in another project',
+    );
+    // A fix not in any release, and an issue that is no request: None alone.
+    expect(await row([{ ...inRelease, release: null, environment: 'dev' }], false)).toBe('None');
   });
 });

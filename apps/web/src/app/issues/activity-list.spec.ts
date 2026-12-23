@@ -576,6 +576,57 @@ describe('ActivityList', () => {
       expect(tag.classList.contains('value')).toBe(true);
     });
   });
+  // Solved-when-shipped design, "The request page": the row that tells who got the mail.
+  it('says a request_told row with and without its release, and with nobody to mail', async () => {
+    const told = (release: string | null, people: string[], closed = false): HistoryChange => ({
+      ...change('request_told', null, null, release),
+      told: { release, people, closed },
+    });
+    const { el, text } = await render([
+      entry([told('1.1', ['Lena P.'])], { requestId: '019aa0c0-0000-7000-8000-000000000601' }),
+      entry([told(null, ['Lena P.', 'Kasia W.'])], {
+        requestId: '019aa0c0-0000-7000-8000-000000000602',
+        actor: null,
+        via: 'automation',
+      }),
+      entry([told(null, ['Lena P.'], true)], {
+        requestId: '019aa0c0-0000-7000-8000-000000000603',
+        actor: null,
+        via: 'automation',
+      }),
+      entry([told('1.2', [])], {
+        requestId: '019aa0c0-0000-7000-8000-000000000604',
+        actor: null,
+        via: 'automation',
+      }),
+      // The shipper's row, read by someone who cannot read the release's project.
+      entry([told(null, ['Lena P.'])], { requestId: '019aa0c0-0000-7000-8000-000000000605' }),
+    ]);
+    expect(text('.first').map((line) => line?.replace(/\s*(web|automation)$/, ''))).toEqual([
+      'Anna K. shipped 1.1. Lena P. got the email that it is solved.',
+      'Lena P. and Kasia W. got the email that it is solved.',
+      'Lena P. got the email that it is closed.',
+      '1.2 shipped. Nobody got the email that it is solved.',
+      'Anna K. shipped work in another project. Lena P. got the email that it is solved.',
+    ]);
+    // A system row draws wilco's mark and names no actor in words.
+    expect(el.querySelectorAll('.first b.who').length).toBe(2);
+  });
+  // A week to answer (solved-when-shipped plan, Task 4.5): Nothing to answer and its Undo.
+  it('says marked it: nothing to answer, and its Undo as took back “nothing to answer”', async () => {
+    const settled = (undo: boolean): HistoryChange => ({
+      ...change('request_settled', null, null, null),
+      undo,
+    });
+    const { text } = await render([
+      entry([settled(true)], { requestId: '019aa0c0-0000-7000-8000-000000000611' }),
+      entry([settled(false)], { requestId: '019aa0c0-0000-7000-8000-000000000612' }),
+    ]);
+    expect(text('.first').map((line) => line?.replace(/\s*(web|automation)$/, ''))).toEqual([
+      'Anna K. took back “nothing to answer”',
+      'Anna K. marked it: nothing to answer',
+    ]);
+  });
   it('renders nothing for an empty history', async () => {
     const { el } = await render([]);
     expect([

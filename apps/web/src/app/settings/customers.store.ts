@@ -46,15 +46,16 @@ export class CustomersStore {
   private readonly api = inject(ApiClient);
   private readonly tasks = inject(PendingTasks);
   private readonly listed = signal<CustomerCompanyList | null>(null);
-  private readonly listFailed = signal(false);
+  /** The list's read failed: `refused` (403) for a reader who may not see it, a Member (as Organisation › GitHub says it), else `failed`. */
+  private readonly listFailed = signal<'failed' | 'refused' | null>(null);
   private readonly shown = signal<CustomerCompanyDetail | null>(null);
   private readonly companyFailed = signal<'failed' | 'missing' | null>(null);
   private readonly delivery = signal<readonly Project[]>([]);
 
   readonly companies = computed(() => this.listed()?.companies ?? []);
   readonly mail = computed(() => this.listed()?.mail ?? { ready: true, failing: false });
-  readonly state = computed<'loading' | 'ready' | 'failed'>(() =>
-    this.listFailed() ? 'failed' : this.listed() ? 'ready' : 'loading',
+  readonly state = computed<'loading' | 'ready' | 'failed' | 'refused'>(
+    () => this.listFailed() ?? (this.listed() ? 'ready' : 'loading'),
   );
   readonly company = this.shown.asReadonly();
   readonly companyState = computed<'loading' | 'ready' | 'failed' | 'missing'>(
@@ -69,7 +70,7 @@ export class CustomersStore {
   load(): Promise<void> {
     return trackPending(this.tasks, async () => {
       const answer = await this.api.get('/customers', customerCompanyListSchema);
-      this.listFailed.set(!answer.ok);
+      this.listFailed.set(answer.ok ? null : answer.status === 403 ? 'refused' : 'failed');
       if (answer.ok) this.listed.set(answer.data);
     });
   }

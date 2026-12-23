@@ -29,11 +29,34 @@
               <b i18n>Create wilco’s app on GitHub</b>
               @if (created) {
                 &ngsp;<span class="tw:sr-only" i18n>Done.</span>&ngsp;
+                <!-- Who created it, as Settings › Code says it, "by you" to its creator (review m1). -->
+                @let by = connection.startedBy;
+                @let mine = !!by && by.id === personId();
                 <p class="words">
                   @if (connection.accountType === 'User') {
+                    @if (mine) {
+                      <ng-container i18n
+                        >Created on <b>{{ connection.account }}</b> by you, your own account. It
+                        installs only there.</ng-container
+                      >
+                    } @else if (by) {
+                      <ng-container i18n
+                        >Created on <b>{{ connection.account }}</b>, {{ by.name }}’s own account. It
+                        installs only there.</ng-container
+                      >
+                    } @else {
+                      <ng-container i18n
+                        >Created on <b>{{ connection.account }}</b>, your own account. It installs
+                        only there.</ng-container
+                      >
+                    }
+                  } @else if (mine) {
                     <ng-container i18n
-                      >Created on <b>{{ connection.account }}</b>, your own account. It installs
-                      only there.</ng-container
+                      >Created on <b>{{ connection.account }}</b> by you.</ng-container
+                    >
+                  } @else if (by) {
+                    <ng-container i18n
+                      >Created on <b>{{ connection.account }}</b> by {{ by.name }}.</ng-container
                     >
                   } @else {
                     <ng-container i18n
@@ -135,7 +158,12 @@
               </p>
               @if (created && connection.app) {
                 <div class="act">
-                  <a appButton="ink" size="xl" [href]="connection.app.installUrl" i18n
+                  <a
+                    class="install"
+                    appButton="ink"
+                    size="xl"
+                    [href]="connection.app.installUrl"
+                    i18n
                     >Install it on GitHub</a
                   >
                 </div>
@@ -152,6 +180,23 @@
         Pull requests, branches and commits that name an issue’s key show on the issue. Each project
         picks its repositories in its Settings › Code and environments.
       </p>
+      @if (next(); as next) {
+        <div class="next">
+          <a
+            appButton="ink"
+            size="md"
+            [routerLink]="['/projects', next.key, 'settings', 'code']"
+            [state]="nextState"
+          >
+            @if (next.ticked) {
+              <ng-container i18n>Next: back to {{ next.name }}’s code settings</ng-container>
+            } @else {
+              <ng-container i18n>Next: pick {{ next.name }}’s repositories</ng-container>
+            }
+            <app-icon name="arrow-right" [size]="14" />
+          </a>
+        </div>
+      }
       <div class="wl-card card">
         <div class="connected">
           <div>

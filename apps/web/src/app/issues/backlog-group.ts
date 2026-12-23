@@ -30,6 +30,7 @@ export const NO_EPIC_NAME = $localize`No epic`;
 export const EPICS_MOTION = 'epics';
 const NOTHING_YET = $localize`No issues in this epic yet. Drag a row here, or use Move to on a row.`;
 const ALL_IN_SPRINTS = $localize`Everything open of this epic is in a sprint.`;
+const NOTHING_OPEN = $localize`Nothing open in this epic.`;
 const ALL_HAVE_EPICS = $localize`Every issue here has an epic.`;
 
 /** One group of the backlog grouped by epic (epics design, "The web: the backlog, grouped by epic"; plan Task 3.3), drawn as `SprintCard` draws a sprint: a `BacklogList` (its id the group's, so its rows are the backlog's rows, its card the list's own surface) with the group's head in it. The head is one line, and an epic's head is the drag's surface for its group, as a row is its own (no grip): the fold (an h3's button with `aria-expanded`, named by the epic, its key and its share in words) holding the chevron, the tag with its name hidden, the name as the heading and the key; then the share (a 72 px bar and "40% done", or "No issues yet") and a link to the epic's page. "No epic" has the fold only. A closed fold renders no rows; a group whose rows are not here yet shows skeleton rows, or "This group did not load." with Try again. When its height changes (a fold, rows arriving, Show more) it changes at once and the groups under it slide from where they stood, the rows it reveals fading in; nothing moves under reduced motion. No colour marks the group but the tag's. Presentational: it emits `fold`, `retry`, its list's `moved` and `more`. */
@@ -308,6 +309,8 @@ export class BacklogGroup {
   readonly failed = input(false);
   readonly hasMore = input(false);
   readonly sprints = input<readonly Pick<Sprint, 'number' | 'name' | 'state'>[]>([]);
+  /** False in a project with sprints off: nothing of the epic is in a sprint there, so an empty group never says so. */
+  readonly usesSprints = input(true);
   readonly canPlan = input(false);
   readonly dragOff = input(false);
   /** Every group in its order, for Move to (epics design). */
@@ -359,14 +362,15 @@ export class BacklogGroup {
     const key = this.epic()?.key ?? '';
     return $localize`Open ${key}:key:`;
   });
-  /** No live issues at all, or none of them open and here (in sprints, or done). */
+  /** No live issues at all, or none of them open and here (in sprints, or done; with sprints off, done). */
   protected readonly emptyText = computed(() => {
     if (this.quiet()) return null;
     if (this.filtered()) return NOTHING_MATCHES;
     const epic = this.epic();
     if (!epic) return ALL_HAVE_EPICS;
     const { todo, inProgress, done } = epic.children;
-    return todo + inProgress + done ? ALL_IN_SPRINTS : NOTHING_YET;
+    if (!(todo + inProgress + done)) return NOTHING_YET;
+    return this.usesSprints() ? ALL_IN_SPRINTS : NOTHING_OPEN;
   });
 
   constructor() {

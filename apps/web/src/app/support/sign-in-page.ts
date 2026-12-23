@@ -30,7 +30,7 @@ const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const portalNext = (next: string | null): string | null =>
   next !== null && /^\/support(\/[^/\\]|$|\?)/.test(next) ? next : null;
 
-/** The portal's sign-in (Customer Service design, "Sign-in for customers"; customer-service prototype screen 1): an email field and "Send me a link". The answer is the same whatever the address: a link is on its way if it may use the support. The link opens `/support/sign-in/link`, which sends an expired link or an address that may not sign in back here with its state. `next` (a portal page) is kept through the form and the link. */
+/** The portal's sign-in (Customer Service design, "Sign-in for customers"; customer-service prototype screen 1): an email field and "Send me a link"; on an install without mail, which sends no link, a sentence that says so instead. The answer is the same whatever the address: a link is on its way if it may use the support. The link opens `/support/sign-in/link`, which sends an expired link or an address that may not sign in back here with its state. `next` (a portal page) is kept through the form and the link. */
 @Component({
   selector: 'app-portal-sign-in-page',
   imports: [AuthFrame, ButtonDirective, FormField, InputDirective, LinkDirective, PageState],
@@ -63,42 +63,55 @@ export const portalNext = (next: string | null): string | null =>
           @default {
             @if (state() === 'expired') {
               <h1 class="wl-page-title" tabindex="-1" #heading i18n>This link has expired</h1>
-              <p i18n>A link works once, for 15 minutes. Send yourself a new one.</p>
+              @if (hello.mail) {
+                <p i18n>A link works once, for 15 minutes. Send yourself a new one.</p>
+              }
             } @else {
               <h1 class="wl-page-title" tabindex="-1" #heading i18n>Sign in</h1>
-              <p i18n>Type your work address. We email you a link to sign in. No password.</p>
-            }
-            <form novalidate (submit)="send($event)">
-              <app-form-field #field label="Email" i18n-label [error]="error()">
-                <input
-                  #email
-                  appInput
-                  type="email"
-                  name="email"
-                  autocomplete="email"
-                  spellcheck="false"
-                  [value]="address()"
-                  (input)="error.set(null)"
-                />
-              </app-form-field>
-              @if (failed()) {
-                <p class="wl-error" role="alert" i18n>
-                  The link could not be sent. Check your connection and try again.
-                </p>
+              @if (hello.mail) {
+                <p i18n>Type your work address. We email you a link to sign in. No password.</p>
               }
-              <button
-                type="submit"
-                appButton="ink"
-                size="xl"
-                block
-                [busy]="busy()"
-                busyLabel="Sending the link…"
-                i18n-busyLabel
-                i18n
-              >
-                Send me a link
-              </button>
-            </form>
+            }
+            @if (!hello.mail) {
+              <!-- An install without mail sends no link (auth.ts, sendPortalLink): no promise of one, and no form to ask for it (minors round 3); after an expired link, no new one (review-phone minor 6). -->
+              @if (state() === 'expired') {
+                <p i18n>We cannot email you a new link. Ask your contact at {{ org }}.</p>
+              } @else {
+                <p i18n>We cannot email you a link yet. Ask your contact at {{ org }}.</p>
+              }
+            } @else {
+              <form novalidate (submit)="send($event)">
+                <app-form-field #field label="Email" i18n-label [error]="error()">
+                  <input
+                    #email
+                    appInput
+                    type="email"
+                    name="email"
+                    autocomplete="email"
+                    spellcheck="false"
+                    [value]="address()"
+                    (input)="error.set(null)"
+                  />
+                </app-form-field>
+                @if (failed()) {
+                  <p class="wl-error" role="alert" i18n>
+                    The link could not be sent. Check your connection and try again.
+                  </p>
+                }
+                <button
+                  type="submit"
+                  appButton="ink"
+                  size="xl"
+                  block
+                  [busy]="busy()"
+                  busyLabel="Sending the link…"
+                  i18n-busyLabel
+                  i18n
+                >
+                  Send me a link
+                </button>
+              </form>
+            }
           }
         }
       </app-auth-frame>

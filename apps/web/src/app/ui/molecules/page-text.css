@@ -56,11 +56,15 @@
     line-height: var(--lh-body);
     color: var(--text2);
   }
+  /* A crumb keeps its words whole: it never shrinks under them, where its words were drawn over the next crumb's ("Dispatchldeas" at 390); one longer than the strip takes its width and wraps. A crumb cut with an ellipsis (an epic's, an idea's title) gives way on its own. */
+  .wl-crumbs > * {
+    flex-shrink: 0;
+    max-inline-size: 100%;
+  }
   .wl-crumbs a {
     display: inline-flex;
     align-items: center;
     gap: var(--space-8);
-    min-inline-size: 0;
   }
   .wl-crumbs [aria-current] {
     color: var(--text);
@@ -68,5 +72,19 @@
   }
   .wl-crumbs .crumb-sep {
     color: var(--text3);
+  }
+  /* The last crumb cut where its line ends (an idea's title, and the issue skeleton's stand-in for it): it takes what is left of that line, never less than --crumb-title-least (160 px; on a phone about six letters, review-phone I-1), else a line of its own. */
+  .wl-crumbs .wl-crumb-title {
+    --crumb-title-least: calc(var(--space-40) * 4);
+    flex: 1 1 0;
+    min-inline-size: min(var(--crumb-title-least), 100%);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  @container sheet (width < 640px) {
+    .wl-crumbs .wl-crumb-title {
+      --crumb-title-least: 6em;
+    }
   }
 }

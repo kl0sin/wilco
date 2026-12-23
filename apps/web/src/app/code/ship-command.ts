@@ -8,6 +8,7 @@ export function shipCommand(
   list: CodeReleases | null | undefined,
   mayPlan: boolean,
   shipper: ShipRelease,
+  customerService = false,
 ): CommandVerb | null {
   if (!list || !mayPlan || !list.takes || list.open !== null) return null;
   const name = list.next.name;
@@ -16,6 +17,6 @@ export function shipCommand(
     label: list.mode === 'done' ? $localize`Ship ${name}:name:…` : $localize`Cut ${name}:name:…`,
     synonyms: $localize`ship, cut, release`.split(',').map((word) => word.trim()),
     icon: 'release',
-    open: ({ returnTo }) => void shipper.ask(key, returnTo ?? undefined),
+    open: ({ returnTo }) => void shipper.ask(key, returnTo ?? undefined, customerService),
   };
 }

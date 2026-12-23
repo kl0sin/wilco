@@ -30,7 +30,7 @@ Two issues have at most one link between them. The other issue shows the link fr
 
 ![Linked issues of DSP-12: Blocked by DSP-13, and the picker open under it with is blocked by chosen, "push" typed and DSP-6 found.](../images/links-picker.png)
 
-The link shows at once in its group, and the field empties for the next one. **Done linking** (or Escape) closes the picker.
+The link shows at once in its group, and the field empties for the next one. **Done linking**, or Escape on an empty field, closes the picker. With text in the field, Escape empties it first.
 
 You can also press ⌘K (Ctrl+K on Windows and Linux) on an issue and choose **Link DSP-12 to an issue…**.
 

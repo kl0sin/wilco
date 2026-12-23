@@ -46,6 +46,7 @@ const STYLEGUIDE_SHOWS = [
   'issues/issue-header.ts',
   'issues/presence-line.ts',
   'issues/issue-skeleton.ts',
+  'issues/idea-skeleton-head.ts',
   'issues/preview-head.ts',
   'issues/issue-list.ts',
   'issues/issue-row.ts',
@@ -80,11 +81,14 @@ const STYLEGUIDE_SHOWS = [
   'ideas/view-menus.ts',
   'ideas/columns-panel.ts',
   'ideas/testing.ts',
-  'for-you/for-you-row.ts',
+  'for-you/desk-row.ts',
+  'for-you/coming-strip.ts',
+  'for-you/for-you-desk.ts',
   'for-you/testing.ts',
   'code/code-section.ts',
   'code/where-card.ts',
   'code/release-suggestion.ts',
+  'code/release-customers.ts',
   'code/release-issues.ts',
   'code/ship-dialog.ts',
   // The epic's branch as its page draws it (epic branch design).
@@ -99,6 +103,7 @@ const STYLEGUIDE_SHOWS = [
   'settings/zone-select.ts',
   'settings/targets-part.ts',
   'settings/kinds-editor.ts',
+  'settings/solved-when-part.ts',
   'attachments/attachments.store.ts',
   'attachments/file-strip.ts',
   'attachments/file-viewer.ts',
@@ -163,6 +168,8 @@ const FEATURE_DOORS = [
   { from: 'issues/issue-work.ts', to: 'ideas/idea-page-state.ts' },
   // The loading skeleton counts an idea's Details with the idea's own function, outside its chunk, so its rows are the ones the idea draws (design system, the issue skeleton).
   { from: 'issues/idea-skeleton-head.ts', to: 'ideas/idea-rail.ts' },
+  // …and lays out an update's sentence as the idea says it, mentions and all (minors round 2, skeletons).
+  { from: 'issues/idea-skeleton-head.ts', to: 'ideas/idea-words.ts' },
   // An idea's two fixed ids take the container's prefix, as the issue's parts do (call 35).
   { from: 'ideas/delivered-by.ts', to: 'issues/id-prefix.ts' },
   { from: 'ideas/idea-sections.ts', to: 'issues/id-prefix.ts' },
@@ -212,12 +219,15 @@ const FEATURE_DOORS = [
   // Customer Service switched in its settings shows in the sidebar's project list at once (review I6).
   { from: 'settings/service.store.ts', to: 'projects/projects.store.ts' },
   { from: 'issues/markdown-view.ts', to: 'attachments/attachments.store.ts' },
-  // The New issue dialog takes files into its description as the issue page's editor does: its own store keeps them unsent till the issue is created, and its own veil (attachments design, "Files in the New issue dialog").
+  // The New issue dialog takes files into its description as the issue page's editor does: its own store keeps them unsent till the issue is created, its own veil, and a comment's rows for any file but a picture (attachments design, "Files in the New issue dialog" and "Files outside the text").
   { from: 'issues/new-issue-dialog.ts', to: 'attachments/attachments.store.ts' },
+  { from: 'issues/new-issue-dialog.ts', to: 'attachments/composer-files.ts' },
   { from: 'issues/new-issue-dialog.ts', to: 'attachments/drop-veil.ts' },
   // Settings › Code and environments, and its aside's example branch name, read and write the same store (design, "Settings › Code and environments").
   { from: 'settings/code-section.ts', to: 'code/code.store.ts' },
   { from: 'settings/settings-page.ts', to: 'code/code.store.ts' },
+  // While a project has nothing set up, its tab shows an example of what an issue then shows, drawn with the issue page's own Code glyphs and styles (code settings setup design, "The example").
+  { from: 'settings/code-example.ts', to: 'code/code-glyph.ts' },
   // Organisation › GitHub reads the organisation's connection through the same store (code rules design, "GitHub moves to the organisation").
   { from: 'settings/org-github-section.ts', to: 'code/code.store.ts' },
   // Settings' code rules read and write through the same store (code rules design, decision 7).
@@ -235,6 +245,8 @@ const FEATURE_DOORS = [
   { from: 'code/epic-branch-page.ts', to: 'projects/projects.store.ts' },
   // For you's all-clear stage offers the person's projects as the way on, read from the shell's list (empty-states prototype, take A).
   { from: 'for-you/for-you-page.ts', to: 'projects/projects.store.ts' },
+  // The issue's loading skeleton lays out its crumbs with the project's name from the shell's list, so they wrap where the page's will (review-phone I-2).
+  { from: 'issues/issue-work.ts', to: 'projects/projects.store.ts' },
 ];
 /** Why `from` may not import `to` (both areas), or null when it may. `toPath` tells a feature's store from its pages; `fromPath` finds a feature door. */
 function refusal(from, to, toPath, fromPath) {
@@ -429,8 +441,8 @@ test('refuses each import the table forbids', () => {
       "import { P } from '../issues/issue-preview';",
       'a feature never imports another feature',
     ],
-    // Only For you's page defers the pane: its row never imports the frame.
-    'for-you/for-you-row.ts': [
+    // Only For you's page defers the pane: its desk row never imports the frame.
+    'for-you/desk-row.ts': [
       "import { P } from '../issues/issue-preview';",
       'a feature never imports another feature',
     ],

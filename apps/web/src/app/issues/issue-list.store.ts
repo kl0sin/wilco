@@ -92,11 +92,18 @@ export class IssueListStore {
     this.refreshing.set(false);
     this.state.set('loading');
     return this.read(async () => {
-      const [project, page, lines] = await Promise.all([
+      const [project, first, lines] = await Promise.all([
         this.api.get(`/projects/${encodeURIComponent(key)}`, projectDetailSchema),
         this.api.get(this.issues(key, filters), issueListSchema),
         this.forYou.forProject(key),
       ]);
+      // A sprint from the address in a project with sprints off: the list is asked again without it before any row is drawn, so its rows are the whole list, never a hidden sprint's (sprints switch design, review I1). Only this case waits for the project.
+      const asked =
+        project.ok && !project.data.sprints && filters.sprint.length > 0
+          ? { ...filters, sprint: [] }
+          : filters;
+      const page =
+        asked === filters ? first : await this.api.get(this.issues(key, asked), issueListSchema);
       // Another load began meanwhile: its answer wins.
       if (this.run !== run) return;
       if (!project.ok || !page.ok) {
@@ -104,7 +111,7 @@ export class IssueListStore {
         return;
       }
       this.project.set(project.data);
-      this.shown.set(filters);
+      this.shown.set(asked);
       this.pages = 1;
       this.items.set(page.data.items);
       this.linesValue.set(lines);
@@ -157,9 +164,14 @@ export class IssueListStore {
     return this.choices.loadLabels();
   }
 
-  /** The project's open sprints, once per project (for the sprint filter). */
-  loadSprints(): Promise<void> {
-    return this.choices.loadSprints();
+  /** The project's open sprints, once per project (for the sprint filter), and the ended one `number` names. */
+  loadSprints(number?: string): Promise<void> {
+    return this.choices.loadSprints(number);
+  }
+
+  /** The pages of Show more on screen beyond the first: Back draws as many again, no more (list-spot). */
+  shownPages(): number {
+    return this.pages - 1;
   }
 
   /** The project's epics, once per project (for the epic filter); `text` finds more beyond the first 100. */

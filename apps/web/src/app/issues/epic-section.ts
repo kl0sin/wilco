@@ -65,6 +65,9 @@ const epicGone = (epic: string) =>
 const isEpic = (key: string) => $localize`${key}:key: is an epic, and an epic is in no epic.`;
 const notAdded = (key: string) => $localize`${key}:key: was not added. Try again.`;
 const gone = (key: string) => $localize`${key}:key: is no longer there.`;
+/** A project with sprints off reads none (sprints switch design): its open issues are one section, as its rows carry no sprint. */
+const NO_SPRINTS = { ok: true, data: { sprints: [] as readonly Sprint[] } } as const;
+
 /** "Sprint 14, Route stability": the number, then the name unless the name is that number's default ("Sprint 14"). */
 const sprintName = ({ number, name }: { number: number; name: string }): string => {
   const numbered = $localize`Sprint ${number}:number:`;
@@ -276,6 +279,8 @@ export class EpicSection {
   readonly epic = input.required<Issue>();
   /** The person may change issues of this project (`mayWork`): the adder shows. */
   readonly canAdd = input(false);
+  /** False in a project with sprints off: no sprint is read and the open issues have one head with no sprint word (sprints switch design). */
+  readonly sprints = input(true);
   /** The epic's share moved: an issue joined or left it, by its status's category. */
   readonly counted = output<{ category: keyof ChildCounts; by: 1 | -1 }>();
 
@@ -296,7 +301,7 @@ export class EpicSection {
   protected readonly skeletonHead = computed(() => openChildren(this.epic().children) > 0);
   protected readonly skeletonFold = computed(() => doneFold(this.epic().children));
   protected readonly state = signal<'loading' | 'ready' | 'failed'>('loading');
-  private readonly sprints = signal<readonly Sprint[]>([]);
+  private readonly sprintList = signal<readonly Sprint[]>([]);
   private readonly open = signal<readonly IssueListItem[]>([]);
   protected readonly done = signal<readonly IssueListItem[]>([]);
   protected readonly doneCursor = signal<string | null>(null);
@@ -310,7 +315,7 @@ export class EpicSection {
 
   /** The open issues by sprint, in the sprints' order, then the backlog; a section only where there are issues. */
   protected readonly sections = computed<Section[]>(() => {
-    const sprints = this.sprints();
+    const sprints = this.sprintList();
     const planned = sprints.findIndex((sprint) => sprint.state === 'planned');
     const rows = (number: number | null) =>
       this.open().filter((item) => (item.sprint?.number ?? null) === number);
@@ -333,7 +338,7 @@ export class EpicSection {
     }
     shown.push({
       id: `${this.uid}-backlog`,
-      head: $localize`Backlog, not planned yet`,
+      head: this.sprints() ? $localize`Backlog, not planned yet` : $localize`Not done yet`,
       rows: rows(null),
     });
     return shown.filter((section) => section.rows.length > 0);
@@ -392,10 +397,12 @@ export class EpicSection {
     if (!quiet) this.state.set('loading');
     return trackPending(this.tasks, async () => {
       const [sprints, walked] = await Promise.all([
-        this.api.get(
-          `/projects/${encodeURIComponent(this.projectKey())}/sprints`,
-          sprintListSchema,
-        ),
+        this.sprints()
+          ? this.api.get(
+              `/projects/${encodeURIComponent(this.projectKey())}/sprints`,
+              sprintListSchema,
+            )
+          : NO_SPRINTS,
         this.walk(key, run),
       ]);
       if (run !== this.run) return;
@@ -404,7 +411,7 @@ export class EpicSection {
         if (!quiet || this.state() === 'loading') this.state.set('failed');
         return;
       }
-      this.sprints.set(sprints.data.sprints);
+      this.sprintList.set(sprints.data.sprints);
       this.open.set(walked.open);
       this.done.set(walked.done);
       this.capped.set(walked.capped);

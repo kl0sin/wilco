@@ -847,3 +847,95 @@ test('reduced motion: the idea’s page runs nothing that moves', async ({ brows
     await ctx.close();
   }
 });
+
+// A project's own idea's crumbs at 390 (minors round 3; review-skeletons minor 14): "Dispatch › Ideas" each whole, never drawn over each other ("Dispatchldeas"), the title alone cut with an ellipsis on the first line; a project's name longer than the line wraps inside its crumb, and nothing goes sideways.
+test('a project’s own idea’s crumbs keep each word whole at 390 and 640, and the title room to be read at 1440', async ({
+  browser,
+}) => {
+  const ctx = await context(browser, 390, 'light');
+  const page = await ctx.newPage();
+  await signIn(page, 'anna@example.com', 'Anna K.');
+  const keys: string[] = [];
+  try {
+    for (const name of [
+      'Dispatch',
+      'Dispatch north yard crews',
+      'Dispatch north yard night crews',
+      'Dispatch central operations planning for the northern depots and the night shift yard crews',
+    ]) {
+      const key = `CR${RUN.slice(-5).toUpperCase()}${keys.length}`;
+      keys.push(key);
+      await send(page, 'post', '/projects', { key, name, template: 'software' });
+      const own = await send<{ key: string }>(page, 'post', `/projects/${key}/ideas`, {});
+      const idea = await send<{ key: string }>(page, 'post', `/projects/${own.key}/issues`, {
+        title: 'Drivers see the whole day’s route on the tablet before they leave the depot',
+      });
+      await page.goto(`/issues/${idea.key}`);
+      const nav = page.locator('main nav.idea-crumbs');
+      await expect(nav.getByRole('link', { name: 'Ideas', exact: true })).toBeVisible();
+      const laidOut = () =>
+        nav.evaluate((node) => {
+          const strip = node.getBoundingClientRect();
+          const crumbs = [...node.children].map((child) => {
+            const box = child.getBoundingClientRect();
+            return {
+              left: Math.round(box.left),
+              right: Math.round(box.right),
+              top: Math.round(box.top),
+              bottom: Math.round(box.bottom),
+              width: box.width,
+              whole: (child as HTMLElement).scrollWidth <= Math.ceil(box.width),
+            };
+          });
+          const title = crumbs.at(-1)!;
+          const ideas = crumbs.at(-3)!;
+          const em = parseFloat(getComputedStyle(node.lastElementChild!).fontSize);
+          return {
+            // Every crumb but the title shows its words whole, and none starts inside the one before it on its line.
+            whole: crumbs.slice(0, -1).every((crumb) => crumb.whole),
+            apart: crumbs.every(
+              (crumb, at) =>
+                at === 0 ||
+                crumb.top >= crumbs[at - 1]!.bottom ||
+                crumb.left >= crumbs[at - 1]!.right,
+            ),
+            // The title keeps to one line, cut where it ends, never narrower than about six letters' room (6em): beside "Ideas ›" where that fits, else at the start of a line of its own.
+            oneLine: title.bottom - title.top <= 24,
+            readable: title.width >= Math.min(6 * em, strip.width) - 0.5,
+            placed: title.top < ideas.bottom || title.left === Math.round(strip.left),
+            sideways: document.documentElement.scrollWidth - innerWidth > 0,
+          };
+        });
+      const phone = page.viewportSize()!;
+      for (const width of [390, 640]) {
+        await page.setViewportSize({ width, height: phone.height });
+        await expect.poll(laidOut, { message: `${name} at ${width}` }).toEqual({
+          whole: true,
+          apart: true,
+          oneLine: true,
+          readable: true,
+          placed: true,
+          sideways: false,
+        });
+      }
+      // At 1440 beside a long name the title keeps 160 px at least, on a line of its own if need be.
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await expect
+        .poll(() =>
+          nav.evaluate((node) => Math.round(node.lastElementChild!.getBoundingClientRect().width)),
+        )
+        .toBeGreaterThanOrEqual(160);
+      await page.setViewportSize(phone);
+    }
+  } finally {
+    for (const key of keys) {
+      const project = await page.request.get(`/api/v1/projects/${key}`);
+      if (project.ok())
+        await page.request.post(`/api/v1/projects/${key}/archive`, {
+          data: { version: ((await project.json()) as { configVersion: number }).configVersion },
+          headers: origin(page),
+        });
+    }
+    await ctx.close();
+  }
+});

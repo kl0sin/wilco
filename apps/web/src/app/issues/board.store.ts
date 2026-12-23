@@ -18,10 +18,11 @@ import { ApiClient, type ApiResult, type Parser } from '../api/api-client';
 import { trackPending } from '../api/pending';
 import { OwnChanges } from '../live/own-changes';
 import { ForYouClient } from '../session/for-you.client';
-import { cardsIn, moveOnBoard } from './board';
+import { SessionStore } from '../session/session.store';
+import { cardsIn, lanesOf, moveOnBoard } from './board';
 import { BoardVisits } from './board-visits';
 import { FilterChoices } from './filter-choices';
-import { filterPairs, hasFilters, type Filters } from './filters';
+import { filterPairs, filtersKey, hasFilters, type Filters } from './filters';
 import { listItemOf } from './issue-list.store';
 import { orderRefusal, samePlace, undoReason, type UndoReason } from './placement';
 
@@ -36,6 +37,13 @@ export interface BoardLoad {
   scope: BoardScope | null;
   filters: Filters;
 }
+/** One query, by its scope and the filters' key: a change away and back (A, B, then A again) asks for the same board in another object (minors line 162). */
+const sameLoad = (a: BoardLoad | null, b: BoardLoad | null): boolean =>
+  a === b ||
+  (a !== null &&
+    b !== null &&
+    a.scope === b.scope &&
+    filtersKey(a.filters) === filtersKey(b.filters));
 /** Why a move did not land (plan decision 26): somebody moved the card meanwhile, the workflow refused it, its neighbour moved, the person may no longer move cards (or see the project), the project was archived, the server did not answer, or the move was given up because the page moved on or the move before it was refused. */
 export type MoveReason =
   'changed' | 'not_allowed' | 'anchor' | 'forbidden' | 'archived' | 'not_saved' | 'dropped';
@@ -44,7 +52,7 @@ export type Outcome<R extends string> =
   | { ok: true; move?: string }
   | { ok: false; reason: R | 'dropped'; undone?: string[]; sprint?: string; epic?: string };
 export type MoveOutcome = Outcome<MoveReason>;
-/** `sprint`: with `sprint_ended`, the server's sentence naming the sprint ("Sprint 14 has ended."); `epic`: with `epic_gone`, the one naming the epic. */
+/** `sprint`: with `sprint_ended`, the server's sentence naming the sprint ("Sprint 14 has ended."), with `sprints_off` the one saying the project no longer uses sprints; `epic`: with `epic_gone`, the one naming the epic. */
 export type UndoOutcome = Outcome<UndoReason>;
 
 /** A move shown before its answer: to a status and a place, or back to the backlog (`to` null). `epoch` is the refusal count when it was made. */
@@ -87,6 +95,18 @@ const NOTHING_WRITTEN = {
 /** The visit's stamp answers 204, with no body. */
 const NO_BODY: Parser<null> = { safeParse: () => ({ success: true, data: null }) };
 
+const LANES_KEY = 'wilco.board-lanes:';
+
+/** The open lanes a project's board last drew for this person in this browser (`wilco.board-lanes:<person>:<key>`, forgotten at sign-out), 0 when none is known or storage is blocked. */
+function lanesSeen(key: string): number {
+  try {
+    const kept = Number(localStorage.getItem(key));
+    return Number.isInteger(kept) && kept > 0 ? kept : 0;
+  } catch {
+    return 0;
+  }
+}
+
 /** Why the board's move route refused (plan decision 26). */
 function moveRefusal(result: { status: number; error: { code: string } }): MoveReason {
   const { code } = result.error;
@@ -111,6 +131,7 @@ export class BoardStore {
   private readonly api = inject(ApiClient);
   private readonly tasks = inject(PendingTasks);
   private readonly visits = inject(BoardVisits);
+  private readonly session = inject(SessionStore);
   private readonly forYou = inject(ForYouClient);
   private readonly choices = new FilterChoices();
   private readonly projectValue = signal<ProjectDetail | null>(null);
@@ -119,6 +140,8 @@ export class BoardStore {
   private readonly sinceValue = signal<string | null>(null);
   private readonly shownValue = signal<BoardLoad | null>(null);
   private readonly refreshingValue = signal(false);
+  private readonly lanesValue = signal(0);
+  private readonly returningValue = signal(false);
   readonly project = this.projectValue.asReadonly();
   /** `cards` grows with `more()`; `done` comes with the first page. */
   readonly board = this.boardValue.asReadonly();
@@ -129,6 +152,10 @@ export class BoardStore {
   readonly shown = this.shownValue.asReadonly();
   /** A reload is on its way: the cards shown are the last answer's until it comes. */
   readonly refreshing = this.refreshingValue.asReadonly();
+  /** How many open lanes the board will draw, known before the board's answer so the skeleton stands as the board will (its Done column folded or open): the project's answer, which usually lands first, else the count this project last drew in this browser; 0 while neither is known. */
+  readonly openLanes = this.lanesValue.asReadonly();
+  /** The board will draw the since-line (a visit to compare with), known before its answer so the skeleton holds its room: the visit this app session holds, else whether this browser drew this project's board before (its visit is on the server since then). */
+  readonly returning = this.returningValue.asReadonly();
   private readonly linesValue = signal<ReadonlyMap<string, ForYouItem>>(new Map());
   /** What needs the person on this board's cards (For you design, "The foot line on the work"), keyed by issue, read with the board each time it is read, an issue opened since in place (`ForYouClient.current`); empty when that read failed. */
   readonly lines = computed(() => this.forYou.current(this.linesValue()));
@@ -193,8 +220,10 @@ export class BoardStore {
     this.stamped = false;
     this.readAt = null;
     this.choices.use(key);
+    this.lanesValue.set(lanesSeen(this.lanesKey()));
     const held = this.visits.since(key);
     this.sinceValue.set(held ?? null);
+    this.returningValue.set(held === undefined ? this.lanesValue() > 0 : held !== null);
     this.stateValue.set('loading');
     const loading = trackPending(this.tasks, async () => {
       const loaded = await this.read(run, query, 1);
@@ -227,7 +256,7 @@ export class BoardStore {
       return this.owed.promise;
     }
     const asked = this.query;
-    const pages = asked !== null && asked === this.shownValue() ? this.pages : 1;
+    const pages = asked !== null && sameLoad(asked, this.shownValue()) ? this.pages : 1;
     const { run } = this;
     const mine = ++this.list;
     // A page of `more` still on its way is for the board this read replaces.
@@ -252,8 +281,8 @@ export class BoardStore {
           newest = this.newest;
           theirs = await newest;
         }
-        // The read that took over could not read: this one's own board is shown in its place, so a refusal never says the board did not load when it did. Not when the query changed meanwhile: that read's failure is the answer.
-        if (theirs !== false || this.run !== run || this.query !== asked) return theirs;
+        // The read that took over could not read: this one's own board is shown in its place, so a refusal never says the board did not load when it did. Not when the query changed meanwhile (a change away and back is the same query): that read's failure is the answer.
+        if (theirs !== false || this.run !== run || !sameLoad(this.query, asked)) return theirs;
         if (loaded === null) return theirs;
         // A newer read's board was shown meanwhile (the one awaited, or a live read before it): this older one is not painted over it.
         if (this.shownRead > mine) return true;
@@ -543,8 +572,16 @@ export class BoardStore {
   private async read(run: number, query: BoardLoad | null, pages: number): Promise<Read | null> {
     const since = this.own.mark() - this.carried;
     this.carried = 0;
+    const projectRead = this.api.get(
+      `/projects/${encodeURIComponent(this.key)}`,
+      projectDetailSchema,
+    );
+    // The project usually answers before the board: its lanes tell the skeleton how the board will stand.
+    void projectRead.then((answer) => {
+      if (this.run === run && answer.ok) this.lanesValue.set(lanesOf(answer.data).open.length);
+    });
     const [project, first, lines] = await Promise.all([
-      this.api.get(`/projects/${encodeURIComponent(this.key)}`, projectDetailSchema),
+      projectRead,
       this.api.get(this.boardPath(query), boardSchema),
       this.forYou.forProject(this.key),
     ]);
@@ -570,8 +607,20 @@ export class BoardStore {
     return { project: project.data, board, query, pages: read, since, lines };
   }
 
+  /** Keyed by the person too, as the visits are: another person on this browser never gets them (minors round 2, review B1). */
+  private lanesKey(): string {
+    return `${LANES_KEY}${this.session.person()?.id ?? ''}:${this.key}`;
+  }
+
   private show({ project, board, query, pages, since, lines }: Shown): void {
     this.projectValue.set(project);
+    const lanes = lanesOf(project).open.length;
+    this.lanesValue.set(lanes);
+    try {
+      localStorage.setItem(this.lanesKey(), String(lanes));
+    } catch {
+      // Blocked storage: the next visit's skeleton knows the lanes once the project answers.
+    }
     this.linesValue.set(lines);
     this.shownValue.set(query);
     this.pages = pages;

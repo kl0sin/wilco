@@ -275,6 +275,9 @@
             }
           </div>
         </app-description-card>
+        @if (release.customers.length || release.customersHidden) {
+          <app-release-customers [release]="release" />
+        }
         @if (pending().length && release.cutFrom) {
           <section aria-labelledby="release-suggestions">
             <div class="head">
@@ -325,12 +328,23 @@
             </div>
           </section>
         }
-        <app-release-issues
-          [release]="release"
-          [project]="key()"
-          [mayPlan]="mayWrite()"
-          [planned]="planned()"
-        />
+        <div>
+          <app-release-issues
+            [release]="release"
+            [project]="key()"
+            [mayPlan]="mayWrite()"
+            [planned]="planned()"
+          />
+          @if (customerService()) {
+            <!-- Solved-when-shipped design, "The release page": what a Done request does not do any more. -->
+            <p class="joins">
+              <app-icon name="organisation" [size]="14" /><span i18n
+                >A customer’s request joins a release only when code names it or someone plans it.
+                The work that fixes it joins as before.</span
+              >
+            </p>
+          }
+        </div>
       </div>
     </div>
   } @else {

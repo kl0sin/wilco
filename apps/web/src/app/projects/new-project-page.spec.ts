@@ -20,6 +20,7 @@ async function render(
       visibility: 'organisation',
       kind: 'delivery',
       archivedAt: null,
+      sprints: true,
     },
   },
   me: Me = ANNA,
@@ -98,9 +99,9 @@ describe('NewProjectPage', () => {
       ['Cancel', '/'],
     ]);
   });
-  it('names each template by its title and describes it by its statuses and words', async () => {
+  it('names each template by its title and describes it by its statuses and words, sprints or none with them', async () => {
     const { el } = await render();
-    const radios = [...el.querySelectorAll<HTMLInputElement>('input[type="radio"]')].slice(0, 2);
+    const radios = [...el.querySelectorAll<HTMLInputElement>('input[type="radio"]')].slice(0, 3);
     const text = (ids: string | null) =>
       (ids ?? '')
         .split(' ')
@@ -109,11 +110,54 @@ describe('NewProjectPage', () => {
     expect(radios.map((radio) => text(radio.getAttribute('aria-labelledby')))).toEqual([
       'Software team',
       'Simple',
+      'Ideas',
     ]);
     expect(text(radios[1]?.getAttribute('aria-describedby') ?? null)).toBe(
-      'To do In progress Done Tasks only. Any move is allowed.',
+      'To do In progress Done Tasks only. Any move is allowed. No sprints: one backlog, one board.',
     );
+    expect(text(radios[0]?.getAttribute('aria-describedby') ?? null)).toMatch(
+      /review and QA\. Sprints on the backlog and the board\.$/,
+    );
+    expect(text(radios[2]?.getAttribute('aria-describedby') ?? null)).not.toMatch(/sprint/i);
     expect(el.querySelector('fieldset legend')?.textContent?.trim()).toBe('Template');
+  });
+  it('offers no Ideas template while the organisation has its Ideas board, archived or not (ideas design, "One per organisation")', async () => {
+    for (const archived of [false, true]) {
+      const { el } = await render(undefined, {
+        ...ANNA,
+        ideasBoard: { key: 'IDEA', onBoard: true, archived },
+      });
+      const headings = [...el.querySelectorAll('app-radio-tiles')][0]!.querySelectorAll(
+        'input[type="radio"]',
+      );
+      expect(
+        [...headings].map((radio) =>
+          el.querySelector(`[id="${radio.getAttribute('aria-labelledby')}"]`)?.textContent?.trim(),
+        ),
+      ).toEqual(['Software team', 'Simple']);
+      TestBed.resetTestingModule();
+    }
+  });
+  // Review I6: whoever makes the board here is not offered its card again until a reload.
+  it('reads the session again once the Ideas board is made here, so the next New project offers no Ideas card', async () => {
+    const { el, fixture, type, submit, posts } = await render();
+    vi.spyOn(TestBed.inject(SessionClient), 'me').mockResolvedValue({
+      ...ANNA,
+      ideasBoard: { key: 'IDEA', onBoard: true, archived: false },
+    });
+    await type('name', 'Ideas');
+    const ideas = [...el.querySelectorAll<HTMLInputElement>('input[type="radio"]')].find(
+      (radio) => radio.value === 'ideas',
+    )!;
+    ideas.click();
+    await fixture.whenStable();
+    await submit();
+    expect(posts().map((call) => (call.body as { template: string }).template)).toEqual(['ideas']);
+    expect(
+      [...el.querySelectorAll<HTMLInputElement>('input[type="radio"]')]
+        .map((radio) => radio.value)
+        .slice(0, 3),
+    ).toEqual(['software', 'simple', expect.stringMatching(/^organisation/)]);
   });
   it('tells in the aside what the chosen template brings', async () => {
     const { el } = await render();
@@ -430,6 +474,7 @@ describe('NewProjectPage, sending and saying', () => {
           visibility: 'organisation',
           kind: 'delivery',
           archivedAt: null,
+          sprints: true,
         },
       },
     ]);

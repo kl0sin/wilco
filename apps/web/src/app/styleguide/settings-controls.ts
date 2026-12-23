@@ -4,6 +4,7 @@ import { Chip } from '../ui/atoms/chip';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { Switch } from '../ui/atoms/switch';
 import { TypeIcon } from '../ui/atoms/type-icon';
+import { CheckboxDirective } from '../ui/atoms/checkbox';
 import { InputDirective } from '../ui/atoms/input';
 import { FormField } from '../ui/molecules/form-field';
 import {
@@ -52,6 +53,7 @@ interface Done {
 @Component({
   selector: 'app-settings-controls',
   imports: [
+    CheckboxDirective,
     Chip,
     Switch,
     TypeIcon,
@@ -243,10 +245,19 @@ interface Done {
           (input)="edit($any($event.target).value)"
         />
       </app-form-field>
+      <label class="tell"
+        ><input
+          type="checkbox"
+          appCheckbox
+          [checked]="tell()"
+          (change)="tell.set($any($event.target).checked)"
+        /><span i18n>After a save, say what now happens</span></label
+      >
       <app-save-bar
         [dirty]="draft() !== stored()"
         [busy]="saving()"
         [saved]="saved()"
+        [savedWords]="tell() ? tellWords : null"
         (save)="save()"
         (discard)="draft.set(stored())"
       />
@@ -313,6 +324,13 @@ interface Done {
     .draft {
       max-inline-size: var(--page-form);
     }
+    .tell {
+      display: flex;
+      align-items: center;
+      gap: var(--space-10);
+      min-block-size: var(--space-24);
+      margin-block-start: var(--space-12);
+    }
   `,
 })
 export class SettingsControls {
@@ -367,6 +385,9 @@ export class SettingsControls {
   protected readonly draft = signal('Fleet');
   protected readonly saving = signal(false);
   protected readonly saved = signal(false);
+  /** The words Settings › Code's first Save leaves in the bar (code settings setup design). */
+  protected readonly tell = signal(false);
+  protected readonly tellWords = $localize`Saved. From now on, branches, pull requests and commits that name a Dispatch issue show on it.`;
 
   protected edit(value: string): void {
     this.draft.set(value);

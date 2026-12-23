@@ -21,28 +21,9 @@ import {
   startIdeasOf,
 } from './support/ideas.js';
 import { callTool, mcpClient, tokenFor } from './support/mcp.js';
+import { leaksIn } from './support/leaks.js';
 
 // The transparency exception, exactly (Ideas design; plan task 1.7, merge bar line 2). Dispatch (DSP) is private to Anna K. and Tom R.; Depot floor (DPF) is read by everyone. IDEA-1 is delivered by a hidden Dispatch epic of 13 issues (7 done), a hidden Dispatch task, and a visible Depot floor epic of 2 issues (1 done). Piotr is on the board, Jan S. is not; neither reads Dispatch. A reader without Dispatch learns the share, the hidden epic's title and that other hidden work exists, nothing more, by REST and by MCP.
-
-/** Every place in `value` (a key or a value, at any depth) that holds one of `strings` or equals one of `numbers`, with its path. */
-export function leaksIn(
-  value: unknown,
-  strings: readonly string[],
-  numbers: readonly number[],
-  path = '$',
-): string[] {
-  if (typeof value === 'string')
-    return strings.filter((s) => value.includes(s)).map((s) => `${path} holds ${s}`);
-  if (typeof value === 'number') return numbers.includes(value) ? [`${path} is ${value}`] : [];
-  if (Array.isArray(value))
-    return value.flatMap((item, i) => leaksIn(item, strings, numbers, `${path}[${i}]`));
-  if (value !== null && typeof value === 'object')
-    return Object.entries(value).flatMap(([key, item]) => [
-      ...strings.filter((s) => key.includes(s)).map((s) => `${path} has the key ${s}`),
-      ...leaksIn(item, strings, numbers, `${path}.${key}`),
-    ]);
-  return [];
-}
 
 describe('the transparency exception', () => {
   let f: Fleet;

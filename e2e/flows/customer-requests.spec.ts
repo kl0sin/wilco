@@ -22,6 +22,7 @@ const LENA_LATE = (late: string) => ({
 });
 const FIRST = 'Holiday routes do not open';
 const SECOND = 'Proof of delivery photos stop uploading';
+const THIRD = 'Holiday routes still do not open';
 
 async function signIn(page: Page): Promise<void> {
   await page.goto('/sign-in');
@@ -36,16 +37,17 @@ const rowsOf = (page: Page, group: string) =>
 
 test('customer requests: the queue a team opens in the morning', async ({ page }) => {
   await signIn(page);
+  // A solve target, so a request the team replied to still shows its due time beside how long the customer waits again.
   const project = await projectWithService(page, KEY, `Dispatch ${run}`, {
     firstReplyMinutes: 240,
-    solveMinutes: null,
+    solveMinutes: 2880,
   });
   await companyWithPerson(page, { name: NORTHWIND, shortName: `NW ${run}` }, LENA, [KEY]);
   await companyWithPerson(page, { name: OAKLINE }, KAI, [KEY]);
   const lena = await customerSession(page, LENA);
   const kai = await customerSession(page, KAI);
   try {
-    await raiseRequest(lena, project, FIRST, 'Mon 21 Dec shows no routes.');
+    const first = await raiseRequest(lena, project, FIRST, 'Mon 21 Dec shows no routes.');
     await raiseRequest(kai, project, SECOND, 'On 3G the upload never ends.');
 
     await page.goto(`/projects/${KEY}/issues`);
@@ -96,6 +98,63 @@ test('customer requests: the queue a team opens in the morning', async ({ page }
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
+
+    // The customer writes again and raises a follow-up (solved-when-shipped design, "The queue"): the request waits again, "Waiting 1 min" beside its due time with whose message in its name, and the follow-up notes the request it follows.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const again = await lena.post(`/api/v1/portal/requests/${first}/replies`, {
+      data: { text: 'Mon 21 Dec still shows no routes.' },
+    });
+    expect(again.ok()).toBe(true);
+    const followed = await lena.post('/api/v1/portal/requests', {
+      data: {
+        project: project.id,
+        kind: project.kinds[0]!.id,
+        title: THIRD,
+        message: 'Tue 22 Dec is empty too.',
+        follows: first,
+      },
+    });
+    expect(followed.ok(), `follow-up: ${followed.status()}`).toBe(true);
+    await page.reload();
+    // Today's order: the soonest due first, so the request with two days to solve comes last.
+    await expect(rowsOf(page, 'requests-waiting')).toHaveText([SECOND, THIRD, FIRST]);
+    const waiting = (title: string) =>
+      page.locator('section[aria-labelledby="requests-waiting"] tbody tr').filter({
+        has: page.getByRole('link', { name: title, exact: true }),
+      });
+    const wait = waiting(FIRST).locator('td.due app-request-time.wait');
+    // The chip draws its short form too, hidden: its words are the full form.
+    await expect(wait.locator('.full')).toHaveText(/^Waiting \d+ min$/);
+    await expect(wait).toBeVisible();
+    const sentence = new RegExp(
+      `^Waiting \\d+ min, since ${LENA.name}’s message at \\d{2}:\\d{2}$`,
+    );
+    await expect(wait).toHaveAttribute('aria-label', sentence);
+    await expect(wait).toHaveAttribute('title', sentence);
+    await expect(waiting(FIRST).locator('td.due')).toContainText('Solve by');
+    await expect(waiting(THIRD).locator('.note')).toHaveText(
+      `Follows ${await keyOf(page, KEY, FIRST)}`,
+    );
+    await expect(waiting(THIRD).locator('td.due app-request-time.wait')).toHaveCount(0);
+    await checkAccessibility(page, 'Customer requests, waiting again, and a follow-up');
+    // A click on the chip opens the request, as the rest of the row does; its targets line says the whole sentence, which a touch screen never shows as a tip (review I2).
+    const firstKey = await keyOf(page, KEY, FIRST);
+    const opensTheRequest = async () => {
+      await wait.click();
+      await expect(page).toHaveURL(new RegExp(`/issues/${firstKey}$`));
+      await expect(page.locator('app-request-line .targets')).toContainText(
+        new RegExp(`Waiting \\d+ min, since ${LENA.name}’s message at \\d{2}:\\d{2}`),
+      );
+      await page.goBack();
+      await expect(wait).toBeVisible();
+    };
+    await opensTheRequest();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(waiting(THIRD).locator('.note')).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    await opensTheRequest();
   } finally {
     await lena.dispose();
     await kai.dispose();
@@ -165,7 +224,7 @@ test('customer requests: a late request leads the queue and reaches For you', as
       .toEqual([FIRST, SECOND, 'late']);
     const lateRow = () =>
       page
-        .locator('li[appForYouRow]')
+        .locator('tr[data-for-you]')
         .filter({ hasText: FIRST })
         .filter({ hasText: `${key}-` });
 

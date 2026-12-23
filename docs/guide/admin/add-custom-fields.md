@@ -37,6 +37,8 @@ A required field is asked for when someone clears it. Issues that have no value 
 
 The project's **Changes** says who showed or hid a field, who made it required or not required, and who changed which issue types show it.
 
+One call through the API can change several parts of a field at once, such as show it and change which issue types show it. **Changes** then names only one part: shown or hidden first, then required or not required, then the issue types.
+
 Turning a field off hides it in this project. The values on its issues are kept, and come back if you turn it on again.
 
 A **Select** or **Multi-select** with no options yet offers nothing on an issue. To Owners and Admins its menu says "Nothing to choose from. Add options in Organisation › Custom fields."
@@ -61,7 +63,7 @@ Retired fields are listed under **Retired fields**. **Restore** brings one back 
 
 ## With an assistant
 
-An assistant reads a project's fields with `get_project_schema`, and sets their values with `create_issue` and `update_issue`, by the field's name in any case: an option's label, a list of labels for a **Multi-select**, a person, a number, a date, a text, or true or false. It can clear a value, but not a required one. A retired option is refused unless the issue has it already. A field with no options yet answers, for example, "Area has no options yet. Add them in the app first." An assistant never creates or changes a field.
+An assistant reads a project's fields with `get_project_schema`, and sets their values with `create_issue` and `update_issue`, by the field's name in any case: an option's label, a list of labels for a **Multi-select**, a person, a number, a date, a text, or true or false. It can clear a value, but not a required one. A retired option is refused unless the issue has it already. A field with no options yet answers, for example, "Area has no options yet. Add them in the app first." One whose options are all retired answers "Every option of Area is retired. Restore one or add one in the app first." An assistant never creates or changes a field.
 
 ## Related
 

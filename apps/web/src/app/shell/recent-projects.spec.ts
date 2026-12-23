@@ -216,16 +216,12 @@ describe('the view a project opens on', () => {
     rememberLastView(ID, 'board', ME);
     await TestBed.inject(SessionStore).load();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    try {
-      let answer: string | null = null;
-      void home('DSP').then((url) => (answer = url));
-      await vi.advanceTimersByTimeAsync(1400);
-      expect(answer).toBeNull();
-      await vi.advanceTimersByTimeAsync(200);
-      expect(answer).toBe('/projects/DSP/issues');
-    } finally {
-      vi.useRealTimers();
-    }
+    let answer: string | null = null;
+    void home('DSP').then((url) => (answer = url));
+    await vi.advanceTimersByTimeAsync(1400);
+    expect(answer).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(answer).toBe('/projects/DSP/issues');
   });
   it('opens a project on the view the person used last in it, by its id, so a renamed key keeps it', async () => {
     setUp(ANNA, [projectItem({ key: 'DSX' }), DEPOT]);

@@ -54,26 +54,125 @@ describe('mail texts', () => {
     ]);
   });
 
+  it("draws a reply's Markdown in the HTML, as the portal does, and reads it as plain words in the text (role scan 2026-12-20)", () => {
+    const mail = repliedMail({
+      org: ORG,
+      number: 10,
+      title: 'Driver app shows the wrong depot',
+      by: 'Tom R.',
+      reply: [
+        'We moved the **home depot** of vans. Pull down on *Today*, then check `van_depot`.',
+        '1. Open the app\n2. Tap Today',
+        'See [the status page](https://status.saltmarsh.example), [pricing](https://saltmarsh.example/pricing), www.saltmarsh.example or mail help@saltmarsh.example. \\[support\\] Thanks &amp; bye.',
+        '![the new header](/api/v1/attachments/019aa0c0-0000-7000-8000-000000000001)',
+      ].join('\n\n'),
+      link: 'http://localhost:3000/support/requests/10',
+    });
+    expect(mail.text.split('\n\n').slice(1, 5)).toEqual([
+      'We moved the home depot of vans. Pull down on Today, then check van_depot.',
+      '1. Open the app\n2. Tap Today',
+      'See the status page (https://status.saltmarsh.example), pricing (https://saltmarsh.example/pricing), www.saltmarsh.example or mail help@saltmarsh.example. [support] Thanks & bye.',
+      'the new header',
+    ]);
+    expect(mail.html).toContain('<strong>home depot</strong>');
+    expect(mail.html).toContain('<em>Today</em>');
+    expect(mail.html).toContain('<code>van_depot</code>');
+    expect(mail.html).toMatch(/<ol>\s*<li>Open the app<\/li>\s*<li>Tap Today<\/li>\s*<\/ol>/);
+    expect(mail.html).toContain(
+      '<a href="https://status.saltmarsh.example">the status page</a>, <a href="https://saltmarsh.example/pricing">pricing</a>, <a href="http://www.saltmarsh.example">www.saltmarsh.example</a> or mail <a href="mailto:help@saltmarsh.example">help@saltmarsh.example</a>.',
+    );
+    expect(mail.html).toContain('[support] Thanks &amp; bye.');
+    expect(mail.html).toContain('the new header');
+    expect(mail.html).not.toMatch(/\*\*|pre-wrap|\/api\/v1\/attachments/);
+  });
+
   it('words a solve, or a close, naming nobody', () => {
     const solved = solvedMail({
       org: ORG,
       number: 14,
       title: 'Gate 3 scanner offline',
       closed: false,
+      update: false,
+      until: 'Thu 31 Dec',
       link: 'http://localhost:3000/support/requests/14',
     });
     expect(solved.subject).toBe('Request 14 is solved: Gate 3 scanner offline');
     expect(solved.text).toContain('Your request 14, “Gate 3 scanner offline”, is solved.');
-    expect(solved.text).toContain('Need more help with it? Raise a new request in the portal.');
     const closed = solvedMail({
       org: ORG,
       number: 14,
       title: 'Gate 3',
       closed: true,
+      update: false,
+      until: 'Thu 31 Dec',
       link: 'x',
     });
     expect(closed.subject).toBe('Request 14 is closed: Gate 3');
     expect(closed.text).toContain('Your request 14, “Gate 3”, is closed.');
+  });
+
+  // Solved-when-shipped design, "The mail": a ship that told it says the fix came with today's update, in plain words.
+  it('words a solve that came with an update', () => {
+    const mail = solvedMail({
+      org: ORG,
+      number: 14,
+      title: 'Route export leaves out the last stop',
+      closed: false,
+      update: true,
+      until: 'Thu 31 Dec',
+      link: 'http://localhost:3000/support/requests/14',
+    });
+    expect(mail.subject).toBe('Request 14 is solved: Route export leaves out the last stop');
+    expect(mail.text.split('\n\n').slice(0, 2)).toEqual([
+      'Your request is solved',
+      'Your request 14, “Route export leaves out the last stop”, is solved. The fix is in today’s update.',
+    ]);
+    expect(mail.html).toContain(
+      '<p>Your request 14, “Route export leaves out the last stop”, is solved. The fix is in today’s update.</p>',
+    );
+    for (const raw of ['**', '](', '#']) expect(mail.text).not.toContain(raw);
+  });
+
+  // A week to answer (solved-when-shipped design, "The mail"): the last line says until which day the customer can still answer on the request, solved or closed; no "raise a new request" while they can.
+  it('ends a solve and a close with until when to answer', () => {
+    const link = 'http://localhost:3000/support/requests/14';
+    const solved = solvedMail({
+      org: ORG,
+      number: 14,
+      title: 'Route export leaves out the last stop',
+      closed: false,
+      update: true,
+      until: 'Thu 31 Dec',
+      link,
+    });
+    expect(solved.text.split('\n\n')).toEqual([
+      'Your request is solved',
+      'Your request 14, “Route export leaves out the last stop”, is solved. The fix is in today’s update.',
+      `Open the request: ${link}`,
+      'Still something wrong? Answer on the request until Thu 31 Dec.',
+      'Harbor Systems support',
+    ]);
+    expect(solved.html).toContain(
+      '<p>Still something wrong? Answer on the request until Thu 31 Dec.</p>',
+    );
+    const closed = solvedMail({
+      org: ORG,
+      number: 14,
+      title: 'Gate 3',
+      closed: true,
+      update: false,
+      until: 'Thu 31 Dec',
+      link,
+    });
+    expect(closed.text).toContain('Questions about it? Answer on the request until Thu 31 Dec.');
+    expect(closed.html).toContain(
+      '<p>Questions about it? Answer on the request until Thu 31 Dec.</p>',
+    );
+    for (const mail of [solved, closed]) {
+      expect(mail.text).not.toContain('Raise a new request');
+      for (const raw of ['**', '](', '#', '<']) expect(mail.text).not.toContain(raw);
+      expect(mail.html).not.toMatch(/\*\*|\]\(|^#/m);
+    }
   });
 
   it('escapes every value in the HTML, keeps a subject on one line, and tracks nothing', () => {
@@ -94,8 +193,63 @@ describe('mail texts', () => {
     expect(mail.html).toContain('href="http://localhost:3000/support/requests/1?&quot;x"');
     for (const each of [
       signInMail({ org: ORG, name: 'Lena', link: LINK }),
-      solvedMail({ org: ORG, number: 1, title: 't', closed: false, link: LINK }),
+      solvedMail({
+        org: ORG,
+        number: 1,
+        title: 't',
+        closed: false,
+        update: true,
+        until: 'Thu 31 Dec',
+        link: LINK,
+      }),
     ])
       expect(each.html).not.toContain('<img');
+  });
+
+  it("keeps a reply's Markdown closed in the HTML: raw HTML as text, links only to web and mail addresses, no picture", () => {
+    const mail = repliedMail({
+      org: ORG,
+      number: 1,
+      title: 't',
+      by: 'Piotr',
+      reply: [
+        '[click](javascript:alert(1)) and [ours](/api/v1/attachments/x)',
+        '![remote](https://evil.example/p.png)',
+        '[quoted](https://ok.example "a\\" onmouseover=\\"alert(1)")',
+        '[broken out](https://ok.example"onmouseover="alert(1))',
+        '- <script>alert(1)</script>\n- <b>raw</b>',
+        '<div onclick="x">block</div>',
+        '- [ ] check the seal',
+      ].join('\n\n'),
+      link: LINK,
+    });
+    expect(mail.html).not.toMatch(
+      /<img|<script|<b>|<div|<input|javascript:|onmouseover="|onclick="|evil\.example/,
+    );
+    expect(mail.html).toContain('<li>[ ] check the seal</li>');
+    expect(mail.html).toContain('click and ours');
+    expect(mail.html).toContain('remote');
+    expect(mail.html).toContain('<a href="https://ok.example">quoted</a>');
+    expect(mail.html).toContain(
+      '<a href="https://ok.example&quot;onmouseover=&quot;alert(1)">broken out</a>',
+    );
+    expect(mail.html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(mail.html).toContain('&lt;b&gt;raw&lt;/b&gt;');
+    expect(mail.text).toContain('- <script>alert(1)</script>\n- <b>raw</b>');
+    expect(mail.text).toContain('- [ ] check the seal');
+  });
+
+  it("escapes a picture's words once in the HTML, as the text part reads them", () => {
+    const mail = repliedMail({
+      org: ORG,
+      number: 1,
+      title: 't',
+      by: 'Piotr',
+      reply: '![Tom &amp; Jerry <b>at</b> the gate](/api/v1/attachments/x)',
+      link: LINK,
+    });
+    expect(mail.html).toContain('Tom &amp; Jerry &lt;b&gt;at&lt;/b&gt; the gate');
+    expect(mail.html).not.toContain('&amp;amp;');
+    expect(mail.text).toContain('Tom & Jerry <b>at</b> the gate');
   });
 });

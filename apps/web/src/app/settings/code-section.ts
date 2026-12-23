@@ -1,8 +1,10 @@
 import {
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   LOCALE_ID,
+  PendingTasks,
   afterNextRender,
   computed,
   effect,
@@ -11,8 +13,16 @@ import {
   untracked,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { RouterLink } from '@angular/router';
-import { branchName, codeBranchPrefixSchema, type CodeRepository } from '@wilco/contracts';
+import { Router, RouterLink } from '@angular/router';
+import {
+  branchName,
+  codeBranchPrefixSchema,
+  userListSchema,
+  type CodeRepository,
+  type UserListItem,
+} from '@wilco/contracts';
+import { ApiClient } from '../api/api-client';
+import { trackPending } from '../api/pending';
 import { CodeStore } from '../code/code.store';
 import { measure, slide } from '../live/flip';
 import { SessionStore } from '../session/session.store';
@@ -28,7 +38,9 @@ import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
 import { Disclosure } from '../ui/molecules/disclosure';
 import { FormField } from '../ui/molecules/form-field';
 import { SaveBar } from '../ui/molecules/save-bar';
+import { CODE_NEXT, keepCodeBack } from './code-back';
 import { CodeEnvironments } from './code-environments';
+import { CodeExample } from './code-example';
 import { CodeRules } from './code-rules';
 import { refusalText } from './refusals';
 import { SettingsStore } from './settings.store';
@@ -45,7 +57,9 @@ const CODE_RULES: Readonly<Record<string, string>> = {
 /** The filter over the other repositories shows from this many on (fewer read at a glance), and they fold behind one line from here when the project uses something. */
 export const FILTER_FROM = 9;
 
-/** Settings › Code and environments (code-and-releases design, "Settings › Code and environments"; round 1's Settings, round 2's aside; code rules design, "GitHub moves to the organisation"): GitHub is connected in Organisation › GitHub (`org-github-section.ts`), so here it is one line while it is not ("GitHub is not connected yet." with a link there for an organisation Owner or Admin, "An organisation admin connects GitHub." for others); connected: the account, the suspension when GitHub said so, then the repositories the project uses first, each with what wilco reads there, and the others of the installation behind one line, "Other repositories on dispatch-team", which opens a filter (from nine) and the list in as many columns as the card holds; open as a plain list while the project uses nothing or there are eight or fewer (github-polish prototype, option C "Folded"). A tick only marks the row ("Added when you save", "Removed when you save") and the app's save bar comes with Save and Discard (github-setup prototype, option A, owner 2026-12-15): Save sends the whole set once with the version shown, then the saved rows stand under "Repositories for …" and the others under "Other repositories on …", a row that changed list entering in its new place while the rest glide (`live/flip.ts`; nothing moves under reduced motion), and the bar says "Saved" until the next tick; Discard puts the ticks back; a refusal keeps the ticks and says why; leaving with unsaved ticks asks first (`unsaved.ts`). An Admin sees which other projects tick a repository ("Used by Depot floor", "Also used by…", "another project" when they cannot read it); suspended: the same with GitHub's suspension said), then the project's branch prefix, saved on blur or Enter with the app's "Saved". Project Admins change it; everyone else reads it. Then the environments (`code-environments.ts`) and the rules that move issues with their code (`code-rules.ts`), which stand beside GitHub and the branch prefix from 844 px of sheet. Reads the code settings fresh on entering, so its version is the project's current one; after a save the settings are read again too, as both share that version. */
+/** Settings › Code and environments (code-and-releases design, "Settings › Code and environments"; round 1's Settings, round 2's aside; code rules design, "GitHub moves to the organisation"): GitHub is connected in Organisation › GitHub (`org-github-section.ts`), so here it is one line while it is not ("GitHub is not connected yet." with a link there for an organisation Owner or Admin, "An organisation admin connects GitHub." for others); connected: the account, the suspension when GitHub said so, then the repositories the project uses first, each with what wilco reads there, and the others of the installation behind one line, "Other repositories on dispatch-team", which opens a filter (from nine) and the list in as many columns as the card holds; open as a plain list while the project uses nothing or there are eight or fewer (github-polish prototype, option C "Folded"). A tick only marks the row ("Added when you save", "Removed when you save") and the app's save bar comes with Save and Discard (github-setup prototype, option A, owner 2026-12-15): Save sends the whole set once with the version shown, then the saved rows stand under "Repositories for …" and the others under "Other repositories on …", a row that changed list entering in its new place while the rest glide (`live/flip.ts`; nothing moves under reduced motion), and the bar says "Saved" until the next tick; Discard puts the ticks back; a refusal keeps the ticks and says why; leaving with unsaved ticks asks first (`unsaved.ts`). An Admin sees which other projects tick a repository ("Used by Depot floor", "Also used by…", "another project" when they cannot read it); suspended: the same with GitHub's suspension said), then the project's branch prefix, saved on blur or Enter with the app's "Saved". Project Admins change it; everyone else reads it. Then the environments (`code-environments.ts`) and the rules that move issues with their code (`code-rules.ts`), which stand beside GitHub and the branch prefix from 844 px of sheet. Reads the code settings fresh on entering, so its version is the project's current one; after a save the settings are read again too, as both share that version.
+
+While the project has nothing set up (code settings setup design, option C: no ticked repository, no environment, no rule, and not archived), the tab is two steps in Organisation › GitHub's look, "Connect GitHub" and "Pick …'s repositories" with the ticks and the save bar, Branch names under them, and beside them an example of an issue's Code rows that follows the prefix as typed; the page's aside waits. Nothing is drawn until both the code settings and the rules have answered (and, for someone who cannot connect GitHub, the organisation's people, to name who does). The Save that ends the steps leaves the page as built, its save bar saying what now happens. Connect and Install keep the project for Organisation › GitHub's Next (`code-back.ts`); arriving by Next, the focus goes to the step to take. */
 @Component({
   selector: 'app-code-settings',
   imports: [
@@ -53,6 +67,7 @@ export const FILTER_FROM = 9;
     ButtonDirective,
     CheckboxDirective,
     CodeEnvironments,
+    CodeExample,
     CodeRules,
     Disclosure,
     FormField,
@@ -65,7 +80,7 @@ export const FILTER_FROM = 9;
     SearchField,
   ],
   templateUrl: './code-section.html',
-  styleUrl: './code-repositories.css',
+  styleUrls: ['./code-repositories.css', './github-steps.css'],
   styles: `
     :host {
       --field-width: 360px;
@@ -143,6 +158,27 @@ export const FILTER_FROM = 9;
       margin-block-start: calc(var(--space-6) - var(--space-20));
       overflow-wrap: anywhere;
     }
+    /* The steps (code settings setup design): their words at a reading measure, the ticks and the save bar inside step 2. */
+    .steps .words {
+      max-inline-size: 70ch;
+      margin-block-start: var(--space-2);
+    }
+    /* A link in a step's sentence is in the sentence's size (the app's link is 13 px, for links that stand alone). */
+    .steps .words:not(.not-listed) a {
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+    }
+    .steps .others {
+      margin-block-start: var(--space-16);
+    }
+    .steps .not-listed {
+      margin-block-start: var(--space-16);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+    .step b[tabindex]:focus {
+      outline: none;
+    }
     /* Two stacks from 844 px of sheet (settings-width option 3, the owner's choice of 2026-12-14): GitHub then Branch names, beside Environments then Rules, each column as tall as its own parts, so no gap opens under a short card. */
     @container sheet (width >= 844px) {
       section {
@@ -152,7 +188,8 @@ export const FILTER_FROM = 9;
         column-gap: var(--space-40);
         align-items: start;
       }
-      .half > app-code-environments {
+      .half > app-code-environments,
+      .half > .on-issue {
         margin-block-start: 0;
       }
     }
@@ -169,22 +206,73 @@ export class CodeSettingsSection implements HasDraft {
   private readonly session = inject(SessionStore);
   private readonly toasts = inject(ToastService);
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly locale = inject(LOCALE_ID);
   private readonly confirm = inject(ConfirmDialog);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly api = inject(ApiClient);
+  private readonly tasks = inject(PendingTasks);
+  /** Opened by Organisation › GitHub's Next: the focus goes to the step to take, once both reads answered. The settings page draws its outlet once it has read the settings, so the section may be made after the navigation ended: then the last one is the one that came here. */
+  private readonly fromNext = (() => {
+    const router = inject(Router);
+    const came = router.currentNavigation() ?? router.lastSuccessfulNavigation();
+    return came?.extras.state?.[CODE_NEXT] === true;
+  })();
   /** The project's key, from the settings shown. */
   protected readonly key = computed(() => this.store.project()?.key ?? '');
   protected readonly orgAdmin = computed(() =>
     ['Owner', 'Admin'].includes(this.session.role() ?? ''),
   );
+  /** The organisation's people, read only to name who connects GitHub for someone who cannot. */
+  private readonly people = signal<readonly UserListItem[]>([]);
+  /** Who connects GitHub: the organisation's Owners, then its Admins, none disabled, at most two by name ("Anna K.", "Anna K. or Jan S.", "Anna K., Jan S., or another organisation Admin"), so the sentence never grows with the organisation; "an organisation Owner or Admin" when none could be read. */
+  protected readonly who = computed(() => {
+    const names = this.people()
+      .filter((one) => one.disabledAt === null && one.organisationRole !== 'Member')
+      .sort((a, b) => +(b.organisationRole === 'Owner') - +(a.organisationRole === 'Owner'))
+      .map((one) => one.name);
+    if (!names.length) return $localize`an organisation Owner or Admin`;
+    const named =
+      names.length > 2 ? [...names.slice(0, 2), $localize`another organisation Admin`] : names;
+    return new Intl.ListFormat(this.locale, { type: 'disjunction' }).format(named);
+  });
+  /** The same at the start of a sentence. */
+  protected readonly Who = computed(() => this.who().charAt(0).toUpperCase() + this.who().slice(1));
+  /** The steps, while the project has nothing set up and both reads answered. */
+  protected readonly steps = computed(() => this.fresh() === this.key() && this.bare(this.key()));
+  /** The project has a ticked repository: environments and the suggested rules wait for one. */
+  protected readonly ticks = computed(
+    () => this.code.project(this.key())?.repositories.some((repo) => repo.used) ?? false,
+  );
+  /** The installation was lost: the App is there, not installed, and the project had set things up (its ticks, hidden while GitHub does not let wilco read them, its environments or its rules). */
+  protected readonly lost = computed(() => {
+    const code = this.code.project(this.key());
+    return (
+      code?.connection.state === 'created' &&
+      (code.hiddenTicks ||
+        code.environments.length > 0 ||
+        (this.code.rules(this.key())?.rules.length ?? 0) > 0)
+    );
+  });
+  /** The Save that ended the steps, while GitHub is heard (suspended, nothing is): the save bar says what now happens. */
+  private readonly firstSave = signal(false);
+  protected readonly savedWords = computed(() =>
+    this.firstSave()
+      ? $localize`Saved. From now on, branches, pull requests and commits that name a ${this.store.project()?.name ?? ''}:project: issue show on it.`
+      : null,
+  );
   protected readonly saving = signal(false);
   /** The prefix as typed, for the example under the field; null until the person types. */
   protected readonly typedPrefix = signal<string | null>(null);
+  /** The example's issue number: 221, or a hundred past the project's next issue once the project comes near it, so the example never names a real issue. */
+  protected readonly exampleNumber = computed(() =>
+    Math.max(221, (this.code.project(this.key())?.nextIssueNumber ?? 0) + 100),
+  );
   /** "Copy branch name"'s example with the prefix shown (or typed), the project's key and an invented title. */
   protected readonly branchExample = computed(() =>
     branchName(
       this.typedPrefix() ?? this.code.project(this.key())?.branchPrefix ?? '',
-      `${this.key()}-221`,
+      `${this.key()}-${this.exampleNumber()}`,
       $localize`Signature pad draws off-centre`,
     ),
   );
@@ -233,7 +321,7 @@ export class CodeSettingsSection implements HasDraft {
       )
     );
   });
-  private readonly personId = computed(() => this.session.person()?.id);
+  protected readonly personId = computed(() => this.session.person()?.id);
 
   constructor() {
     effect(() => {
@@ -246,18 +334,69 @@ export class CodeSettingsSection implements HasDraft {
         this.filter.set('');
         this.draft.set(null);
         this.saved.set(false);
-        if (key) void this.code.loadProject(key, true).then(() => this.fresh.set(key));
+        this.firstSave.set(false);
+        if (key) void trackPending(this.tasks, () => this.read(key));
       });
     });
+    // While the reads are on their way and while the steps show, the page draws no aside: What this changes comes with the page as built.
+    effect(() => this.store.asideHidden.set(this.fresh() !== this.key() || this.steps()));
+    this.destroyRef.onDestroy(() => this.store.asideHidden.set(false));
+    if (this.fromNext) {
+      const wait = effect(() => {
+        if (this.fresh() !== this.key()) return;
+        wait.destroy();
+        afterNextRender(
+          () =>
+            (
+              (this.steps() && this.host.querySelector<HTMLElement>('#settings-code-step-2')) ||
+              this.host.querySelector<HTMLElement>('#settings-code-heading')
+            )?.focus(),
+          { injector: this.injector },
+        );
+      });
+    }
     warnBeforeUnload(this.dirty);
   }
 
+  /** The code settings and the rules, both answered before anything is drawn; then, while the steps would show to someone who cannot connect GitHub, the people who can. */
+  private async read(key: string): Promise<void> {
+    await Promise.all([this.code.loadProject(key, true), this.code.loadRules(key)]);
+    if (key !== this.key()) return;
+    if (this.bare(key) && !this.orgAdmin()) {
+      const answer = await this.api.get('/users', userListSchema);
+      this.people.set(answer.ok ? answer.data : []);
+    }
+    if (key === this.key()) this.fresh.set(key);
+  }
+
+  /** Nothing set up: a live project with no ticked repository (shown or hidden), no environment and no rule. A rules read that failed is not nothing: the page says it could not read them. */
+  private bare(key: string): boolean {
+    const code = this.code.project(key);
+    const rules = this.code.rules(key);
+    return (
+      !!code &&
+      !!rules &&
+      !this.store.project()?.archivedAt &&
+      !code.repositories.some((repo) => repo.used) &&
+      !code.hiddenTicks &&
+      !code.environments.length &&
+      !rules.rules.length
+    );
+  }
+
+  /** Connect GitHub and Install it on GitHub (and the page's way to Organisation › GitHub while not connected): the project is kept for the Next there. */
+  protected keepForNext(): void {
+    keepCodeBack({ key: this.key(), name: this.store.project()?.name ?? this.key() });
+  }
+
+  /** A Save on its way is not unsaved: it goes on after the page is left (a refusal still says so in a toast). */
   canLeave(): boolean | Promise<boolean> {
-    return askToLeave(this.confirm, this.dirty());
+    return askToLeave(this.confirm, this.dirty(), this.saving());
   }
 
   protected load(): void {
-    void this.code.loadProject(this.key(), true);
+    const key = this.key();
+    void trackPending(this.tasks, () => this.read(key));
   }
 
   protected short(fullName: string): string {
@@ -283,22 +422,22 @@ export class CodeSettingsSection implements HasDraft {
     return also ? `${words} · ${also}` : words;
   }
 
-  /** Another repository's words: "Added when you save" once ticked, else who uses it. */
+  /** Another repository's words: "Added when you save" once ticked, with who else uses it ("Added when you save · Also used by Depot floor"), else who uses it. */
   protected otherWords(repo: CodeRepository): string {
-    return this.ticked(repo) ? $localize`Added when you save` : this.usedBy(repo);
+    const also = this.usedBy(repo, this.ticked(repo));
+    if (!this.ticked(repo)) return also;
+    return also ? `${$localize`Added when you save`} · ${also}` : $localize`Added when you save`;
   }
 
   /** "Used by Depot floor", "Also used by Depot floor" once this project ticks it too, "another project" for one the reader cannot read; empty when no other project ticks it. */
-  protected usedBy(repo: CodeRepository): string {
+  protected usedBy(repo: CodeRepository, also = repo.used): string {
     const names = repo.usedBy.filter((name) => name !== null);
     const hidden = repo.usedBy.length - names.length;
     if (hidden === 1) names.push($localize`another project`);
     else if (hidden > 1) names.push($localize`other projects`);
     if (!names.length) return '';
     const list = new Intl.ListFormat(this.locale, { type: 'conjunction' }).format(names);
-    return repo.used
-      ? $localize`Also used by ${list}:projects:`
-      : $localize`Used by ${list}:projects:`;
+    return also ? $localize`Also used by ${list}:projects:` : $localize`Used by ${list}:projects:`;
   }
 
   /** The name split around the filter's words, which the template marks. */
@@ -319,13 +458,17 @@ export class CodeSettingsSection implements HasDraft {
     else draft.set(id, on);
     this.draft.set(draft);
     this.saved.set(false);
+    this.firstSave.set(false);
   }
 
   /** Sends the whole set once (what is stored with the person's ticks over it), with the version shown; the rows then move to where they now belong. A refused or failed save keeps the ticks. */
   protected async save(): Promise<void> {
     const key = this.key();
     if (!this.dirty() || this.saving()) return;
+    // Named when the save fails after the person left this project's Code, which may be for another project's (review-phone minor 5).
+    const name = this.store.project()?.name ?? key;
     const repos = this.code.project(key)?.repositories ?? [];
+    const fromSteps = this.steps();
     this.saving.set(true);
     const stood = measure(this.host);
     const outcome = await this.code.saveRepositories(
@@ -336,12 +479,30 @@ export class CodeSettingsSection implements HasDraft {
     if (outcome.ok) {
       this.draft.set(null);
       this.saved.set(true);
-      afterNextRender(() => slide(this.host, stood), { injector: this.injector });
-      void this.store.load(key);
+      this.firstSave.set(fromSteps && this.code.project(key)?.connection.state === 'installed');
+      // Every tick taken away on a project with nothing else: the steps come back, and the focus goes where they start again.
+      const backToSteps = !fromSteps && this.steps();
+      // The command moved the settings' version: General and Workflow read it again, unless the person has gone on to another project's settings.
+      if (this.store.project()?.key === key) void this.store.load(key);
+      // Left while the Save was on its way: no view to move or focus.
+      if (this.destroyRef.destroyed) return;
+      afterNextRender(
+        () => {
+          slide(this.host, stood);
+          if (backToSteps) this.host.querySelector<HTMLElement>('#settings-code-step-2')?.focus();
+        },
+        { injector: this.injector },
+      );
       return;
     }
     const words = refusalText(outcome, {
-      failed: $localize`The repositories were not saved. Try again.`,
+      // Left while the Save was on its way (another page, or another project's Code in this same section), the toast shows where Try again means nothing: it names the project (review-small m9, review-phone minor 5).
+      failed:
+        this.destroyRef.destroyed || this.store.project()?.key !== key
+          ? $localize`The repositories were not saved. Tick them again in ${name}:project:’s Settings › Code.`
+          : $localize`The repositories were not saved. Try again.`,
+      // A repository taken away on GitHub since the page read them: the store read them again.
+      gone: $localize`Not saved. The repositories changed on GitHub; here they are again.`,
       rules: { ...CODE_RULES, repository_in_use: this.inUse() },
     });
     if (words) this.toasts.show(words);
@@ -365,6 +526,7 @@ export class CodeSettingsSection implements HasDraft {
   protected discard(): void {
     this.draft.set(null);
     this.saved.set(false);
+    this.firstSave.set(false);
     afterNextRender(() => this.host.querySelector<HTMLElement>('.wl-card input')?.focus(), {
       injector: this.injector,
     });
@@ -385,8 +547,8 @@ export class CodeSettingsSection implements HasDraft {
     if (outcome.ok) {
       this.prefixError.set(null);
       this.saves.set([++this.saveCount]);
-      announcePolitely(this.injector, $localize`Saved`);
-      void this.store.load(key);
+      if (this.store.project()?.key === key) void this.store.load(key);
+      if (!this.destroyRef.destroyed) announcePolitely(this.injector, $localize`Saved`);
       return;
     }
     if (outcome.reason === 'invalid') {

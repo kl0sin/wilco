@@ -1,4 +1,4 @@
-import { InjectionToken, afterNextRender, type Injector } from '@angular/core';
+import { DestroyRef, InjectionToken, afterNextRender, type Injector } from '@angular/core';
 import { focusHeading } from './retry';
 
 /** A holder's own heading lookup, for every refocus made under it that passes none: `app-issue-work` provides its title, so a part drawn in a frame (the epic section, Status updates) never reaches the h1 of the page the frame stands over (issue preview design, call 33). None outside a holder. */
@@ -11,6 +11,8 @@ export function refocusAfterRender(
   target: () => HTMLElement | null = () => null,
   heading?: () => HTMLElement | null,
 ): void {
+  // An answer that came after the person left (a Save on its way lets them go): no view to refocus.
+  if (injector.get(DestroyRef, null)?.destroyed) return;
   afterNextRender(
     () => {
       const now = document.activeElement;

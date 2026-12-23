@@ -83,6 +83,8 @@ export type AuditDetails = {
   // Project configuration and the organisation's field definitions (decision 26). Ids and fixed words only: never a name, a description, a label or a resolution. Every key is optional, so a refusal records the action with only what it knows.
   project_updated: { fields?: ChangedFields };
   project_visibility_changed: { from?: Visibility; to?: Visibility };
+  // The sprints switch (sprints switch design): before and after.
+  project_sprints_changed: { from?: boolean; to?: boolean };
   project_archived: Record<string, never>;
   project_unarchived: Record<string, never>;
   // A project's own Ideas started, or brought back from an Undo, recorded on the project (Ideas per project design, "Starting"): the Ideas' key. Absent on a refusal.
@@ -235,6 +237,7 @@ export const AUDIT_DETAIL_KEYS: { readonly [A in AuditAction]: readonly string[]
   jira_imported: ['runId', 'replay', 'issues', 'events', 'placeholders', 'unmapped'],
   project_updated: ['fields'],
   project_visibility_changed: ['from', 'to'],
+  project_sprints_changed: ['from', 'to'],
   project_archived: [],
   project_unarchived: [],
   ideas_started: ['key'],

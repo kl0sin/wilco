@@ -35,6 +35,8 @@ export const updateProjectSchema = z.strictObject({
   name: z.optional(projectNameSchema),
   description: z.optional(projectDescriptionSchema), // '' clears it
   visibility: z.optional(visibilitySchema),
+  // The sprints switch (sprints switch design): its own entry; off is refused while a sprint runs.
+  sprints: z.optional(z.boolean()),
 });
 export type UpdateProject = z.infer<typeof updateProjectSchema>;
 
@@ -219,6 +221,8 @@ export const CONFIG_ACTIONS = [
   // Customer Service (Customer Service design): who switched it and changed what customers see.
   'customer_service_changed',
   'customer_service_switched',
+  // The sprints switch (sprints switch design): `enabled` is the switch after it.
+  'project_sprints_changed',
 ] as const;
 export const configActionSchema = z.enum(CONFIG_ACTIONS);
 export type ConfigAction = z.infer<typeof configActionSchema>;

@@ -19,6 +19,7 @@ const project = (key: string, archivedAt: string | null = null) => ({
   recentActors: [],
   visibility: 'organisation',
   kind: 'delivery',
+  sprints: true,
   archivedAt,
   role: 'Admin',
 });

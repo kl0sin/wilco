@@ -149,11 +149,29 @@ const ANSWERS: Record<string, (args: Record<string, unknown>) => object> = {
     suggestions: [suggestion],
     warnings: [],
     notes: '## Fixes\n- Uploads retry',
+    customers: [
+      {
+        key: 'DSP-42',
+        number: 14,
+        company: 'Northwind Logistics',
+        line: 'DSP-42, request 14 of Northwind Logistics: Lena P. hears it is solved at the ship.',
+      },
+    ],
+    customersHidden: true,
   }),
   create_release: () => ({ release }),
   update_release: () => ({ release }),
   set_release: () => ({ moved: ['DSP-12'], release: '2.4' }),
-  ship_release: () => ({ release, unfinished: ['DSP-12'], movedTo: '2.5', next: '' }),
+  ship_release: () => ({
+    release,
+    unfinished: ['DSP-12'],
+    movedTo: '2.5',
+    next: '',
+    told: [{ key: 'DSP-42', number: 14, company: 'Northwind Logistics', people: ['Lena P.'] }],
+    toldHidden: false,
+    toldLine:
+      'Told that their request is solved: Lena P. (request 14 of Northwind Logistics, DSP-42).',
+  }),
   set_release_notes: () => ({ release }),
   answer_release_suggestion: () => ({ suggestion }),
   search_help: () => ({
@@ -235,8 +253,31 @@ const CASES: [string, string[], Record<string, unknown>][] = [
   ['get_for_you', ['for-you'], {}],
   [
     'list_ideas',
-    ['idea', 'list', '--project', 'dsp', '--health', 'at risk', '--owner', 'me', '--sort', 'title'],
-    { project: 'DSP', health: ['at_risk'], owner: ['me'], sort: 'title' },
+    [
+      'idea',
+      'list',
+      '--project',
+      'dsp',
+      '--health',
+      'at risk',
+      '--owner',
+      'me',
+      '--field',
+      'Area=Depot floor',
+      '--field',
+      'Horizon=Now',
+      '--field',
+      'area=none',
+      '--sort',
+      'title',
+    ],
+    {
+      project: 'DSP',
+      health: ['at_risk'],
+      owner: ['me'],
+      fields: { Area: ['Depot floor', 'none'], Horizon: ['Now'] },
+      sort: 'title',
+    },
   ],
   ['get_comment', ['comment', 'view', 'c1'], { id: 'c1' }],
   [
@@ -374,6 +415,83 @@ describe('every tool has a command', () => {
   });
 });
 
+describe('idea list --field', () => {
+  it('takes NAME=VALUE only', async () => {
+    for (const given of ['Area', '=Now', 'Area='])
+      await expect(run(['idea', 'list', '--field', given])).rejects.toMatchObject({
+        exitCode: USAGE,
+        message: '--field takes NAME=VALUE, such as --field "Area=Depot floor".',
+      });
+  });
+});
+
+describe('comment edit', () => {
+  const editing = (visibility?: 'public') => {
+    const calls: [string, Record<string, unknown>][] = [];
+    const wilco: Wilco = {
+      instructions: '',
+      close: async () => undefined,
+      call: async (tool, args = {}) => {
+        calls.push([tool, args]);
+        const structured =
+          tool === 'get_comment'
+            ? {
+                comment: { ...comment, ...(visibility ? { visibility } : {}) },
+                bodyNextCursor: null,
+              }
+            : ANSWERS[tool]?.(args);
+        return { structured: structured as Record<string, unknown>, text: '' };
+      },
+    };
+    return { calls, over: { wilco: async () => wilco } };
+  };
+
+  it('keeps @Name as words in a reply the customer sees, as the web does (a reply mentions nobody)', async () => {
+    const { calls, over } = editing('public');
+    await run(['comment', 'edit', 'c1', 'Thanks, @Tom R. fixed it'], over);
+    expect(calls.map(([tool]) => tool)).toEqual(['get_comment', 'edit_comment']);
+    expect(calls[1]?.[1]).toMatchObject({ body: 'Thanks, @Tom R. fixed it' });
+  });
+
+  it('turns @Name into a mention in an internal note', async () => {
+    const { calls, over } = editing();
+    await run(['comment', 'edit', 'c1', 'Thanks, @Tom R. fixed it'], over);
+    expect(calls.at(-1)?.[1]).toMatchObject({
+      body: `Thanks, [@Tom R.](mention:user/${person.id}) fixed it`,
+    });
+  });
+});
+
+describe('attachment add on a customer’s request', () => {
+  const wilco = (written: unknown): Wilco => ({
+    instructions: '',
+    close: async () => undefined,
+    call: async () => ({
+      structured: { attachment: file, created: true, comment: written, hiddenFrom: 'Lena P.' },
+      text: '',
+    }),
+  });
+
+  it('says the comment is an internal note the customer does not see', async () => {
+    const { result } = await run(
+      ['attachment', 'add', 'DSP-47', small, '--to', 'comment', '--comment', 'Trace'],
+      { wilco: async () => wilco(comment) },
+    );
+    expect(result.lines).toEqual([
+      `Added ${file.name} to DSP-47 (id ${file.id}) in an internal note. Lena P. (the customer) does not see it.`,
+    ]);
+  });
+
+  it('says the customer does not see a file under the description', async () => {
+    const { result } = await run(['attachment', 'add', 'DSP-47', small], {
+      wilco: async () => wilco(null),
+    });
+    expect(result.lines).toEqual([
+      `Added ${file.name} to DSP-47 (id ${file.id}). Lena P. (the customer) does not see it.`,
+    ]);
+  });
+});
+
 describe('attachment add, for a file over 256 KB', () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -405,6 +523,47 @@ describe('attachment add, for a file over 256 KB', () => {
     expect(calls[1]?.[1]).toEqual({ key: 'DSP-12', body: 'Logs\n\n[big.bin](attachment:f2)' });
     expect(sent[0]?.[0]).toBe('https://wilco.example.com/api/v1/uploads/f2?sig=x');
     expect(sent[0]?.[1]?.method).toBe('PUT');
+  });
+
+  it('says the customer does not see it, and --json carries hiddenFrom, wherever the file goes', async () => {
+    const big = join(dir, 'big3.bin');
+    writeFileSync(big, Buffer.alloc(300 * 1024, 1));
+    vi.stubGlobal('fetch', async () => new Response('{}', { status: 201 }));
+    const onRequest = (structured: Record<string, unknown>) => ({
+      ...ANSWERS,
+      request_upload: (args: Record<string, unknown>) => ({
+        ...ANSWERS['request_upload']!(args),
+        hiddenFrom: 'Lena P.',
+      }),
+      add_comment: () => ({ comment, created: true, hiddenFrom: 'Lena P.' }),
+      ...structured,
+    });
+    const answering = (answers: typeof ANSWERS): Wilco => ({
+      instructions: '',
+      close: async () => undefined,
+      call: async (tool, args = {}) => ({
+        structured: answers[tool]?.(args) as Record<string, unknown>,
+        text: '',
+      }),
+    });
+    const filed = await run(['attachment', 'add', 'DSP-47', big], {
+      wilco: async () => answering(onRequest({})),
+    });
+    expect(filed.result.lines).toEqual([
+      'Added big3.bin to DSP-47 (id f2). Lena P. (the customer) does not see it.',
+    ]);
+    expect(filed.result.data).toMatchObject({ hiddenFrom: 'Lena P.' });
+    const noted = await run(
+      ['attachment', 'add', 'DSP-47', big, '--to', 'comment', '--comment', 'Logs'],
+      { wilco: async () => answering(onRequest({})) },
+    );
+    expect(noted.result.lines).toEqual([
+      'Added big3.bin to DSP-47 (id f2) in an internal note. Lena P. (the customer) does not see it.',
+    ]);
+    expect(noted.result.data).toMatchObject({ hiddenFrom: 'Lena P.' });
+    const team = await run(['attachment', 'add', 'DSP-12', big]);
+    expect(team.result.lines).toEqual(['Added big3.bin to DSP-12 (id f2).']);
+    expect(team.result.data).toMatchObject({ hiddenFrom: null });
   });
 
   it('sends nothing to a link on another address', async () => {
@@ -462,6 +621,34 @@ describe('asking first', () => {
 });
 
 describe('what the commands print', () => {
+  it('For you’s headings in bold, Coming and Moved on what you follow among them', async () => {
+    const headings = [
+      'Needs you:',
+      'Coming:',
+      'In progress:',
+      'Next:',
+      'Waiting on someone else:',
+      'Blocked:',
+      'Done lately:',
+      'Moved on what you follow:',
+    ];
+    const text = headings
+      .flatMap((heading) => [heading, 'DSP-9 Gate: To do since Mon 21 Dec.', ''])
+      .join('\n');
+    const wilco: Wilco = {
+      instructions: '',
+      close: async () => undefined,
+      call: async () => ({ structured: {}, text }),
+    };
+    const { result } = await run(['for-you'], {
+      wilco: async () => wilco,
+      style: { ...PLAIN, bold: (line) => `**${line}**` },
+    });
+    expect(result.lines.filter((line) => line.startsWith('**'))).toEqual(
+      headings.map((heading) => `**${heading}**`),
+    );
+  });
+
   it('a release, its issues and notes', async () => {
     const { result } = await run(['release', 'view', 'DSP', 'next']);
     expect(result.lines).toEqual([
@@ -472,10 +659,34 @@ describe('what the commands print', () => {
       '',
       'The code suggests moves: wilco release suggestions DSP 2.4',
       '',
+      'Customers waiting for it',
+      '',
+      'DSP-42, request 14 of Northwind Logistics: Lena P. hears it is solved at the',
+      '  ship.',
+      'Customers of requests you cannot see wait for it too.',
+      '',
       'Notes',
       '',
       'Fixes',
       '- Uploads retry',
+    ]);
+  });
+
+  it('a ship says who was told that their request is solved', async () => {
+    const { result } = await run([
+      'release',
+      'ship',
+      'DSP',
+      '2.4',
+      '--unfinished',
+      'move',
+      '--yes',
+    ]);
+    expect(result.lines).toEqual([
+      'Shipped 2.4.',
+      'DSP-12 moved to 2.5.',
+      'Told that their request is solved: Lena P. (request 14 of Northwind Logistics,',
+      '  DSP-42).',
     ]);
   });
 
@@ -499,6 +710,34 @@ describe('what the commands print', () => {
       'Sprints',
       '  Sprint 2  running, 10 Dec to 23 Dec',
     ]);
+  });
+
+  it('a project with sprints off says so and lists no sprint', async () => {
+    const schema = ANSWERS['get_project_schema']?.({}) ?? {};
+    const { result } = await answering(
+      'get_project_schema',
+      () => ({ ...schema, usesSprints: false, sprints: [] }),
+      () => run(['project', 'view', 'DSP']),
+    );
+    expect(result.lines.slice(-3)).toEqual(['  Urgent    checkbox', '', 'Sprints: off']);
+  });
+
+  it('a request’s own lines under the table, before the description', async () => {
+    const said = [
+      'Request 14 of Northwind Logistics, raised by Lena P. through support.',
+      'Waits for the team since Lena P.’s message of 2026-12-21 07:50 UTC.',
+      'Followed by request 12 (DSP-57) and request 13.',
+    ];
+    const { result } = await answering(
+      'get_issue',
+      () => ({ issue, descriptionNextCursor: null, attachments: [], request: { said } }),
+      () => run(['issue', 'view', 'DSP-12']),
+    );
+    const at = result.lines.indexOf(said[0]!);
+    expect(result.lines[at - 1]).toBe('');
+    expect(result.lines.slice(at, at + 5)).toEqual([...said, '', 'First line.']);
+    // A team issue has none.
+    expect((await run(['issue', 'view', 'DSP-12'])).result.lines).not.toContain(said[0]);
   });
 
   it('the ideas in their groups', async () => {

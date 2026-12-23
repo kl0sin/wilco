@@ -1,5 +1,6 @@
 import { Component } from '@angular/core';
 import { CODE_BRANCH_PREFIX_DEFAULT, branchName, type Status } from '@wilco/contracts';
+import type { IdeaShape } from '../issues/idea-skeleton-head';
 import { IssueHeader, type HeaderIssue } from '../issues/issue-header';
 import { IssueSkeleton } from '../issues/issue-skeleton';
 import { PreviewHead } from '../issues/preview-head';
@@ -16,8 +17,19 @@ const seeded: HeaderIssue = { ...live, delivers: null, children: null };
 const next: Status = FLEET.statuses[2]!;
 /** "Copy branch name", as the issue page names it from the seed and from the issue alike. */
 const branch = branchName(CODE_BRANCH_PREFIX_DEFAULT, live.key, live.title);
+/** An idea as its row on the Ideas list says it before the read (`ideaShapeOf`): its share moving, its latest update with a sentence. */
+const idea: IdeaShape = {
+  share: 'line',
+  last: 'sentence',
+  words: {
+    stage: 'Exploring',
+    title: 'Drivers pick their own Saturday slots at Depot floor',
+    pitch: 'The depot stops calling round every Friday to fill the weekend.',
+    say: 'Two depots tried it this week, and both filled every slot.',
+  },
+};
 
-/** The issue preview's head and states (issue preview design, "The pane", "States"): the pane's head with the walk hint, Open and its ↵ cap, More for the preview and Close; the missing state's head without Open. Then the states in a frame of the pane's 420 and in a wide one (the board's modal at a 1440 window, about 1120): the header drawn from a seed, held, above the live header in the same boxes, the body's skeleton, and the page's missing and failed states. Invented data only. */
+/** The issue preview's head and states (issue preview design, "The pane", "States"): the pane's head with the walk hint, Open and its ↵ cap, More for the preview and Close; the missing state's head without Open. Then the states in a frame of the pane's 420 and in a wide one (the board's modal at a 1440 window, about 1120): the header drawn from a seed, held, above the live header in the same boxes, the body's skeleton, the whole skeleton with its head (an issue's, then an idea's as its row on the Ideas list says it: an idea opens in the board's modal too, from a link followed inside it), and the page's missing and failed states. The skeletons stand on the issue page's grid, as the app draws them. Invented data only. */
 @Component({
   selector: 'app-preview-parts',
   imports: [PreviewHead, IssueHeader, IssueSkeleton, PageState],
@@ -66,8 +78,14 @@ const branch = branchName(CODE_BRANCH_PREFIX_DEFAULT, live.key, live.title);
             [branchName]="branch"
           />
         </div>
-        <div class="state skeleton" [attr.data-state]="'skeleton'" aria-hidden="true">
+        <div class="state skeleton body-only" [attr.data-state]="'skeleton'" aria-hidden="true">
           <app-issue-skeleton [part]="'body'" [framed]="true" />
+        </div>
+        <div class="state skeleton" [attr.data-state]="'skeleton-issue'" aria-hidden="true">
+          <app-issue-skeleton [framed]="true" />
+        </div>
+        <div class="state skeleton" [attr.data-state]="'skeleton-idea'" aria-hidden="true">
+          <app-issue-skeleton [framed]="true" [idea]="idea" />
         </div>
         <app-page-state
           [attr.data-state]="'missing'"
@@ -114,10 +132,32 @@ const branch = branchName(CODE_BRANCH_PREFIX_DEFAULT, live.key, live.title);
       --page-title-size: var(--fs-display-section);
       --page-title-line: var(--lh-display-section);
     }
+    /* The issue page's grid (issue-work.ts, .layout), on which the skeleton's parts take their areas: Details beside the head and the body from 960 px of sheet, in one column under it. */
     .skeleton {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-24);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) var(--side-panel);
+      grid-template-rows: auto 1fr;
+      grid-template-areas:
+        'head rail'
+        'body rail';
+      gap: var(--space-28) var(--space-32);
+      align-items: start;
+    }
+    /* The body's skeleton alone: in the app the header drawn from a seed stands above the body. */
+    .skeleton.body-only {
+      grid-template-rows: none;
+      grid-template-areas: 'body rail';
+    }
+    @container sheet (width < 960px) {
+      .skeleton {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: none;
+        grid-template-areas: 'head' 'rail' 'body';
+        row-gap: var(--space-24);
+      }
+      .skeleton.body-only {
+        grid-template-areas: 'rail' 'body';
+      }
     }
   `,
 })
@@ -127,5 +167,6 @@ export class PreviewParts {
   protected readonly seeded = seeded;
   protected readonly next = next;
   protected readonly branch = branch;
+  protected readonly idea = idea;
   protected readonly statuses = FLEET.statuses;
 }

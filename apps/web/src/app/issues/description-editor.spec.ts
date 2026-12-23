@@ -10,6 +10,8 @@ import { DESCRIPTION_EDITOR, DescriptionField } from './description-field';
 import { IssueStore } from './issue.store';
 import { FLEET, PEOPLE, fleetIssue } from './testing';
 import { fakeClock } from '../ui/atoms/testing';
+import { FileStrip } from '../attachments/file-strip';
+import { ToastService } from '../toasts/toast.service';
 
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
 Range.prototype.getBoundingClientRect = () => new DOMRect();
@@ -1063,10 +1065,10 @@ describe('files in the text (attachments design, "Adding a file")', () => {
   @Component({ selector: 'app-description-card', template: `<ng-content />` })
   class Card {}
   @Component({
-    imports: [Card, DescriptionField],
+    imports: [Card, DescriptionField, FileStrip],
     template: `<app-description-card
       ><h2 i18n>Description</h2>
-      <app-description-field [(value)]="value" [files]="target()"
+      <app-description-field [(value)]="value" [files]="target()" /><app-file-strip
     /></app-description-card>`,
   })
   class CardHost {
@@ -1155,6 +1157,24 @@ describe('files in the text (attachments design, "Adding a file")', () => {
     );
   });
 
+  // Files D review minor 8: with the Markdown source shown the card takes a file that is not a picture (to the issue's strip) and leaves a picture to the veil, as before; what it takes it takes once.
+  it('with the Markdown source shown, takes a PDF dropped on the card once, and leaves a picture to the issue’s veil', async () => {
+    const { el, made, fixture } = await inCard();
+    el.querySelector<HTMLButtonElement>('button[aria-label="Markdown source"]')!.click();
+    await fixture.whenStable();
+    const dropOnHead = (file: File) => {
+      const drop = new Event('drop', { bubbles: true, cancelable: true });
+      Object.defineProperty(drop, 'dataTransfer', { value: { types: ['Files'], files: [file] } });
+      el.querySelector('h2')!.dispatchEvent(drop);
+      return [drop.defaultPrevented, made().map((xhr) => xhr.query()['name'])];
+    };
+    expect([
+      dropOnHead(new File(['x'], 'bay-7-photo.png')),
+      dropOnHead(new File(['%PDF'], 'handover.pdf')),
+      fixture.componentInstance.value(),
+    ]).toEqual([[false, []], [true, ['handover.pdf']], 'Before.']);
+  });
+
   it('draws a file of the issue only while it is live; any other file draws nothing', async () => {
     const { PAD_AFTER_FIX } = await import('../attachments/testing');
     const GHOST = '019ad2c0-0000-7000-8000-0000000000ee';
@@ -1206,6 +1226,63 @@ describe('files in the text (attachments design, "Adding a file")', () => {
     el.querySelector('.ProseMirror a')!.dispatchEvent(click);
     expect(click.defaultPrevented).toBe(true);
     bare.destroy();
+  });
+
+  it('on the issue, a file that is not a picture goes to the issue’s files as Attach a file sends it, never into the text; a picture still lands in it', async () => {
+    const { paste, files, editor, el, made, fixture } = await inCard('Sheets:');
+    paste([new File(['%PDF'], 'handover.pdf'), new File(['x'], 'walkthrough.mp4')]);
+    const drop = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, 'dataTransfer', {
+      value: { types: ['Files'], files: [new File(['x'], 'pad-sizes.csv')] },
+    });
+    el.querySelector('h2')!.dispatchEvent(drop);
+    paste([new File(['x'], 'bay-7-photo.jpg')]);
+    expect([
+      files.uploads().map((each) => [each.name, each.target]),
+      made().map((xhr) => xhr.query()['held']),
+      files.composerIds(),
+      editor.getText(),
+      editor.getHTML().match(/\/api\/v1\/attachments\//g)?.length,
+    ]).toEqual([
+      [
+        ['bay-7-photo.jpg', 'description'],
+        ['pad-sizes.csv', 'issue'],
+        ['walkthrough.mp4', 'issue'],
+        ['handover.pdf', 'issue'],
+      ],
+      [undefined, undefined, undefined, 'true'],
+      [],
+      'Sheets:',
+      1,
+    ]);
+    await fixture.whenStable();
+  });
+
+  it('says “Added handover.pdf” when the file’s row in the strip is out of sight once drawn, and nothing when it is in view (review I1)', async () => {
+    const { paste, files, el, fixture } = await inCard('Sheets:');
+    const said = vi.spyOn(TestBed.inject(ToastService), 'show');
+    const strip = vi.spyOn(HTMLLIElement.prototype, 'getBoundingClientRect');
+    strip.mockReturnValue(new DOMRect(0, 1734, 600, 32));
+    paste([new File(['%PDF'], 'handover.pdf')]);
+    await fixture.whenStable();
+    expect([
+      el.querySelectorAll('app-file-strip li[data-file]').length,
+      said.mock.calls.map((call) => call[5]),
+    ]).toEqual([1, [[{ text: 'Added ' }, { text: 'handover.pdf', bold: true }]]]);
+    said.mockClear();
+    strip.mockReturnValue(new DOMRect(0, 400, 600, 32));
+    paste([new File(['x'], 'pad-sizes.csv')]);
+    await fixture.whenStable();
+    expect([files.issueUploads().length, said.mock.calls]).toEqual([2, []]);
+  });
+
+  it('says a refused file in the editor’s foot line, whatever its kind would be', async () => {
+    const { paste, files, made } = await inCard('Sheets:');
+    paste([new File(['MZ'], 'run.exe'), new File(['%PDF'], 'handover.pdf')]);
+    expect([files.footLine(), made().length]).toEqual([
+      { target: 'description', text: 'run.exe: This kind is not allowed.' },
+      1,
+    ]);
   });
 
   it('in a comment being written, a file that is not a picture stands as a row, never a link in the text', async () => {

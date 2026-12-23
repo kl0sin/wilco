@@ -63,6 +63,23 @@
             <span i18n>Visible to its members and to organisation Owners and Admins.</span>
           </app-radio-tile>
         </app-radio-tiles>
+        @if (project.kind === 'delivery') {
+          <!-- Sprints on or off (sprints switch design): a field of the draft, saved with Save; an Ideas board never has sprints and shows no switch. -->
+          <div class="sprints">
+            <div>
+              <span class="wl-label" id="settings-sprints" i18n>Sprints</span>
+              <p class="wl-hint" id="settings-sprints-hint" i18n>
+                Plan work in sprints on the backlog and the board.
+              </p>
+            </div>
+            <app-switch
+              labelledBy="settings-sprints"
+              [describedBy]="'settings-sprints-hint'"
+              [checked]="sprints()"
+              (toggled)="switchSprints($event)"
+            />
+          </div>
+        }
       </form>
       <app-save-bar
         [dirty]="dirty()"

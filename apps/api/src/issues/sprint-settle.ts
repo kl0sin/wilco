@@ -25,12 +25,14 @@ export async function todayOf(db: Kysely<DB>): Promise<string> {
 
 // The backlog (decision 18): live, unfinished, and in no sprint that is still open. Over `issue` unaliased.
 export const inBacklog = sql<SqlBool>`(issue.deleted_at is null and issue.resolved_at is null and (issue.sprint_id is null or exists (select from sprint s where s.id = issue.sprint_id and s.ended_at is not null)))`;
+// The backlog of a project with sprints off (sprints switch design): every live, unfinished issue, whatever sprint it was in.
+export const openIssue = sql<SqlBool>`(issue.deleted_at is null and issue.resolved_at is null)`;
 
-// The project row, `for no key update`: every planning command and every create in the project wait for the one before (decision 3). It answers the row as it is now, under the lock (decision 37): its visibility, its archive (M7) and whether an import runs (M4).
+// The project row, `for no key update`: every planning command and every create in the project wait for the one before (decision 3). It answers the row as it is now, under the lock (decision 37): its visibility, its archive (M7), whether an import runs (M4), and its name and sprints switch (sprints switch design).
 export const lockProject = (trx: Kysely<DB>, projectId: string) =>
   trx
     .selectFrom('project')
-    .select(['id', 'key', 'visibility', 'archived_at', 'importing_since'])
+    .select(['id', 'key', 'name', 'visibility', 'archived_at', 'importing_since', 'sprints'])
     .where('id', '=', projectId)
     .forNoKeyUpdate()
     .executeTakeFirstOrThrow();
@@ -69,8 +71,12 @@ type SprintRow = {
   unsized: number;
 };
 
-// The open sprints by start date with their size tallies (decision 25), the organisation's day, the last sprint that ended and every ended one by name (to name one an address keeps). A read: callers settle first (Task 6).
-export async function sprintList(db: Kysely<DB>, projectId: string): Promise<SprintList> {
+// The open sprints by start date with their size tallies (decision 25), the organisation's day, the last sprint that ended, and the ended ones of the numbers `ended` asks for by name (to name one an address keeps; minors round 3: not every ended sprint on every read). A read: callers settle first (Task 6).
+export async function sprintList(
+  db: Kysely<DB>,
+  projectId: string,
+  ended: readonly number[] = [],
+): Promise<SprintList> {
   // One day for the whole answer, even when the reads straddle midnight, and one look-up of the zone.
   const day = await todayOf(db);
   const { rows } = await sql<SprintRow>`
@@ -87,15 +93,15 @@ export async function sprintList(db: Kysely<DB>, projectId: string): Promise<Spr
     where s.project_id = ${projectId} and s.ended_at is null
     group by s.id
     order by s.start_date`.execute(db);
-  const endedAll = await db
+  const endedOnes = db
     .selectFrom('sprint')
     .select(['number', 'name', sql<string>`end_date::text`.as('end')])
     .where('project_id', '=', projectId)
     .where('ended_at', 'is not', null)
     .orderBy('end_date', 'desc')
-    .orderBy('number', 'desc')
-    .execute();
-  const ended = endedAll[0];
+    .orderBy('number', 'desc');
+  const last = await endedOnes.limit(1).executeTakeFirst();
+  const named = ended.length === 0 ? [] : await endedOnes.where('number', 'in', ended).execute();
   return {
     today: day,
     sprints: rows.map((row) => ({
@@ -108,8 +114,8 @@ export async function sprintList(db: Kysely<DB>, projectId: string): Promise<Spr
       version: row.version,
       tally: { XS: row.xs, S: row.s, M: row.m, L: row.l, XL: row.xl, none: row.unsized },
     })),
-    lastEnded: ended ? { number: ended.number, name: ended.name, endDate: ended.end } : null,
-    ended: endedAll.map(({ number, name }) => ({ number, name })),
+    lastEnded: last ? { number: last.number, name: last.name, endDate: last.end } : null,
+    ended: named.map(({ number, name }) => ({ number, name })),
   };
 }
 
@@ -153,7 +159,8 @@ export async function carryOver(
         })),
       )
       .execute();
-  await sql`update sprint set ended_at = now(), version = version + 1 where id = any(${ids}::uuid[])`.execute(
+  // Stamped as this statement runs, after the project lock, not at the transaction's start: a move that held the lock first is always before the end (an Undo of a move into Done compares the two).
+  await sql`update sprint set ended_at = statement_timestamp(), version = version + 1 where id = any(${ids}::uuid[])`.execute(
     trx,
   );
   for (const sprint of ended)
@@ -181,9 +188,13 @@ const due = (db: Kysely<DB>, projectId: string) =>
     .selectFrom('sprint')
     .select(['id', 'number', 'name'])
     .where('project_id', '=', projectId)
-    // Nothing is settled in an archived project (decision 37): its sprints stay as they were archived.
+    // Nothing is settled in an archived project (decision 37): its sprints stay as they were archived. Nor in one with sprints off (sprints switch design): its hidden sprints come back as they were, and settle at the first read after.
     .where('project_id', 'in', (eb) =>
-      eb.selectFrom('project').select('id').where('archived_at', 'is', null),
+      eb
+        .selectFrom('project')
+        .select('id')
+        .where('archived_at', 'is', null)
+        .where('sprints', '=', true),
     )
     .where('ended_at', 'is', null)
     .where(sql<SqlBool>`end_date < ${today}`)

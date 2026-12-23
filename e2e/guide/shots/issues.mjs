@@ -1,5 +1,12 @@
-// Issues: the issue page and its parts, as Piotr (an Admin of Dispatch). Nothing is created or saved but one link (DSP-12 is blocked by DSP-13, added once); a dialog or editor is shot open and closed with Cancel, and the follow toast's Undo puts the follow back.
-export default async function ({ as, open, area, mark, unmark, settle }) {
+// Issues: the issue page and its parts, as Piotr (an Admin of Dispatch). Nothing is created or saved but one link (DSP-12 is blocked by DSP-13, added once) and Dispatch's Customer Service (requests.mjs, only if missing); a dialog or editor is shot open and closed with Cancel, and the follow toast's Undo puts the follow back.
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { requests, routePace } from './requests.mjs';
+
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '../../fixtures/attachments');
+
+export default async function ({ BASE, as, open, area, mark, unmark, settle }) {
+  await requests({ BASE, as });
   const piotr = await as('piotr');
   const { items } = await piotr('GET', '/api/v1/issues/DSP-12/links');
   if (!items.some((link) => link.issue.key === 'DSP-13'))
@@ -22,6 +29,11 @@ export default async function ({ as, open, area, mark, unmark, settle }) {
   await page.getByRole('option', { name: 'Bug' }).click();
   await dialog.locator('[contenteditable="true"]').click();
   await page.keyboard.type('After a delivery is marked, the list scrolls back to the first stop.');
+  // A file that is not a picture stands as a row under the description, kept till Create (Cancel drops it).
+  await dialog
+    .locator('app-description-editor input[type=file]')
+    .setInputFiles(join(FIXTURES, 'handover-sheet-riverside.pdf'));
+  await dialog.locator('app-composer-files li').waitFor();
   await pause();
   await area(page, 'create-new-issue', [dialog], 12, { alone: true });
   await dialog.getByRole('button', { name: 'Cancel' }).click();
@@ -208,4 +220,41 @@ export default async function ({ as, open, area, mark, unmark, settle }) {
     16,
   );
   await page.context().close();
+
+  // Answer a customer: Reply to customer chosen on Lena P.'s request, written and not sent; then the Customer requests queue.
+  const { items: asked } = await piotr('GET', '/api/v1/projects/DSP/issues?customer=1');
+  const lena = asked.find((each) => each.title === 'Route export leaves out the last stop');
+  const desk = await open('piotr', { width: 1440, height: 1600 });
+  await desk.goto(`/issues/${lena.key}`);
+  await settle(desk);
+  await desk.getByRole('button', { name: 'Reply to customer' }).click();
+  const sendTo = desk.getByRole('button', { name: /^Send to Lena P\./ });
+  await sendTo.waitFor();
+  await desk.keyboard.type('Yes: export Tuesday’s routes again and the last stop is there.');
+  await desk.mouse.move(0, 0);
+  await desk.waitForTimeout(300);
+  await area(desk, 'request-reply', [
+    desk.getByRole('heading', { name: 'Activity', exact: true }),
+    desk.locator('app-comment-composer'),
+    desk.getByText('Great, thank you. Will the old exports be corrected too?'),
+  ]);
+  await desk.getByRole('button', { name: 'Cancel', exact: true }).click();
+  const dropReply = desk.getByRole('button', { name: 'Discard', exact: true });
+  if (await dropReply.isVisible().catch(() => false)) await dropReply.click();
+  await routePace(desk);
+  await desk.goto('/projects/DSP/requests');
+  await settle(desk);
+  await desk.getByRole('heading', { name: 'The team replied' }).waitFor();
+  await area(
+    desk,
+    'request-queue',
+    [
+      desk.getByRole('heading', { level: 1 }),
+      desk.locator('section[aria-labelledby="requests-replied"]'),
+      // The hint under both groups, which ends the page.
+      desk.getByRole('main').getByRole('link', { name: 'From customers' }),
+    ],
+    16,
+  );
+  await desk.context().close();
 }

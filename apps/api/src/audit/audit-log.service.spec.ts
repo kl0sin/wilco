@@ -53,6 +53,7 @@ describe('audit details', () => {
       jira_imported: ['runId', 'replay', 'issues', 'events', 'placeholders', 'unmapped'],
       project_updated: ['fields'],
       project_visibility_changed: ['from', 'to'],
+      project_sprints_changed: ['from', 'to'],
       project_archived: [],
       project_unarchived: [],
       ideas_started: ['key'],

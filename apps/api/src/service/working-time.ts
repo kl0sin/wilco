@@ -114,3 +114,16 @@ export function workingMinutesBetween(from: Date, to: Date, clock: Clock): numbe
   }
   return Math.round(total / MINUTE);
 }
+
+// A week to answer (solved-when-shipped design, decision 3; the owner's call of 2026-12-22): a customer told their request is finished can write on it until the end of the seventh day after the tell, midnight in the request's zone. That last day ("2026-12-29") while `now` is not past it, else null. In UTC should the runtime not know the zone, so a move to Done never fails on it. The mail, the portal, its writes and the team's reads all say this one day.
+export function writeUntil(toldAt: Date, now: Date, zone: string): string | null {
+  const day = (at: Date) => {
+    try {
+      return dayOf(at.getTime(), zone);
+    } catch {
+      return dayOf(at.getTime(), 'UTC');
+    }
+  };
+  const last = day(toldAt) + 7 * DAY;
+  return day(now) <= last ? new Date(last).toISOString().slice(0, 10) : null;
+}

@@ -63,6 +63,33 @@ describe('flip (live updates design, "How a change looks")', () => {
     expect(row('DSP-2').animate).toHaveBeenCalledTimes(1);
   });
 
+  it('slides a keyed row inside another only by its own part of the move (minors line 225)', () => {
+    motion(false);
+    /** A fold at `top` holding a row at `inner`, both keyed, as Settings › Code's repositories. */
+    const fold = (top: number, inner: number) => {
+      const root = rows({ fold: top });
+      const row = document.createElement('div');
+      row.dataset['key'] = 'repo';
+      row.getBoundingClientRect = () => ({ top: inner, left: 0 }) as DOMRect;
+      row.animate = vi.fn() as unknown as HTMLElement['animate'];
+      root.querySelector('[data-key="fold"]')!.append(row);
+      return { root, row };
+    };
+    const stood = measure(fold(0, 20).root);
+    document.body.innerHTML = '';
+    // The fold moved down 40 and the row in it 50: the row plays only its own 10.
+    const after = fold(40, 70);
+    slide(after.root, stood);
+    expect(vi.mocked(after.row.animate).mock.calls[0]?.[0]).toEqual([
+      { transform: 'translate(0px, -10px)' },
+      { transform: 'none' },
+    ]);
+    // Carried with the fold alone, it plays nothing.
+    const still = fold(40, 60);
+    slide(still.root, stood);
+    expect(still.row.animate).not.toHaveBeenCalled();
+  });
+
   it('moves nothing under reduced motion', () => {
     motion(true);
     const stood = measure(rows({ 'DSP-1': 0, 'DSP-2': 40 }));
@@ -108,7 +135,6 @@ describe('flip (live updates design, "How a change looks")', () => {
     await vi.advanceTimersByTimeAsync(400);
     expect(change).toHaveBeenCalledTimes(1);
     await drawn;
-    vi.useRealTimers();
   });
 });
 

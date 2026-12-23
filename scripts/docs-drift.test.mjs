@@ -140,6 +140,8 @@ test('the app says words with its holes filled by names, values, times and keys'
       '// "Maja W. is looking at this issue." in a comment does not count',
       "const c = 'You do not follow it.';",
       "const d = 'Only Admins see this page.';",
+      // A comparison is no tag: the words after it still count.
+      'const e = (ahead) => (ahead < 0 ? $localize`Was due ${day}:day:` : ahead <= 6 ? $localize`Due ${weekday}:weekday:` : null);',
     ].join('\n'),
     'apps/web/src/app/x/b.html':
       '<p i18n>Changed since your last visit, <time>{{ when }}</time>.</p>\n<span i18n>{count, plural, =1 {one issue} other {# issues}} moved</span>',
@@ -155,6 +157,8 @@ test('the app says words with its holes filled by names, values, times and keys'
     'You do not follow it',
     '3 issues moved',
     'Maja W. is here. Only Admins see this page.',
+    'Due Thursday',
+    'Was due Thu 17 Dec',
   ])
     assert.ok(said(words, text), words);
   for (const words of [

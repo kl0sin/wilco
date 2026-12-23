@@ -59,6 +59,7 @@ import {
   visibleProjectIds,
 } from '../access/visible-projects.js';
 import { AuditLogService, byCaller, Denied } from '../audit/audit-log.service.js';
+import { epicBranchCount } from '../code/epic-branches.js';
 import { KYSELY } from '../db/db.module.js';
 import { containsPattern, prefixPattern } from '../db/like.js';
 import type { DB, Json } from '../db/db.types.js';
@@ -82,12 +83,13 @@ import { epicRef, listRows, openSprint, toListItem, withEpic } from './list-rows
 import {
   inBacklog,
   lockProject,
+  openIssue,
   orgZone,
   settleIn,
   settleSprints,
   stillMay,
 } from './sprint-settle.js';
-import { afterEnteredDone } from '../service/request-hooks.js';
+import { afterEnteredDone, afterLeftDone, tellRequests } from '../service/request-hooks.js';
 import { issueRequest } from '../service/request-reads.js';
 
 // A customer's request and its mark, or null for both on a team issue.
@@ -728,9 +730,21 @@ export class IssueService {
       )
       select id from moved
     `.execute(trx);
-    // The requests among them that entered done are solved (Customer Service design, "Email").
+    // The requests among them that entered done are solved (Customer Service design, "Email"); held ones moved to a won't-do status are told at once (solved-when-shipped design, settled 3).
     if (to.category === 'done' && from.category !== 'done')
       await afterEnteredDone(
+        trx,
+        rows.map((row) => row.id),
+      );
+    else if (to.category === 'done' && resolution !== null)
+      await tellRequests(
+        trx,
+        rows.map((row) => row.id),
+        null,
+        null,
+      );
+    else if (from.category === 'done' && to.category !== 'done')
+      await afterLeftDone(
         trx,
         rows.map((row) => row.id),
       );
@@ -1100,6 +1114,28 @@ export class IssueService {
     };
   }
 
+  // The issue list's page (`GET /projects/:key/issues`): the search in the project's order, each epic's row with its children's counts, so the issue's loading picture draws the share its header will (minors round 5). One grouped count when the page holds an epic, in the project the search read.
+  async list(
+    access: Access,
+    filter: IssueFilter & { projectKey: string },
+    cursor: string | undefined,
+    pageSize: number,
+  ): Promise<IssueList> {
+    const seen: { projectId?: string | undefined } = {};
+    const page = await this.search(access, filter, 'rank', cursor, pageSize, this.db, seen);
+    const epics = page.items.filter((item) => item.type.level === 'epic').map((item) => item.id);
+    if (epics.length === 0 || seen.projectId === undefined) return page;
+    const counts = await childCounts(this.db, seen.projectId, epics);
+    return {
+      ...page,
+      items: page.items.map((item) =>
+        item.type.level === 'epic'
+          ? { ...item, children: counts.get(item.id) ?? NO_CHILDREN }
+          : item,
+      ),
+    };
+  }
+
   // Visible, not deleted issues matching every filter, `pageSize` a page, in `order`: one query for the issue list (REST, `rank`) and `search_issues` (MCP, `updated`), decision 44. The project check runs before any filter, so a filter cannot probe a hidden project. A read, not a write path. `db` is a caller's read transaction (the board reads its cards and panel from one snapshot); that caller has settled the sprints first, as a read-only transaction cannot.
   async search(
     access: Access,
@@ -1108,6 +1144,8 @@ export class IssueService {
     cursor: string | undefined,
     pageSize: number,
     db: Kysely<DB> = this.db,
+    // Given the named project's id once read, so a caller needs no second read (the issue list's counts).
+    seen: { projectId?: string | undefined } = {},
   ): Promise<IssueList> {
     // Decoded first, as before: a cursor that is not ours is 400 whatever the project.
     const afterRank =
@@ -1123,6 +1161,7 @@ export class IssueService {
       throw new Error('A sprint is per project.');
     const project =
       projectKey === undefined ? undefined : await readableProject(db, access, projectKey);
+    seen.projectId = project?.id;
     // A sprint's list is a sprint read: sprints whose last day passed end first (decision 17).
     if (sprint !== undefined && project && !db.isTransaction)
       await settleSprints(db, this.audit, project.id);
@@ -1232,8 +1271,11 @@ export class IssueService {
             })`,
         );
       })
-      .$if(sprint === 'backlog', (query) => query.where(inBacklog))
-      .$if(typeof sprint === 'number', (query) =>
+      // A project with sprints off (sprints switch design): its backlog is every open issue, and a sprint an address or a saved view keeps is ignored, never an empty list.
+      .$if(sprint === 'backlog', (query) =>
+        query.where(project?.sprints === false ? openIssue : inBacklog),
+      )
+      .$if(typeof sprint === 'number' && project?.sprints !== false, (query) =>
         query.where(
           // Uncorrelated, so it runs once and the list walks `issue_sprint_list` (a correlated one is asked per row of the project).
           sql<SqlBool>`issue.sprint_id = (select s.id from sprint s where s.project_id = ${project?.id ?? null}::uuid and s.number = ${sprint})`,
@@ -1639,6 +1681,22 @@ export class IssueService {
     );
     // null for no epic, the epic as it is now, or nothing when it is no longer a live epic.
     const epicOf = (id: string | null) => (id === null ? null : epics.get(id));
+    // The release a `request_told` row names, by its name only while the reader may read its project (solved-when-shipped design, settled 4).
+    const toldReleaseIds = found.flatMap((row) =>
+      row.kind === 'request_told' && typeof row.new_value === 'string' ? [row.new_value] : [],
+    );
+    const toldReleases = new Map(
+      toldReleaseIds.length === 0
+        ? []
+        : (
+            await db
+              .selectFrom('code_release')
+              .select(['id', 'name'])
+              .where(sql<SqlBool>`id = any(${toldReleaseIds}::uuid[])`)
+              .where('project_id', 'in', visibleProjectIds(db, access))
+              .execute()
+          ).map((release) => [release.id, release.name]),
+    );
 
     return page.map((group): HistoryEntry => {
       const own = found.filter(
@@ -1662,6 +1720,31 @@ export class IssueService {
               cause: cause as NonNullable<HistoryEntry['cause']>,
             }),
         changes: own.map((row): HistoryChange => {
+          if (row.kind === 'request_told') {
+            const meta = (row.meta ?? {}) as { people?: string[]; closed?: boolean };
+            const release =
+              typeof row.new_value === 'string' ? (toldReleases.get(row.new_value) ?? null) : null;
+            return {
+              kind: 'request_told',
+              field: null,
+              oldId: null,
+              newId: null,
+              oldDisplay: null,
+              newDisplay: release,
+              told: { release, people: meta.people ?? [], closed: meta.closed ?? false },
+            };
+          }
+          // "Nothing to answer", or its Undo: the words say it, no value.
+          if (row.kind === 'request_settled')
+            return {
+              kind: 'request_settled',
+              field: null,
+              oldId: null,
+              newId: null,
+              oldDisplay: null,
+              newDisplay: null,
+              undo: (row.meta as { undo?: unknown } | null)?.undo === true,
+            };
           const oldId = ids(row.field_key, row.old_value, row.kind);
           const newId = ids(row.field_key, row.new_value, row.kind);
           const person = isPerson(row.field_key);
@@ -1726,6 +1809,7 @@ export class IssueService {
         'project.key as project_key',
         'project.visibility',
         'project.kind as project_kind',
+        'project.sprints as project_sprints',
         'type.id as type_id',
         'type.name as type_name',
         'type.icon as type_icon',
@@ -1835,14 +1919,23 @@ export class IssueService {
           row.type_level === 'epic' && !deleted
             ? ((await childCounts(db, row.project_id, [row.id])).get(row.id) ?? NO_CHILDREN)
             : null,
-        sprint:
-          row.sprint_number === null || row.sprint_name === null || !row.sprint_open
-            ? null
-            : { number: row.sprint_number, name: row.sprint_name },
-        endedSprint:
-          row.sprint_number === null || row.sprint_name === null || row.sprint_open
-            ? null
-            : { number: row.sprint_number, name: row.sprint_name },
+        // A live epic of a delivery project says how many repositories hold its branch, so its page holds the Code card's row from the first paint.
+        ...(row.type_level === 'epic' && !deleted && row.project_kind === 'delivery'
+          ? { epicBranches: await epicBranchCount(db, row.id, row.project_id) }
+          : {}),
+        // Left out in a project with sprints off (sprints switch design): kept, hidden, back when they are on.
+        ...(row.project_sprints
+          ? {
+              sprint:
+                row.sprint_number === null || row.sprint_name === null || !row.sprint_open
+                  ? null
+                  : { number: row.sprint_number, name: row.sprint_name },
+              endedSprint:
+                row.sprint_number === null || row.sprint_name === null || row.sprint_open
+                  ? null
+                  : { number: row.sprint_number, name: row.sprint_name },
+            }
+          : {}),
         version: row.version,
         createdVia: row.created_via as Via,
         createdAt: row.created_at.toISOString(),

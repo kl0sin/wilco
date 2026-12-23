@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivationStart, NavigationEnd, Router, provideRouter } from '@angular/router';
@@ -76,6 +77,37 @@ describe('App, after a route change', () => {
     const heading = el.querySelector('main h1');
     expect([heading?.textContent?.trim(), document.activeElement]).toEqual(['Issues', heading]);
     expect(heading?.getAttribute('tabindex')).toBe('-1');
+  });
+  // Review-skeletons minor 13: a page opened from a scrolled list stood at the list's place under its skeleton, and its heading's focus then scrolled it.
+  it('opens a new page at its top before it is drawn and focuses its heading without a scroll; Back leaves the place alone', async () => {
+    const { el, go, router, fixture } = await start();
+    const scrolled = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    const focused = vi.spyOn(HTMLElement.prototype, 'focus');
+    let drawn: Element | null | undefined;
+    const ended = router.events.subscribe((event) => {
+      if (event instanceof NavigationEnd) drawn = el.querySelector('main h1');
+    });
+    await go('/projects/FLT');
+    const heading = el.querySelector('main h1');
+    expect([drawn, scrolled.mock.calls, focused.mock.calls, document.activeElement]).toEqual([
+      null,
+      [[0, 0]],
+      [[{ preventScroll: true }]],
+      heading,
+    ]);
+    scrolled.mockClear();
+    focused.mockClear();
+    // As the app's first navigation does: Back and Forward reach the router.
+    router.setUpLocationChangeListener();
+    TestBed.inject(Location).back();
+    await vi.waitFor(() => expect(router.url).toBe('/'));
+    await fixture.whenStable();
+    ended.unsubscribe();
+    expect([router.url, scrolled.mock.calls, focused.mock.calls.flat()]).toEqual([
+      '/',
+      [],
+      [undefined],
+    ]);
   });
   it('moves focus to the main landmark when the page has no heading', async () => {
     const { el, go } = await start();

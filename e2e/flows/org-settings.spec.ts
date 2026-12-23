@@ -213,6 +213,7 @@ async function routeGithub(page: Page, state: () => keyof typeof HEALTH): Promis
           },
           account: 'dispatch-team',
           accountType: 'Organization',
+          startedBy: { id: '019aa0c0-0000-7000-8000-000000000001', name: 'Anna K.', image: null },
           since: ago(60 * 24 * 3),
           lastHeardAt: heard(),
           manageUrl: 'https://github.com/organizations/dispatch-team/settings/installations/1',
@@ -352,6 +353,10 @@ for (const viewport of [
     try {
       await signIn(page, 'anna@example.com', 'Anna K.');
       await routeGithub(page, () => 'ok');
+      // Anna created it: the page says "by you" (review m1).
+      const anna = (
+        (await (await page.request.get('/api/v1/me')).json()) as { user: { id: string } }
+      ).user.id;
       let shape: 'none' | 'created' | 'installed' = 'none';
       const app = {
         slug: 'wilco-anna-k',
@@ -367,6 +372,8 @@ for (const viewport of [
                   app: shape === 'created' ? app : null,
                   account: shape === 'created' ? 'anna-k' : null,
                   accountType: shape === 'created' ? 'User' : null,
+                  startedBy:
+                    shape === 'created' ? { id: anna, name: 'Anna K.', image: null } : null,
                   since: shape === 'created' ? ago(5) : null,
                   lastHeardAt: null,
                   manageUrl: null,
@@ -404,7 +411,7 @@ for (const viewport of [
         shape = 'created';
         await page.goto('/settings/github');
         await expect(
-          page.getByText('Created on anna-k, your own account. It installs only there.'),
+          page.getByText('Created on anna-k by you, your own account. It installs only there.'),
         ).toBeVisible();
         await expect(page.getByRole('link', { name: 'Install it on GitHub' })).toBeVisible();
         await checkAccessibility(page, `Organisation › GitHub, created on your own account, ${at}`);

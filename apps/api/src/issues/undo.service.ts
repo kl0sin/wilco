@@ -19,6 +19,7 @@ import { actorColumns, json } from './history-rows.js';
 import { IssueService, issueNotFound } from './issue.service.js';
 import { parseIssueKey } from './issue-key.js';
 import { type Place, placeBlock, placeOf, rankRow } from './rank.js';
+import { sprintsOff } from './planning.service.js';
 import { lockProject, settleIn, stillMay } from './sprint-settle.js';
 import { applyTransition } from './transition-step.js';
 
@@ -288,6 +289,8 @@ export class UndoService {
         }
 
         if (sprint) {
+          // A project with sprints off takes no sprint, an Undo's included (sprints switch design).
+          if (!locked.sprints) throw sprintsOff(locked.name);
           const back = sprint.old_value as string | null;
           const was = await sprintOf(back);
           // Open at the move (named on its row) and ended since: the list it left is gone.
@@ -372,10 +375,18 @@ export class UndoService {
         if (release) await undoRelease(trx, current.id, project.id, release, by, undoes);
 
         if (status) {
-          // A done issue stays in its sprint when the sprint ends, and an ended sprint's issue is in the backlog: leaving done there would not put it back in the list it left.
-          if (to === 'done' && from !== 'done') {
-            const inSprint = await sprintOf(current.sprint_id);
-            if (inSprint && inSprint.ended_at !== null) throw refuse.sprintEnded(inSprint.name);
+          // A done issue stays in its sprint when the sprint ends, and an ended sprint's issue is in the backlog: when the sprint ended after the move, leaving done would not put it back in the list it left. When it had ended before, the issue left the backlog and goes back there. With sprints off the project has one list, every open issue, so the issue goes back to it, and no refusal names a hidden sprint (sprints switch design).
+          if (to === 'done' && from !== 'done' && locked.sprints && current.sprint_id !== null) {
+            const endedSince = await trx
+              .selectFrom('sprint')
+              .select('name')
+              .where('id', '=', current.sprint_id)
+              // In SQL: the two times keep their microseconds.
+              .where('ended_at', '>', (eb) =>
+                eb.selectFrom('issue_event').select('occurred_at').where('id', '=', status.id),
+              )
+              .executeTakeFirst();
+            if (endedSince) throw refuse.sprintEnded(endedSince.name);
           }
           const back = resolution ? (resolution.old_value as string | null) : current.resolution;
           await applyTransition(

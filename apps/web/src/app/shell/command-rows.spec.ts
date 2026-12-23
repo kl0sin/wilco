@@ -136,6 +136,20 @@ describe('rootRows, a project’s own Ideas', () => {
     },
   );
 
+  it('offers another project’s own Ideas by typing, named with its project, only where that project has them', () => {
+    const rows = rootRows(
+      sources('/projects/DSP/board', { projectIdeas: null, ownIdeas: ['DPF'] }),
+    );
+    const typed = rows.filter((row) => row.typedOnly).map((row) => row.text);
+    expect(typed).toContain('Ideas in Depot floor');
+    expect(rows.find((row) => row.text === 'Ideas in Depot floor')?.run).toEqual({
+      kind: 'navigate',
+      url: '/projects/DPF/ideas',
+    });
+    // Dispatch has none: no Ideas row in its pages.
+    expect(rows.some((row) => row.id === 'page-project-ideas')).toBe(false);
+  });
+
   it('lists a project’s Ideas views under the project, opening at its Ideas', () => {
     const weighing = {
       id: '019aa0c0-0000-7000-8000-000000000205',

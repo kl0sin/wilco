@@ -141,6 +141,14 @@ describe("an issue's epic on every read", () => {
     await writeParentBySql(billing.id, driver.id);
     expect((await read.issue('FLT-1')).children).toEqual({ todo: 1, inProgress: 1, done: 1 });
     expect((await read.issue('FLT-3')).parent).toBeNull();
+    // The issue list's row of an epic says the same counts, so the issue's loading picture draws the share its header will (minors round 5); a standard issue's row says none.
+    const listed = (await read.list('limit=100')).items;
+    expect(listed.find((item) => item.key === 'FLT-1')?.children).toEqual({
+      todo: 1,
+      inProgress: 1,
+      done: 1,
+    });
+    expect(listed.find((item) => item.key === 'FLT-4')).not.toHaveProperty('children');
     await writeParentBySql(billing.id, null);
   });
 

@@ -182,6 +182,34 @@ export function pullRequestEvent(
   };
 }
 
+/** A `pull_request_review` event as GitHub documents it: the review (its `user` is the reviewer) beside the full pull request, and `sender` the person who acted. `submitted` unless named. */
+export function pullRequestReviewEvent(
+  repo: Repo,
+  pr: PullArg,
+  reviewer: string,
+  action = 'submitted',
+  installationId = INSTALLATION_ID,
+): object {
+  const {
+    pull_request,
+    repository: repo_,
+    installation,
+  } = pullRequestEvent(repo, pr, action, installationId) as Record<string, unknown>;
+  return {
+    action,
+    review: {
+      id: 9001,
+      user: { login: reviewer },
+      state: 'approved',
+      submitted_at: pr.updatedAt ?? '2026-12-01T08:00:00Z',
+    },
+    pull_request,
+    repository: repo_,
+    sender: { login: reviewer },
+    installation,
+  };
+}
+
 /** An `installation` event (`created` with its repositories, `deleted`, `suspend`, `unsuspend`). */
 export function installationEvent(
   action: string,

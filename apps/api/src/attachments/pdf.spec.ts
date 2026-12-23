@@ -66,6 +66,13 @@ const onePage = (content: Buffer, image: Buffer, side = 18000) => {
 };
 
 describe('readPdf', () => {
+  // pdf.ts kills a read after 15 s. In the whole api suite at a load near 20 the first read took longer (2026-12-22): that clock measures the machine, so these tests hold it. A read takes what the machine needs, inside the test's own ceiling, and only the child ends it before. After each test what is still due runs, so a child still reading is killed, not left behind.
+  beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
+  afterEach(() => {
+    vi.runOnlyPendingTimers();
+    vi.useRealTimers();
+  });
+
   it('reads the text of the first three pages and draws page one 1024 px wide', async () => {
     const read = await readPdf(
       file('four', textPdf(['Route import spec', 'Depot codes', 'Bay sizes', 'Never read'])),
@@ -86,7 +93,7 @@ describe('readPdf', () => {
   }, 30_000);
 
   // Review of MCP gaps 2: a 1 MB PDF inflating to a gigabyte grew the API process to 5 GB and kept it; the read now ends at its memory cap, in a process of its own.
-  it('ends a read that inflates to a gigabyte, soon, and the memory never reaches this process', async () => {
+  it('ends a read that inflates to a gigabyte at its memory cap, and the memory never reaches this process', async () => {
     const bombs = [
       // An 18000 × 18000 RGB picture of zeros, drawn over page one.
       file(
@@ -97,12 +104,8 @@ describe('readPdf', () => {
       file('content', onePage(await deflated(1e9, 0x20), deflateSync(Buffer.alloc(3)))),
     ];
     const before = process.memoryUsage.rss();
-    for (const bomb of [...bombs, ...bombs]) {
-      const start = Date.now();
-      expect(await readPdf(bomb)).toBeNull();
-      // Well inside the 15 s timeout: the memory cap ended it, not the clock.
-      expect(Date.now() - start).toBeLessThan(7_500);
-    }
+    // The clock is held: only the child's memory cap ends these reads.
+    for (const bomb of [...bombs, ...bombs]) expect(await readPdf(bomb)).toBeNull();
     expect(process.memoryUsage.rss() - before).toBeLessThan(200e6);
   }, 120_000);
 
@@ -111,7 +114,8 @@ describe('readPdf', () => {
     const draw = deflateSync('q 612 0 0 792 0 0 cm /Im Do Q');
     const path = file('noise', onePage(draw, deflateSync(randomBytes(3 * 1024 ** 2)), 1024));
     const read = readPdf(path);
-    await new Promise((started) => setTimeout(started, 200));
+    // The child is forked on the read's turn, a microtask away.
+    await new Promise((started) => setImmediate(started));
     for (const until = Date.now() + 2_500; Date.now() < until;);
     expect((await read)?.png?.length).toBeGreaterThan(1e6);
   }, 30_000);

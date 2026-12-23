@@ -117,6 +117,46 @@
         }
       }
     }
+    <!-- The customer was told (solved-when-shipped design, "Activity"): the ship that told it, when one did, and who got the email; a release the reader cannot read is never named. -->
+    @case ('request_told') {
+      @let told = change.told ?? { release: null, people: [], closed: false };
+      @if (entry.actor && told.release) {
+        <ng-container i18n
+          >shipped <span class="value">{{ told.release }}</span>.</ng-container
+        >&ngsp;
+      } @else if (entry.actor) {
+        <ng-container i18n>shipped work in another project.</ng-container>&ngsp;
+      } @else if (told.release) {
+        <ng-container i18n
+          ><span class="value">{{ told.release }}</span> shipped.</ng-container
+        >&ngsp;
+      }
+      @if (!told.people.length) {
+        @if (told.closed) {
+          <ng-container i18n>Nobody got the email that it is closed.</ng-container>
+        } @else {
+          <ng-container i18n>Nobody got the email that it is solved.</ng-container>
+        }
+      } @else if (told.closed) {
+        <ng-container i18n
+          ><span class="value">{{ names(told.people) }}</span> got the email that it is
+          closed.</ng-container
+        >
+      } @else {
+        <ng-container i18n
+          ><span class="value">{{ names(told.people) }}</span> got the email that it is
+          solved.</ng-container
+        >
+      }
+    }
+    <!-- Nothing to answer on a customer's message after Done, and its Undo (solved-when-shipped design, "Activity"). -->
+    @case ('request_settled') {
+      @if (change.undo) {
+        <ng-container i18n>took back “nothing to answer”</ng-container>
+      } @else {
+        <ng-container i18n>marked it: nothing to answer</ng-container>
+      }
+    }
     @case ('transitioned') {
       <ng-container i18n
         >moved this from
@@ -498,7 +538,10 @@
         <div class="body">
           <!-- Who, the first change and the channel in one run of text; the channel starts with a no-break space and nothing stands between it and the sentence, so it never stands alone on a line. -->
           <p class="first">
-            <b class="who">{{ entry.actor?.name ?? system }}</b>&ngsp;
+            <!-- A told row by nobody is its own sentence ("Lena P. got the email …"): the mark says it is wilco's, the words name no one. -->
+            @if (entry.actor || entry.changes[0]?.kind !== 'request_told') {
+              <b class="who">{{ entry.actor?.name ?? system }}</b>&ngsp;
+            }
             @if (entry.changes[0]; as first) {
               <span class="line"
                 ><ng-container *ngTemplateOutlet="line; context: { $implicit: first, entry }"

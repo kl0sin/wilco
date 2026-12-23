@@ -1008,20 +1008,22 @@ describe('code rules', () => {
     await send('push', cleaned);
     expect(await statusOf(unseen.key)).toBe('Ready for QA');
     expect(await rows(sql`select id from code_rule_run where issue_id = ${unseen.id}`)).toEqual([]);
-    // The dry run leaves it out too.
-    expect(
+    // The dry run leaves it out too, for either trigger; a branch pushed before its deletion is still heard pushed.
+    const previewed = async (rule: CodeRuleDraft) =>
       codeRuleTrialsSchema
         .parse(
-          (
-            await as(f.anna)
-              .post('/projects/DSP/code/rules/preview', {
-                rule: draft({ trigger: 'branch_deleted', direction: 'back', to: 'To do' }),
-              })
-              .expect(200)
-          ).body,
+          (await as(f.anna).post('/projects/DSP/code/rules/preview', { rule }).expect(200)).body,
         )
-        .trials.some((t) => t.issue.key === unseen.key),
-    ).toBe(false);
+        .trials.map((t) => t.issue.key);
+    const asPushed = draft({ trigger: 'branch_pushed', to: 'In progress' });
+    const pushedTrials = await previewed(asPushed);
+    expect([
+      (
+        await previewed(draft({ trigger: 'branch_deleted', direction: 'back', to: 'To do' }))
+      ).includes(unseen.key),
+      pushedTrials.includes(unseen.key),
+      pushedTrials.includes(person.key),
+    ]).toEqual([false, false, true]);
     // Made and pushed again, it is heard pushed: the first push wilco hears of it.
     const made = (item: { key: string }, created: boolean) =>
       send(
@@ -1034,6 +1036,7 @@ describe('code rules', () => {
     await put(unseen.key, 'To do');
     await made(unseen, true);
     expect(await statusOf(unseen.key)).toBe('In progress');
+    expect(await previewed(asPushed)).toContain(unseen.key);
     // A push that did not make the branch (one sent late, after the deletion) brings nothing back.
     const late = await issue('Gate camera clock drifts');
     await send('push', deletion(late));
@@ -1084,6 +1087,19 @@ describe('code rules', () => {
       outcome: 'move',
       from: 'In progress',
     });
+    // A branch pushed before its deletion is not heard pushed again when made again, also when its link was first seen in the deletion's own millisecond, a few microseconds before it (minors line 177).
+    const close = await issue('Yard gate log drops a line');
+    await pushed(close);
+    await send('push', deletion(close));
+    await rows(sql`update code_branch set deleted_at = '2026-12-23 09:00:00.000900+00'
+      where name = ${branch(close)} and deleted_at is not null`);
+    await rows(sql`update code_issue_link set first_seen_at = '2026-12-23 09:00:00.000500+00'
+      where issue_id = ${close.id} and source = 'branch_name'`);
+    await rows(
+      sql`delete from code_rule_run where issue_id = ${close.id} and cause->>'trigger' = 'branch_pushed'`,
+    );
+    await made(close, true);
+    expect(await statusOf(close.key)).toBe('To do');
   });
 
   it('leaves a deleted branch’s issue while another pull request for it is open or merged, and hears its own pull request closed before or after the deletion', async () => {

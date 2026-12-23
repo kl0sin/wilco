@@ -17,6 +17,8 @@ Everyone in wilco has an organisation role:
 
 Open **People** in the sidebar, under **Workspace**.
 
+Customers of Customer Service are not people of the organisation and are not listed here. They are under **Organisation › Customers**. See [Run Customer Service](run-customer-service.md).
+
 ![People: "People from example.com join by signing in at" the sign-in address, Copy link and Invite; Find by name or email and the chips, Invited last; the table, first kasia.m@example.org marked Invited, "Invited today by Anna K.", Member, Never signed in, then everyone with their role, last seen, assistant, projects and the day they joined. Piotr's menu is open on Disable Piotr….](../images/people-list.png)
 
 ## See who is here and who has an assistant
@@ -30,7 +32,7 @@ Owners and Admins see everyone in a table:
 
 An assistant working on its own does not count as a visit: it shows as their assistant.
 
-Click a column's name to sort by it, and again to turn the order round. The chips above narrow the table: **No assistant yet**, **Not seen for 2 weeks**, **Disabled** and **Invited**. **Everyone** shows all again. On a narrow window or a phone, each person is a block of lines.
+Click a column's name to sort by it, and again to turn the order round. The chips above narrow the table: **No assistant yet**, **Not seen for 2 weeks**, **Disabled** and **Invited**. **Everyone** shows all again. On a narrow window or a phone, each person is a block of lines, and **Sort** above them orders them by any column, either way, such as **Last seen, most recent first**.
 
 Members see only the names and roles.
 

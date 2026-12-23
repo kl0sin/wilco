@@ -17,7 +17,7 @@ You need Docker with Compose.
    This builds one image, runs the migrations once as a separate database role, and starts the app. The first run spends most of its time building the image; later runs reuse it. The first lines say `pull access denied for wilco`: Compose looks for the image online before it builds it, and that is expected. With `docker compose up -d --wait` it runs in the background and the command returns once the app is ready.
 
 2. Open http://localhost:3000. http://localhost:3000/readyz answers when it is ready (`/healthz` answers while the process runs).
-3. On the sign-in page, type `anna@example.com` and any name, such as Anna K., and click **Sign in**. She is the Owner.
+3. On the sign-in page, type `anna@example.com` and any name, such as Anna K., and click **Sign in**. That account is the Owner.
 4. Click **New project** to make the first project, then **New issue** in it. See [Create a project](../guide/admin/create-a-project.md).
 5. To connect Claude or another assistant, open **Connect your assistant** in the sidebar. See [Connect Claude or another assistant](../guide/assistants/connect-an-assistant.md).
 
@@ -45,6 +45,7 @@ The compose file is a development setup:
 - Every password in it and in `docker/postgres/init.sql` is an example value.
 - `NODE_ENV` is `development` and the development sign-in is on, so anyone who reaches port 3000 can sign in as `anna@example.com`, the configured `OWNER_EMAIL`, and become Owner, without proof. See [Set up sign-in](sign-in.md#the-development-sign-in).
 - That is why it publishes its ports on loopback only (`127.0.0.1`).
+- Customer Service's mail goes only to the app's log (`SMTP_URL=log:`), so a project can switch Customer Service on without a mail server. A customer's sign-in link is in `docker compose logs app`. `log:` works only beside the development sign-in.
 
 ## Make it a real install
 
@@ -59,8 +60,9 @@ The compose file is a development setup:
 7. Set your own `BETTER_AUTH_SECRET`, at least 32 characters: `openssl rand -base64 32`.
 8. Set your own `OWNER_EMAIL`, and `ALLOWED_EMAIL_DOMAINS` if your people join by their Workspace domain (leave it empty to let people in by invitation only).
 9. Set up Google sign-in (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) and leave `DEV_SIGN_IN` off. See [Set up sign-in](sign-in.md).
-10. Run it behind a reverse proxy with `TRUSTED_PROXIES` set to match it. See [Run behind a proxy and on the internet](proxy-and-internet.md).
-11. Keep the `files` volume, which holds the attachments, and back it up with the database. See [Back up, restore and upgrade](backups-and-upgrades.md).
+10. For Customer Service, set `SMTP_URL` to your mail server, such as `smtps://user:pass@smtp.example:465`, and `MAIL_FROM` to who the mail comes from, such as `Support <support@example.com>`, or remove both. Without them no project can switch Customer Service on, and `SMTP_URL=log:` is refused once `DEV_SIGN_IN` is off.
+11. Run it behind a reverse proxy with `TRUSTED_PROXIES` set to match it. See [Run behind a proxy and on the internet](proxy-and-internet.md).
+12. Keep the `files` volume, which holds the attachments, and back it up with the database. See [Back up, restore and upgrade](backups-and-upgrades.md).
 
 The API refuses to start with the development sign-in, or with an example secret from this repository, unless `WILCO_BASE_URL` is `http` on this computer (`localhost`, `127.0.0.1` or `[::1]`) and `NODE_ENV` is not `production`. With `NODE_ENV=production` it also refuses an `http` address. [Settings](settings.md#what-the-api-refuses-to-start-with) lists every refusal.
 

@@ -61,8 +61,8 @@ describe('For you, the read', () => {
         actor: expect.objectContaining({ name: 'Piotr' }),
       }),
     ]);
-    // In Needs you only the acts that need the person are told: the take-off is in the issue's Activity.
-    expect(await reached(f.app, tom, born.key)).toEqual(['needs', ['created_assigned_you']]);
+    // Given on to Jan, Tom's creation assigned no longer needs him (call 5 of the 2026-12-21 For you home design): he hears the take-off once.
+    expect(await reached(f.app, tom, born.key)).toEqual(['follow', ['took_off_you']]);
     expect(await reached(f.app, jan, born.key)).toEqual(['needs', ['assigned_you']]);
     expect(rowOf(read, taken.key)?.part).toBe('follow');
     expect(rowOf(read, taken.key)?.item.acts).toEqual([
@@ -79,8 +79,21 @@ describe('For you, the read', () => {
     ]);
   });
 
+  it('leaves an assignment out of Needs you once the issue was given to someone else, and needs the person again when it comes back (call 5)', async () => {
+    const given = await create({ title: 'Depot gate keypad codes' }, f.piotr);
+    await assign(f.piotr, given.key, tom);
+    await assign(f.piotr, given.key, jan);
+    expect(await reached(f.app, tom, given.key)).toEqual(['follow', ['took_off_you']]);
+    expect(await reached(f.app, jan, given.key)).toEqual(['needs', ['assigned_you']]);
+    await assign(f.piotr, given.key, tom);
+    expect(await reached(f.app, tom, given.key)).toEqual([
+      'needs',
+      ['assigned_you', 'assigned_you'],
+    ]);
+  });
+
   it('leaves out an assignment of an issue that is done by now, a comment there still needing the person, and tells it again once the issue is reopened (flow scan 2026-12-18)', async () => {
-    // Made assigned to Tom, then finished: nothing needs him; the move is news on what he follows.
+    // Made assigned to Tom, then finished: nothing needs him; the move is told on its row of his work, under Done lately (2026-12-21 For you home design, call 4).
     const finished = await create(
       { title: 'Depot gate opens twice', assigneeId: tom.userId },
       f.piotr,
@@ -91,9 +104,9 @@ describe('For you, the read', () => {
     await moveTo(f.app, f.piotr, handed.key, 'Done');
     await assign(f.piotr, handed.key, tom);
     const read = await forYou(f.app, tom);
-    expect(rowOf(read, finished.key)?.part).toBe('follow');
+    expect(rowOf(read, finished.key)?.part).toBe('done');
     expect(rowOf(read, finished.key)?.item.acts.map((a) => a.kind)).toEqual(['moved']);
-    expect(rowOf(read, handed.key)?.part).toBe('follow');
+    expect(rowOf(read, handed.key)?.part).toBe('done');
     expect(rowOf(read, handed.key)?.item.acts.map((a) => a.kind)).not.toContain('assigned_you');
 
     // A comment on his finished work still needs him, as on any issue assigned to him.
@@ -161,10 +174,10 @@ describe('For you, the read', () => {
       values (${quiet.id}::uuid, ${f.fleet.id}::uuid, now() - interval '1 hour', ${f.piotr.userId}::uuid, 'user', 'import', uuidv7(), 'field_changed', 'priority',
         to_jsonb('high'::text), to_jsonb('low'::text), 'High', 'Low', 'test', 'for-you-1')`);
     expect(await reached(f.app, tom, quiet.key)).toBeNull();
-    // Nor his own web change on his own assigned work: only his token's acts there reach him.
+    // Nor his own web change on his own assigned work: only his token's acts there reach him. It stands in his work, telling nothing.
     const assigned = await create({ title: 'Dock 6 shutter timer', assigneeId: tom.userId }, tom);
     await change(f.app, tom, assigned.key, { priority: 'high' });
-    expect(await reached(f.app, tom, assigned.key)).toBeNull();
+    expect(await reached(f.app, tom, assigned.key)).toEqual(['next', []]);
 
     // A comment edited by its author is told once, as the comment.
     await seedComment(other.id, f.piotr.userId, 'Seen it twice', { edited: true });
@@ -448,10 +461,11 @@ describe('For you, the read', () => {
       await opened(f.app, maja, asked.key);
       const back = rowOf(await forYou(f.app, maja, visit), asked.key);
       expect([back?.part, back?.item.opened]).toEqual(['needs', true]);
-      expect(rowOf(await forYou(f.app, maja, since), asked.key)).toBeNull();
+      // Out of Needs you, it is her work (2026-12-21 For you home design, "Which group an issue is in").
+      expect(rowOf(await forYou(f.app, maja, since), asked.key)?.part).toBe('next');
 
       await lookAt(f.app, maja);
-      expect(rowOf(await forYou(f.app, maja), asked.key)).toBeNull();
+      expect(rowOf(await forYou(f.app, maja), asked.key)?.part).toBe('next');
 
       await comment(f.app, f.piotr, own.key, 'Handover moved to 06:00.');
       expect(await probe(f.app, maja)).toBe(true);
@@ -532,7 +546,9 @@ describe('For you, the read', () => {
       made.push((await create({ title: `Pallet slot ${n}`, assigneeId: ewa.userId }, f.piotr)).key);
     const read = await forYou(f.app, ewa);
     expect(read.needs.map((item) => item.issue.key)).toEqual(made.slice(1).reverse());
-    expect(read.older).toEqual({ needs: true, follow: false });
+    // Each issue once (2026-12-21 For you home design): the hundred in Needs you are in no group of her work; the one Needs you cut stands in Next.
+    expect(read.older).toEqual({ needs: true, follow: false, work: false });
+    expect(read.work?.next.map((item) => item.issue.key)).toEqual([made[0]]);
     // A project's own rows are not capped.
     const flt = await forYou(f.app, ewa, '?project=FLT');
     expect(flt.needs).toHaveLength(101);
@@ -695,7 +711,8 @@ describe('For you, the read', () => {
       await lookAt(f.app, olek);
       const next = await forYou(f.app, olek);
       expect(rowOf(next, moved.key)?.item.waits).not.toBeNull();
-      expect(rowOf(next, given.key)).toBeNull();
+      // Out of Needs you, it is his work, telling nothing.
+      expect(rowOf(next, given.key)).toMatchObject({ part: 'next', item: { acts: [] } });
     });
 
     it('rule (c): a description mention reaches and clears when opened, from a creation and a change', async () => {
@@ -718,6 +735,20 @@ describe('For you, the read', () => {
       await lookAt(f.app, olek);
       const next = await forYou(f.app, olek);
       expect([rowOf(next, born.key), rowOf(next, later.key)]).toEqual([null, null]);
+    });
+
+    it('tells the description mention of a creation assigned to the person on its own once the issue was given to someone else (call 5)', async () => {
+      const born = await create(
+        {
+          title: 'Pallet wrap rolls',
+          description: `For ${named(olek)} to read.`,
+          assigneeId: olek.userId,
+        },
+        f.piotr,
+      );
+      expect(await reached(f.app, olek, born.key)).toEqual(['needs', ['created_assigned_you']]);
+      await assign(f.piotr, born.key, tom);
+      expect(await reached(f.app, olek, born.key)).toEqual(['needs', ['mentioned_in_description']]);
     });
 
     it('reaches with an edit that adds the mention; never once the comment is deleted or edited away, nor a description edited away', async () => {

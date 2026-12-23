@@ -49,7 +49,8 @@ describe('MCP sign-in with client ID metadata documents', () => {
   });
   beforeAll(async () => {
     docs = createServer((req, res) => {
-      asked.push(req.url ?? '');
+      // Only wilco's own fetches count: anything else on this computer may probe a local port.
+      if (req.headers['user-agent'] === 'wilco') asked.push(req.url ?? '');
       const document = (clientId: string) => ({
         client_id: clientId,
         client_name: 'Depot runner',

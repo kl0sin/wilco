@@ -1,5 +1,10 @@
 import type { Clipboard } from '@angular/cdk/clipboard';
-import type { CodeActor, CodePullRequest, CodePullRequestState } from '@wilco/contracts';
+import type {
+  CodeActor,
+  CodeBranch,
+  CodePullRequest,
+  CodePullRequestState,
+} from '@wilco/contracts';
 import type { ToastService } from '../toasts/toast.service';
 import { calendarDays, lastChange } from '../ui/format/last-change';
 import { relativeTime } from '../ui/format/relative-time';
@@ -86,15 +91,20 @@ export function prWords(pr: CodePullRequest, now: Date, locale = 'en-US'): strin
   }
 }
 
-/** A branch fold's state words: "open in #N", "draft in #N", "merged in #N, branch deleted", "closed in #N, not merged, branch deleted", "no pull request, branch deleted" (", branch deleted" for any deleted branch; GitHub closes the pull request of a deleted branch). */
+/** A branch fold's state words: "open in #N", "draft in #N", "merged in #N, branch deleted", "closed in #N, not merged, branch deleted", "no pull request, branch deleted" (", branch deleted" for any deleted branch; GitHub closes the pull request of a deleted branch). `since`: the issue's commits came to the branch after its merge, "since #N, not in main yet" (the epic's branch's words), never "merged". */
 export function branchState(
-  pr: { number: number; state: CodePullRequestState } | null,
+  pr: CodeBranch['pullRequest'],
   deleted: boolean,
+  since = false,
 ): string {
   if (!pr) return deleted ? $localize`no pull request, branch deleted` : $localize`no pull request`;
   const n = pr.number;
   switch (pr.state) {
     case 'merged':
+      if (since)
+        return deleted
+          ? $localize`since #${n}:number:, not in ${pr.base}:base: yet, branch deleted`
+          : $localize`since #${n}:number:, not in ${pr.base}:base: yet`;
       return deleted
         ? $localize`merged in #${n}:number:, branch deleted`
         : $localize`merged in #${n}:number:`;

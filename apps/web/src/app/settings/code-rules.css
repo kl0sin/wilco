@@ -12,6 +12,11 @@ h3 {
   margin: var(--space-4) 0 var(--space-16);
   color: var(--text2);
 }
+/* One quiet line under the lead: no rule, or rules on that hear nothing yet (code settings setup design). */
+.none {
+  margin: 0 0 var(--space-16);
+  color: var(--text2);
+}
 .card {
   display: flex;
   flex-direction: column;

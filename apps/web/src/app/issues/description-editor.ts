@@ -22,6 +22,8 @@ import { exitSuggestion } from '@tiptap/suggestion';
 import {
   ATTACHMENT_ACCEPT,
   attachmentPath,
+  kindByName,
+  lookOf,
   type PersonRef,
   type UserListItem,
   userListSchema,
@@ -214,7 +216,7 @@ export class DescriptionEditor {
   readonly locked = input(false);
   /** A release's description (code-and-releases design, "The release page"): an empty first line above the loaded text, the caret in it and this hint over it ("One line on what it brings"), so the draft carries no blank line of its own. Null on an issue: nothing changes. The line is not an edit; left empty it is not saved. */
   readonly leadLine = input<string | null>(null);
-  /** Where a file put in this text goes (attachments design): the description (in the New issue dialog too, kept unsent till the issue is created), a comment being written (any file but a picture as a row under it) or a comment's edit; null where the text takes no file. */
+  /** Where a file put in this text goes (attachments design): the description (in the New issue dialog too, kept unsent till the issue is created; any file but a picture outside the text), a comment being written (any file but a picture as a row under it) or a comment's edit; null where the text takes no file. */
   readonly files = input<FileTarget | null>(null);
   /** The @ picker: off in a reply to a customer (Customer Service design: a reply mentions nobody), where @ stays text. */
   readonly mentions = input(true);
@@ -590,14 +592,23 @@ export class DescriptionEditor {
   /** Files dropped or pasted off the text (the card's head or foot, the New issue dialog's other parts) go in at its end; false when this text takes none now. */
   takeFiles(files: readonly File[]): boolean {
     const editor = this.editor();
-    if (!files.length || !editor || !this.takesFiles()) return false;
-    editor.commands.focus('end');
+    if (!files.length || !editor || !this.takesFiles(true)) return false;
+    if (!this.source()) editor.commands.focus('end');
+    // With the Markdown source shown, files that never go into the text (a row under it, the issue's strip) are taken as with the editor shown; a picture, or a comment edit's link, is not, and then none of them is, so the caller's words or the issue's veil take them all (files-d review minor 8).
+    else if (!files.every((file) => this.outsideText(file))) return false;
     this.insertFiles(files, null);
     return true;
   }
 
-  private takesFiles(): boolean {
-    return !!this.filesTarget() && !this.readOnly() && !this.locked() && !this.source();
+  /** `source`: also while the Markdown source is shown, for files that stand outside the text. */
+  private takesFiles(source = false): boolean {
+    return !!this.filesTarget() && !this.readOnly() && !this.locked() && (source || !this.source());
+  }
+
+  /** A file that stands outside the text (`insertFiles`): any but a picture, except in a comment's edit, which links it in its text. */
+  private outsideText(file: File): boolean {
+    const kind = kindByName(file.name);
+    return this.filesTarget() !== 'edit' && (kind ? lookOf(kind) : 'file') !== 'image';
   }
 
   protected picked(picker: HTMLInputElement): void {
@@ -605,21 +616,24 @@ export class DescriptionEditor {
     picker.value = '';
   }
 
-  /** Sends the files (checked first; a refusal goes in this editor's foot) and puts each in the text at `at`, else at the caret, under its final address from the first moment: a picture as an image, any other file as a link with its name, in a comment being written as a row under the text instead. A stopped or failed upload takes its picture or link out again. */
+  /** Sends the files (checked first; a refusal goes in this editor's foot) and puts each picture in the text at `at`, else at the caret, under its final address from the first moment. Any other file stands outside the text: a row under a comment being written or the New issue dialog's description, the strip on the issue (`AttachmentsStore.send`; "Added **name**" says it when its row is out of sight); only a comment's edit takes it as a link with its name. A stopped or failed upload takes its picture or link out again. */
   insertFiles(list: readonly File[], at: number | null): void {
     const editor = this.editor();
     const target = this.filesTarget();
     if (!editor || !this.store || !target) return;
     const content: JSONContent[] = [];
-    for (const upload of this.store.attach(list, target)) {
+    const uploads = this.store.attach(list, target);
+    this.store.sayUnseen(uploads.filter((upload) => upload.target === 'issue'));
+    for (const upload of uploads) {
       const src = attachmentPath(upload.id);
       if (upload.look === 'image')
         content.push({ type: 'image', attrs: { src, alt: upload.name } });
-      else if (target !== 'comment')
+      else if (target === 'edit')
         content.push(
           { type: 'text', text: upload.name, marks: [{ type: 'link', attrs: { href: src } }] },
           { type: 'text', text: ' ' },
         );
+      else continue;
       void upload.done.then((stored) => stored || this.dropFile(src));
     }
     if (!content.length) return;

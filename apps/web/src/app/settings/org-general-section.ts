@@ -134,7 +134,7 @@ export class OrgGeneralSection implements HasDraft {
   }
 
   canLeave(): boolean | Promise<boolean> {
-    return askToLeave(this.confirm, this.dirty());
+    return askToLeave(this.confirm, this.dirty(), this.store.busy());
   }
 
   protected readonly place = placeOf;

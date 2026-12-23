@@ -1,0 +1,181 @@
+/* The desk's row (2026-12-21 For you home design, "The columns", "Widths"): the table's own row, no card of its own. The column widths are the desk's (its head row). */
+:host {
+  position: relative;
+}
+td {
+  padding: var(--space-10) var(--space-12);
+  vertical-align: baseline;
+  line-height: var(--lh-body);
+  overflow-wrap: break-word;
+}
+:host + :host > td {
+  box-shadow: var(--divider);
+}
+td:first-child {
+  padding-inline-start: var(--space-20);
+}
+td:last-child {
+  padding-inline-end: var(--space-20);
+}
+.key {
+  margin-inline-end: var(--space-4);
+}
+/* A status on two lines starts on the row's line: the name gives the cell its baseline, and the glyph stands in the first line's height, centred on it. */
+.state {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+.state > :first-child {
+  flex: none;
+  block-size: var(--lh-body);
+  align-items: center;
+}
+.state > .name {
+  align-self: baseline;
+}
+.title {
+  color: var(--text);
+  text-wrap: pretty;
+  transition: color var(--dur-fast) var(--curve-out);
+}
+:host(.unread) .title {
+  font-weight: var(--fw-semibold);
+}
+:host(.faded) .title,
+:host(.quiet) .title,
+:host(.quiet) .name {
+  color: var(--text2);
+}
+.company,
+.place {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text2);
+}
+.company {
+  /* One piece: the glyph never ends a line without the name; a long name still wraps inside. */
+  display: inline-block;
+  font-weight: var(--fw-semibold);
+}
+.company app-icon {
+  margin-inline-end: var(--space-4);
+  vertical-align: calc(var(--space-2) * -1);
+  color: var(--text3);
+}
+.where,
+.plan,
+.plan-under {
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text2);
+}
+.plan-under {
+  display: none;
+  margin-block-start: var(--space-2);
+}
+.why,
+.fact {
+  margin: 0;
+}
+.why {
+  display: grid;
+}
+.why > * {
+  grid-area: 1 / 1;
+}
+.said {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-6);
+}
+.said.gone {
+  visibility: hidden;
+}
+.said > :not(.words) {
+  flex: none;
+  margin-block-start: var(--space-2);
+}
+/* The words, not the face, give the cell its baseline: Where it stands starts on the title's line. */
+.said > .words {
+  align-self: baseline;
+}
+.why b {
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+/* Above the row's stretched link, in its line's height. */
+.release {
+  position: relative;
+  z-index: var(--z-content);
+  margin-block: calc((var(--lh-small) - var(--space-24)) / 2);
+  color: var(--text2);
+}
+.fact {
+  color: var(--text);
+}
+.why + .fact {
+  margin-block-start: var(--space-4);
+}
+.late {
+  color: var(--danger-text);
+}
+.when {
+  text-align: end;
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono-xs);
+  color: var(--text3);
+  white-space: nowrap;
+}
+/* Narrower, the plan goes under the title; its cell folds with the desk's Plan column, one line high, read by the title's description only. */
+@container desk (width < 1000px) {
+  .plan {
+    padding-inline: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    visibility: hidden;
+  }
+  .plan-under {
+    display: block;
+  }
+}
+/* A phone, or the pane beside the desk: the cells stack, words whole. */
+@container desk (width < 720px) {
+  :host {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-2) var(--space-10);
+    padding: var(--space-10) var(--space-16) var(--space-12);
+  }
+  :host + :host {
+    box-shadow: var(--divider);
+  }
+  td,
+  td:first-child,
+  td:last-child {
+    display: block;
+    padding: 0;
+  }
+  :host + :host > td {
+    box-shadow: none;
+  }
+  .issue,
+  .where,
+  .plan {
+    grid-column: 1 / -1;
+  }
+  .status,
+  .when {
+    grid-row: 2;
+  }
+  .where:not(:has(p)),
+  .plan.empty,
+  .plan-under {
+    display: none;
+  }
+  .plan {
+    display: block;
+    white-space: normal;
+    visibility: visible;
+  }
+}

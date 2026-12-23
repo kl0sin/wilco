@@ -49,10 +49,7 @@ async function render(reply: Reply | null, result?: string | string[]) {
 const tokens = (...items: Token[]) => list(...items);
 
 describe('ConnectedPage', () => {
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-  });
+  afterEach(() => vi.restoreAllMocks());
 
   it('names Claude Desktop, the person, the access given and whom to go back to', async () => {
     const { fixture, el, text } = await render(tokens(desktop));

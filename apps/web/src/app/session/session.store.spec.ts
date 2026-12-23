@@ -112,7 +112,7 @@ describe('SessionStore', () => {
     ]);
     expect(navigate).toHaveBeenCalledWith('/sign-in');
   });
-  it('forgets the recent issues and projects (their titles) at a confirmed sign-out, and only then', async () => {
+  it('forgets the recent issues and projects (their titles) and the boards’ lanes at a confirmed sign-out, and only then', async () => {
     const { client, store, router } = setup();
     vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
     await store.load();
@@ -123,13 +123,19 @@ describe('SessionStore', () => {
       status: { name: 'To do', color: 'grey', category: 'todo' },
     });
     rememberRecent('DSP', id);
+    // The lanes a person's boards drew (minors round 2, review B1).
+    const lanes = `wilco.board-lanes:${id}:DSP`;
+    localStorage.setItem(lanes, '4');
     client.signOut.mockResolvedValueOnce(false);
     await store.signOut();
-    const kept = [readRecentIssues(id).length, readRecent(id)];
+    const kept = [readRecentIssues(id).length, readRecent(id), localStorage.getItem(lanes)];
     await store.signOut();
-    expect([kept, [readRecentIssues(id).length, readRecent(id)]]).toEqual([
-      [1, ['DSP']],
-      [0, []],
+    expect([
+      kept,
+      [readRecentIssues(id).length, readRecent(id), localStorage.getItem(lanes)],
+    ]).toEqual([
+      [1, ['DSP'], '4'],
+      [0, [], null],
     ]);
   });
   it('keeps the person when the server did not confirm the sign-out', async () => {

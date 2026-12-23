@@ -4,6 +4,8 @@ import type { TemplateName } from '@wilco/contracts';
 export interface TemplateSummary {
   heading: string;
   description: string;
+  /** Whether sprints come with it (sprints switch design): a project Admin turns them on or off in Settings › General later. Ideas never has them and says nothing. */
+  sprints?: string;
   statuses: readonly { name: string; color: string }[];
   types: readonly { name: string; icon: 'task' | 'bug' | 'epic' | 'idea' }[];
 }
@@ -17,6 +19,7 @@ export const TEMPLATES: Record<TemplateName, TemplateSummary> = {
   software: {
     heading: $localize`Software team`,
     description: $localize`Task, Bug and Epic. Work moves through review and QA.`,
+    sprints: $localize`Sprints on the backlog and the board.`,
     statuses: [
       TODO,
       PROGRESS,
@@ -31,6 +34,7 @@ export const TEMPLATES: Record<TemplateName, TemplateSummary> = {
   simple: {
     heading: $localize`Simple`,
     description: $localize`Tasks only. Any move is allowed.`,
+    sprints: $localize`No sprints: one backlog, one board.`,
     statuses: [TODO, PROGRESS, DONE],
     types: [TASK],
   },

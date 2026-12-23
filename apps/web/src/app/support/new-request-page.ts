@@ -8,7 +8,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { portalRequestSchema, type PortalProject } from '@wilco/contracts';
+import { portalRequestSchema, sizeWords, type PortalProject } from '@wilco/contracts';
 import { trackPending } from '../api/pending';
 import { dropDraft, keepDraft, readDraft } from '../session/drafts';
 import { ButtonDirective } from '../ui/atoms/button';
@@ -174,7 +174,9 @@ const DRAFT = 'portal-new-request';
             <button type="button" appButton="line" size="md" (click)="picker.click()">
               <app-portal-glyph name="clip" /><span i18n>Attach files</span>
             </button>
-            <span class="quiet" i18n>Screenshots, photos or logs, up to 25 MB each.</span>
+            @if (store.maxBytes(); as max) {
+              <span class="quiet">{{ filesHint(max) }}</span>
+            }
           </div>
         </div>
         @if (refusal(); as refusal) {
@@ -192,7 +194,10 @@ const DRAFT = 'portal-new-request';
           >
             Send request
           </button>
-          <p i18n>We email you when the team answers.</p>
+          <!-- No email promised on an install that sends none (CS D2 review, I1). -->
+          @if (store.mail()) {
+            <p i18n>We email you when the team answers.</p>
+          }
         </div>
       </form>
       <aside class="wl-card side" aria-labelledby="portal-next">
@@ -205,7 +210,11 @@ const DRAFT = 'portal-new-request';
               <ng-container i18n>The team gets your request.</ng-container>
             }
           </li>
-          <li i18n>Someone answers here, in support hours. You get an email.</li>
+          @if (store.mail()) {
+            <li i18n>Someone answers here, in support hours. You get an email.</li>
+          } @else {
+            <li i18n>Someone answers here, in support hours.</li>
+          }
           <li>
             @if (store.alone()) {
               <ng-container i18n>Answer on the request’s page.</ng-container>
@@ -373,7 +382,9 @@ export class PortalNewRequestPage {
   private readonly router = inject(Router);
   private readonly tasks = inject(PendingTasks);
   private readonly query = inject(ActivatedRoute).snapshot.queryParamMap;
-  protected readonly files = new ChosenFiles();
+  protected readonly files = new ChosenFiles(() => this.store.maxBytes());
+  protected readonly filesHint = (max: number) =>
+    $localize`Screenshots, photos or logs, up to ${sizeWords(max)}:limit: each.`;
   protected readonly tile = (product: PortalProject) => ({
     id: product.id,
     key: initials(product.name),

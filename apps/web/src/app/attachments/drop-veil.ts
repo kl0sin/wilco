@@ -23,8 +23,9 @@ const box = (rect: DOMRect) => ({
   height: rect.height,
 });
 
-/** The words' height in a dialog before they were first drawn (the mark and the line, 67 px at 1440): measured from then on. */
+/** The words' height before they were first drawn, measured from then on: in a dialog the mark and the line (67 px at 1440); on the page the limit's line and its 6 under them too (91 px at 1440, 87 under 640). */
 const WORDS_ROOM = 72;
+const LIMIT_ROOM = 24;
 
 /** The veils on screen, oldest first: only the newest acts, so a dialog's own (New issue, opened over an issue's preview) takes what is dropped or pasted while it is open, never the issue under it. */
 const veils: object[] = [];
@@ -35,7 +36,7 @@ const inField = (target: EventTarget | null) =>
   !!target.closest('input, textarea, select, [contenteditable="true"], .ProseMirror');
 
 /**
- * A file dragged over the issue (attachments design, "A drop on the issue"), or over the New issue dialog (`dialog`: the dialog dims instead of the sheet, its description field rises and the words say "Drop into the description"; a file dropped or pasted anywhere in the dialog but on the text (in Title too) is handed to `dropped`, for the text to take at its end): once a dragged file (only a file) enters the window, the issue's sheet dims to its canvas colour and says in its middle, beside the orange signal mark, "Drop to attach to DSP-221" and "25 MB at most". No dashed box, no ring. Enter and leave are counted, so it never flickers over the page's children. Over an open editor (the description's, the comment being written) that card rises above the dim and the words, centred on it, say "Drop into the description" or "Drop into the comment"; the editor takes the drop in its text at the pointer (`description-editor.ts`). A drop anywhere else attaches the file to the issue. A file pasted outside every field is attached to the issue too; when the strip is out of sight the toast says "Added **bay-7-photo.jpg**".
+ * A file dragged over the issue (attachments design, "A drop on the issue"), or over the New issue dialog (`dialog`: the dialog dims instead of the sheet, its description field rises and the words say "Drop to add to the description"; a file dropped or pasted anywhere in the dialog but on the text (in Title too) is handed to `dropped`, for the text to take at its end): once a dragged file (only a file) enters the window, the issue's sheet dims to its canvas colour and says in its middle, beside the orange signal mark, "Drop to attach to DSP-221" and "25 MB at most". No dashed box, no ring. Enter and leave are counted, so it never flickers over the page's children. Over an open editor (the description's, the comment being written) that card rises above the dim and the words, centred under it (in the middle of the sheet when it leaves them no room in sight), say "Drop to add to the description" or "Drop into the comment"; the editor takes the drop, a picture in its text at the pointer, any other file outside the text (`description-editor.ts`). A drop anywhere else attaches the file to the issue. A file pasted outside every field is attached to the issue too; when its tile or row is out of sight the toast says "Added **bay-7-photo.jpg**".
  */
 @Component({
   selector: 'app-drop-veil',
@@ -183,7 +184,8 @@ export class DropVeil {
   protected readonly words = computed(() => {
     switch (this.to()) {
       case 'description':
-        return $localize`Drop into the description`;
+        // A picture lands in the text, any other file under it (a row in New issue, the strip on the issue): "into" would promise the text.
+        return $localize`Drop to add to the description`;
       case 'comment':
         return $localize`Drop into the comment`;
       default:
@@ -193,6 +195,7 @@ export class DropVeil {
   protected readonly limit = computed(() => atMost(this.files.maxBytes()));
   private depth = 0;
   private risen: HTMLElement | null = null;
+  private wordsRoom = 0;
 
   constructor() {
     const doc = this.document;
@@ -231,10 +234,7 @@ export class DropVeil {
       if (!this.dialog() && inField(event.target)) return;
       event.preventDefault();
       if (this.dialog()) return this.dropped.emit(pasted);
-      const started = this.files.attach(pasted, 'issue');
-      const strip = doc.querySelector('app-file-strip')?.getBoundingClientRect();
-      const seen = !!strip && strip.bottom > 0 && strip.top < innerHeight;
-      if (started.length && !seen) this.files.added(started.map((each) => each.name));
+      this.files.sayUnseen(this.files.attach(pasted, 'issue'));
     };
     const scroll = () => this.sheet() && this.place();
     doc.addEventListener('dragenter', enter);
@@ -280,9 +280,22 @@ export class DropVeil {
       card &&
       (card.matches('app-comment-composer') || !!card.querySelector('app-description-field'));
     const el = open ? card : null;
-    this.raise(el);
     this.to.set(!el ? 'issue' : el.matches('app-comment-composer') ? 'comment' : 'description');
-    this.lit.set(el ? box(el.getBoundingClientRect()) : null);
+    // As in a dialog: a card that leaves the words no room under it in sight (a tall description) stays down, and the words stand in the middle of the sheet (files-d review minor 13). Its top may be scrolled above the window: it rises when the words fit under it (fix round B1).
+    const at = el?.getBoundingClientRect();
+    const sheet = this.sheet();
+    const fits = !!at && !!sheet && at.bottom + this.gap + this.room() <= sheet.top + sheet.height;
+    this.raise(fits ? el : null);
+    this.lit.set(fits && at ? box(at) : null);
+  }
+
+  /** The words' height, the most it was in this drag (they wrap narrower under a card): so a card that just fits does not flicker up and down. */
+  private room(): number {
+    this.wordsRoom = Math.max(
+      this.wordsRoom,
+      this.wordsBox()?.nativeElement.offsetHeight || WORDS_ROOM + (this.dialog() ? 0 : LIMIT_ROOM),
+    );
+    return this.wordsRoom;
   }
 
   /** In a dialog the description field rises wherever the pointer is, the words under it, in the dialog's own terms. A field that leaves the words no room inside the dialog's box (a long description) stays down, and the words stand in the middle. */
@@ -291,9 +304,10 @@ export class DropVeil {
     const field = dialog.querySelector<HTMLElement>('app-description-field');
     const from = dialog.getBoundingClientRect();
     const at = field?.getBoundingClientRect();
-    const room = this.wordsBox()?.nativeElement.offsetHeight || WORDS_ROOM;
     const fits =
-      !!at && at.top >= from.top && at.bottom - from.top + this.gap + room <= dialog.clientHeight;
+      !!at &&
+      at.top >= from.top &&
+      at.bottom - from.top + this.gap + this.room() <= dialog.clientHeight;
     this.raise(fits ? field : null);
     this.lit.set(
       fits && at
@@ -322,6 +336,7 @@ export class DropVeil {
 
   private end(): void {
     this.depth = 0;
+    this.wordsRoom = 0;
     this.lower();
     this.sheet.set(null);
     this.lit.set(null);

@@ -23,17 +23,17 @@ Every tool works as you, in the projects the connection allows, and never does m
 | `list_projects`      | The projects you can see, with their keys. Archived projects are left out.                                                    |
 | `get_project_schema` | A project's types, statuses, open sprints, allowed moves, priorities, sizes, fields and code rules. |
 | `find_users`         | People by part of their name, or by their whole email address. Answers names, never email addresses.                         |
-| `search_issues`      | Issues by project, status, assignee, epic, sprint, release, dates, text and more. 25 a page. |
+| `search_issues`      | Issues by project, status, assignee, epic, sprint, release, dates, text and more, or only requests. 25 a page. |
 | `get_board`          | A project's board: each open status with its issues in the team's order, then the done ones.                                  |
-| `get_issue`          | One issue: its fields, where it can move, its links, its description and its files. On an idea, also its health and delivery. |
+| `get_issue`          | One issue: its fields, where it can move, its links, its description and its files. On an idea, also its health and delivery; on a request, its customer and due times. |
 | `get_attachment`     | One file of an issue, as a picture or text, and a download link that works for 10 minutes. |
 | `get_issue_history`  | What changed on an issue: who, how, when and what. 50 a page.                                                                 |
-| `get_for_you`        | What needs you and what moved on what you follow, as **For you** says it. Reading it marks nothing as read.                   |
+| `get_for_you`        | What needs you, your work across projects and what is coming, as **For you** says it. It marks nothing as read. |
 | `list_comments`      | The comments on an issue, newest first, 10 a page.                                                                            |
 | `get_comment`        | One comment, whole.                                                                                                          |
 | `list_ideas`         | The ideas of the organisation's Ideas or of a project's own, grouped and sorted as your view, with filters.                  |
 | `list_releases`      | A project's releases: the next one with its target and share done, the later ones, then the shipped ones.                    |
-| `get_release`        | One release, or the next one: its issues grouped Not started, In progress and Done, how each came in, and its notes.         |
+| `get_release`        | One release, or the next one: the customers waiting for it, or those it reached, its issues grouped Not started, In progress and Done, how each came in, and its notes.         |
 | `search_help`        | This guide's pages that answer a question.                                                                                   |
 | `get_help_page`      | One page of this guide.                                                                                                      |
 
@@ -48,7 +48,7 @@ These come only with **Read and change issues**.
 | `delete_issue`              | Deletes an issue, for a project's Admins only. They restore it in Settings › Deleted issues.                |
 | `transition_issue`          | Moves an issue to another status, with a resolution where the status needs one.                               |
 | `start_issue`               | Takes an issue: assigns it to you, moves it to in progress and answers its brief.                              |
-| `move_issues_to_sprint`     | Puts issues in a sprint or the backlog, at the top, the bottom or next to another issue.                       |
+| `move_issues_to_sprint`     | Puts issues in a sprint or the backlog: top, bottom or next to another issue. With sprints off, backlog only. |
 | `set_parent`                | Puts issues into an epic, or takes them out.                                                                   |
 | `link_issues`               | Links two issues: blocked by, blocks, duplicates, duplicated by, relates, delivers or delivered by.            |
 | `unlink_issues`             | Removes the link between two issues.                                                                           |
@@ -57,19 +57,19 @@ These come only with **Read and change issues**.
 | `delete_comment`            | Deletes one of your own comments, for good.                                                                    |
 | `post_status_update`        | Posts a status update on an idea: On track, At risk or Off track, and a sentence or two.                       |
 | `add_attachment`            | Puts a small file on an issue, a comment or the description.                                                  |
-| `request_upload`            | Gives a link to upload a larger file with a shell command. It works for 10 minutes, for one file.              |
-| `delete_attachment`         | Deletes a file you added. It can be brought back for 10 minutes.                                            |
+| `request_upload`            | Gives a link to upload one larger file with a shell command.              |
+| `delete_attachment`         | Deletes a file you added.                                                                                      |
 | `restore_attachment`        | Brings back a file deleted in the last 10 minutes.                                                                  |
 | `create_release`            | Plans a later release.                                                                                         |
 | `update_release`            | Renames a planned release or changes its target.                                                               |
 | `set_release`               | Puts issues in a release, or takes them out.                                                                   |
-| `ship_release`              | Ships the next release, or cuts it when the project releases by environments.                                  |
+| `ship_release`              | Ships the next release and says which customers it told, or cuts it when the project releases by environments.                                  |
 | `set_release_notes`         | Saves a release's notes.                                                                                       |
 | `answer_release_suggestion` | Answers a suggestion from the code: move the issue, or keep it where it is planned.                            |
 
 ## Prompts
 
-A prompt is a ready request your assistant can start from. Some assistants list them as commands; in Claude Code they are slash commands such as `/mcp__wilco__brief`.
+A prompt is a ready request your assistant can start from. In Claude Code they are slash commands such as `/mcp__wilco__brief`.
 
 | Prompt       | What it does                                                                                       | Connection                 |
 | ------------ | -------------------------------------------------------------------------------------------------- | -------------------------- |
@@ -84,9 +84,9 @@ A prompt is a ready request your assistant can start from. Some assistants list 
 
 ## The Claude Code plugin
 
-wilco has a plugin for Claude Code. It connects Claude Code to wilco by signing in with your browser, as the one line on **Connect your assistant** does, and adds the skill `/wilco:wilco`, which tells Claude how to find an issue, read its brief, start it, comment on it and move it.
+wilco has a plugin for Claude Code. It connects Claude Code to wilco by signing in with your browser, and adds the skill `/wilco:wilco`, which tells Claude how to find an issue, read its brief, start it, comment on it and move it.
 
-The plugin is in wilco's source, so you need a copy of it on your computer. Ask whoever runs your wilco where to find it.
+The plugin is in wilco's source, so you need a copy of it on your computer.
 
 1. On **Connect your assistant**, choose **Claude Code**. Under the steps it shows the plugin's line with your wilco's sign-in address, which ends in `/mcp/oauth`.
 2. In a terminal, run it with the folder of your copy of wilco:
@@ -103,9 +103,10 @@ Where sign-in with the browser is off (a plain `http://` address that is not on 
 
 ## Limits
 
-- A change is refused when someone changed the issue after the assistant read it. The assistant reads it again and retries.
+- A change is refused when someone changed the issue after the assistant read it.
 - The download and upload links work for 10 minutes without signing in: anyone who has a link in that time can use it.
 - `add_attachment` takes files up to 256 KB; `request_upload` up to the app's limit, 25 MB unless changed.
+- A customer's request keeps its title and description, and an assistant's comment on it is always an internal note.
 - A connection makes at most 300 requests a minute. Past that, wilco answers "Too many requests. Try again in a minute."
 
 ## Related

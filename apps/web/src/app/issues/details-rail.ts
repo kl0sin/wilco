@@ -20,7 +20,6 @@ import type {
   CustomValue,
   EpicRef,
   Issue,
-  IssueRequest,
   Priority,
   PersonRef,
   ProjectDetail,
@@ -39,7 +38,7 @@ import { CustomerFace } from '../ui/atoms/customer-face';
 import { Icon } from '../ui/atoms/icon';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { requestStateWords } from '../ui/format/request-time';
-import { previewOf, seenByWords } from './request-line';
+import { namesWords, previewOf, seenByWords } from './request-line';
 import { PriorityLabel } from '../ui/atoms/priority-label';
 import { SizeChip } from '../ui/atoms/size-chip';
 import { SizeLabel } from '../ui/atoms/size-label';
@@ -94,6 +93,7 @@ export type IdeaRailRow =
 /** The issue's Details (issue-c-rail frames 01 to 08, issue-c frames 01, 05 and 09): a card of rows, a 96 px term (112 with the project's custom fields) and its value, 28 high (36 under 640, for touch), grouped by two hairlines into who, what and when. Status and Reporter are read-only (the status's control is the header's pill); Assignee, Type, Priority and Size are property selects that open inside the rail, the people with a search; Labels are chips with Edit labels; a standard issue has its Parent row after Sprint, an epic its Colour row there instead (a select of the five for a project Admin) and Size only when it has one (epics design); the project's custom fields for the issue's type follow in their own group (`app-custom-field-property`). A person who may not change the issue reads the same values without a control. Under 640 the rows fold into a closed Details disclosure that summarises the values. Emits each change only when it differs from the issue's value; the page saves it. The pickers are controlled: they show the issue's value, so a refused choice goes back with the issue the store puts back. */
 import { LIVE_TAGS, type Who } from '../live/live-tags';
 import { WhoTag } from '../ui/atoms/who-tag';
+import { WholeKeys } from '../ui/atoms/whole-keys';
 @Component({
   selector: 'app-details-rail',
   imports: [
@@ -119,6 +119,7 @@ import { WhoTag } from '../ui/atoms/who-tag';
     TypeLabel,
     RouterLink,
     WhereCard,
+    WholeKeys,
   ],
   templateUrl: './details-rail.html',
   styles: `
@@ -228,6 +229,20 @@ import { WhoTag } from '../ui/atoms/who-tag';
     .value > app-customer-face {
       margin-inline-end: var(--space-6);
     }
+    /* A glyph before a read-only value's words (Visible to's eye), quiet, as far from them as a type's icon (details-request option A). */
+    .value > .glyph {
+      flex: none;
+      margin-inline-end: var(--space-8);
+      color: var(--text3);
+    }
+    /* A value of two lines (Request: its state, the kind under it), the first beside its term as a one-line value sits. */
+    .two {
+      display: flex;
+      flex-direction: column;
+      padding: calc((var(--rail-row) - var(--lh-small)) / 2) var(--space-8);
+      overflow-wrap: anywhere;
+    }
+    /* Whole words that wrap, never past the rail (a long release name): the trigger's None, and the same words for a reader who cannot change the release. */
     .said {
       min-inline-size: 0;
       overflow-wrap: anywhere;
@@ -335,27 +350,16 @@ export class DetailsRail {
   readonly project = input.required<ProjectDetail | null>();
   /** "View as customer" was followed: the page puts the composer back on the internal note. */
   readonly viewedAs = output();
-  /** The reporter's name when it is the customer who raised the request: drawn with the customer's face. */
+  /** The customer who raised the request, when they are its reporter: drawn with the customer's face and their company's short name. */
   protected readonly customerReporter = computed(() => {
-    const issue = this.issue();
-    const requester = issue.request?.requester;
-    return requester && issue.reporter?.id === requester.id ? requester.name : null;
+    const { reporter, request } = this.issue();
+    return request?.requester && reporter?.id === request.requester.id
+      ? { name: request.requester.name, mark: request.company.mark }
+      : null;
   });
-  /** "14 · Something is broken · Waiting for the team": the request's number for its company, the kind its customer chose, and its state. */
-  protected readonly requestWords = computed(() => {
-    const request = this.issue().request;
-    if (!request) return '';
-    return [request.number, request.kind, requestStateWords(request.state)]
-      .filter((part) => part !== null)
-      .join(' · ');
-  });
+  protected readonly stateWords = requestStateWords;
   protected readonly seenBy = seenByWords;
   protected readonly preview = previewOf;
-  protected requestedBy(request: IssueRequest): string {
-    return request.requester
-      ? `${request.requester.name}, ${request.company.name}`
-      : request.company.name;
-  }
   private readonly tags = inject(LIVE_TAGS, { optional: true });
   /** Who changed a field just now, by its history name (`status`, `assignee`, …): a list of one while the tag stands, so a tag shown again is drawn anew. */
   protected whoOf(field: string): Who[] {
@@ -479,6 +483,14 @@ export class DetailsRail {
   /** `undefined` above: a project with environments still reads where the issue is; the two rows hold their room. */
   protected readonly reading = computed(() => this.environments() === undefined);
   protected readonly where = computed(() => this.environments() ?? null);
+  /** The row that opens the right column on a sheet 640 to 960 wide (the plan and the dates): Sprint, or in a project with sprints off, which draws no Sprint row (sprints switch design), the first row drawn after its place. */
+  protected readonly planStart = computed(() => {
+    if (this.project()?.sprints !== false) return 'sprint';
+    if (this.reading() || this.where()?.environments.length) return 'environment';
+    if (this.where()) return 'release';
+    if (this.parentShown()) return 'parent';
+    return this.colour() ? 'colour' : 'labels';
+  });
   /** The Release row's choices (release planning design, "The issue"): the planned releases, each with "next · Fri 11 Dec" or its target, then None with how it joins by itself; null (the row as words) for a person who may not plan, or while the issue is in an open or shipped release. */
   protected readonly releaseChoices = computed(() => {
     const where = this.where();
@@ -507,7 +519,7 @@ export class DetailsRail {
       {
         value: null,
         name: $localize`None`,
-        label: $localize`None`,
+        label: this.noneWords(),
         // In a release, None takes it out for good (an exclusion), as the command menu's No release says; in none, it says how it joins.
         hint: where.release
           ? $localize`stays out until someone plans it`
@@ -516,6 +528,48 @@ export class DetailsRail {
             : $localize`joins the next release when Done`,
       },
     ];
+  });
+  /** The Release row of an issue in no release (solved-when-shipped design, "Details' Release row"): on a request whose fix is in a release, "None · its fix, DSP-55, is in 1.1" ("None · its fix is in work in another project" when only what the reader cannot read holds it); with a blocker open again since its Done, "None · its fix, DSP-55, is open again" ("None · its fix, DSP-56, is in 1.1 and DSP-55 is open again"); else "None". */
+  protected readonly noneWords = computed(() => {
+    const keys: string[] = [];
+    const releases: string[] = [];
+    const again: string[] = [];
+    let hidden = false;
+    for (const one of this.issue().request?.fix ?? []) {
+      if ('hidden' in one) hidden = true;
+      else if (one.reopened) again.push(one.key);
+      else if (one.self || !one.release) continue;
+      else if ('hidden' in one.release) hidden = true;
+      else {
+        keys.push(one.key);
+        const name =
+          one.release.project === null
+            ? one.release.name
+            : `${one.release.project} ${one.release.name}`;
+        if (!releases.includes(name)) releases.push(name);
+      }
+    }
+    const open = again.length
+      ? again.length === 1
+        ? $localize`${namesWords(again)}:keys: is open again`
+        : $localize`${namesWords(again)}:keys: are open again`
+      : null;
+    if (releases.length) {
+      const where = namesWords([
+        ...releases,
+        ...(hidden ? [$localize`work in another project`] : []),
+      ]);
+      return open
+        ? $localize`None · its fix, ${namesWords(keys)}:keys:, is in ${where}:releases: and ${open}:open:`
+        : $localize`None · its fix, ${namesWords(keys)}:keys:, is in ${where}:releases:`;
+    }
+    if (open)
+      return hidden
+        ? $localize`None · its fix is in work in another project and ${open}:open:`
+        : again.length === 1
+          ? $localize`None · its fix, ${namesWords(again)}:keys:, is open again`
+          : $localize`None · its fix, ${namesWords(again)}:keys:, are open again`;
+    return hidden ? $localize`None · its fix is in work in another project` : $localize`None`;
   });
   /** "Kept in 2.6 by you, though its code is on staging. A new branch or pull request naming DSP-247 would ask again." */
   protected keptWords(one: CodeReleaseSuggestion): string {

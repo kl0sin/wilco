@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { access, chmod, lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { AUTH, CliError, usage } from './errors.js';
@@ -77,7 +77,9 @@ function hostOf(value: unknown): Host | null {
   return host;
 }
 
-// The file, or no addresses when there is none. The first version's file (`{ url, token }`, one address) is read as one host and written back in the new shape, once. A file that cannot be read is an AUTH error.
+export const UNOPENABLE = 'config_unopenable';
+
+// The file, or no addresses when there is none. The first version's file (`{ url, token }`, one address) is read as one host and written back in the new shape, once. A file that cannot be read is an AUTH error; one that cannot be opened (no permission, a folder in its place) says so and how to fix it, and wilco login changes nothing then (forLogin).
 export async function readConfig(env: Env = process.env): Promise<Config> {
   const path = configPath(env);
   const broken = () => new CliError(`${path} cannot be read. Run wilco login again.`, AUTH);
@@ -85,8 +87,17 @@ export async function readConfig(env: Env = process.env): Promise<Config> {
   try {
     text = await readFile(path, 'utf8');
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { active: null, hosts: {} };
-    throw broken();
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT') return { active: null, hosts: {} };
+    throw new CliError(
+      code === 'EISDIR'
+        ? `${path} is a folder, not a file: move it away, then try again.`
+        : code === 'EACCES' || code === 'EPERM'
+          ? `${path} cannot be opened for lack of permission: run chmod 600 ${path}, then try again.`
+          : `${path} cannot be opened (${code ?? 'unknown error'}): fix or move it, then try again.`,
+      AUTH,
+      UNOPENABLE,
+    );
   }
   let parsed: Record<string, unknown>;
   try {
@@ -98,7 +109,13 @@ export async function readConfig(env: Env = process.env): Promise<Config> {
   if (typeof parsed['url'] === 'string') {
     const host = hostOf(parsed);
     if (host === null || host.token === undefined) throw broken();
-    const url = baseUrl(parsed['url'], true);
+    // The first version took an address with a name and password in it, which baseUrl now refuses.
+    let url: string;
+    try {
+      url = baseUrl(parsed['url'], true);
+    } catch {
+      throw broken();
+    }
     const config = { active: url, hosts: { [url]: host } };
     await writeConfig(config, env);
     return config;
@@ -196,17 +213,73 @@ async function fromKeychain(url: string, keychain: Keychain | null): Promise<str
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-// Where saveLogin kept the token: the keychain's name, or the file; `refused` says why the keychain did not take it.
-export type Kept = { path: string; keychain: string | null; refused?: string };
+// Where saveLogin kept the token: the keychain's name, or the file; `refused` says why the keychain did not take it. `aside`: the file could not be read and is kept there; `lost`: the other addresses it held that could not be read, signed out now.
+export type Kept = {
+  path: string;
+  keychain: string | null;
+  refused?: string;
+  aside?: string;
+  lost?: string[];
+};
 
-// Adds the address, or replaces what it kept, and makes it the active one. The token goes to `keychain` when there is one, `inKeychain` is not false (--insecure-storage) and it takes it, else into the file (0600); a token the keychain kept for the address before is removed when the file takes the new one.
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+// The file for a sign-in. One that cannot be read is never written over: it is moved aside (config.json.broken, readable by its owner only, as it may hold tokens), and the addresses it holds that can be read are kept. Those that cannot be read (`unread`) are signed out: saveLogin takes their tokens out of the keychain once the new file is written, so it keeps none that no file names; an address is found in a file that is no JSON by its quoted name before a colon. A file that cannot be opened at all is refused, and nothing changes.
+async function forLogin(env: Env): Promise<{ config: Config; aside?: string; unread: string[] }> {
+  try {
+    return { config: await readConfig(env), unread: [] };
+  } catch (error) {
+    if (!(error instanceof CliError) || error.exitCode !== AUTH || error.code === UNOPENABLE)
+      throw error;
+  }
+  const path = configPath(env);
+  const text = await readFile(path, 'utf8').catch(() => '');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    parsed = null;
+  }
+  const kept = isRecord(parsed) && isRecord(parsed['hosts']) ? parsed['hosts'] : null;
+  const hosts: Record<string, Host> = {};
+  for (const [url, value] of Object.entries(kept ?? {})) {
+    const host = hostOf(value);
+    if (host !== null) hosts[url] = host;
+  }
+  const named = kept
+    ? Object.keys(kept)
+    : [...text.matchAll(/"(https?:\/\/[^"\\\s]+)"\s*:/g)].map((found) => found[1] ?? '');
+  const unread = named.filter((url) => !(url in hosts));
+  let aside = `${path}.broken`;
+  for (
+    let n = 2;
+    await access(aside).then(
+      () => true,
+      () => false,
+    );
+    n++
+  )
+    aside = `${path}.broken-${n}`;
+  await rename(path, aside);
+  // A link is moved as a link, and what it points to is left as it is.
+  if ((await lstat(aside)).isFile()) await chmod(aside, 0o600).catch(() => undefined);
+  const active = isRecord(parsed) ? word(parsed['active']) : undefined;
+  return {
+    config: { active: active !== undefined && active in hosts ? active : null, hosts },
+    aside,
+    unread,
+  };
+}
+
+// Adds the address, or replaces what it kept, and makes it the active one. The token goes to `keychain` when there is one, `inKeychain` is not false (--insecure-storage) and it takes it, else into the file (0600); a token the keychain kept for the address before is removed when the file takes the new one. A file that cannot be read is kept aside (`forLogin`).
 export async function saveLogin(
   login: Login,
   env: Env = process.env,
   keychain: Keychain | null = null,
   useKeychain = true,
 ): Promise<Kept> {
-  const config = await readConfig(env).catch(() => ({ active: null, hosts: {} }) as Config);
+  const { config, aside, unread } = await forLogin(env);
   const { url, token, ...rest } = login;
   const before = config.hosts[url];
   let refused: string | undefined;
@@ -226,10 +299,14 @@ export async function saveLogin(
   };
   config.active = url;
   const path = await writeConfig(config, env);
+  // Only now: had the move or the write failed, the old file would still name them.
+  for (const each of unread)
+    if (each !== url || !inKeychain) await keychain?.remove(each).catch(() => undefined);
   return {
     path,
     keychain: inKeychain ? (keychain?.name ?? null) : null,
     ...(refused === undefined ? {} : { refused }),
+    ...(aside === undefined ? {} : { aside, lost: unread.filter((each) => each !== url) }),
   };
 }
 
@@ -261,11 +338,16 @@ export async function switchHost(picked: string, env: Env = process.env): Promis
   return [url, host];
 }
 
-// Drops the client id kept for an address, so its next sign-in registers anew.
-export async function forgetClient(url: string, env: Env = process.env): Promise<void> {
+// Keeps `clientId` as the browser client of a kept address, or drops it (undefined), so its next sign-in registers anew.
+export async function keepClient(
+  url: string,
+  clientId: string | undefined,
+  env: Env = process.env,
+): Promise<void> {
   const config = await readConfig(env);
   const host = config.hosts[url];
-  if (host?.clientId === undefined) return;
-  delete host.clientId;
+  if (host === undefined || host.clientId === clientId) return;
+  if (clientId === undefined) delete host.clientId;
+  else host.clientId = clientId;
   await writeConfig(config, env);
 }

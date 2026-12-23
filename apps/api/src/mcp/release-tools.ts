@@ -27,7 +27,7 @@ import type { ReleasesService } from '../code/releases.service.js';
 import { validationFailed } from '../http/api-error.js';
 import { parseIssueKey } from '../issues/issue-key.js';
 import { withJsonSchema } from './json-schema.js';
-import { releaseLines, releaseListLines, releaseWords } from './text.js';
+import { customerLine, releaseLines, releaseListLines, releaseWords, toldWords } from './text.js';
 import type { runTool } from './tool-result.js';
 
 // The release tools (release planning design, "MCP tools"): reads for every token, writes for issues:write only. Answers carry shares in whole percent and the listed rows, never other counts; the risk word's calendar is UTC.
@@ -111,7 +111,7 @@ export function registerReleaseTools(
     {
       title: 'Get a release',
       description:
-        'One release by name, or "next" for the next one: its state, target and share done, its issues grouped Not started, In progress and Done with how each came in, the code\'s suggestions with their evidence, the warnings, then its notes.',
+        'One release by name, or "next" for the next one: its state, target and share done, the customers waiting for it (or, shipped, those it reached), its issues grouped Not started, In progress and Done with how each came in, the code\'s suggestions with their evidence, the warnings, then its notes.',
       inputSchema: withJsonSchema(getReleaseInput),
       outputSchema: withJsonSchema(getReleaseOutput),
       annotations: READ,
@@ -133,6 +133,13 @@ export function registerReleaseTools(
           suggestions: r.suggestions,
           warnings: r.warnings,
           notes: r.description,
+          customers: r.customers.map((c) => ({
+            key: c.key,
+            number: c.number,
+            company: c.company.name,
+            line: customerLine(c),
+          })),
+          customersHidden: r.customersHidden,
         });
         return { text: releaseLines(output), structured: output };
       }, logger),
@@ -225,7 +232,7 @@ export function registerReleaseTools(
     {
       title: 'Ship or cut the next release',
       description:
-        'Ships the next release by Done, or cuts it by environments, by its real name (never "next", so a repeated call never ships the release after it). unfinished says where its issues that are not Done (not on staging) go: "move" to the release after it, "out" of any release (they join one again by fact).',
+        'Ships the next release by Done, or cuts it by environments, by its real name (never "next", so a repeated call never ships the release after it). unfinished says where its issues that are not Done (not on staging) go: "move" to the release after it, "out" of any release (they join one again by fact). Shipping emails the customers whose request\'s fix it holds that their request is solved (by environments, once the release reaches the last one); get_release lists them first.',
       inputSchema: withJsonSchema(shipReleaseInput),
       outputSchema: withJsonSchema(shipReleaseOutput),
       annotations: WRITE,
@@ -241,13 +248,17 @@ export function registerReleaseTools(
             : done.movedTo === null
               ? ` Took ${done.unfinished.join(', ')} out of any release.`
               : ` Moved ${done.unfinished.join(', ')} to ${done.movedTo}.`;
+        const told = toldWords(done.told, done.toldHidden);
         return {
-          text: `${verb}${left} ${done.next} is the next release now.`,
+          text: `${verb}${left}${told === '' ? '' : ` ${told}`} ${done.next} is the next release now.`,
           structured: z.parse(shipReleaseOutput, {
             release: lineOf(r),
             unfinished: done.unfinished,
             movedTo: done.movedTo,
             next: done.next,
+            told: done.told,
+            toldHidden: done.toldHidden,
+            toldLine: told,
           }),
         };
       }, logger),

@@ -1,49 +1,162 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { ForYouItem } from '@wilco/contracts';
-import { ForYouRow } from '../for-you/for-you-row';
+import type { ForYou, ForYouComing, ForYouItem } from '@wilco/contracts';
+import { ComingStrip } from '../for-you/coming-strip';
+import { ForYouDesk } from '../for-you/for-you-desk';
 import {
   FY_ANNA,
+  FY_COMING,
   FY_FOLLOW,
   FY_JAN,
+  FY_MAJA,
   FY_NEEDS,
   FY_NOW,
   FY_PIOTR,
-  FY_TOM,
+  FY_REPLY_DUE,
+  FY_WORK,
   fyAct,
   fyAt,
   fyItem,
+  fyMonday,
+  fyWork,
 } from '../for-you/testing';
 import { ChangedMark } from '../ui/atoms/changed-mark';
 import { Icon } from '../ui/atoms/icon';
 import { NOW } from '../ui/format/now';
 
 const WAITING = '019aa0c0-0000-7000-8000-0000000007c9';
-const key = (wanted: string) =>
-  [...FY_NEEDS, ...FY_FOLLOW].find((item) => item.issue.key === wanted) as ForYouItem;
 
-/** For you's parts (For you design, "The page" and "The mark on the sidebar's row"), on Anna K.'s Monday: the row new, opened, waiting on an answer with Nothing to answer, an idea, a visible delivery, the person's own token over MCP, a long title and reason, in the page's card and in a 390 px list; then the sidebar's row with and without the mark, folded to icons and as the slim top line's button, drawn with the shell's own classes (shell.css). Invented data only. */
+const MONDAY_NINE = fyAt(25, 9, 0);
+
+/** Anna K.'s Monday on the desk: every group; a mention waiting with Nothing to answer; a Needs-you row with its fact line; an idea with its place, and one whose stage wraps to two lines; a request due soon and one late; Review Focus 4's long title, company and fact line; Done lately and Moved quiet. */
+const DESK: ForYou = fyMonday({
+  needs: [
+    {
+      ...fyItem(
+        'DSP-221',
+        'Retry queue stalls after 200 photos',
+        [fyAct('mentioned', FY_PIOTR, fyAt(30, 8, 52))],
+        { opened: true, waits: { since: fyAt(30, 8, 52), by: FY_PIOTR, commentId: WAITING } },
+      ),
+      quote: {
+        commentId: WAITING,
+        text: 'can you check whether the lock is released on the tablets too? I can only test on phones.',
+      },
+    },
+    ...FY_NEEDS,
+    fyItem(
+      'IDEA-15',
+      'Drivers swap shifts in the app',
+      [fyAct('assigned_you', FY_PIOTR, fyAt(27, 18, 20))],
+      { status: 'fresh' },
+    ),
+    fyItem(
+      'DSP-1215',
+      'Audit trail for manual ETA overrides',
+      [fyAct('created_assigned_you', FY_PIOTR, fyAt(27, 18, 5))],
+      {
+        status: 'todo',
+        plan: { sprint: 'Sprint 2', release: '1.2' },
+        stands: {
+          kind: 'blocked',
+          blocker: { key: 'DSP-207', status: 'In progress', assignee: FY_JAN },
+          more: false,
+        },
+      },
+    ),
+  ],
+  work: {
+    ...FY_WORK,
+    progress: [
+      ...FY_WORK.progress,
+      fyWork('DSP-1243', 'Proof of delivery photos arrive rotated', MONDAY_NINE, {
+        request: {
+          ...FY_REPLY_DUE,
+          clock: { kind: 'due', target: 'reply', at: fyAt(30, 8, 0), soonAt: fyAt(30, 7, 0) },
+        },
+      }),
+    ],
+    blocked: [
+      ...FY_WORK.blocked,
+      fyWork(
+        'DSP-1240',
+        'Route sheet export leaves out the last stop when a driver swaps vans at the depot and the dispatcher reprints it later',
+        MONDAY_NINE,
+        {
+          status: 'todo',
+          request: { ...FY_REPLY_DUE, company: 'Northwind Logistics and Freight Forwarding' },
+          stands: {
+            kind: 'blocked',
+            blocker: {
+              key: 'DSP-1234',
+              status: 'Waiting for parts from the depot',
+              assignee: FY_MAJA,
+            },
+            more: false,
+          },
+        },
+      ),
+    ],
+  },
+  follow: FY_FOLLOW,
+});
+
+/** What is coming on Anna K.'s Monday, with a sprint on its last day and a release whose target passed. */
+const COMING: ForYouComing = {
+  ...FY_COMING,
+  sprints: [
+    ...FY_COMING.sprints,
+    {
+      project: { key: 'DPF', name: 'Depot floor' },
+      name: 'Week 48',
+      startDate: '2026-11-23',
+      endDate: '2026-11-30',
+      today: '2026-11-30',
+    },
+  ],
+  releases: [
+    ...FY_COMING.releases,
+    {
+      project: { key: 'DPF', name: 'Depot floor' },
+      name: '2.4',
+      target: '2026-11-27',
+      beforeSprint: null,
+      mine: [{ key: 'DPF-6' }],
+      more: false,
+    },
+  ],
+};
+
+/** For you's desk (2026-12-21 For you home design, "The desk"), on Anna K.'s Monday: the whole sheet, beside the docked pane at 1920 (860 px: the plan under the title), at 760 px (a tablet: the narrowest columns) and on a phone (390 px: stacked, the strip under Needs you); then the sidebar's row with and without the mark, folded to icons and as the slim top line's button, drawn with the shell's own classes (shell.css). Invented data only. */
 @Component({
   selector: 'app-for-you-parts',
-  imports: [ForYouRow, ChangedMark, Icon, RouterLink],
+  imports: [ForYouDesk, ChangedMark, Icon, RouterLink],
   providers: [{ provide: NOW, useValue: () => FY_NOW }],
   template: `
-    <h3 i18n>The rows, in the page's card</h3>
-    <div class="wl-card list wide">
-      <ul class="wl-list" aria-label="For you rows" i18n-aria-label>
-        @for (item of rows; track item.issue.key) {
-          <li appForYouRow [item]="item" [me]="me"></li>
-        }
-      </ul>
+    <h3 i18n>The desk on the whole sheet</h3>
+    <div class="frame whole">
+      <app-for-you-desk
+        [read]="desk"
+        [me]="me"
+        [placeOf]="placeOf"
+        [showAll]="showAll()"
+        (showAllNext)="showAll.set(true)"
+      />
     </div>
 
-    <h3 i18n>The rows in a 390 px list: the title on its own line, the key and time under it</h3>
-    <div class="wl-card list narrow">
-      <ul class="wl-list" aria-label="For you rows, narrow" i18n-aria-label>
-        @for (item of rows; track item.issue.key) {
-          <li appForYouRow [item]="item" [me]="me"></li>
-        }
-      </ul>
+    <h3 i18n>Beside the docked pane: the plan under the title</h3>
+    <div class="frame beside">
+      <app-for-you-desk [read]="desk" [me]="me" [placeOf]="placeOf" />
+    </div>
+
+    <h3 i18n>At 760 px, a tablet: the plan under the title, Where it stands kept wide</h3>
+    <div class="frame fold">
+      <app-for-you-desk [read]="desk" [me]="me" [placeOf]="placeOf" />
+    </div>
+
+    <h3 i18n>On a phone: each row stacked, the strip under Needs you</h3>
+    <div class="frame phone">
+      <app-for-you-desk [read]="desk" [me]="me" [placeOf]="placeOf" [narrow]="true" />
     </div>
 
     <h3 i18n>
@@ -83,13 +196,20 @@ const key = (wanted: string) =>
     :host {
       display: block;
     }
-    .list {
-      container: for-you-list / inline-size;
+    .frame {
+      --sample-beside: 860px;
+      --sample-fold: 760px;
+      --sample-phone: 390px;
       margin-block-end: var(--space-24);
     }
-    .narrow {
-      --sample-narrow: 390px;
-      max-inline-size: var(--sample-narrow);
+    .beside {
+      max-inline-size: var(--sample-beside);
+    }
+    .fold {
+      max-inline-size: var(--sample-fold);
+    }
+    .phone {
+      max-inline-size: var(--sample-phone);
     }
     .side-samples {
       --sample-side: 248px;
@@ -114,43 +234,37 @@ export class ForYouParts {
   protected readonly me = FY_ANNA.id;
   protected readonly label = $localize`For you`;
   protected readonly newLabel = $localize`Something new for you`;
-  protected readonly rows: ForYouItem[] = [
-    // Opened, and its mention still waits (rule (c)): "Waiting on your answer since …" with Nothing to answer.
-    {
-      ...fyItem(
-        'DSP-221',
-        'Retry queue stalls after 200 photos',
-        [fyAct('mentioned', FY_PIOTR, fyAt(30, 8, 52))],
-        {
-          opened: true,
-          waits: { since: fyAt(30, 8, 52), by: FY_PIOTR, commentId: WAITING },
-        },
-      ),
-      quote: {
-        commentId: WAITING,
-        text: 'can you check whether the lock is released on the tablets too? I can only test on phones.',
-      },
-    },
-    key('DSP-253'),
-    key('DSP-266'),
-    key('IDEA-3'),
-    key('DPF-88'),
-    fyItem('IDEA-7', 'Billing export for the depots', [
-      fyAct('delivered', FY_JAN, fyAt(27, 8, 15), { delivery: { key: 'DPF-140' } }),
-    ]),
-    fyItem(
-      'DSP-2148',
-      'Proof-of-delivery photos queue offline and upload in the order they were taken when the van is back in range, even after a restart of the tablet',
-      [
-        fyAct('moved', FY_PIOTR, fyAt(30, 8, 2), { status: 'Review' }),
-        fyAct('changed', FY_PIOTR, fyAt(30, 8, 3), { field: 'priority', value: 'high' }),
-        fyAct('commented', FY_TOM, fyAt(30, 8, 40)),
-      ],
-      {
-        status: 'review',
-        quote:
-          'Ready for your eyes: the queue survives a restart now, and the photos go up in the order they were taken. If it reads well, send it to QA; the Riverside depot has the oldest tablets, so test there first.',
-      },
-    ),
-  ];
+  protected readonly desk = DESK;
+  protected readonly showAll = signal(false);
+  /** An idea's place as the page says it with two Ideas readable (session/ideas-places.ts, not imported: it reaches the session's store). */
+  protected readonly placeOf = (item: ForYouItem): string | null =>
+    item.issue.kind === 'idea' ? $localize`in the organisation's ideas` : null;
+}
+
+/** The strip of what is coming (2026-12-21 For you home design, "The strip"): a sprint mid-way, one beginning today, one on its last day; a release due Thursday before the sprint ends with four keys, one whose target passed; a request's reply late and one due soon; then on a phone, two facts a line. Invented data only. */
+@Component({
+  selector: 'app-for-you-strip-parts',
+  imports: [ComingStrip],
+  providers: [{ provide: NOW, useValue: () => FY_NOW }],
+  template: `
+    <h3 i18n>On the sheet</h3>
+    <app-coming-strip class="wide" [coming]="coming" />
+    <h3 i18n>On a phone</h3>
+    <div class="phone"><app-coming-strip [coming]="coming" [narrow]="true" /></div>
+  `,
+  styles: `
+    :host {
+      display: block;
+    }
+    .wide {
+      margin-block-end: var(--space-24);
+    }
+    .phone {
+      --sample-phone: 358px;
+      max-inline-size: var(--sample-phone);
+    }
+  `,
+})
+export class ForYouStripParts {
+  protected readonly coming = COMING;
 }

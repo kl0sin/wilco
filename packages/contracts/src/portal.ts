@@ -17,8 +17,8 @@ export type PortalSignIn = z.infer<typeof portalSignInSchema>;
 export const portalSignedInSchema = z.object({ next: z.string() });
 export type PortalSignedIn = z.infer<typeof portalSignedInSchema>;
 
-// What the sign-in pages show before anyone is signed in.
-export const portalHelloSchema = z.object({ organisation: z.string() });
+// What the sign-in pages show before anyone is signed in; `mail`, whether the install sends mail (without it no sign-in link goes, so none is promised).
+export const portalHelloSchema = z.object({ organisation: z.string(), mail: z.boolean() });
 export type PortalHello = z.infer<typeof portalHelloSchema>;
 
 const nameAndFace = { name: z.string(), image: z.nullable(z.string()) };
@@ -35,6 +35,10 @@ export const portalMeSchema = z.object({
   }),
   organisation: z.object({ name: z.string() }),
   preview: z.nullable(z.object({ cut: z.boolean() })),
+  // The largest file the install takes (ATTACHMENT_MAX_MB), in bytes: the forms check a chosen file against it before anything is sent.
+  maxBytes: z.int(),
+  // Whether the install sends mail: without it the portal never promises an email (CS D2 review, I1).
+  mail: z.boolean(),
 });
 export type PortalMe = z.infer<typeof portalMeSchema>;
 
@@ -95,7 +99,13 @@ export const portalRequestSchema = z.object({
   // The earlier request of the company this one follows ("Need more help with this?").
   follows: z.nullable(z.int()),
   state: portalStateSchema,
+  // When the customer was told it is finished, while it is (solved-when-shipped design); `fixedAt`: when the team fixed it, while its customer waits for the fix to reach them, whatever the state word; `closed`: finished as won't do.
   finishedAt: z.nullable(z.iso.datetime()),
+  fixedAt: z.nullable(z.iso.datetime()),
+  closed: z.boolean(),
+  // A week to answer: the last day the customer can still write on it once told ("2026-12-29", the seventh after the tell in the request's zone; it ends at midnight there), while it has not ended, else null; `withUpdate`: a release's ship told it, never which.
+  writeUntil: z.nullable(z.iso.date()),
+  withUpdate: z.boolean(),
   messages: z.array(portalMessageSchema),
 });
 export type PortalRequest = z.infer<typeof portalRequestSchema>;

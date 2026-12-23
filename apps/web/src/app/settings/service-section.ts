@@ -11,7 +11,7 @@ import {
   untracked,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { ProjectService, UpdateProjectService } from '@wilco/contracts';
+import type { ProjectService, SolvedWhen, UpdateProjectService } from '@wilco/contracts';
 import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
 import { ButtonDirective } from '../ui/atoms/button';
@@ -34,6 +34,7 @@ import { OrganisationStore } from './organisation.store';
 import { CONFLICT } from './refusals';
 import { ServiceStore, type ServiceOutcome } from './service.store';
 import { SettingsStore } from './settings.store';
+import { SolvedWhenPart } from './solved-when-part';
 import {
   TOO_LONG,
   TargetsPart,
@@ -84,7 +85,7 @@ function keep<T>(
 }
 
 /**
- * Project › Settings › Customer Service (Customer Service prototype, screen 7; plan Task 6). The switch for the project, disabled with why while the install cannot send email; turning it on offers the three kinds when there are none, turning it off asks first and says what customers lose. While on, two stacks: the switch with where customers sign in and "View as customer" (a menu of the companies with access, each opening the portal's preview in a new tab), What customers see, Who hears about requests; then Kinds of request, Response targets with the pace, Companies with access. One save bar for every field with a draft, sent in one PATCH; a version conflict keeps the draft and says so; leaving with a draft asks. Giving and taking a company and the watchers apply at once. A Member reads it all and switches only "Notify me about requests".
+ * Project › Settings › Customer Service (Customer Service prototype, screen 7; plan Task 6). The switch for the project, disabled with why while the install cannot send email; turning it on offers the three kinds when there are none, turning it off asks first and says what customers lose. While on, two stacks: the switch with where customers sign in and "View as customer" (a menu of the companies with access, each opening the portal's preview in a new tab), What customers see, Who hears about requests; then Kinds of request, Response targets with the pace, Tell the customer it is solved (solved-when-shipped design), Companies with access. One save bar for every field with a draft, sent in one PATCH; a version conflict keeps the draft and says so; leaving with a draft asks. Giving and taking a company and the watchers apply at once. A Member reads it all and switches only "Notify me about requests".
  */
 @Component({
   selector: 'app-service-section',
@@ -105,6 +106,7 @@ function keep<T>(
     RouterLink,
     SaveBar,
     Select,
+    SolvedWhenPart,
     Switch,
     TargetsPart,
   ],
@@ -446,6 +448,24 @@ function keep<T>(
                   />
                 </div>
               </section>
+              <section aria-labelledby="cs-solved">
+                <h2 id="cs-solved" class="wl-heading-section" i18n>
+                  Tell the customer it is solved
+                </h2>
+                <p class="lead" i18n>
+                  A request is solved for the team when it is Done. The customer hears it when the
+                  fix reaches them.
+                </p>
+                <div class="wl-card card">
+                  <app-solved-when-part
+                    [value]="solvedWhen()!"
+                    (valueChange)="pickSolved($event)"
+                    [stored]="service.solvedWhen"
+                    [project]="name"
+                    [readonly]="!editable()"
+                  />
+                </div>
+              </section>
               <section aria-labelledby="cs-companies">
                 <h2 id="cs-companies" class="wl-heading-section" i18n>Companies with access</h2>
                 <p class="lead" i18n>
@@ -710,6 +730,10 @@ export class ServiceSection implements HasDraft {
     source: this.store.service,
     computation: (service, previous) => keep(service, previous, kindsOf),
   });
+  protected readonly solvedWhen = linkedSignal<ProjectService | null, SolvedWhen | null>({
+    source: this.store.service,
+    computation: (service, previous) => keep(service, previous, (each) => each.solvedWhen),
+  });
   protected readonly targets = linkedSignal<ProjectService | null, TargetsDraft | null>({
     source: this.store.service,
     computation: (service, previous) =>
@@ -776,6 +800,8 @@ export class ServiceSection implements HasDraft {
       // A draft that cannot be sent still counts as a change: Save says what is wrong.
       body.targets = sent.ok ? sent.targets : service.targets;
     }
+    const solvedWhen = this.solvedWhen();
+    if (solvedWhen && solvedWhen !== service.solvedWhen) body.solvedWhen = solvedWhen;
     return body;
   });
   readonly dirty = computed(() => Object.keys(this.changes()).length > 0);
@@ -811,7 +837,7 @@ export class ServiceSection implements HasDraft {
   }
 
   canLeave(): boolean | Promise<boolean> {
-    return askToLeave(this.confirmer, this.dirty());
+    return askToLeave(this.confirmer, this.dirty(), this.busy() === 'save');
   }
 
   protected tryAgain(): void {
@@ -821,6 +847,11 @@ export class ServiceSection implements HasDraft {
 
   protected removeLabel(name: string): string {
     return $localize`Remove ${name}:name:`;
+  }
+
+  protected pickSolved(value: SolvedWhen): void {
+    this.solvedWhen.set(value);
+    this.saved.set(false);
   }
 
   protected editSee(field: keyof SeeDraft, value: string): void {
@@ -834,6 +865,7 @@ export class ServiceSection implements HasDraft {
     this.see.set(seeOf(service));
     this.kinds.set(kindsOf(service));
     this.targets.set(targetsDraft(service.targets, service.dayMinutes));
+    this.solvedWhen.set(service.solvedWhen);
     this.errors.set({});
   }
 

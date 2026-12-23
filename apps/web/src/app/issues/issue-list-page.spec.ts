@@ -5,6 +5,7 @@ import { fakeServer, type Reply } from '../api/testing';
 import { fyAct, fyItem, FY_PIOTR } from '../for-you/testing';
 import { CommandRegistry } from '../commands/command-registry';
 import { ToastService } from '../toasts/toast.service';
+import type { NewIssueCreated } from './new-issue';
 import { ForYouClient } from '../session/for-you.client';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
@@ -22,6 +23,7 @@ import {
   newIssueDialog,
   NEW_ISSUE_VERB,
   offeredNewIssue,
+  SPRINTS,
   status,
   type,
 } from './testing';
@@ -152,6 +154,18 @@ describe('IssueListPage', () => {
       [...el.querySelectorAll('li[data-key]')].map((row) => row.getAttribute('data-key')),
     ).toEqual(['FLT-451', loop.key]);
     expect(TestBed.inject(ToastService).message()).toBeNull();
+  });
+
+  it('says in the created toast how many of the dialog’s files were not added', async () => {
+    const { fixture } = await render({});
+    await (
+      fixture.componentInstance as unknown as {
+        created(outcome: NewIssueCreated): Promise<void> | void;
+      }
+    ).created({ key: 'FLT-7', sprint: null, sprintFailed: null, another: false, notAdded: 2 });
+    expect(TestBed.inject(ToastService).current()?.text).toBe(
+      'Created FLT-7. 2 files were not added.',
+    );
   });
 
   it('shows one row per issue with its type, key, title, status, priority, size and assignee', async () => {
@@ -535,6 +549,20 @@ describe('IssueListPage', () => {
     );
     await fixture.whenStable();
     expect(posts()).toEqual([]);
+  });
+
+  // Minors round 5 m2: Issues hands its keys to the early C (`earlyNewIssue`), as Backlog and Board do.
+  it('opens New issue for a C pressed while the project is still read, once its button is drawn', async () => {
+    const project = gate();
+    const { title } = await render(
+      { 'GET /projects/FLT/issues': page([loop]) },
+      { held: { 'GET /projects/FLT': project.promise }, settle: false },
+    );
+    const c = new KeyboardEvent('keydown', { key: 'c', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(c);
+    project.open();
+    await vi.waitFor(() => expect(title()).not.toBeNull());
+    expect(c.defaultPrevented).toBe(true);
   });
 
   it("leaves another project's request alone, and drops its own with no dialog for a Viewer", async () => {
@@ -978,6 +1006,38 @@ describe('IssueListPage filters', () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('h1')));
   });
 
+  it('shows the rows of the filters the address went back to while another filter was on its way', async () => {
+    const late = gate();
+    const { fixture, rows } = await render(
+      {
+        'GET /projects/FLT/issues': page([loop, token]),
+        'GET /projects/FLT/issues?status=Done': page([token]),
+      },
+      { held: { 'GET /projects/FLT/issues?status=Done': late.promise } },
+    );
+    await TestBed.inject(Router).navigateByUrl('/?status=Done');
+    fixture.detectChanges();
+    await TestBed.inject(Router).navigateByUrl('/');
+    fixture.detectChanges();
+    late.open();
+    await fixture.whenStable();
+    expect([rows().length, TestBed.inject(Router).url]).toEqual([2, '/']);
+  });
+
+  it('takes Try again away when the address goes back to the filters on screen after a failed update', async () => {
+    const { fixture, rows, el } = await render({
+      'GET /projects/FLT/issues': page([loop, token]),
+      'GET /projects/FLT/issues?status=Done': { status: 500, body: '' },
+    });
+    await go(fixture, '/?status=Done');
+    await go(fixture, '/');
+    expect([
+      rows().length,
+      button(el, 'Try again'),
+      TestBed.inject(ToastService).message(),
+    ]).toEqual([2, undefined, null]);
+  });
+
   it('says "Added FLT-452. It is hidden by your filters." when the new issue does not match, and leaves it out', async () => {
     const created = fleetIssue({
       id: '019aa0c0-0000-7000-8000-000000000530',
@@ -1034,7 +1094,7 @@ describe('IssueListPage filters', () => {
         {
           'GET /projects/FLT/issues?label=depot&epic=FLT-180&sprint=3': page([loop]),
           'GET /projects/FLT/epics?limit=100': EPICS,
-          'GET /projects/FLT/sprints': {
+          'GET /projects/FLT/sprints?ended=3': {
             status: 200,
             body: { today: '2026-11-26', sprints: [], lastEnded: null },
           },
@@ -1133,7 +1193,7 @@ describe('IssueListPage filters', () => {
     const { issueGets, el } = await render(
       {
         'GET /projects/FLT/issues?label=depot&sprint=3': page([loop]),
-        'GET /projects/FLT/sprints': {
+        'GET /projects/FLT/sprints?ended=3': {
           status: 200,
           body: { today: '2026-11-26', sprints: [], lastEnded: null },
         },
@@ -1145,6 +1205,92 @@ describe('IssueListPage filters', () => {
     expect(
       [...el.querySelectorAll('button[aria-haspopup]')].map((b) => b.getAttribute('aria-label')),
     ).toContain('Sprint: Sprint 3 (not found)');
+  });
+
+  it('keeps only the answer to the last sprint asked: an earlier one that comes last names nothing (minors round 3, fix round)', async () => {
+    const ended = (number: number, name: string) => ({
+      status: 200,
+      body: { ...SPRINTS, lastEnded: null, ended: [{ number, name }] },
+    });
+    const two = gate();
+    const three = gate();
+    const { el, fixture } = await render(
+      {
+        'GET /projects/FLT/issues?sprint=1': page([loop]),
+        'GET /projects/FLT/issues?sprint=2': page([loop]),
+        'GET /projects/FLT/issues?sprint=3': page([loop]),
+        'GET /projects/FLT/sprints?ended=1': ended(1, 'Sprint 1'),
+        'GET /projects/FLT/sprints?ended=2': ended(2, 'Yard week'),
+        'GET /projects/FLT/sprints?ended=3': ended(3, 'Depot night'),
+      },
+      {
+        url: '/?sprint=1',
+        held: {
+          'GET /projects/FLT/sprints?ended=2': two.promise,
+          'GET /projects/FLT/sprints?ended=3': three.promise,
+        },
+      },
+    );
+    const pill = () => {
+      fixture.detectChanges();
+      return [...el.querySelectorAll('button[aria-haspopup]')]
+        .map((b) => b.getAttribute('aria-label'))
+        .find((name) => name?.startsWith('Sprint'));
+    };
+    const sprintGets = () =>
+      vi.mocked(globalThis.fetch).mock.calls.filter(([input]) => String(input).includes('/sprints'))
+        .length;
+    await TestBed.inject(Router).navigateByUrl('/?sprint=2');
+    await vi.waitFor(() => expect(sprintGets()).toBe(2));
+    await TestBed.inject(Router).navigateByUrl('/?sprint=3');
+    await vi.waitFor(() => expect(sprintGets()).toBe(3));
+    // Sprint 3's answer first, then sprint 2's.
+    three.open();
+    await vi.waitFor(() => expect(pill()).toBe('Sprint: Depot night · ended'));
+    two.open();
+    await fixture.whenStable();
+    expect(pill()).toBe('Sprint: Depot night · ended');
+  });
+
+  it('asks the sprints with the address’s sprint, to name an ended one; another ended one asks again and reads its number meanwhile; an open one asks nothing more (minors round 3)', async () => {
+    const ended = (number: number, name: string) => ({
+      status: 200,
+      body: { ...SPRINTS, lastEnded: null, ended: [{ number, name }] },
+    });
+    const late = gate();
+    const { el, fixture } = await render(
+      {
+        'GET /projects/FLT/issues?sprint=1': page([loop]),
+        'GET /projects/FLT/issues?sprint=2': page([loop]),
+        'GET /projects/FLT/issues?sprint=15': page([loop]),
+        'GET /projects/FLT/sprints?ended=1': ended(1, 'Sprint 1'),
+        'GET /projects/FLT/sprints?ended=2': ended(2, 'Yard week'),
+      },
+      { url: '/?sprint=1', held: { 'GET /projects/FLT/sprints?ended=2': late.promise } },
+    );
+    const pill = () =>
+      [...el.querySelectorAll('button[aria-haspopup]')]
+        .map((b) => b.getAttribute('aria-label'))
+        .find((name) => name?.startsWith('Sprint'));
+    const sprintGets = () =>
+      vi
+        .mocked(globalThis.fetch)
+        .mock.calls.map(([input]) => String(input))
+        .filter((url) => url.includes('/sprints'));
+    expect(pill()).toBe('Sprint: Sprint 1 · ended');
+    await TestBed.inject(Router).navigateByUrl('/?sprint=2');
+    await vi.waitFor(() => expect(sprintGets()).toHaveLength(2));
+    fixture.detectChanges();
+    expect(pill()).toBe('Sprint: Sprint 2');
+    late.open();
+    await fixture.whenStable();
+    expect(pill()).toBe('Sprint: Yard week · ended');
+    await TestBed.inject(Router).navigateByUrl('/?sprint=15');
+    await fixture.whenStable();
+    expect([pill(), sprintGets()]).toEqual([
+      'Sprint: Sprint 15',
+      ['/api/v1/projects/FLT/sprints?ended=1', '/api/v1/projects/FLT/sprints?ended=2'],
+    ]);
   });
 
   it('reads the list again after a create under a sprint filter, and says it is hidden only when the answer leaves it out', async () => {
@@ -1388,6 +1534,52 @@ describe('IssueListPage, a saved view open', () => {
     expect(el.querySelector('app-view-line')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
       'Tablet work changed, for you until it is saved. Save for everyone Save as a new view Reset',
     );
+  });
+
+  describe('in a project with sprints off (sprints switch design)', () => {
+    const OFF = { status: 200, body: { ...FLEET, sprints: false } };
+    const line = (el: HTMLElement) =>
+      el.querySelector('app-view-line')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    const button = (el: HTMLElement, name: string) =>
+      [...el.querySelectorAll('button')].find((each) => each.textContent?.trim() === name);
+
+    it('ignores a sprint in the address: asks for every issue, done ones too, and says no filter is on', async () => {
+      const { el, fixture, rows, issueGets } = await render(
+        {
+          'GET /projects/FLT': OFF,
+          'GET /projects/FLT/views': { status: 200, body: [] },
+          'GET /projects/FLT/issues?sprint=backlog': page([loop]),
+          'GET /projects/FLT/issues': page([loop, token]),
+        },
+        { url: '/?sprint=backlog' },
+      );
+      await vi.waitFor(() => expect(rows().length).toBe(2));
+      await fixture.whenStable();
+      // Asked beside the project, then once more without the sprint, and no third time when the page's filters drop it too (review I1, minor 6).
+      expect(issueGets()).toEqual(['/projects/FLT/issues?sprint=backlog', '/projects/FLT/issues']);
+      expect(el.querySelector('app-result-summary')?.textContent?.trim()).toBe(
+        'Showing all issues.',
+      );
+      expect(button(el, 'Clear filters')).toBeUndefined();
+      expect(line(el)).not.toContain('Save as a view');
+    });
+
+    it('opens a view saved with a sprint as unchanged, asking without the sprint', async () => {
+      const OLD = { ...TABLET, query: 'type=Bug&sprint=2' };
+      const { el, issueGets } = await render(
+        {
+          'GET /projects/FLT': OFF,
+          'GET /projects/FLT/views': { status: 200, body: [OLD] },
+          'GET /projects/FLT/issues?type=Bug&sprint=2': page([]),
+          'GET /projects/FLT/issues?type=Bug': page([loop]),
+        },
+        { url: `/?type=Bug&sprint=2&view=${TABLET.id}` },
+      );
+      await vi.waitFor(() => expect(issueGets().at(-1)).toBe('/projects/FLT/issues?type=Bug'));
+      await vi.waitFor(() => expect(el.textContent).toContain(loop.key));
+      expect(el.querySelector('h1')?.textContent?.trim()).toBe('Tablet work');
+      expect(line(el)).not.toContain('changed');
+    });
   });
 
   it('reads as the page with the address kept when the view was removed, and says so', async () => {

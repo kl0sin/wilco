@@ -112,10 +112,12 @@ export class ProjectService {
             description: input.description || null,
             visibility,
             kind,
+            // Software team plans in sprints; Simple and Ideas do not (sprints switch design, goal 2).
+            sprints: input.template === 'software',
             created_by: caller.userId,
           })
           .onConflict((conflict) => conflict.columns(['org_id', 'key']).doNothing())
-          .returning(['id', 'key', 'name', 'description'])
+          .returning(['id', 'key', 'name', 'description', 'sprints'])
           .executeTakeFirst();
         if (!inserted) throw refuse.keyTaken();
         const project = { ...inserted, visibility, kind, archivedAt: null };
@@ -238,6 +240,7 @@ export class ProjectService {
                 name,
                 visibility: parent.visibility,
                 kind: 'ideas',
+                sprints: false,
                 parent_id: parent.id,
                 created_by: access.caller.userId,
               })
@@ -400,7 +403,7 @@ export class ProjectService {
     // An anti-join through `issue_deleted`, which holds the deleted issues only, so it never reads the issue table.
     const notDeleted = sql`not exists (select 1 from issue d where d.id = e.issue_id and d.deleted_at is not null)`;
     // Comments are not activity here: only the issue page's stream shows them (comments design, open question 11).
-    const notComment = sql`e.kind not in ('commented', 'comment_edited', 'comment_deleted', 'request_late')`;
+    const notComment = sql`e.kind not in ('commented', 'comment_edited', 'comment_deleted', 'request_late', 'request_told', 'request_settled')`;
     // Nor are links, which would also move a project for a link to an issue its reader cannot see (links design, open question 8).
     const notLink = sql`e.link_id is null`;
     const { rows } = await sql<{
@@ -411,6 +414,7 @@ export class ProjectService {
       visibility: Visibility;
       kind: ProjectKind;
       archived_at: Date | null;
+      sprints: boolean;
       assignedToMe: number;
       activity: number[];
       lastChangeAt: Date | null;
@@ -418,7 +422,7 @@ export class ProjectService {
       customerService: boolean;
     }>`
       with today as (select (now() at time zone 'UTC')::date as day)
-      select p.id, p.key, p.name, p.description, p.visibility, p.kind, p.archived_at,
+      select p.id, p.key, p.name, p.description, p.visibility, p.kind, p.archived_at, p.sprints,
         (select count(*)::int from (
           select 1 from issue i join status s on s.id = i.status_id
           where i.assignee_id = ${access.caller.userId} and i.project_id = p.id
@@ -455,6 +459,7 @@ export class ProjectService {
       visibility: row.visibility,
       kind: row.kind,
       archivedAt: row.archived_at?.toISOString() ?? null,
+      sprints: row.sprints,
       role: readRole(access, { id: row.id, visibility: row.visibility }),
       assignedToMe: row.assignedToMe,
       activity: row.activity,
@@ -487,21 +492,15 @@ export class ProjectService {
     holders = false,
   ): Promise<ProjectPerson[]> {
     const project = await readableProject(this.db, access, key);
-    const rows = await readersOf(this.db, projectIdIs(this.db, project.id))
-      .$if(query !== undefined, (q) => q.where('user.name', 'ilike', containsPattern(query ?? '')))
-      .orderBy('user.name')
-      .orderBy('user.id')
-      .execute();
-    const people: ProjectPerson[] = rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      image: httpsImage(row.image),
-    }));
-    if (!holders) return people;
-    // A disabled person is no reader, but their issues stay theirs: the filters still find them by it (flow fixes 2026-12-18).
-    const held = await this.db
+    const named = query === undefined ? undefined : containsPattern(query);
+    const readers = readersOf(this.db, projectIdIs(this.db, project.id))
+      .clearSelect()
+      .select(['user.id', 'user.name', 'user.image', sql<boolean>`false`.as('disabled')])
+      .$if(named !== undefined, (q) => q.where('user.name', 'ilike', named!));
+    // A disabled person is no reader, but their issues stay theirs: the filters still find them by it (flow fixes 2026-12-18), in name order with the readers.
+    const held = this.db
       .selectFrom('user')
-      .select(['user.id', 'user.name', 'user.image'])
+      .select(['user.id', 'user.name', 'user.image', sql<boolean>`true`.as('disabled')])
       .where('user.disabled_at', 'is not', null)
       .where((eb) =>
         eb.exists(
@@ -513,19 +512,19 @@ export class ProjectService {
             .where('issue.deleted_at', 'is', null),
         ),
       )
-      .$if(query !== undefined, (q) => q.where('user.name', 'ilike', containsPattern(query ?? '')))
-      .orderBy('user.name')
-      .orderBy('user.id')
+      .$if(named !== undefined, (q) => q.where('user.name', 'ilike', named!));
+    const rows = await this.db
+      .selectFrom((holders ? readers.unionAll(held) : readers).as('person'))
+      .selectAll()
+      .orderBy('person.name')
+      .orderBy('person.id')
       .execute();
-    return [
-      ...people,
-      ...held.map((row) => ({
-        id: row.id,
-        name: row.name,
-        image: httpsImage(row.image),
-        disabled: true as const,
-      })),
-    ];
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      image: httpsImage(row.image),
+      ...(row.disabled ? { disabled: true as const } : {}),
+    }));
   }
 
   // The project's active types and statuses by position, its transitions by the position of their target and its fields, read in one snapshot (decision 5). One the caller cannot see answers like one that does not exist.

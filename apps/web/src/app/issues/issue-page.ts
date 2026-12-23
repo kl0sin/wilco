@@ -87,7 +87,7 @@ const COMMENT_FRAGMENT = /^comment-([0-9a-f-]{36})$/;
       >
         <ng-template let-issue let-project="project" let-idea="idea">
           @if (idea) {
-            <!-- An idea's crumbs (ideas design): Ideas › its title, cut with an ellipsis on one line; a project's own idea's begin with its project (Ideas per project design, "The page"). -->
+            <!-- An idea's crumbs (ideas design): Ideas › its title, cut with an ellipsis where its line ends, or on a line of its own beside a long project name (page-text.css); a project's own idea's begin with its project (Ideas per project design, "The page"). -->
             <nav crumb class="wl-crumbs idea-crumbs" aria-label="Breadcrumb" i18n-aria-label>
               @if (project && parentOf(project.key); as parent) {
                 <a appLink tone="crumb" [routerLink]="['/projects', parent]">{{ project.name }}</a>
@@ -104,7 +104,7 @@ const COMMENT_FRAGMENT = /^comment-([0-9a-f-]{36})$/;
                 >
               }
               <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
-              <span class="epic-crumb" [attr.aria-current]="'page'"
+              <span class="epic-crumb wl-crumb-title" [attr.aria-current]="'page'"
                 ><span class="cut">{{ issue.title }}</span></span
               >
             </nav>
@@ -172,15 +172,6 @@ const COMMENT_FRAGMENT = /^comment-([0-9a-f-]{36})$/;
     /* The epic's crumb: a long name ends in an ellipsis where the crumb strip runs out. */
     .epic-crumb {
       max-inline-size: 100%;
-    }
-    .idea-crumbs {
-      flex-wrap: nowrap;
-    }
-    .idea-crumbs .epic-crumb {
-      min-inline-size: 0;
-      overflow: hidden;
-      white-space: nowrap;
-      text-overflow: ellipsis;
     }
     .epic-crumb .cut {
       min-inline-size: 0;

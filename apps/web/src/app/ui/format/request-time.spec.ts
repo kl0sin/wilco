@@ -1,5 +1,5 @@
 import type { RequestClock } from '@wilco/contracts';
-import { requestTimeWords } from './request-time';
+import { requestStateWords, requestTimeWords } from './request-time';
 
 const NOW = new Date('2026-12-17T10:00:00.000Z'); // Thu 17 Dec, 11:00 in Warsaw
 const ZONE = 'Europe/Warsaw';
@@ -61,5 +61,13 @@ describe('requestTimeWords', () => {
     });
     expect(words(due('solve', '2026-12-14T10:00:00.000Z')).text).toBe('Solve 3 days late');
     expect(words(due('reply', '2026-12-17T10:00:00.000Z')).tone).toBe('late');
+  });
+});
+
+describe('requestStateWords', () => {
+  it('says Fixed, not out yet', () => {
+    expect(requestStateWords('fixed')).toBe('Fixed, not out yet');
+    expect(requestStateWords('closed')).toBe('Closed');
+    expect(requestStateWords('solved')).toBe('Solved');
   });
 });

@@ -13,6 +13,7 @@ export const FLT: ProjectListItem = {
   visibility: 'organisation',
   kind: 'delivery',
   archivedAt: null,
+  sprints: true,
   role: 'Admin',
   assignedToMe: 0,
   activity: Array<number>(14).fill(0),

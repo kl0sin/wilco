@@ -28,6 +28,7 @@ const fleet = {
   visibility: 'organisation',
   kind: 'delivery',
   archivedAt: null,
+  sprints: true,
 };
 
 describe('ApiClient', () => {

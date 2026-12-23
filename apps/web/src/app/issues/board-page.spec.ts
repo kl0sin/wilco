@@ -18,6 +18,7 @@ import { fakeLive } from '../live/testing';
 import { ANNA } from '../session/testing';
 import { runningTransition } from '../ui/atoms/testing';
 import { ToastService } from '../toasts/toast.service';
+import type { NewIssueCreated } from './new-issue';
 import { reordering } from '../ui/atoms/reorder-motion';
 import { NOW } from '../ui/format/now';
 import { previewDialog } from '../commands/preview-ref';
@@ -217,6 +218,18 @@ describe('BoardPage', () => {
     );
   });
 
+  it('says in the created toast how many of the dialog’s files were not added', async () => {
+    const { fixture } = await render();
+    await (
+      fixture.componentInstance as unknown as {
+        created(outcome: NewIssueCreated): Promise<void> | void;
+      }
+    ).created({ key: 'FLT-7', sprint: null, sprintFailed: null, another: false, notAdded: 2 });
+    expect(TestBed.inject(ToastService).current()?.text).toBe(
+      'Created FLT-7. 2 files were not added.',
+    );
+  });
+
   it('switches the scope through the URL', async () => {
     const open = { ...BOARD, scope: 'open' } satisfies Board;
     const { el, go, boardGets } = await render({
@@ -237,11 +250,12 @@ describe('BoardPage', () => {
     expect(links().map((a) => a.getAttribute('aria-current'))).toEqual([null, 'page']);
   });
 
-  it('draws no scope switch for a project that runs no sprints (a kanban project), and keeps the rest of the header', async () => {
+  it('draws no scope switch for a project that runs no sprints (a kanban project, or one with sprints off), and keeps the rest of the header', async () => {
     const { el } = await render({
       [BOARD_GET]: ok({ ...BOARD, scope: 'open', sprint: null, runsSprints: false }),
     });
     expect(el.querySelector('nav[aria-label="Board scope"]')).toBeNull();
+    expect(el.querySelector('app-page-header')?.textContent).not.toMatch(/sprint/i);
     expect([...el.querySelectorAll('h1')].map(words)).toEqual(['Board']);
     expect(words(el.querySelector('app-page-header .lead'))).toBe('Every open issue');
     expect(el.querySelector('app-page-header app-new-issue-button')).not.toBeNull();
@@ -380,6 +394,31 @@ describe('BoardPage', () => {
     expect(el.querySelector('li[data-key="FLT-600"]')).not.toBeNull();
   });
 
+  it('draws the skeleton as the board will stand: a column for each open lane once the project answered, and Done as its rail when the person folded it (minors round 2)', async () => {
+    localStorage.setItem('wilco.board-done', 'folded');
+    // A first visit in this browser (the boards drawn before this spec keep their lanes).
+    for (const name of Object.keys(localStorage))
+      if (name.startsWith('wilco.board-lanes:')) localStorage.removeItem(name);
+    const held = gate();
+    const { el, fixture } = await render(
+      {},
+      { held: { [BOARD_GET]: held.promise }, settle: false },
+    );
+    const open = FLEET.statuses.filter((each) => each.category !== 'done').length;
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelectorAll('app-board-skeleton .column')).toHaveLength(open);
+    });
+    const done = ['.rail', '.panel', '.since'].map(
+      (part) => !!el.querySelector(`app-board-skeleton ${part}`),
+    );
+    held.open();
+    await fixture.whenStable();
+    localStorage.removeItem('wilco.board-done');
+    // A first visit: no since-line to hold room for.
+    expect(done).toEqual([true, false, false]);
+  });
+
   it('shows the loading, failed and missing states', async () => {
     const held = gate();
     const loading = await render({}, { held: { [BOARD_GET]: held.promise }, settle: false });
@@ -462,6 +501,17 @@ describe('BoardPage', () => {
       await render({ 'GET /projects/FLT': ok(project satisfies ProjectDetail) });
       expect(offeredNewIssue()).toBeUndefined();
     }
+  });
+
+  // Minors round 5 m2: the board hands its keys to the early C (`earlyNewIssue`), as Issues and Backlog do.
+  it('opens New issue for a C pressed while the project is still read, once its button is drawn', async () => {
+    const project = gate();
+    await render({}, { held: { 'GET /projects/FLT': project.promise }, settle: false });
+    const c = new KeyboardEvent('keydown', { key: 'c', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(c);
+    project.open();
+    await vi.waitFor(() => expect(document.querySelector('app-new-issue-dialog')).not.toBeNull());
+    expect(c.defaultPrevented).toBe(true);
   });
 
   it('gives a Member the Move to handle on cards and panel rows, with the keyboard sentence', async () => {
@@ -743,7 +793,6 @@ describe('BoardPage', () => {
       (HTMLElement.prototype as { animate?: unknown }).animate = slid;
     });
     afterEach(() => {
-      vi.useRealTimers();
       delete (HTMLElement.prototype as { animate?: unknown }).animate;
     });
 

@@ -44,6 +44,7 @@ import {
   NO_EPIC,
   orderRefusal,
   samePlace,
+  sprintsOffSaid,
   undoReason,
   type GroupId,
   type ListId,
@@ -55,18 +56,19 @@ type State = 'loading' | 'ready' | 'missing' | 'failed';
 
 /** Why a move did not land: the backlog changed meanwhile (an anchor, a key or the target sprint), the person may no longer plan here (or no longer see the project), the project was archived, the server did not answer, or the move was given up because the page moved on or the move before it was refused. */
 export type PlanReason = 'gone' | 'forbidden' | 'archived' | 'not_saved' | 'dropped';
-/** `move`: the request that wrote a move of one issue, as its answer named it (what a drag's Undo sends back); absent when nothing was written. */
-export type PlanOutcome = { ok: true; move?: string } | { ok: false; reason: PlanReason };
-/** `sprint`: with `sprint_ended`, the server's sentence naming the sprint; `epic`: with `epic_gone`, the one naming the epic. */
+/** `move`: the request that wrote a move of one issue, as its answer named it (what a drag's Undo sends back); absent when nothing was written. `said`: the server's sentence for a project that turned sprints off meanwhile (`sprintsOffSaid`), shown in place of the page's own. */
+export type PlanOutcome =
+  { ok: true; move?: string } | { ok: false; reason: PlanReason; said?: string };
+/** `sprint`: with `sprint_ended`, the server's sentence naming the sprint, with `sprints_off` the one saying the project no longer uses sprints; `epic`: with `epic_gone`, the one naming the epic. */
 export type PlanUndoOutcome =
   { ok: true } | { ok: false; reason: UndoReason | 'dropped'; sprint?: string; epic?: string };
 /** How the backlog's issues not in a sprint are shown (epics design, "The web: the backlog, grouped by epic"): today's single order, or a group per epic. */
 export type BacklogView = 'one' | 'grouped';
-/** What a sprint command did: refused fields (the dialog shows each under its field), a conflict with what the server holds now (`code`: `version_conflict`, `sprint_ended`, `sprint_not_active`, `too_many_sprints`, `sprint_not_found`; the sprints were read again), or a reason a move has too. */
+/** What a sprint command did: refused fields (the dialog shows each under its field), a conflict with what the server holds now (`code`: `version_conflict`, `sprint_ended`, `sprint_not_active`, `too_many_sprints`, `sprint_not_found`, or `sprints_off` with the server's sentence in `said`; the sprints were read again), or a reason a move has too. */
 export type SprintOutcome =
   | { ok: true }
   | { ok: false; reason: 'invalid'; fields: Readonly<Record<string, string>> }
-  | { ok: false; reason: 'conflict'; code: string }
+  | { ok: false; reason: 'conflict'; code: string; said?: string }
   | { ok: false; reason: 'forbidden' | 'archived' | 'not_saved' | 'dropped' };
 
 /** The lists of the issues not in a sprint as one read gave them: One list's backlog, or the epics and their groups (`failed`: the groups that did not load). */
@@ -164,9 +166,12 @@ export class BacklogStore {
   private readonly epicsFailedValue = signal(false);
   private readonly failedValue = signal<ReadonlySet<GroupId>>(new Set());
   private readonly epicTypeValue = signal<boolean | null>(null);
+  private readonly usesSprintsValue = signal<boolean | null>(null);
   readonly project = this.projectValue.asReadonly();
   /** Whether the project has an epic-level type, known from its first answer (before its lists): null until then. */
   readonly epicType = this.epicTypeValue.asReadonly();
+  /** Whether the project has sprints on (sprints switch design), known with `epicType`: null until then. Off, the API answers no sprint and lists every open issue as the backlog. */
+  readonly usesSprints = this.usesSprintsValue.asReadonly();
   readonly sprints = this.sprintsValue.asReadonly();
   /** `'backlog'` first, then every open sprint's number in the sprints' order. */
   readonly lists = this.listsValue.asReadonly();
@@ -221,8 +226,8 @@ export class BacklogStore {
   private reloading = 0;
   /** The epics moved here (`moveEpic`): a read that began before one, or answered while it was on its way, shows it on top of its own order. */
   private epicMoves = new OwnChanges<EpicMove>();
-  /** The rows added here (`add`): a read that began before the add answered may not hold one, so it stays at the bottom of its list over that read. */
-  private adds = new OwnChanges<{ list: ListId; item: IssueListItem }>();
+  /** The rows added here (`add`), also those no list shows yet: a read that began before the add answered may not hold one, so it stays at the bottom of its list over that read (`keepAdds`). Every read takes `after`, never `since`: a full read, an early end's and a group's answer in any order, and one that answers first says nothing of what an older one holds (minors 147, 183); `load` forgets them. */
+  private adds = new OwnChanges<IssueListItem>();
   private sprintReads = 0;
   /** Counts refused moves: a move still waiting behind a refused one is given up. */
   private epoch = 0;
@@ -234,6 +239,8 @@ export class BacklogStore {
   private readonly rereads = new Set<Promise<unknown>>();
   /** The pages Show more brought to each list beyond its first: a read again reads each list on by as many, never by the rows a move brought in (a list a move grew is not a page longer). */
   private extraPages = new Map<ListId, number>();
+  /** The pages Show more epics brought beyond the first. */
+  private epicsPages = 0;
   private planning = false;
   /** How the page shows a group read back after a join that kept its place, so its rows slide to make room for the row instead of jumping (the page's reorder motion); at once when unset. */
   slide: ((change: () => void, lists: readonly ListId[]) => Promise<void>) | null = null;
@@ -246,7 +253,10 @@ export class BacklogStore {
     options: { view?: BacklogView; closed?: readonly GroupId[]; filters?: Filters } = {},
   ): Promise<void> {
     const run = ++this.run;
-    if (key !== this.key) this.epicTypeValue.set(null);
+    if (key !== this.key) {
+      this.epicTypeValue.set(null);
+      this.usesSprintsValue.set(null);
+    }
     this.key = key;
     this.choices.use(key);
     this.asked = backlogFilters(options.filters ?? NO_FILTERS);
@@ -260,6 +270,7 @@ export class BacklogStore {
     this.planning = false;
     this.loadingMore = new Set();
     this.extraPages.clear();
+    this.epicsPages = 0;
     this.epicMoves = new OwnChanges();
     this.adds = new OwnChanges();
     this.pending = [];
@@ -363,7 +374,7 @@ export class BacklogStore {
           orderPlacedSchema,
         ),
       (answer) => answer.move,
-      (result) => ({ reason: orderRefusal(result) }),
+      (result) => ({ reason: orderRefusal(result), ...sprintsOffSaid(result) }),
     );
   }
 
@@ -413,10 +424,11 @@ export class BacklogStore {
       reason: R;
       sprint?: string;
       epic?: string;
+      said?: string;
     },
   ): Promise<
     | { ok: true; move?: string }
-    | { ok: false; reason: R | 'dropped'; sprint?: string; epic?: string }
+    | { ok: false; reason: R | 'dropped'; sprint?: string; epic?: string; said?: string }
   > {
     const { run } = this;
     const { epoch } = move;
@@ -496,22 +508,29 @@ export class BacklogStore {
       if (this.run !== run) return answer;
       // Not in a list it does not match (filters design, "Rows that stop matching").
       if (!matches(item, this.shownValue(), me)) return { ...answer, hidden: true as const };
+      // Kept over the reads on their way, also one of a list not shown yet (a group's Try again, the next epics' groups).
+      this.adds.saved(item);
       if (!this.base.has(list) || this.cursorsValue().get(list) !== null) return answer;
       const shown = this.base.get(list) ?? [];
       // A repeated create answers with the issue it made first.
       if (!shown.some((existing) => existing.id === item.id))
         this.paint(new Map(this.base).set(list, [...shown, item]));
-      this.adds.saved({ list, item });
       return answer;
     });
   }
 
-  /** Shows the other view (the page's switch, and Try again when the epics did not load): read without the loading state, so the page keeps its lists until the view has loaded. */
+  /** Shows the other view (the page's switch, and Try again when the epics did not load): read without the loading state, so the page keeps its lists until the view has loaded. Its lists start at their first pages, so it waits for no page of Show more: one on its way is for the view left, and is dropped (`stale`, as after a filter change), never counted for the new one (minors 153). */
   switchView(view: BacklogView): Promise<void> {
     this.wanted = view;
-    // The other view's lists start at their first pages.
+    this.stale();
     this.extraPages.clear();
-    return this.refresh();
+    this.epicsPages = 0;
+    return this.reload(this.run);
+  }
+
+  /** The pages of Show more a list shows beyond its first, or of Show more epics (`'epics'`): Back draws as many again, no more (list-spot). */
+  shownPages(list: ListId | 'epics'): number {
+    return list === 'epics' ? this.epicsPages : (this.extraPages.get(list) ?? 0);
   }
 
   /** The row of `issue`, as the server answered it, patched in place in whichever list shows it (issue preview design, call 41): a change made in the preview. A row no list shows is left out; one whose sprint changed shows in its new list once the page reads again, when the pane closes. */
@@ -668,7 +687,9 @@ export class BacklogStore {
     if (reason === 'not_saved') return { ok: false, reason };
     // What the server holds now: the sprints (a newer version, a sprint that ended), or the project (a lost right, an archive).
     await this.reload(run);
-    return reason === 'gone' ? { ok: false, reason: 'conflict', code } : { ok: false, reason };
+    return reason === 'gone'
+      ? { ok: false, reason: 'conflict', code, ...sprintsOffSaid(result) }
+      : { ok: false, reason };
   }
 
   /** The project, its sprints and every list's first page; a string for a missing or failed page, null when a newer load took over. */
@@ -687,6 +708,7 @@ export class BacklogStore {
     const epicType = project.ok && project.data.types.some((type) => type.level === 'epic');
     if (project.ok) {
       this.epicTypeValue.set(epicType);
+      this.usesSprintsValue.set(project.data.sprints);
       this.epicTypes = new Set(
         project.data.types.filter((type) => type.level === 'epic').map((type) => folded(type.name)),
       );
@@ -929,42 +951,64 @@ export class BacklogStore {
     }
   }
 
-  /** What changed here while `loaded` was on its way stays over it (a live read can begin just before): a row added (`keepAdds`), a fold opened meanwhile keeps the rows it read, which this read left out as closed; the epics moved here that this read cannot hold yet (on their way, or saved since it began) are put on top of its order, which the move's own nudge reads again. */
+  /** What changed here while `loaded` was on its way stays over it (a live read can begin just before): a fold opened meanwhile keeps the rows it read, which this read left out as closed; a row added (`keepAdds`, after those, whose rows stay on screen); the epics moved here that this read cannot hold yet (on their way, or saved since it began) are put on top of its order, which the move's own nudge reads again. */
   private kept(loaded: Loaded, epicMoves: number, adds: number): Loaded {
     const { epics } = loaded;
     if (filtersKey(loaded.filters) !== filtersKey(this.shownValue())) return loaded;
-    this.keepAdds(loaded.lists, loaded.cursors, this.adds.since(adds));
-    if (!epics) return loaded;
     const lists = new Map(loaded.lists);
     const cursors = new Map(loaded.cursors);
-    const groups = new Set<ListId>([...epics.items.map(groupOf), NO_EPIC]);
-    for (const [id, rows] of this.base)
-      if (
-        isGroup(id) &&
-        groups.has(id) &&
-        !lists.has(id) &&
-        !loaded.failed.has(id) &&
-        !this.closed.has(id)
-      ) {
-        lists.set(id, [...rows]);
-        cursors.set(id, this.cursorsValue().get(id) ?? null);
-      }
+    const groups = new Set<ListId>([...(epics?.items.map(groupOf) ?? []), NO_EPIC]);
+    if (epics)
+      for (const [id, rows] of this.base)
+        if (
+          isGroup(id) &&
+          groups.has(id) &&
+          !lists.has(id) &&
+          !loaded.failed.has(id) &&
+          !this.closed.has(id)
+        ) {
+          lists.set(id, [...rows]);
+          cursors.set(id, this.cursorsValue().get(id) ?? null);
+        }
+    this.keepAdds(lists, cursors, this.adds.after(adds));
+    if (!epics) return { ...loaded, lists, cursors };
     const items = this.epicMoves.since(epicMoves).reduce(epicMoved, epics.items);
     return { ...loaded, lists, cursors, epics: { ...epics, items } };
   }
 
-  /** The rows added here that `lists` (a read's answer) cannot hold yet (`adds`, from `this.adds`) and does not (nor `elsewhere`, the rows of the lists it leaves as they are), put back at the bottom of their list where `add` put them: only a list read to its end, as `add` does. */
+  /** The rows added here that `lists` (a read's answer) cannot hold yet (`adds`, from `this.adds.after`) and that neither it nor `elsewhere` (the rows of the lists it leaves on screen as they are) holds, put back once each where the screen shows them (after the row they follow there, first when they lead; at the bottom of a list the screen does not show them in, as `add` put them): only a list the answer reads to its end. Which list is known as the answer comes (minors 160): the one the screen shows the row in, when the answer holds that list (the person moved it there meanwhile; a pane that gave it another epic leaves it where it stands until the pane closes, issue preview design); in the backlog's part of a list the answer does not hold, the row's own list in the answer's view (a switch of view was read meanwhile); a row the screen does not show only when the screen holds no such list yet (a read of it was on its way), since a list shown without it took the server's word. A row moved into a group the page does not hold (`away`) stays out. */
   private keepAdds(
     lists: Map<ListId, IssueListItem[]>,
     cursors: ReadonlyMap<ListId, string | null>,
-    adds: readonly { list: ListId; item: IssueListItem }[],
+    adds: readonly IssueListItem[],
     elsewhere: readonly IssueListItem[] = [],
   ): void {
     const held = new Set([...lists.values(), elsewhere].flat().map((item) => item.id));
-    for (const { list, item } of adds) {
-      const rows = lists.get(list);
-      if (rows && (cursors.get(list) ?? null) === null && !held.has(item.id))
-        lists.set(list, [...rows, item]);
+    for (const added of adds) {
+      if (held.has(added.id) || this.away.has(added.key)) continue;
+      const shown = [...this.base].find(([, rows]) => rows.some((row) => row.id === added.id));
+      const row = shown?.[1].find((each) => each.id === added.id) ?? added;
+      const own: ListId = lists.has('backlog') ? 'backlog' : groupOf(row.parent);
+      const on = shown?.[0];
+      const list =
+        on === undefined
+          ? this.base.has(own)
+            ? null
+            : own
+          : lists.has(on)
+            ? on
+            : inBacklog(on)
+              ? own
+              : null;
+      const rows = list === null ? undefined : lists.get(list);
+      if (list === null || !rows || (cursors.get(list) ?? null) !== null) continue;
+      // Where the person dropped it (review I3): after the row it follows on screen, first when it leads there.
+      const there = list === on ? (shown?.[1] ?? []) : [];
+      const at = there.findIndex((each) => each.id === added.id);
+      const before = at > 0 ? rows.findIndex((each) => each.id === there[at - 1]?.id) : -1;
+      const place = at === 0 ? 0 : before < 0 ? rows.length : before + 1;
+      lists.set(list, [...rows.slice(0, place), row, ...rows.slice(place)]);
+      held.add(added.id);
     }
   }
 
@@ -1028,7 +1072,7 @@ export class BacklogStore {
       // First pages only: a later read again reads none of the pages Show more brought before.
       this.extraPages.clear();
       const lists = this.listsOf(backlog.data, list, pages);
-      this.keepAdds(lists.lists, lists.cursors, this.adds.since(adds));
+      this.keepAdds(lists.lists, lists.cursors, this.adds.after(adds));
       this.showBacklog(lists);
     });
   }
@@ -1130,6 +1174,7 @@ export class BacklogStore {
         const adds = this.adds.mark();
         const groups = await this.readGroups(key, fresh.map(groupOf), filters);
         if (this.run !== run || this.generation !== generation) return null;
+        ++this.epicsPages;
         this.merge(groups, adds);
         return true;
       } finally {
@@ -1167,7 +1212,7 @@ export class BacklogStore {
     { lists, cursors, failed }: Pick<Backlog, 'lists' | 'cursors' | 'failed'>,
     adds: number,
   ): void {
-    // A row the lists not read hold (moved there meanwhile) is not put back here too.
+    // A row the lists not read hold (moved there meanwhile, or added there) is not put back here too.
     const elsewhere = [...this.base].flatMap(([id, rows]) => (lists.has(id) ? [] : rows));
     this.keepAdds(lists, cursors, this.adds.after(adds), elsewhere);
     this.failedValue.update((now) => {

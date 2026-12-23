@@ -81,6 +81,7 @@ export async function detailOf(
       'kind',
       'archived_at',
       'config_version',
+      'sprints',
     ])
     .where('id', '=', projectId)
     .executeTakeFirstOrThrow();
@@ -126,6 +127,7 @@ export async function detailOf(
     visibility,
     kind: project.kind as ProjectKind,
     archivedAt: project.archived_at?.toISOString() ?? null,
+    sprints: project.sprints,
     configVersion: project.config_version,
     role: readRole(access, { id: project.id, visibility }),
     types: types.map((type) => ({ ...type, level: type.level as IssueType['level'] })),

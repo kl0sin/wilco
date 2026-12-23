@@ -26,6 +26,7 @@ const FLT: ProjectListItem = {
   visibility: 'organisation',
   kind: 'delivery',
   archivedAt: null,
+  sprints: true,
   role: 'Admin',
   customerService: false,
 };
@@ -41,6 +42,7 @@ const OPS: ProjectListItem = {
   visibility: 'organisation',
   kind: 'delivery',
   archivedAt: null,
+  sprints: true,
   role: 'Admin',
   customerService: false,
 };

@@ -26,6 +26,7 @@ import { foldOrderMoves } from './activity-fold';
 import { CommentEntry } from './comment-entry';
 import { dateWords } from './custom-value';
 import { COLOUR_NAMES } from './epic-words';
+import { namesWords } from './request-line';
 import { VIA } from './via';
 
 export { VIA } from './via';
@@ -260,6 +261,8 @@ export class ActivityList {
   /** What an entry without a person is called: wilco wrote it (a sprint that ended, plan decision 34). */
   protected readonly system = $localize`wilco`;
   protected readonly via = VIA;
+  /** "Lena P. and Kasia W.": who got a told row's email. */
+  protected readonly names = namesWords;
   /** The three healths' names (Ideas design, "Status updates"), fixed. */
   protected readonly healthName: Readonly<Record<IdeaHealth, string>> = {
     on_track: $localize`On track`,

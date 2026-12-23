@@ -1,9 +1,10 @@
 import { Clipboard } from '@angular/cdk/clipboard';
-import { Location } from '@angular/common';
+import { DOCUMENT, Location } from '@angular/common';
 import {
   InjectionToken,
   Injectable,
   Injector,
+  afterNextRender,
   computed,
   inject,
   signal,
@@ -33,7 +34,7 @@ import type { FileTarget } from './file-target';
 export type { FileTarget } from './file-target';
 export type RefusalReason = 'too_large' | 'kind_not_allowed';
 
-/** A file on its way: drawn at once in its final place, its bar by `progress` (0 to 1). `preview`: the local file's `blob:` address for an image or a video, for the tile and the editor's NodeView only, never stored. `done` answers the stored file, or null when it was stopped or refused. `kept`: put in a text before its issue existed and not sent yet (`keepUnsent`). */
+/** A file on its way: drawn at once in its final place, its bar by `progress` (0 to 1). `preview`: the local file's `blob:` address for an image or a video, for the tile and the editor's NodeView only, never stored. `done` answers the stored file, or null when it was stopped or refused. `kept`: put in a text before its issue existed and not sent yet (`keepUnsent`). `said`: once it was refused or failed, the words its toast or foot line said after its name (empty for "Not added:"); null otherwise. */
 export interface Upload {
   readonly id: string;
   readonly name: string;
@@ -43,6 +44,7 @@ export interface Upload {
   readonly preview: string | null;
   readonly progress: WritableSignal<number>;
   readonly kept: WritableSignal<boolean>;
+  readonly said: WritableSignal<string | null>;
   readonly done: Promise<Attachment | null>;
 }
 
@@ -83,12 +85,12 @@ export class AttachmentsStore implements ViewerFiles {
   private readonly requests = new Map<string, XMLHttpRequest>();
   /** The files kept unsent, by id: each sends itself to the key it is given, or ends unsent with null. */
   private readonly unsent = new Map<string, (key: string | null) => void>();
-  /** Set where the issue does not exist yet (the New issue dialog): a file put in the text is kept here, drawn from the local file, and sent by `sendKept` once the issue is created. */
+  /** Set where the issue does not exist yet (the New issue dialog): a file put in the text or in its rows is kept here, a picture drawn from the local file, and sent by `sendKept` once the issue is created. */
   keepUnsent = false;
   readonly items = signal<readonly Attachment[]>([]);
   readonly maxBytes = signal(25 * MB);
   readonly uploads = signal<readonly Upload[]>([]);
-  /** The files a comment being written carries as rows (any file but a picture, which goes in its text): their ids, in the order added. */
+  /** The files a draft carries as rows under its text (any file but a picture, which goes in the text): a comment being written, or the New issue dialog's description. Their ids, in the order added. */
   readonly composerIds = signal<readonly string[]>([]);
   /** A refusal said in an open editor's foot instead of a toast (the design's "In an open editor the line goes in the editor's foot instead"). */
   readonly footLine = signal<{ target: FileTarget; text: string } | null>(null);
@@ -185,8 +187,7 @@ export class AttachmentsStore implements ViewerFiles {
     said?: string,
   ): void {
     if (!refused.length) return;
-    const words = (reason: RefusalReason) =>
-      said ?? (reason === 'too_large' ? tooLarge(this.maxBytes()) : NOT_ALLOWED);
+    const words = (reason: RefusalReason) => this.words(reason, said);
     if (target !== 'issue') {
       this.footLine.set({
         target,
@@ -212,6 +213,11 @@ export class AttachmentsStore implements ViewerFiles {
     );
   }
 
+  /** A refusal's words after the file's name: `said`, the server's own, else this page's. */
+  private words(reason: RefusalReason, said?: string): string {
+    return said ?? (reason === 'too_large' ? tooLarge(this.maxBytes()) : NOT_ALLOWED);
+  }
+
   /** Checks and sends each file; answers the uploads started (the refused are said). An editor's files go `held`. */
   attach(files: readonly File[], target: FileTarget): Upload[] {
     const key = this.key;
@@ -225,14 +231,14 @@ export class AttachmentsStore implements ViewerFiles {
     return started;
   }
 
-  /** Sends the kept files whose ids are in `ids` to the issue just created and waits for them all; the others end unsent. A refusal is said by a toast, as the text that took them is gone by then. */
-  async sendKept(key: string, ids: readonly string[]): Promise<void> {
+  /** Sends the kept files whose ids are in `ids` to the issue just created and answers them; the others end unsent. A refusal is said by a toast, as the text that took them is gone by then. */
+  sendKept(key: string, ids: readonly string[]): Upload[] {
     const kept = this.uploads().filter((each) => this.unsent.has(each.id));
     const sent = kept.filter((each) => ids.includes(each.id));
     for (const each of kept) this.unsent.get(each.id)?.(sent.includes(each) ? key : null);
     if (sent.length)
       announcePolitely(this.injector, UPLOADING(sent.map((each) => each.name).join(', ')));
-    await Promise.all(sent.map((each) => each.done));
+    return sent;
   }
 
   /** Ends every kept file unsent: the dialog closed with no create on its way. */
@@ -317,8 +323,25 @@ export class AttachmentsStore implements ViewerFiles {
       ]);
   }
 
-  /** A file pasted on the issue while the strip is out of sight: "Added **bay-7-photo.jpg**". */
-  added(names: readonly string[]): void {
+  /** Files sent to the issue's strip from elsewhere (a paste on the page, the open description editor): once drawn, those whose row or tile is out of sight are said, "Added **handover.pdf**", so nobody sends one twice for want of a sign. */
+  sayUnseen(uploads: readonly Upload[]): void {
+    if (!uploads.length) return;
+    const doc = this.injector.get(DOCUMENT);
+    afterNextRender(
+      () => {
+        const unseen = uploads.filter((upload) => {
+          const at = doc
+            .querySelector(`app-file-strip [data-file="${upload.id}"]`)
+            ?.getBoundingClientRect();
+          return !at || at.bottom <= 0 || at.top >= innerHeight;
+        });
+        if (unseen.length) this.added(unseen.map((each) => each.name));
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private added(names: readonly string[]): void {
     this.toasts.show(`${ADDED} ${names.join(', ')}`, 'done', undefined, undefined, undefined, [
       { text: `${ADDED} ` },
       ...names.flatMap((name, i) => [...(i ? [{ text: ', ' }] : []), { text: name, bold: true }]),
@@ -343,15 +366,18 @@ export class AttachmentsStore implements ViewerFiles {
     );
   }
 
-  /** Sends a file to the issue `key`, or with no key keeps it unsent till `sendKept` (`keepUnsent`). */
-  private send(key: string | null, file: File, target: FileTarget): Upload {
+  /** Sends a file to the issue `key`, or with no key keeps it unsent till `sendKept` (`keepUnsent`). A description's file that is not a picture stands outside its text (attachments design, "Files outside the text"): on the issue it goes to the issue's files as Attach a file sends it; in the New issue dialog it is a row under the text, sent the same way, never held. */
+  private send(key: string | null, file: File, put: FileTarget): Upload {
     const id = newId();
     const kind = kindByName(file.name);
     const look = kind ? lookOf(kind) : 'file';
+    const outside = put === 'description' && look !== 'image';
+    const target: FileTarget = outside && key ? 'issue' : put;
     const preview =
       look === 'image' || look === 'video' ? (URL.createObjectURL?.(file) ?? null) : null;
     const progress = signal(0);
     const kept = signal(!key);
+    const said = signal<string | null>(null);
     // Sent after the text that took it is gone (the New issue dialog closed): a refusal is a toast.
     let sayTo = target;
     const xhr = this.makeXhr();
@@ -388,19 +414,24 @@ export class AttachmentsStore implements ViewerFiles {
             );
           return;
         }
-        if (xhr.status === 413)
-          this.refuse(
-            [{ reason: 'too_large', names: [file.name] }],
-            sayTo,
-            sayTo === target ? undefined : serverWords(xhr.responseText),
+        const reason =
+          xhr.status === 413 ? 'too_large' : xhr.status === 415 ? 'kind_not_allowed' : null;
+        if (reason) {
+          const words = this.words(
+            reason,
+            reason === 'too_large' && sayTo !== target ? serverWords(xhr.responseText) : undefined,
           );
-        else if (xhr.status === 415)
-          this.refuse([{ reason: 'kind_not_allowed', names: [file.name] }], sayTo);
-        else this.toasts.show(`${NOT_ADDED} ${file.name}`);
+          this.refuse([{ reason, names: [file.name] }], sayTo, words);
+          said.set(words);
+        } else failed();
         end(null);
       };
-      xhr.onerror = () => {
+      const failed = () => {
         this.toasts.show(`${NOT_ADDED} ${file.name}`);
+        said.set('');
+      };
+      xhr.onerror = () => {
+        failed();
         end(null);
       };
       xhr.onabort = () => end(null);
@@ -414,15 +445,17 @@ export class AttachmentsStore implements ViewerFiles {
       preview,
       progress,
       kept,
+      said,
       done,
     };
     this.motion(() => this.uploads.update((uploads) => [upload, ...uploads]));
-    if (target === 'comment' && look !== 'image') this.composerIds.update((ids) => [...ids, id]);
+    if (look !== 'image' && (target === 'comment' || (outside && !key)))
+      this.composerIds.update((ids) => [...ids, id]);
     const go = (to: string) => {
       const query = new URLSearchParams({
         id,
         name: file.name,
-        ...(target === 'issue' ? {} : { held: 'true' }),
+        ...(target === 'issue' || outside ? {} : { held: 'true' }),
       });
       xhr.open('POST', `/api/v1/issues/${encodeURIComponent(to)}/attachments?${query}`);
       // Set here, never the file's own type: a .json would go to the server's JSON parser (attachments design, "Routes").

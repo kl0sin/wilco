@@ -9,7 +9,7 @@
             <app-icon aria-hidden="true" class="crumb-sep" name="chevron-right">
               <svg fill="none" height="12" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" stroke="currentColor" viewBox="0 0 10 10" width="12">
                 <path d="M3.5 2 6.5 5 3.5 8">
-            <span aria-current="page" class="epic-crumb">
+            <span aria-current="page" class="epic-crumb wl-crumb-title">
               <span class="cut">
                 "Drivers can work a whole shift without signal"
         <div class="row">
@@ -73,9 +73,10 @@
                         "by the end of January, in two months"
                   <div class="now">
                     <app-health data-health="on_track">
-                      <svg aria-hidden="true" data-dial="on" height="14" viewBox="0 0 14 14" width="14">
-                        <circle class="ring" cx="7" cy="7" r="5.4" stroke-width="1.5">
-                        <circle class="fill" cx="7" cy="7" r="2.6">
+                      <app-dial look="on">
+                        <svg aria-hidden="true" data-dial="on" height="14" viewBox="0 0 14 14" width="14">
+                          <circle class="ring" cx="7" cy="7" r="5.4" stroke-width="1.5">
+                          <circle class="fill" cx="7" cy="7" r="2.6">
                       <span>
                         "On track"
                     <span class="signature">
@@ -110,9 +111,10 @@
                   <app-idea-health>
                     <button aria-label="Health: On track. Post an update" class="wl-prop" type="button">
                       <app-health data-health="on_track">
-                        <svg aria-hidden="true" data-dial="on" height="14" viewBox="0 0 14 14" width="14">
-                          <circle class="ring" cx="7" cy="7" r="5.4" stroke-width="1.5">
-                          <circle class="fill" cx="7" cy="7" r="2.6">
+                        <app-dial look="on">
+                          <svg aria-hidden="true" data-dial="on" height="14" viewBox="0 0 14 14" width="14">
+                            <circle class="ring" cx="7" cy="7" r="5.4" stroke-width="1.5">
+                            <circle class="fill" cx="7" cy="7" r="2.6">
                         <span>
                           "On track"
           <div>
@@ -452,25 +454,28 @@
                     <label class="picked">
                       <input name="wl-update-health-1" type="radio" value="on_track">
                       <app-health data-health="on_track">
-                        <svg aria-hidden="true" data-dial="on" height="14" viewBox="0 0 14 14" width="14">
-                          <circle class="ring" cx="7" cy="7" r="5.4" stroke-width="1.5">
-                          <circle class="fill" cx="7" cy="7" r="2.6">
+                        <app-dial look="on">
+                          <svg aria-hidden="true" data-dial="on" height="14" viewBox="0 0 14 14" width="14">
+                            <circle class="ring" cx="7" cy="7" r="5.4" stroke-width="1.5">
+                            <circle class="fill" cx="7" cy="7" r="2.6">
                         <span>
                           "On track"
                     <label>
                       <input name="wl-update-health-1" type="radio" value="at_risk">
                       <app-health data-health="at_risk">
-                        <svg aria-hidden="true" data-dial="risk" height="14" viewBox="0 0 14 14" width="14">
-                          <circle class="ring" cx="7" cy="7" r="5.4" stroke-width="1.5">
-                          <path class="fill" d="M3.4 7a3.6 3.6 0 0 0 7.2 0Z">
+                        <app-dial look="risk">
+                          <svg aria-hidden="true" data-dial="risk" height="14" viewBox="0 0 14 14" width="14">
+                            <circle class="ring" cx="7" cy="7" r="5.4" stroke-width="1.5">
+                            <path class="fill" d="M3.4 7a3.6 3.6 0 0 0 7.2 0Z">
                         <span>
                           "At risk"
                     <label>
                       <input name="wl-update-health-1" type="radio" value="off_track">
                       <app-health data-health="off_track">
-                        <svg aria-hidden="true" data-dial="off" height="14" viewBox="0 0 14 14" width="14">
-                          <circle class="fill" cx="7" cy="7" r="6.2">
-                          <path class="mark" d="M4.2 7h5.6" stroke-linecap="round" stroke-width="1.8">
+                        <app-dial look="off">
+                          <svg aria-hidden="true" data-dial="off" height="14" viewBox="0 0 14 14" width="14">
+                            <circle class="fill" cx="7" cy="7" r="6.2">
+                            <path class="mark" d="M4.2 7h5.6" stroke-linecap="round" stroke-width="1.8">
                         <span>
                           "Off track"
                   <textarea aria-label="What changed, for the update on Drivers can work a whole shift without signal" autocomplete="off" placeholder="What changed? Or only a new health." rows="1">

@@ -31,6 +31,8 @@ describe('sprints', () => {
     await client(f.app, f.anna)
       .post('/projects', { key: 'HRB', name: 'Harbour', template: 'simple', visibility: 'private' })
       .expect(201);
+    // A Simple project starts without sprints (sprints switch design): these cases plan in it.
+    await client(f.app, f.anna).patch('/projects/HRB', { version: 1, sprints: true }).expect(200);
     harbourId = (await one(sql<{ id: string }>`select id from project where key = 'HRB'`)).id;
   });
   afterAll(() => f?.app.close());

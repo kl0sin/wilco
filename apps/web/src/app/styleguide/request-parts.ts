@@ -35,8 +35,10 @@ const REQUEST: IssueRequest = {
   seenBy: [LENA, MAREK, OLA],
   sentAt: at(-160),
   follows: null,
+  followedBy: [],
   clock: { kind: 'due', target: 'reply', at: at(40), soonAt: at(-20) },
   waitingSince: at(-160),
+  waitingBy: 'Lena P.',
   firstReplyDueAt: at(40),
   firstRepliedAt: null,
   firstReplyMinutes: null,
@@ -46,6 +48,14 @@ const REQUEST: IssueRequest = {
   solveTargetMinutes: null,
   dayMinutes: 480,
   live: true,
+  done: false,
+  toldAt: null,
+  toldWith: null,
+  toldTo: [],
+  solvedWhen: 'ships',
+  fix: [],
+  writeUntil: null,
+  after: null,
 };
 /** What Lena wrote in New request: the issue's description. */
 const DESCRIPTION =
@@ -55,12 +65,15 @@ const LATE: IssueRequest = {
   clock: { kind: 'due', target: 'reply', at: at(-120), soonAt: at(-170) },
   firstReplyDueAt: at(-120),
 };
+/** The release that holds its fix, FLT-455, which blocks it. */
+const IN_24 = { name: '2.4', target: '2026-12-24', project: null };
 const REPLIED: IssueRequest = {
   ...REQUEST,
   firstRepliedAt: at(-40),
   firstReplyMinutes: 120,
   firstReplyTargetMinutes: 240,
   clock: { kind: 'due', target: 'solve', at: at(6 * 24 * 60), soonAt: at(5 * 24 * 60) },
+  fix: [{ key: 'FLT-455', self: false, release: IN_24, environment: null, reopened: false }],
 };
 const WAITING: IssueRequest = {
   ...REQUEST,
@@ -69,17 +82,71 @@ const WAITING: IssueRequest = {
   firstReplyTargetMinutes: null,
   solveDueAt: null,
 };
-const SOLVED: IssueRequest = {
+/** Request 12 follows request 10 (solved six days ago) and its customer wrote again after the first reply; request 13 follows it, in a project the reader cannot see. */
+const FOLLOW_UP: IssueRequest = {
   ...REPLIED,
-  state: 'solved',
+  number: 12,
+  follows: {
+    number: 10,
+    key: 'FLT-441',
+    title: 'Wrong depot on van WX 4420',
+    solvedAt: at(-6 * 24 * 60),
+  },
+  followedBy: [{ number: 13, key: null, title: null }],
+  waitingSince: at(-25),
+  waitingBy: 'Marek D.',
+};
+/** Done, its fix in 2.4 not shipped yet: the customer hears at the ship (solved-when-shipped design). */
+const HELD: IssueRequest = {
+  ...REPLIED,
+  state: 'fixed',
+  done: true,
   clock: null,
   solveDueAt: at(-60),
   solveMinutes: 960,
   solveTargetMinutes: 1440,
 };
+const SOLVED: IssueRequest = {
+  ...HELD,
+  state: 'solved',
+  toldAt: at(-50),
+  toldWith: IN_24,
+  toldTo: ['Lena P.', 'Marek D.'],
+  fix: [],
+};
+/** Solved, then its customer wrote again within the week: the team's three answers under the hear line (a week to answer). */
+const WROTE_AFTER: IssueRequest = {
+  ...SOLVED,
+  state: 'with_team',
+  waitingSince: at(-35),
+  waitingBy: 'Lena P.',
+  writeUntil: '2026-12-23',
+  after: 'solved',
+};
 
-/** A customer's message and the team's reply, as the stream holds them (newest first). */
+/** A customer's message and the team's reply, as the stream holds them (newest first), after the two rows that tell the customer it is solved (solved-when-shipped design, "Activity"): by the ship that told it, and by wilco at Done. */
+const told = (n: number, actor: PersonRef | null, release: string | null): ActivityItem => ({
+  type: 'change',
+  requestId: `019aa0c0-0000-7000-8000-00000000097${n}`,
+  occurredAt: at(-10 * n),
+  actor,
+  via: actor ? 'web' : 'automation',
+  clientName: null,
+  changes: [
+    {
+      kind: 'request_told',
+      field: null,
+      oldId: null,
+      newId: null,
+      oldDisplay: null,
+      newDisplay: release,
+      told: { release, people: ['Lena P.', 'Marek D.'], closed: false },
+    },
+  ],
+});
 const STREAM: ActivityItem[] = [
+  told(1, ANNA, '2.4'),
+  told(2, null, null),
   {
     type: 'comment',
     id: '019aa0c0-0000-7000-8000-000000000981',
@@ -121,12 +188,15 @@ const STREAM: ActivityItem[] = [
   providers: [{ provide: NOW, useValue: () => SAMPLE_NOW }],
   template: `
     <h3 i18n>
-      The line under the title: due soon, late, replied, waiting without targets, and solved
+      The line under the title: due soon, late, replied, waiting without targets, Done with its fix
+      on its way, solved, a follow-up whose customer wrote again, and a solved one written on after;
+      under it when the customer hears, and the team's three answers
     </h3>
     <div class="lines">
       @for (request of lines; track $index) {
         <app-request-line [request]="request" />
       }
+      <app-request-line [request]="wroteAfter" may reopens />
     </div>
 
     <h3 i18n>The Description and the Details rail of a request</h3>
@@ -192,7 +262,8 @@ export class RequestParts {
   protected readonly project = FLEET;
   protected readonly request = REQUEST;
   protected readonly description = DESCRIPTION;
-  protected readonly lines = [REQUEST, LATE, REPLIED, WAITING, SOLVED];
+  protected readonly lines = [REQUEST, LATE, REPLIED, WAITING, HELD, SOLVED, FOLLOW_UP];
+  protected readonly wroteAfter = WROTE_AFTER;
   protected readonly stream = STREAM;
   protected readonly issue = fleetIssue({
     reporter: LENA,

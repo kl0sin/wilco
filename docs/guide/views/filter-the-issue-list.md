@@ -19,7 +19,7 @@ Type in **Filter by title or key**. The list keeps the issues whose title holds 
 
 ## Filter by a field
 
-1. Click a filter: **Status**, **Type**, **Assignee**, **Priority**, **Label**, **Epic** or **Sprint**. **Epic** is there only in a project with an Epic type.
+1. Click a filter: **Status**, **Type**, **Assignee**, **Priority**, **Label**, **Epic** or **Sprint**. **Epic** is there only in a project with an Epic type, and **Sprint** only in a project with sprints on.
 2. Tick one or more values. A long menu has a search field at its top, such as **Find a label**.
 3. Click outside the menu, or press Escape, to close it.
 

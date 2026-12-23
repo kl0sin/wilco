@@ -37,7 +37,7 @@ export class PortalSignInController {
       .selectFrom('organisation')
       .select('name')
       .executeTakeFirstOrThrow();
-    return { organisation: name };
+    return { organisation: name, mail: this.config.mail !== undefined };
   }
 
   // Runs Better Auth's check of the token in process and hands its session cookie on, made to last the customer's 30 days. A used, unknown or expired token is 400 `link_expired`; a person who may not sign in (disabled, removed, an archived company, a team member) is 403 `cannot_sign_in`.

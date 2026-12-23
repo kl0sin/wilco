@@ -441,10 +441,34 @@ describe('Settings › Code and environments: the rules', () => {
     );
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
-    const none = await render(CODE_RULES_EMPTY, { code: CODE_PROJECT_NONE });
+    // Rules left from before (a project with nothing else set up shows the steps instead).
+    const none = await render(CODE_RULES, { code: CODE_PROJECT_NONE });
     expect(none.text(none.el().querySelector('.lead'))).toBe(
       'Rules hear GitHub; connect it first.',
     );
-    expect(none.el().querySelector('.suggested')).toBeNull();
+    expect(none.el().querySelector('.suggested, .more')).toBeNull();
+  });
+
+  it('waits for a ticked repository: no suggested set, one quiet line; rules that are on say they hear nothing yet', async () => {
+    const unticked = {
+      ...CODE_PROJECT,
+      repositories: CODE_PROJECT.repositories.map((repo) => ({ ...repo, used: false })),
+    };
+    // An environment is left, so the page is as built.
+    const empty = await render(CODE_RULES_EMPTY, { code: unticked });
+    expect(empty.el().querySelector('.suggested, app-empty-state')).toBeNull();
+    expect(empty.text(empty.el().querySelector('.none'))).toBe(
+      'None. wilco moves no issue by itself.',
+    );
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+    const on = await render(CODE_RULES, { code: unticked });
+    expect(on.text(on.el().querySelector('.lead + .none'))).toBe(
+      'They hear nothing until Fleet has a repository.',
+    );
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+    const heard = await render(CODE_RULES);
+    expect(heard.el().querySelector('.none')).toBeNull();
   });
 });

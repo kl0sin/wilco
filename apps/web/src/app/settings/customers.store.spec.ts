@@ -75,6 +75,12 @@ describe('CustomersStore', () => {
     expect(store.companyState()).toBe('missing');
   });
 
+  it("says refused, not failed, when the list is not the reader's to see (a Member)", async () => {
+    const { store } = setup({ 'GET /customers': refusal(403, 'forbidden') });
+    await store.load();
+    expect(store.state()).toBe('refused');
+  });
+
   it('says missing, not failed, for a company a Member may not open (review minor 14)', async () => {
     const { store } = setup({
       'GET /customers': refusal(403, 'forbidden'),
@@ -131,6 +137,7 @@ describe('CustomersStore', () => {
       visibility: 'organisation',
       kind,
       archivedAt: null,
+      sprints: kind === 'delivery',
       assignedToMe: 0,
       activity: Array(14).fill(0),
       lastChangeAt: null,

@@ -31,6 +31,7 @@ const upload = (
   preview: null,
   progress: signal(part),
   kept: signal(false),
+  said: signal<string | null>(null),
   done: new Promise<null>(() => undefined),
 });
 

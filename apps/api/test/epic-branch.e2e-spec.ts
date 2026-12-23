@@ -168,6 +168,26 @@ describe("the epic's branch", () => {
         [],
       );
     });
+
+    it('a deleted epic’s hand-set branch keeps storing, so after its restore every commit is on the epic', async () => {
+      const own = await makeEpic('Depot night gate');
+      await rows(sql`
+        insert into epic_branch (issue_id, repository_id, branch, set_by)
+        values (${own.id}::uuid, ${ids.get(DISPATCH_WEB.id)!}::uuid, 'release/night-gate', ${f.anna.userId}::uuid)`);
+      await as(f.anna).delete(`/issues/${own.key}`).expect(204);
+      await push(DISPATCH_WEB, 'release/night-gate', [
+        { sha: sha('night-gate:deleted'), message: 'Gate lights while the epic was deleted' },
+      ]);
+      await as(f.anna).post(`/issues/${own.key}/restore`).expect(200);
+      const web = (await read(own.key)).repositories.find(
+        (repo) => repo.repository === DISPATCH_WEB.fullName,
+      );
+      expect([web?.branch, web?.found, web?.loose.map((c) => c.firstLine)]).toEqual([
+        'release/night-gate',
+        'hand',
+        ['Gate lights while the epic was deleted'],
+      ]);
+    });
   });
 
   describe('the read', () => {
@@ -419,6 +439,11 @@ describe("the epic's branch", () => {
       expect(partsOf(answer, DISPATCH_WEB).get(web.key)?.standing).toBe('in');
       expect(partsOf(answer, DISPATCH_API).get(api.key)?.standing).toBe('way');
       expect(partsOf(answer, DISPATCH_WEB).has(api.key)).toBe(false);
+      // Its issue read counts both rows.
+      expect(
+        issueSchema.parse((await as(f.anna).get(`/issues/${both.key}`).expect(200)).body)
+          .epicBranches,
+      ).toBe(2);
     });
 
     it('a child whose only code is in a repository without an epic branch has no part', async () => {
@@ -544,6 +569,10 @@ describe("the epic's branch", () => {
         (await as(f.anna).get('/issues/DSP-221/code').expect(200)).body,
       );
       expect(child.epicBranch).toBeUndefined();
+      // The issue read says as much (minors round 2): the epic's page holds the row's room from the first paint.
+      const issueRead = async (key: string) =>
+        issueSchema.parse((await as(f.anna).get(`/issues/${key}`).expect(200)).body).epicBranches;
+      expect([await issueRead('DSP-180'), await issueRead('DSP-221')]).toEqual([1, undefined]);
     });
 
     it('checks a rebase copy by its author time, not the whole repository', async () => {
@@ -629,6 +658,10 @@ describe("the epic's branch", () => {
         unbranched: [],
         children: [],
       });
+      expect(
+        issueSchema.parse((await as(f.anna).get(`/issues/${floor.key}`).expect(200)).body)
+          .epicBranches,
+      ).toBe(0);
     });
   });
 

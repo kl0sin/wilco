@@ -116,11 +116,12 @@ export function issueCommands(
       value: { kind: 'person', person: issue.assignee },
       step: () => assignStep(sources, issue, handlers),
     });
-  // As the rail's Sprint row: a choice for an open issue, once the sprints are read; not when its step would offer nothing (an issue in the backlog of a project with no open sprint).
+  // As the rail's Sprint row: a choice for an open issue, once the sprints are read; not when its step would offer nothing (an issue in the backlog of a project with no open sprint), nor in a project with sprints off (sprints switch design).
   const sprints = sources.sprints;
   if (
     sources.canUpdate &&
     !sources.idea &&
+    sources.project?.sprints !== false &&
     sprints &&
     issue.resolvedAt === null &&
     (issue.sprint !== null || sprints.sprints.length > 0)

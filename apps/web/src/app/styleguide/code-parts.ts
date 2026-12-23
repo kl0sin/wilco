@@ -1,4 +1,5 @@
 import { Component, inject } from '@angular/core';
+import { ReleaseCustomers } from '../code/release-customers';
 import { ReleaseIssues } from '../code/release-issues';
 import { ReleaseSuggestion } from '../code/release-suggestion';
 import { ShipDialog, type ShipAsk } from '../code/ship-dialog';
@@ -12,9 +13,14 @@ import {
   CODE_NOW,
   CODE_PROJECT_ENVIRONMENTS,
   CODE_PROJECT_NONE,
+  CUSTOMERS_24_REACHED,
+  CUSTOMER_BY_PASS,
+  CUSTOMERS_25,
   RELEASES,
+  RELEASE_24_SHIPPED,
   RELEASE_25,
   RELEASE_25_BY_DONE,
+  RELEASE_25_CUSTOMERS,
   RELEASE_26,
   SUGGESTION_247,
   SUGGESTION_250,
@@ -136,6 +142,7 @@ export class EpicBranchParts {
     CodeEnvironments,
     CodeSection,
     EpicBranchParts,
+    ReleaseCustomers,
     ReleaseIssues,
     ReleaseSuggestion,
     ShareBar,
@@ -202,6 +209,21 @@ export class EpicBranchParts {
         Open Cut 2.5 with every issue there
       </button>
     </p>
+    <h3 i18n>
+      Ship 2.5 with the customers it tells, and with only customers you cannot see (each takes
+      focus)
+    </h3>
+    <p class="shares">
+      <button type="button" appButton class="ship-customers" (click)="shipTells(true)" i18n>
+        Open Ship 2.5 with its customers
+      </button>
+      <button type="button" appButton class="ship-hidden" (click)="shipTells(false)" i18n>
+        Open Ship 2.5 with only hidden customers
+      </button>
+    </p>
+    <h3 i18n>The customers waiting for a release, and those a shipped one reached</h3>
+    <app-release-customers class="waiting" [release]="waiting" />
+    <app-release-customers class="reached" [release]="reached" />
     <h3 i18n>Adding the second environment, with Done issues not on staging (takes focus)</h3>
     <p class="shares">
       <button type="button" appButton class="second-env" (click)="second()" i18n>
@@ -279,6 +301,9 @@ export class CodeParts {
   protected readonly weak = SUGGESTION_250;
   protected readonly later = RELEASE_26;
   protected readonly planned = [RELEASES.next, ...RELEASES.later];
+  /** 2.5 by Done with one customer of each kind, and some you cannot see; 2.4 shipped with who it reached. */
+  protected readonly waiting = RELEASE_25_CUSTOMERS;
+  protected readonly reached = { ...RELEASE_24_SHIPPED, customers: CUSTOMERS_24_REACHED };
   private readonly dialog = inject(Dialog);
 
   /** The Cut dialog with the fixtures' words (`ShipRelease` builds them in the app); Cut answers after a moment and changes nothing. */
@@ -293,6 +318,31 @@ export class CodeParts {
       move: $localize`Move to 2.6`,
       moveNote: $localize`The next release after 2.5, target Fri 18 Dec.`,
       outNote: $localize`They join a release again when their code reaches staging, or when someone plans them.`,
+      customers: [],
+      customersLater: false,
+      customersElsewhere: false,
+      customersReopened: false,
+      hiddenHear: { move: false, out: false },
+      run: () => new Promise((done) => setTimeout(done, ANSWER_MS)),
+    });
+  }
+  /** Ship by Done (solved-when-shipped design): with 2.5's issues not Done, who hears as they move on (one with nobody to mail), and taken out also those whose hold that ends (one told about 10 minutes later), the later-release and hidden lines; or the hidden line alone. */
+  protected shipTells(named: boolean): void {
+    openDialogCard<boolean, ShipAsk, ShipDialog>(this.dialog, ShipDialog, {
+      heading: $localize`Ship 2.5?`,
+      body: named
+        ? $localize`2.5 ships now, with every Done issue in it. These issues are not Done:`
+        : $localize`2.5 ships now. Every issue in it is Done.`,
+      action: $localize`Ship 2.5`,
+      unfinished: named ? RELEASE_25_BY_DONE.issues.filter((one) => one.unfinished) : [],
+      move: $localize`Move to 2.6`,
+      moveNote: $localize`The next release after 2.5, target Fri 18 Dec.`,
+      outNote: $localize`They join a release again when they are Done (a customer’s request when code names it), or when someone plans them.`,
+      customers: named ? [...CUSTOMERS_25, CUSTOMER_BY_PASS] : [],
+      customersLater: named,
+      customersElsewhere: false,
+      customersReopened: false,
+      hiddenHear: { move: true, out: true },
       run: () => new Promise((done) => setTimeout(done, ANSWER_MS)),
     });
   }

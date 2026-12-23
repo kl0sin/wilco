@@ -586,6 +586,7 @@ export interface Project {
   next_issue_number: Generated<number>;
   org_id: string;
   parent_id: string | null;
+  sprints: Generated<boolean>;
   visibility: Generated<string>;
 }
 
@@ -604,6 +605,7 @@ export interface ProjectService {
   project_id: string;
   public_name: string | null;
   solve_target_minutes: number | null;
+  solved_when: Generated<string>;
   support_hours: Generated<string>;
   time_zone: string | null;
   version: Generated<number>;
@@ -652,6 +654,7 @@ export interface ServiceRequest {
   first_reply_due_at: Timestamp | null;
   first_reply_minutes: number | null;
   follows_issue_id: string | null;
+  hold_ended_at: Timestamp | null;
   issue_id: string;
   kind_id: string | null;
   late_notified: Generated<string[]>;
@@ -659,6 +662,8 @@ export interface ServiceRequest {
   solve_due_at: Timestamp | null;
   solve_minutes: number | null;
   solved_at: Timestamp | null;
+  told_at: Timestamp | null;
+  told_release_id: string | null;
   waiting_since: Timestamp | null;
 }
 

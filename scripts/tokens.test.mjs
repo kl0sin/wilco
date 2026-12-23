@@ -761,3 +761,53 @@ test('a reorder never fades the page: the page transition rules skip the reorder
     'the reorder type keeps the root out of the transition',
   );
 });
+
+/** A length token of tokens.css in px, through the var() it names. */
+const px = (name) => {
+  const value = new RegExp(`(?<![\\w-])${name}\\s*:\\s*([^;]+);`).exec(css)?.[1].trim();
+  assert.ok(value, `${name} is declared`);
+  const named = /^var\((--[\w-]+)\)$/.exec(value);
+  return named ? px(named[1]) : parseFloat(value);
+};
+
+// The board's lanes fill its strip in whole lanes (board-lanes.css, the owner 2026-12-20): k lanes fit from k × (--lane-min + --board-gap), less the last gap, with the gutter (--board-gutter, which is --sheet-pad) before the first lane and --space-4 after the last, written as a number in each container query. A token changed without them would clamp the lanes at --lane-min and cut the last one at the strip's edge.
+test('the board’s whole-lane breakpoints follow --lane-min, --board-gap, --sheet-pad and the 4 px end', () => {
+  const lanes = readFileSync('apps/web/src/app/issues/board-lanes.css', 'utf8');
+  assert.match(lanes, /max\(\s*var\(--lane-min\),/);
+  assert.match(
+    lanes,
+    /100cqi - var\(--board-gutter\) - var\(--space-4\) - \(var\(--lane-share\) - 1\) \* var\(--board-gap\)/,
+  );
+  assert.match(
+    readFileSync('apps/web/src/app/issues/board-page.css', 'utf8'),
+    /--board-gutter: var\(--sheet-pad\);/,
+  );
+  const fits = [
+    ...lanes.matchAll(
+      /@container board-strip \(width >= (\d+)px\) \{\s*\.columns \{\s*--lane-fit: (\d+);/g,
+    ),
+  ];
+  // Every board-strip breakpoint, none skipped because its block reads another way.
+  assert.ok(fits.length >= 2, `${fits.length} breakpoints`);
+  assert.equal(
+    fits.length,
+    lanes.match(/@container board-strip\b/g).length,
+    'a board-strip block not read',
+  );
+  const [lane, gap] = [px('--lane-min'), px('--board-gap')];
+  for (const [, width, k] of fits)
+    assert.equal(
+      Number(width),
+      Number(k) * (lane + gap) - gap + px('--sheet-pad') + px('--space-4'),
+      `${k} lanes`,
+    );
+});
+
+// Minors round 5 m5: an idea's Details skeleton lays a field's name out unseen in the rail's term column with fields, less the 8 before the rail's words. The two widths are typed in two parts, so a change to either fails here rather than letting the skeleton's rows drift from the drawn ones.
+test('the skeleton’s field names are as wide as the rail’s term column with fields, less the 8 before its words', () => {
+  const rail = readFileSync('apps/web/src/app/issues/details-rail.ts', 'utf8');
+  const column = Number(rail.match(/\.with-fields \{\s*--rail-label: (\d+)px;/)[1]);
+  assert.match(rail, /\n {4}dt \{[^}]*padding-inline-start: var\(--space-8\);/);
+  const term = readFileSync('apps/web/src/app/issues/skeleton-term.ts', 'utf8');
+  assert.equal(Number(term.match(/--term-w: (\d+)px;/)[1]), column - px('--space-8'));
+});

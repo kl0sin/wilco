@@ -94,7 +94,9 @@ const WITH_FILES: readonly PortalMessage[] = [
     <p class="states">
       <app-state-words [state]="'team_replied'" /><app-state-words
         [state]="'with_team'"
-      /><app-state-words [state]="'solved'" /><app-state-words [state]="'closed'" />
+      /><app-state-words [state]="'fixed'" /><app-state-words [state]="'solved'" /><app-state-words
+        [state]="'closed'"
+      />
     </p>
     <h3 i18n>The company's requests</h3>
     <app-request-list [rows]="rows" label="Requests" i18n-label [none]="none" />
@@ -129,6 +131,14 @@ const WITH_FILES: readonly PortalMessage[] = [
         }
       </ol>
       <app-reply-box class="reply" [say]="'Piotr replied. Write here if you need anything else.'" />
+    </div>
+    <h3 i18n>Solved, within its week: the day over the box, and until when to write</h3>
+    <div class="frame talk">
+      <p class="week" i18n>Solved on Thu 24 Dec. The fix came with that day’s update.</p>
+      <app-reply-box
+        class="reply under"
+        [say]="'Still something wrong? Tell us here until Thu 31 Dec. The team gets it back.'"
+      />
     </div>
     <h3 i18n>Messages with files: pictures as thumbnails, a PDF and any other file as a line</h3>
     <div class="frame talk files">
@@ -204,6 +214,17 @@ const WITH_FILES: readonly PortalMessage[] = [
     .reply {
       display: block;
       padding: var(--space-24) var(--space-28) var(--space-28);
+    }
+    /* The request page's line over the box within the week (support/request-page.ts .on-way.week). */
+    .week {
+      margin: 0;
+      padding: var(--space-20) var(--space-28) 0;
+      font-weight: var(--fw-semibold);
+      line-height: var(--lh-long);
+    }
+    .reply.under {
+      box-shadow: none;
+      padding-block-start: var(--space-16);
     }
     app-portal-files {
       max-inline-size: var(--side-panel);

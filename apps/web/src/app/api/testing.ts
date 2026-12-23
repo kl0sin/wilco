@@ -1,3 +1,5 @@
+import { vi } from 'vitest';
+
 /** For specs only: answers `fetch` by method and path, and records what was sent. */
 export type Reply = { status: number; body?: unknown } | 'offline';
 export interface Call {
@@ -46,6 +48,18 @@ export function fakeServer(routes: Record<string, Reply | readonly Reply[]>): {
     });
   };
   return { fetch: fake as typeof fetch, calls };
+}
+
+/** For specs only, after the fake server is in place: every write (any method but GET) waits until `release()`, then is answered as the fake server answers it; reads go on at once. */
+export function holdWrites(): () => void {
+  const answer = vi.mocked(globalThis.fetch).getMockImplementation()!;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+    if ((init?.method ?? 'GET').toUpperCase() !== 'GET') await held;
+    return answer(input, init);
+  });
+  return release;
 }
 
 /** The calls without those whose path ends in `/<route>`: a request the view sends in the background (For you's `seen` stamp on opening an issue) is left out of a spec that compares the whole list (For you plan call 3). */

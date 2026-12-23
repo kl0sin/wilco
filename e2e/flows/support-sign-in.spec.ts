@@ -6,7 +6,7 @@ import { stampNow } from '../stamp.js';
 // The portal's sign-in (Customer Service web plan, Task 2). The stack prints mail to its log, so no real link is followed here: the form's answer, and a made-up link that the API refuses.
 const run = stampNow().toString(36);
 
-/** The organisation's possessive as the page's own header names it (another flow may rename the organisation meanwhile): "Harbor Systems’", "Northwind’s". */
+/** The organisation's possessive as the page's own header names it: "Harbor Systems’", "Northwind’s". */
 async function owner(page: Page): Promise<string> {
   const name = (await page.locator('app-auth-frame .org b').textContent())!.trim();
   return /s$/i.test(name) ? `${name}’` : `${name}’s`;

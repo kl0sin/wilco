@@ -23,6 +23,7 @@ import { validationFailed } from '../http/api-error.js';
 import { bigintId, decodeCursor, encodeCursor } from '../http/cursor.js';
 import { httpsImage } from '../people/https-image.js';
 import { ruleName } from '../code/rules.js';
+import { settleIn, today } from '../issues/sprint-settle.js';
 import { configCommand, settingsError } from './config-command.js';
 import { settingsOf, snapshot } from './project-detail.js';
 
@@ -41,7 +42,7 @@ export class ProjectSettingsService {
     );
   }
 
-  // Name and description write one entry naming what changed; visibility writes its own (decision 26). The same values again change nothing.
+  // Name and description write one entry naming what changed; visibility and the sprints switch write their own (decision 26). The same values again change nothing.
   update(access: Access, key: string, body: UpdateProject): Promise<ProjectSettings> {
     return configCommand(
       this.db,
@@ -52,7 +53,7 @@ export class ProjectSettingsService {
       async (trx, project, _live, record) => {
         const stored = await trx
           .selectFrom('project')
-          .select(['name', 'description'])
+          .select(['name', 'description', 'kind', 'sprints'])
           .where('id', '=', project.id)
           .executeTakeFirstOrThrow();
         const description = body.description === undefined ? undefined : body.description || null;
@@ -64,7 +65,25 @@ export class ProjectSettingsService {
           body.visibility !== undefined && body.visibility !== project.visibility
             ? body.visibility
             : undefined;
-        if (fields.length === 0 && visibility === undefined) return false;
+        const sprints =
+          body.sprints !== undefined && body.sprints !== stored.sprints ? body.sprints : undefined;
+        // Ideas never has sprints (sprints switch design, goal 2): the web shows it no switch, and the API takes none.
+        if (sprints && stored.kind === 'ideas') throw validationFailed({ sprints: 'ideas' });
+        if (fields.length === 0 && visibility === undefined && sprints === undefined) return false;
+        // Off is refused while a sprint runs (goal 5): ending one settles its issues and writes history, which a switch does not do quietly. Planned sprints are hidden with the rest. Under the project lock, so no sprint starts in between. A sprint whose last day passed and no read ended yet ends here, as the first read would (settleIn, by the system), before the switch hides it.
+        if (sprints === false) {
+          const running = await trx
+            .selectFrom('sprint')
+            .select('name')
+            .where('project_id', '=', project.id)
+            .where('ended_at', 'is', null)
+            .where(sql<SqlBool>`start_date <= ${today} and end_date >= ${today}`)
+            .orderBy('start_date')
+            .executeTakeFirst();
+          if (running) throw settingsError.sprintRunning(running.name);
+          // Before the update: settleIn sees only a project with sprints on.
+          await settleIn(trx, this.audit, project.id);
+        }
         if (project.parentId !== null && (visibility || fields.includes('name')))
           throw settingsError.followsProject(await parentName(trx, project.parentId));
         // Its own Ideas follow in the same statement (0021's trigger); held first, so no comment, update or link on them commits after the project went private (leak 2).
@@ -75,6 +94,7 @@ export class ProjectSettingsService {
             ...(fields.includes('name') ? { name: body.name } : {}),
             ...(fields.includes('description') ? { description } : {}),
             ...(visibility ? { visibility } : {}),
+            ...(sprints === undefined ? {} : { sprints }),
           })
           .where('id', '=', project.id)
           .execute();
@@ -83,6 +103,11 @@ export class ProjectSettingsService {
           await record({
             action: 'project_visibility_changed',
             details: { from: project.visibility, to: visibility },
+          });
+        if (sprints !== undefined)
+          await record({
+            action: 'project_sprints_changed',
+            details: { from: !sprints, to: sprints },
           });
         return true;
       },
@@ -312,8 +337,9 @@ type Details = {
   ruleId?: string;
   movedTo?: string | null;
   fields?: string[];
-  from?: Visibility;
-  to?: Visibility;
+  // project_visibility_changed: visibilities; project_sprints_changed: the switch before and after.
+  from?: Visibility | boolean;
+  to?: Visibility | boolean;
   enabled?: boolean;
   required?: boolean;
   // board_view_default_changed: the view as stored, ids only.
@@ -334,6 +360,9 @@ type Names = Record<
   'statuses' | 'types' | 'fields' | 'views' | 'rules',
   ReadonlyMap<string, string>
 >;
+
+const visibilityOf = (value: Visibility | boolean | undefined): Visibility | null =>
+  typeof value === 'string' ? value : null;
 
 const nameIn = (names: ReadonlyMap<string, string>, id: unknown): string | null =>
   typeof id === 'string' ? (names.get(id) ?? null) : null;
@@ -366,19 +395,23 @@ function toChange(
           ? nameIn(types, details.movedTo)
           : null,
     fields: Array.isArray(details.fields) ? details.fields : [],
-    from: action === 'project_visibility_changed' ? (details.from ?? null) : null,
-    to: action === 'project_visibility_changed' ? (details.to ?? null) : null,
+    from: action === 'project_visibility_changed' ? visibilityOf(details.from) : null,
+    to: action === 'project_visibility_changed' ? visibilityOf(details.to) : null,
     required:
       action === 'project_field_changed' && typeof details.required === 'boolean'
         ? details.required
         : null,
     enabled:
-      (action === 'project_field_changed' ||
-        action === 'code_rule_changed' ||
-        action === 'customer_service_switched') &&
-      typeof details.enabled === 'boolean'
-        ? details.enabled
-        : null,
+      action === 'project_sprints_changed'
+        ? typeof details.to === 'boolean'
+          ? details.to
+          : null
+        : (action === 'project_field_changed' ||
+              action === 'code_rule_changed' ||
+              action === 'customer_service_switched') &&
+            typeof details.enabled === 'boolean'
+          ? details.enabled
+          : null,
     view:
       action === 'board_view_default_changed'
         ? {

@@ -1,6 +1,6 @@
 import * as z from 'zod/mini';
 import { personRefSchema } from './access.js';
-import { requestClockSchema } from './requests.js';
+import { fixReleaseSchema, requestClockSchema, solvedWhenSchema } from './requests.js';
 import { timeZoneSchema } from './settings.js';
 
 // A project's Customer Service (Customer Service design, "Project › Settings › Customer Service" and "Keeping requests in sight"): the switch, the information for customers, request kinds, the companies with access, who hears about requests, and the response targets.
@@ -72,6 +72,8 @@ export const projectServiceSchema = z.object({
   mailReady: z.boolean(),
   dayMinutes: z.int(),
   pace: paceSchema,
+  // When the customer hears a request is solved (solved-when-shipped design, "The setting").
+  solvedWhen: solvedWhenSchema,
   version: z.int(),
 });
 export type ProjectService = z.infer<typeof projectServiceSchema>;
@@ -93,6 +95,7 @@ export const updateProjectServiceSchema = z.strictObject({
   link: z.optional(z.nullable(z.url({ protocol: /^https?$/ }).check(z.maxLength(2048)))),
   targets: z.optional(serviceTargetsSchema),
   kinds: z.optional(z.array(kindInputSchema).check(z.maxLength(20))),
+  solvedWhen: z.optional(solvedWhenSchema),
 });
 export type UpdateProjectService = z.infer<typeof updateProjectServiceSchema>;
 
@@ -114,10 +117,48 @@ export const queueRowSchema = z.object({
   assignee: z.nullable(personRefSchema),
   clock: z.nullable(requestClockSchema),
   lastActivityAt: z.iso.datetime(),
+  // Since when and on whose message it waits (null while it does not), and whether the team replied once.
+  waitingSince: z.nullable(z.iso.datetime()),
+  waitingBy: z.nullable(z.string()),
+  replied: z.boolean(),
+  // Whether it is in the done category (a done request waits here only while its customer wrote after Done).
+  done: z.boolean(),
+  // The one quiet line under the title, the first that applies (solved-when-shipped design, "The queue"): the customer wrote after Done (`after`: while its fix was on its way, or after it was solved or closed; `text` the start of the newest message in whole words); the request it follows (its key only for a reader of that project, `solvedAt` once that one is solved); in Fixed, not out yet, the readable issues that block it (`hidden`: one more the reader cannot read), never one open again since its Done, and when it was Done.
+  note: z.nullable(
+    z.discriminatedUnion('kind', [
+      z.object({
+        kind: z.literal('wrote'),
+        after: z.enum(['fixed', 'solved', 'closed']),
+        text: z.string(),
+      }),
+      z.object({
+        kind: z.literal('follows'),
+        number: z.int(),
+        key: z.nullable(z.string()),
+        solvedAt: z.nullable(z.iso.datetime()),
+      }),
+      z.object({
+        kind: z.literal('fixed'),
+        by: z.array(z.string()),
+        hidden: z.boolean(),
+        doneAt: z.iso.datetime(),
+      }),
+    ]),
+  ),
+  // In Fixed, not out yet: the releases holding its fix, else (by environments) the furthest environment its fix reached; `reopened`: the readable blockers open again since its Done, which hold it until they are Done again (one the reader cannot read is a `hidden` release).
+  goesOut: z.nullable(
+    z.object({
+      releases: z.array(fixReleaseSchema),
+      environment: z.nullable(z.string()),
+      reopened: z.array(z.string()),
+    }),
+  ),
 });
 export type QueueRow = z.infer<typeof queueRowSchema>;
 export const queueSchema = z.object({
   waiting: z.array(queueRowSchema),
+  // Done, with a fix not shipped yet and nobody waiting: the customer hears it is solved when the fix ships. Oldest Done first.
+  fixed: z.array(queueRowSchema),
   replied: z.array(queueRowSchema),
   pace: paceSchema,
   companies: z.array(z.object({ id, name: z.string() })),

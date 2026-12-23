@@ -85,6 +85,14 @@ test('the settings controls switch, move and choose from the keyboard, drag a ro
   await expect(save).toHaveAttribute('aria-disabled', 'true');
   await expect(bar.getByRole('button', { name: 'Discard' })).toHaveCount(0);
   await expect(bar).toHaveAccessibleName('Changes saved');
+  // With words for what now happens (Settings › Code's first Save): they stand in the label's place, take the focus, and no "Saved" stands beside Save.
+  await page.getByRole('checkbox', { name: 'After a save, say what now happens' }).check();
+  await name.fill('Fleet south');
+  await bar.getByRole('button', { name: 'Save' }).click();
+  const told = bar.getByText(/^Saved\. From now on/);
+  await expect(told).toBeFocused();
+  await expect(bar.getByText('Saved', { exact: true })).toHaveCount(0);
+  await checkAccessibility(page, 'the styleguide with the save bar’s words');
   // A name that wraps keeps its icon beside its first line, and only the level goes under it.
   await page.setViewportSize({ width: 390, height: 844 });
   const longRow = list.getByRole('listitem').filter({ hasText: 'Service request' });

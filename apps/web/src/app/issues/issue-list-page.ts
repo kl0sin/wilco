@@ -4,7 +4,6 @@ import {
   DestroyRef,
   ElementRef,
   Injector,
-  PendingTasks,
   afterNextRender,
   computed,
   effect,
@@ -13,14 +12,10 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { IssueHints } from '../commands/issue-hints';
+import { hintMore } from './custom-value';
 import { toSignal } from '@angular/core/rxjs-interop';
-import {
-  ActivatedRoute,
-  NavigationStart,
-  Router,
-  RouterLink,
-  type ParamMap,
-} from '@angular/router';
+import { ActivatedRoute, Router, RouterLink, type ParamMap } from '@angular/router';
 import { map } from 'rxjs';
 import { Dialog } from '@angular/cdk/dialog';
 import type { Issue } from '@wilco/contracts';
@@ -37,7 +32,7 @@ import {
 import { announcePolitely } from '../ui/atoms/announce';
 import { reducedMotion, withReorderMotion } from '../ui/atoms/reorder-motion';
 import { IssuePreview } from './issue-preview';
-import { leaveList, placeAt, type ListSpot } from './list-spot';
+import { keepPlace } from './list-spot';
 import { rowSeed } from './issue-row';
 import { ISSUES_MOTION } from './issue-list';
 import { FOOT_LINES } from '../session/for-you.client';
@@ -93,7 +88,9 @@ import { LiveUpdates } from '../live/live-updates';
 import { liveDraw, unlifted } from '../live/flip';
 import {
   NewIssueButton,
+  earlyNewIssue,
   newIssueVerb,
+  createdSaid,
   type NewIssueCreated,
   type NewIssueSubmit,
 } from './new-issue';
@@ -151,7 +148,7 @@ const PANE_UNDER = 'app-page-header, .summary';
   ],
   host: {
     '(animationstart)': 'sawWait($event)',
-    '(document:keydown)': 'previewKeys($event)',
+    '(document:keydown)': 'previewKeys($event); earlyKey($event)',
     '(window:resize)': 'resized()',
     '[style.--preview-at.px]': 'paneWidth()',
     '[style.--preview-top.px]': 'paneAt()',
@@ -244,9 +241,20 @@ export class IssueListPage {
   protected readonly session = inject(SessionStore);
   private readonly params = toSignal(this.route.queryParamMap, { requireSync: true });
   /** The URL is the only place the filters live (milestone 6 decision 47); equal canonical filters are one value, so they never ask again. */
-  protected readonly filters = computed(() => parseFilters(this.params()), {
+  private readonly asked = computed(() => parseFilters(this.params()), {
     equal: (a, b) => filtersKey(a) === filtersKey(b),
   });
+  /** The filters the page asks for and counts: the address's, but in a project with sprints off a sprint the address or a saved view keeps is ignored (sprints switch design): its rows are never drawn, counted or put in a new view (the first load asks with it beside the project, then asks again without it, review I1). */
+  protected readonly filters = computed(
+    () => {
+      const asked = this.asked();
+      const project = this.store.project();
+      return asked.sprint.length > 0 && project?.key === this.key() && !project.sprints
+        ? { ...asked, sprint: [] }
+        : asked;
+    },
+    { equal: (a, b) => filtersKey(a) === filtersKey(b) },
+  );
   protected readonly filtered = computed(() => hasFilters(this.filters()));
   private readonly views = inject(ViewsStore);
   protected readonly viewWords = VIEW_WORDS;
@@ -268,8 +276,9 @@ export class IssueListPage {
     const view = this.openView();
     return view && view !== 'removed' ? view : null;
   });
-  /** The filters as a view keeps them, and those values that name something gone. */
-  protected readonly viewQuery = computed(() => viewQueryOf(this.filters()));
+  /** The filters as a view keeps them, and those values that name something gone. An open view compares and saves the address whole, so one saved with a sprint opens unchanged in a project with sprints off and keeps its sprint. */
+  private readonly kept = computed(() => (this.viewOpen() ? this.asked() : this.filters()));
+  protected readonly viewQuery = computed(() => viewQueryOf(this.kept()));
   protected readonly gone = computed(() => {
     const project = this.store.project();
     if (!project) return [];
@@ -283,9 +292,7 @@ export class IssueListPage {
       people: this.store.people()?.map((person) => person.id) ?? null,
     });
   });
-  protected readonly keptQuery = computed(() =>
-    viewQueryOf(withoutGone(this.filters(), this.gone())),
-  );
+  protected readonly keptQuery = computed(() => viewQueryOf(withoutGone(this.kept(), this.gone())));
   protected readonly savedFiltered = computed(() => this.viewQuery() !== '');
   /** What the rows on screen show: while a change is on its way the line keeps its sentence (and says "Updating…" once the wait lasts). With a view open that names something gone, the line says so whole. */
   protected readonly summary = computed(() =>
@@ -345,6 +352,14 @@ export class IssueListPage {
 
   /** The header's New issue, shown while the person may add issues; the command menu opens it. */
   protected readonly newIssue = viewChild(NewIssueButton);
+  /** C pressed before New issue is drawn, while the project is read (files-d review minor 6). */
+  protected readonly earlyKey = earlyNewIssue(
+    this.newIssue,
+    this.store,
+    this.key,
+    this.mayAdd,
+    this.host,
+  );
 
   private readonly gesture = inject(PreviewGesture);
   private readonly dialogs = inject(Dialog);
@@ -378,6 +393,9 @@ export class IssueListPage {
   });
 
   constructor() {
+    // What these rows say of each issue, for its skeleton (`IssueHints`).
+    const hints = inject(IssueHints);
+    effect(() => hints.note(this.store.items(), hintMore(this.store.project())));
     // Other people's changes as they happen (live updates design): a nudge for the project reads every page on screen again with the filters shown, quietly; rows slide to their new places and new ones fade in. The stream's `ready` is the return-to-tab read.
     const live = inject(LiveUpdates);
     effect((cleanup) => {
@@ -434,7 +452,9 @@ export class IssueListPage {
         }
         // Other filters for the list on screen: only the list is asked again, its rows kept until the answer.
         if (key === shownKey && this.store.state() === 'ready') {
-          void this.refresh(filters);
+          // The rows on screen already answer them (an off project's first load drops the address's sprint itself, review minor 6), with nothing else on its way.
+          const shown = filtersKey(filters) === filtersKey(this.store.shown());
+          if (!shown || this.store.refreshing() || this.updateFailed()) void this.refresh(filters);
           return;
         }
         shownKey = key;
@@ -476,89 +496,21 @@ export class IssueListPage {
       },
     );
     inject(DestroyRef).onDestroy(remove);
-    this.keepPlace();
+    // The list's place (flow fixes 2026-12-18): Back to the same address draws the rows it had, its scroll and focus on the row that was opened.
+    keepPlace({
+      host: this.host,
+      rows: () => new Map([['issues', this.store.items().map((item) => item.key)]]),
+      pages: () => this.store.shownPages(),
+      peek: () => this.peek(),
+      state: () => this.store.state(),
+      more: () => this.store.more(),
+    });
     // A pasted or old address: written once in its canonical form, in place (no history entry); the filters it means are the same, so nothing is asked again.
     effect(() => {
       const params = this.params();
-      const filters = this.filters();
+      const filters = this.asked();
       untracked(() => {
         if (!canonical(params, filters)) void this.navigate(filters, false);
-      });
-    });
-  }
-
-  /** The list's place (flow fixes 2026-12-18): left for another page, it is kept (`list-spot.ts`); Back to the same address draws the rows it had (Show more again), its scroll, and focus on the row that was opened, before the app's move to the heading. */
-  private keepPlace(): void {
-    const address = (url: string) => {
-      const tree = this.router.parseUrl(url);
-      const query = { ...tree.queryParams };
-      delete query[PEEK];
-      tree.queryParams = query;
-      return { url: this.router.serializeUrl(tree), query };
-    };
-    const left = this.router.events.subscribe((event) => {
-      if (!(event instanceof NavigationStart)) return;
-      const path = (url: string) => url.split(/[?#]/)[0];
-      if (path(event.url) === path(this.router.url)) return;
-      const opened = /^\/issues\/([^/?#]+)/.exec(event.url)?.[1];
-      const focused = document.activeElement?.closest<HTMLElement>('a[data-peek]');
-      const key = opened ? decodeURIComponent(opened) : (focused?.dataset['peek'] ?? this.peek());
-      const index = this.store.items().findIndex((item) => item.key === key);
-      leaveList({
-        ...address(this.router.url),
-        project: this.key(),
-        key,
-        index: index < 0 ? null : index,
-        scrollY: window.scrollY,
-        rows: this.store.items().length,
-        navigation: event.id,
-      });
-    });
-    inject(DestroyRef).onDestroy(() => left.unsubscribe());
-    const navigation = this.router.currentNavigation();
-    if (navigation?.trigger !== 'popstate') return;
-    const spot = placeAt(
-      address(this.router.serializeUrl(navigation.finalUrl ?? navigation.extractedUrl)).url,
-    );
-    if (spot) this.putBack(spot);
-  }
-
-  private putBack(spot: ListSpot): void {
-    // The app's move to the heading waits for it (`whenStable`); a page left before it ends lets go too.
-    const done = inject(PendingTasks).add();
-    inject(DestroyRef).onDestroy(done);
-    const drawn = () =>
-      spot.key === null || this.store.items().some((item) => item.key === spot.key);
-    const wait = effect(() => {
-      if (this.store.state() === 'loading') return;
-      wait.destroy();
-      untracked(async () => {
-        try {
-          while (
-            this.store.state() === 'ready' &&
-            !drawn() &&
-            this.store.items().length < spot.rows &&
-            (await this.store.more())
-          );
-          await new Promise<void>((resolve) =>
-            afterNextRender(() => resolve(), { injector: this.injector }),
-          );
-          // The opened issue's row; when the issue has left the list (assigned from "Unassigned"), the row now at its place; with no row, the heading, before the app's own move to it would scroll to the top. The scroll comes back after.
-          const items = this.store.items();
-          const key = drawn()
-            ? spot.key
-            : spot.index === null
-              ? null
-              : items[Math.min(spot.index, items.length - 1)]?.key;
-          const row = key
-            ? this.host.querySelector<HTMLElement>(`a[data-peek="${CSS.escape(key)}"]`)
-            : null;
-          if (row) row.focus({ preventScroll: true });
-          else focusHeading(this.host);
-          window.scrollTo(0, spot.scrollY);
-        } finally {
-          done();
-        }
       });
     });
   }
@@ -769,21 +721,24 @@ export class IssueListPage {
     if (what === 'people') void this.store.loadPeople();
     else if (what === 'labels') void this.store.loadLabels();
     else if (what === 'epics') void this.store.loadEpics();
-    else void this.store.loadSprints();
+    else void this.store.loadSprints(this.filters().sprint.find((value) => value !== 'backlog'));
   }
 
   /** A created issue is named in a toast with its link (the row is already in the list when the filters show it). Under a sprint filter the list is read again first: the dialog placed the issue in its sprint after the create, so only the answer knows whether it belongs. */
-  protected async created({ key, sprintFailed }: NewIssueCreated): Promise<void> {
+  protected async created({ key, sprintFailed, notAdded }: NewIssueCreated): Promise<void> {
     // Only an answer tells: a re-read that failed or was overtaken says the issue was created, nothing more.
     const answered =
       this.filters().sprint.length === 0 || (await this.refresh(this.filters())) === true;
     const hidden =
       answered && this.filtered() && !this.store.items().some((each) => each.key === key);
     this.toasts.show(
-      sprintFailed ??
-        (hidden
-          ? $localize`Created ${key}:key:. It is hidden by your filters.`
-          : $localize`Created ${key}:key:.`),
+      createdSaid(
+        sprintFailed ??
+          (hidden
+            ? $localize`Created ${key}:key:. It is hidden by your filters.`
+            : $localize`Created ${key}:key:.`),
+        notAdded,
+      ),
       sprintFailed ? 'failure' : 'done',
       ['/issues', key],
     );

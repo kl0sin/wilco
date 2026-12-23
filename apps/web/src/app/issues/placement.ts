@@ -25,7 +25,13 @@ export function orderRefusal(result: {
   return 'not_saved';
 }
 
-/** Why the server refused `POST /projects/:key/undo` (undo design), shared by the board and the backlog: the card moved, was edited, or the order around its old place changed meanwhile; the workflow, a status's resolutions or a sprint's end refuse the way back; the right or the project went; it is no longer there (or the move is not one to put back); the drop wrote nothing to put back (`nothing_written`, the web's own); anything else was not saved. */
+/** A project with sprints off refuses a sprint by its own sentence ("Yard check does not use sprints. A project Admin turns them on in Settings."): a tab left open across the switch shows it as the server said it, after reading the project again, never as a change made meanwhile (sprints switch review M3). */
+export const sprintsOffSaid = (result: {
+  error: { code: string; message: string };
+}): { said?: string } =>
+  result.error.code === 'sprints_off' ? { said: result.error.message } : {};
+
+/** Why the server refused `POST /projects/:key/undo` (undo design), shared by the board and the backlog: the card moved, was edited, or the order around its old place changed meanwhile; the workflow, a status's resolutions, a sprint's end or sprints turned off refuse the way back; the right or the project went; it is no longer there (or the move is not one to put back); the drop wrote nothing to put back (`nothing_written`, the web's own); anything else was not saved. */
 export type UndoReason =
   | 'moved'
   | 'edited'
@@ -34,6 +40,7 @@ export type UndoReason =
   | 'resolution_invalid'
   | 'resolution_required'
   | 'sprint_ended'
+  | 'sprints_off'
   | 'epic_gone'
   | 'forbidden'
   | 'archived'
@@ -49,6 +56,7 @@ const UNDO_CODES: Readonly<Record<string, UndoReason>> = {
   resolution_invalid: 'resolution_invalid',
   resolution_required: 'resolution_required',
   sprint_ended: 'sprint_ended',
+  sprints_off: 'sprints_off',
   epic_gone: 'epic_gone',
   project_archived: 'archived',
   issue_not_found: 'gone',
@@ -56,7 +64,7 @@ const UNDO_CODES: Readonly<Record<string, UndoReason>> = {
   nothing_written: 'unchanged',
 };
 
-/** By the code first (a 404 of the issue or the move is "no longer there", not a lost right); `sprint` carries the server's sentence naming the sprint, `epic` the one naming the epic that is gone (epics design, "Undo"). */
+/** By the code first (a 404 of the issue or the move is "no longer there", not a lost right); `sprint` carries the server's sentence naming the sprint that ended, or saying the project no longer uses sprints, `epic` the one naming the epic that is gone (epics design, "Undo"). */
 export function undoReason(result: { status: number; error: { code: string; message: string } }): {
   reason: UndoReason;
   sprint?: string;
@@ -68,7 +76,8 @@ export function undoReason(result: { status: number; error: { code: string; mess
     : result.status === 403 || result.status === 404
       ? 'forbidden'
       : 'not_saved';
-  if (reason === 'sprint_ended') return { reason, sprint: result.error.message };
+  if (reason === 'sprint_ended' || reason === 'sprints_off')
+    return { reason, sprint: result.error.message };
   return reason === 'epic_gone' ? { reason, epic: result.error.message } : { reason };
 }
 

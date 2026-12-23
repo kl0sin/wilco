@@ -61,7 +61,7 @@ export function failureOf(error: unknown): string {
   return first.replace(/[^\s<>()"',;:]+@[^\s<>()"',;:]+/g, '<address>').slice(0, 200) || 'failed';
 }
 
-// Sends what is queued (Customer Service design, "Email": a queued job with retries). Rows are claimed one at a time `for update skip locked` and sent while held, so two API processes never send one row twice. A sent sign-in or welcome row loses its text, which holds a live link; sent rows go after 30 days.
+// Sends what is queued (Customer Service design, "Email": a queued job with retries). Rows are claimed one at a time `for update skip locked` and sent while held, so two API processes never send one row twice. A sent sign-in or welcome row loses its text, which holds a live link; sent rows go after 30 days, and rows given up 30 days after they were queued, whether mail is on or off.
 @Injectable()
 export class MailOutbox implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger('MailOutbox');
@@ -78,8 +78,8 @@ export class MailOutbox implements OnApplicationBootstrap, OnApplicationShutdown
   }
 
   onApplicationBootstrap(): void {
-    // The tests run a pass themselves, when they mean to.
-    if (this.config.nodeEnv === 'test' || !this.config.mail) return;
+    // The tests run a pass themselves, when they mean to. With mail off a pass only removes old mail.
+    if (this.config.nodeEnv === 'test') return;
     // A pass still sending (a slow server) is not joined by another, which would hold a second connection.
     const pass = () => {
       if (this.running) return;
@@ -98,9 +98,8 @@ export class MailOutbox implements OnApplicationBootstrap, OnApplicationShutdown
     clearInterval(this.timer);
   }
 
-  // One pass: a sign-in or welcome mail whose link has expired given up, then the mails due by `now` (the database's clock when not given) sent; answers how many were sent.
+  // One pass: a sign-in or welcome mail whose link has expired given up, then the mails due by `now` (the database's clock when not given) sent, then old mail removed; answers how many were sent. With mail off, nothing is sent: a reply or a solve waits for mail to be on again.
   async run(now?: Date): Promise<number> {
-    if (!this.config.mail) return 0;
     const at = now ?? null;
     await this.db
       .updateTable('mail_outbox')
@@ -114,6 +113,10 @@ export class MailOutbox implements OnApplicationBootstrap, OnApplicationShutdown
         sql<Date>`coalesce(${at}::timestamptz, now()) - make_interval(secs => ${LINK_SECONDS})`,
       )
       .execute();
+    if (!this.config.mail) {
+      await this.prune(at);
+      return 0;
+    }
     let sent = 0;
     for (let claimed = 0; claimed < BATCH; claimed++) {
       const outcome = await this.db.transaction().execute(async (trx) => {
@@ -170,11 +173,26 @@ export class MailOutbox implements OnApplicationBootstrap, OnApplicationShutdown
       if (outcome === 'none') break;
       if (outcome === 'sent') sent++;
     }
+    await this.prune(at);
+    return sent;
+  }
+
+  private async prune(at: Date | null): Promise<void> {
+    // Sent mail goes after 30 days, and so does mail given up (never sent, not tried again), counted from when it was queued: no recipient's address is kept for good.
+    const kept = sql<Date>`coalesce(${at}::timestamptz, now()) - interval '30 days'`;
     await this.db
       .deleteFrom('mail_outbox')
-      .where('sent_at', '<', sql<Date>`coalesce(${at}::timestamptz, now()) - interval '30 days'`)
+      .where((eb) =>
+        eb.or([
+          eb('sent_at', '<', kept),
+          eb.and([
+            eb('sent_at', 'is', null),
+            eb('next_attempt_at', 'is', null),
+            eb('created_at', '<', kept),
+          ]),
+        ]),
+      )
       .execute();
-    return sent;
   }
 
   // "Some emails could not be sent" (Customer Service design, "Email"): an unsent mail with an error, queued in the last 7 days.

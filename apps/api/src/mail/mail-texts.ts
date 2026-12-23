@@ -1,18 +1,14 @@
-// The words of every mail wilco sends (Customer Service design, "Email"; the approved prototype's "The emails"): plain text with a light HTML version, one link each, the organisation's name, no tracking and no team member's address. Every value is escaped in the HTML.
-export type MailText = { subject: string; text: string; html: string };
+import { escape, markdownHtml, markdownText } from './mail-markdown.js';
 
-const escape = (value: string): string =>
-  value.replace(
-    /[&<>"']/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
-  );
+// The words of every mail wilco sends (Customer Service design, "Email"; the approved prototype's "The emails"): plain text with a light HTML version, one link each, the organisation's name, no tracking and no team member's address. Every value is escaped in the HTML; a quoted reply is its Markdown, drawn closed (`mail-markdown.ts`).
+export type MailText = { subject: string; text: string; html: string };
 
 // A subject is one line, whatever a title holds.
 const line = (value: string): string => value.replace(/\s+/g, ' ').trim();
 
 const firstName = (name: string): string => name.trim().split(/\s+/)[0] ?? '';
 
-// One mail from its parts: a heading, paragraphs (or a quoted text), one link with its label, a closing line, and the organisation.
+// One mail from its parts: a heading, paragraphs (or a quoted reply's Markdown), one link with its label, a closing line, and the organisation.
 function compose(
   org: string,
   subject: string,
@@ -29,7 +25,7 @@ function compose(
   const text = [
     heading,
     ...lines,
-    ...(quote === undefined ? [] : [quote]),
+    ...(quote === undefined ? [] : [markdownText(quote)]),
     `${link.label}: ${link.href}`,
     after,
     sign,
@@ -38,9 +34,7 @@ function compose(
     '<!DOCTYPE html><html><body style="font-family: sans-serif; line-height: 1.5">',
     `<h2>${escape(heading)}</h2>`,
     ...lines.map((paragraph) => `<p>${escape(paragraph)}</p>`),
-    ...(quote === undefined
-      ? []
-      : [`<blockquote style="white-space: pre-wrap">${escape(quote)}</blockquote>`]),
+    ...(quote === undefined ? [] : [`<blockquote>${markdownHtml(quote)}</blockquote>`]),
     `<p><a href="${escape(link.href)}">${escape(link.label)}</a></p>`,
     `<p>${escape(after)}</p>`,
     `<p>${escape(sign)}</p>`,
@@ -94,19 +88,25 @@ export function repliedMail(m: {
   });
 }
 
-// Names nobody and quotes nothing: the move may come from an internal note, a rule or a merge.
+// Names nobody and quotes nothing: the move may come from an internal note, a rule or a merge. `update`: a release's ship told it (solved-when-shipped design, "The mail"), naming no release; `until`: the last day the customer can still answer on the request ("Thu 31 Dec", a week to answer).
 export function solvedMail(m: {
   org: string;
   number: number;
   title: string;
   closed: boolean;
+  update: boolean;
+  until: string;
   link: string;
 }): MailText {
   const word = m.closed ? 'closed' : 'solved';
   return compose(m.org, `Request ${m.number} is ${word}: ${m.title}`, {
     heading: `Your request is ${word}`,
-    lines: [`Your request ${m.number}, “${m.title}”, is ${word}.`],
+    lines: [
+      `Your request ${m.number}, “${m.title}”, is ${word}.${m.update ? ' The fix is in today’s update.' : ''}`,
+    ],
     link: { label: 'Open the request', href: m.link },
-    after: 'Need more help with it? Raise a new request in the portal.',
+    after: m.closed
+      ? `Questions about it? Answer on the request until ${m.until}.`
+      : `Still something wrong? Answer on the request until ${m.until}.`,
   });
 }

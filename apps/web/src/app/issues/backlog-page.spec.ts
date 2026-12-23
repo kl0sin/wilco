@@ -1,14 +1,16 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { provideRouter, Router, type Navigation } from '@angular/router';
 import type { IssueListItem, SprintList } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import { fyAct, fyItem, FY_PIOTR } from '../for-you/testing';
 import { CommandRegistry } from '../commands/command-registry';
+import { IssueHints } from '../commands/issue-hints';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { fakeLive } from '../live/testing';
 import { ANNA } from '../session/testing';
 import { ToastService } from '../toasts/toast.service';
+import type { NewIssueCreated } from './new-issue';
 import { reordering } from '../ui/atoms/reorder-motion';
 import { declared, fakeClock } from '../ui/atoms/testing';
 import type { Moved } from './backlog-list';
@@ -422,6 +424,18 @@ describe('BacklogPage', () => {
     ]);
   });
 
+  it('says in the created toast how many of the dialog’s files were not added', async () => {
+    const { fixture } = await render();
+    await (
+      fixture.componentInstance as unknown as {
+        created(outcome: NewIssueCreated): Promise<void> | void;
+      }
+    ).created({ key: 'FLT-7', sprint: null, sprintFailed: null, another: false, notAdded: 2 });
+    expect(TestBed.inject(ToastService).current()?.text).toBe(
+      'Created FLT-7. 2 files were not added.',
+    );
+  });
+
   it('keeps the title and says so on the error line when the create did not get through', async () => {
     const { title, add } = await render({ 'POST /projects/FLT/issues': 'offline' });
     await add('Dark map style');
@@ -469,6 +483,22 @@ describe('BacklogPage', () => {
       'The backlog changed meanwhile. It was loaded again.',
     );
     expect(keys('Backlog')).toEqual(['FLT-530']);
+  });
+
+  it("says the server's sentence for a move into a sprint once the project turned sprints off, and draws the page without sprints (sprints switch review M3)", async () => {
+    const said = 'Fleet does not use sprints. A project Admin turns them on in Settings.';
+    const { fixture, el } = await render({
+      'GET /projects/FLT': [ok(FLEET), ok({ ...FLEET, sprints: false })],
+      'POST /projects/FLT/order': {
+        status: 409,
+        body: { statusCode: 409, code: 'sprints_off', message: said },
+      },
+    });
+    const outcome = await fixture.componentInstance.move(['FLT-529'], 15, { at: 'top' });
+    await fixture.whenStable();
+    expect(outcome).toEqual({ ok: false, reason: 'gone', said });
+    expect(TestBed.inject(ToastService).message()).toBe(said);
+    await vi.waitFor(() => expect(el.querySelector('#wl-sprints-pane')).toBeNull());
   });
 
   it('says nothing for a move that landed', async () => {
@@ -1123,6 +1153,25 @@ describe('BacklogPage', () => {
       await vi.waitFor(() => expect(announced()).toBe('Sprint 1 is planned.'));
     });
 
+    it("closes the sprint dialog with the server's sentence when the project turned sprints off meanwhile (sprints switch review M3)", async () => {
+      const said = 'Fleet does not use sprints. A project Admin turns them on in Settings.';
+      const { fixture, el } = await render({
+        ...none,
+        'GET /projects/FLT': [ok(FLEET), ok({ ...FLEET, sprints: false })],
+        'POST /projects/FLT/sprints': {
+          status: 409,
+          body: { statusCode: 409, code: 'sprints_off', message: said },
+        },
+      });
+      button(el, 'Plan a sprint')?.click();
+      await fixture.whenStable();
+      button(dialog() as HTMLElement, 'Plan sprint')?.click();
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+      expect(TestBed.inject(ToastService).message()).toBe(said);
+      await vi.waitFor(() => expect(el.querySelector('.no-sprint, #wl-sprints-pane')).toBeNull());
+    });
+
     it('offers Plan next sprint under the cards, and says why it is gone at ten open sprints', async () => {
       const { el } = await render();
       expect(button(el, 'Plan next sprint')).toBeDefined();
@@ -1236,6 +1285,28 @@ describe('BacklogPage', () => {
       await fixture.whenStable();
       await vi.waitFor(() => expect(dialog()).toBeNull());
       expect(server.calls.filter((call) => call.method === 'POST')).toEqual([]);
+    });
+
+    it("says the server's sentence when the project turned sprints off meanwhile, with focus on the page's heading once the sprints are gone (sprints switch review M3)", async () => {
+      const said = 'Fleet does not use sprints. A project Admin turns them on in Settings.';
+      const { fixture, el } = await render({
+        'GET /projects/FLT': [ok(FLEET), ok({ ...FLEET, sprints: false })],
+        'POST /projects/FLT/sprints/14/end': {
+          status: 409,
+          body: { statusCode: 409, code: 'sprints_off', message: said },
+        },
+      });
+      button(el, 'More for Sprint 14')?.click();
+      await fixture.whenStable();
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        .find((item) => item.textContent?.trim() === 'End sprint now')
+        ?.click();
+      await vi.waitFor(() => expect(dialog()).not.toBeNull());
+      button(dialog() as HTMLElement, 'End sprint')?.click();
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(TestBed.inject(ToastService).message()).toBe(said));
+      await vi.waitFor(() => expect(el.querySelector('#wl-sprints-pane')).toBeNull());
+      await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('h1')));
     });
 
     it('says the sprint is no longer running when an early end is refused', async () => {
@@ -1562,6 +1633,20 @@ describe('BacklogPage, grouped by epic', () => {
     // The keyboard's way and Skip to sprints stay, once, above the groups.
     expect(el.querySelectorAll('a.skip')).toHaveLength(1);
     expect(keys('Backlog')).toEqual([]);
+  });
+
+  // Minors round 5, review I2: the grouped view opens an epic from its group's head, which no row says, so the epic's skeleton knew nothing of it and its body moved (−36 at 1440, +34 at 390). The epics answer says its title, colour, status and counts; the type is the project's first of epic level.
+  it("notes each group head's epic for its skeleton, with its counts", async () => {
+    await render(GROUPED);
+    expect(TestBed.inject(IssueHints).of('FLT-212')).toMatchObject({
+      title: 'Depot handover',
+      status: { name: 'In progress' },
+      type: { name: 'Epic' },
+      epicColor: 'moss',
+      children: { todo: 2, inProgress: 1, done: 0 },
+      epic: null,
+      may: true,
+    });
   });
 
   it('switches to One list and back without the loading state, and remembers the choice in this browser', async () => {
@@ -2082,6 +2167,136 @@ describe('BacklogPage, grouped by epic', () => {
       more?.click();
       await fixture.whenStable();
       await vi.waitFor(() => expect(document.activeElement).toBe(fold(el, 2)));
+    });
+  });
+
+  // Minors round 2, line 273: Back keeps the backlog's place as the issue list's (list-spot.ts).
+  it('on Back draws a group’s Show more page and the next epics again, keeps a closed fold closed, focuses the row that was opened and puts the scroll back', async () => {
+    const STOP = { ...OFFLINE, key: 'FLT-240', title: 'Stop sheet redesign' };
+    const MORE_ROWS = `${group('FLT-180', 50)}&cursor=g1`;
+    const MORE_EPICS = 'GET /projects/FLT/epics?limit=20&cursor=c1';
+    const { fixture, el, text, router, server } = await render({
+      ...GROUPED,
+      [EPICS_PAGE]: ok({ ...EPICS, nextCursor: 'c1' }),
+      [MORE_EPICS]: ok({ items: [{ ...EPICS.items[0]!, ...STOP }], nextCursor: null }),
+      [group('FLT-180')]: page(inEpic(OFFLINE, 'FLT-1', 'FLT-2'), 'g1'),
+      [MORE_ROWS]: page(inEpic(OFFLINE, 'FLT-4', 'FLT-5')),
+      [group('FLT-240')]: page(inEpic(STOP, 'FLT-8')),
+    });
+    const button = (name: string, within = '') =>
+      [...el.querySelectorAll<HTMLButtonElement>(`${within} button`.trim())].find(
+        (each) => text(each) === name,
+      );
+    button('Show more', 'app-backlog-group')?.click();
+    await fixture.whenStable();
+    button('Show more epics')?.click();
+    await fixture.whenStable();
+    el.querySelectorAll<HTMLButtonElement>('app-backlog-group button.fold')[1]?.click();
+    await fixture.whenStable();
+    expect(el.querySelector('li[data-key="FLT-3"]')).toBeNull();
+    el.querySelector<HTMLElement>('li[data-key="FLT-8"] a')?.focus();
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 900 });
+    await router.navigateByUrl('/issues/FLT-8');
+    fixture.destroy();
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
+
+    const scrolled = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    vi.spyOn(router, 'currentNavigation').mockReturnValue({
+      trigger: 'popstate',
+      extractedUrl: router.parseUrl('/'),
+      finalUrl: router.parseUrl('/'),
+    } as Navigation);
+    const again = TestBed.createComponent(BacklogPage);
+    await again.whenStable();
+    const back = again.nativeElement as HTMLElement;
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(back.querySelector('li[data-key="FLT-8"] a')),
+    );
+    expect(scrolled).toHaveBeenCalledWith(0, 900);
+    const sent = (path: string) => server.calls.filter((call) => `GET ${call.path}` === path);
+    expect([sent(MORE_ROWS).length, sent(MORE_EPICS).length]).toEqual([2, 2]);
+    // The closed fold sends nothing and draws no row.
+    expect(sent(group('FLT-212'))).toHaveLength(1);
+    expect(back.querySelector('li[data-key="FLT-3"]')).toBeNull();
+    expect(back.querySelector('li[data-key="FLT-5"]')).not.toBeNull();
+    again.destroy();
+  });
+
+  describe('on Back, what is read again (review I1, I2)', () => {
+    const STOP = { ...OFFLINE, key: 'FLT-240', title: 'Stop sheet redesign' };
+    const YARD = { ...OFFLINE, key: 'FLT-250', title: 'Yard gate' };
+    const GATE = { ...OFFLINE, key: 'FLT-260', title: 'Gate log' };
+    const MORE_ROWS = `${group('FLT-180', 50)}&cursor=g1`;
+    const MORE_1 = 'GET /projects/FLT/epics?limit=20&cursor=c1';
+    const MORE_2 = 'GET /projects/FLT/epics?limit=20&cursor=c2';
+    const MORE_3 = 'GET /projects/FLT/epics?limit=20&cursor=c3';
+    const epicOf = (epic: typeof OFFLINE) => ({ ...EPICS.items[0]!, ...epic });
+
+    /** The person's Show more of Offline mode's rows and Show more epics, then `key` opened from its row, and Back. */
+    async function backFrom(key: string, routes: Record<string, Reply | readonly Reply[]>) {
+      const { fixture, el, text, router, server } = await render({
+        ...GROUPED,
+        [EPICS_PAGE]: ok({ ...EPICS, nextCursor: 'c1' }),
+        [group('FLT-180')]: page(inEpic(OFFLINE, 'FLT-1', 'FLT-2'), 'g1'),
+        [MORE_ROWS]: page(inEpic(OFFLINE, 'FLT-4', 'FLT-5')),
+        ...routes,
+      });
+      const button = (name: string, within = '') =>
+        [...el.querySelectorAll<HTMLButtonElement>(`${within} button`.trim())].find(
+          (each) => text(each) === name,
+        );
+      button('Show more', 'app-backlog-group')?.click();
+      await fixture.whenStable();
+      button('Show more epics')?.click();
+      await fixture.whenStable();
+      el.querySelector<HTMLElement>(`li[data-key="${key}"] a`)?.focus();
+      expect(document.activeElement?.closest('li')?.getAttribute('data-key')).toBe(key);
+      await router.navigateByUrl(`/issues/${key}`);
+      fixture.destroy();
+      const scrolled = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+      vi.spyOn(router, 'currentNavigation').mockReturnValue({
+        trigger: 'popstate',
+        extractedUrl: router.parseUrl('/'),
+        finalUrl: router.parseUrl('/'),
+      } as Navigation);
+      const again = TestBed.createComponent(BacklogPage);
+      await again.whenStable();
+      await vi.waitFor(() => expect(scrolled).toHaveBeenCalled());
+      const sent = (path: string) => server.calls.filter((call) => `GET ${call.path}` === path);
+      return { again, sent };
+    }
+
+    it('reads no page of the epics or of the groups below a row in the first group', async () => {
+      const { again, sent } = await backFrom('FLT-1', {
+        [MORE_1]: ok({ items: [epicOf(STOP)], nextCursor: null }),
+        [group('FLT-240')]: page(inEpic(STOP, 'FLT-8')),
+      });
+      // The person's pages only: Back reads none of them again.
+      expect([sent(MORE_ROWS).length, sent(MORE_1).length]).toEqual([1, 1]);
+      expect(sent(group('FLT-240'))).toHaveLength(1);
+      const back = again.nativeElement as HTMLElement;
+      expect(document.activeElement).toBe(back.querySelector('li[data-key="FLT-1"] a'));
+      again.destroy();
+    });
+
+    it('reads no more epics pages than the person had when the row’s epic has left the epics, and gives the heading focus', async () => {
+      const { again, sent } = await backFrom('FLT-8', {
+        // The person's Show more epics brings Stop sheet; on Back that epic is gone (its last open issue closed).
+        [MORE_1]: [
+          ok({ items: [epicOf(STOP)], nextCursor: 'c2' }),
+          ok({ items: [epicOf(YARD)], nextCursor: 'c2' }),
+        ],
+        [MORE_2]: ok({ items: [epicOf(GATE)], nextCursor: 'c3' }),
+        [MORE_3]: ok({ items: [], nextCursor: null }),
+        [group('FLT-240')]: page(inEpic(STOP, 'FLT-8')),
+        [group('FLT-250')]: page([]),
+        [group('FLT-260')]: page([]),
+      });
+      expect([sent(MORE_1).length, sent(MORE_2).length, sent(MORE_3).length]).toEqual([2, 0, 0]);
+      // Offline mode's page stands above where the group stood: it is read again.
+      expect(sent(MORE_ROWS)).toHaveLength(2);
+      expect(document.activeElement?.tagName).toBe('H1');
+      again.destroy();
     });
   });
 });
@@ -2931,6 +3146,29 @@ describe('BacklogPage, under a filter (filters design)', () => {
       await other.created({ key: 'FLT-292', sprint: 14, sprintFailed: null });
       expect(toast()?.text).toBe('Created FLT-292. It is hidden by your filters.');
     });
+
+    // Files D review minor 11: in-app Back while the backlog read itself again after a create into a sprint dropped the toast.
+    it('says “Created …” when the page went while it read itself again after a create into a sprint', async () => {
+      const { fixture } = await render(FILTERED, { url: '/?assignee=me' });
+      const page = fixture.componentInstance as unknown as {
+        created(outcome: NewIssueCreated): Promise<void>;
+      };
+      let answer!: () => void;
+      const read = new Promise<void>((done) => (answer = done));
+      const store = fixture.debugElement.injector.get(BacklogStore);
+      vi.spyOn(store, 'refresh').mockReturnValue(read);
+      const said = page.created({
+        key: 'FLT-293',
+        sprint: 14,
+        sprintFailed: null,
+        another: false,
+        notAdded: 0,
+      });
+      fixture.destroy();
+      answer();
+      await said;
+      expect([toast()?.text, toast()?.link]).toEqual(['Created FLT-293.', ['/issues', 'FLT-293']]);
+    });
   });
 });
 
@@ -3185,6 +3423,64 @@ describe('BacklogPage with the issue preview', () => {
       ['FLT-529', 'FLT-540', 'FLT-541'],
       'H1',
     ]);
+  });
+});
+
+// A project with sprints switched off (sprints switch design, "Off means sprints show nowhere"): Depot floor's backlog as Fleet's, without sprints. The API answers no sprint and lists every open issue under `sprint=backlog`, those of a hidden planned sprint too.
+describe('BacklogPage, sprints off', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+  const OFF: Record<string, Reply | readonly Reply[]> = {
+    'GET /projects/FLT': ok({ ...FLEET, sprints: false }),
+    'GET /projects/FLT/sprints': ok({
+      today: '2026-11-21',
+      sprints: [],
+      lastEnded: null,
+      ended: [],
+    }),
+    [BACKLOG]: page([
+      backlogItem('FLT-529', { title: 'Sync stalls when the device clock changes' }),
+      // In Sprint 15 before the switch: listed with the rest.
+      backlogItem('FLT-540', { title: 'Gate 3 camera' }),
+    ]),
+  };
+
+  it('draws one pane, no Sprints column and no sprint words, listing every open issue', async () => {
+    localStorage.setItem('wilco:backlog:view', 'one');
+    const { el, text, keys, server } = await render(OFF);
+    expect([...el.querySelectorAll('h2')].map(text)).toEqual(['Backlog']);
+    expect(el.querySelectorAll('section.pane')).toHaveLength(1);
+    expect(el.querySelector('.panes')?.classList.contains('alone')).toBe(true);
+    expect(el.querySelector('app-sprint-card, .no-sprint, #wl-sprints-pane, a.skip')).toBeNull();
+    expect(keys('Backlog')).toEqual(['FLT-529', 'FLT-540']);
+    expect(server.calls.map((call) => call.path).filter((path) => /sprint=\d/.test(path))).toEqual(
+      [],
+    );
+    expect(text(el)).not.toMatch(/sprint/i);
+  });
+
+  it('heads the grouped view "By epic", never "Not in a sprint"', async () => {
+    localStorage.setItem('wilco:backlog:view', 'grouped');
+    const { el, text } = await render({
+      ...OFF,
+      'GET /projects/FLT/epics?limit=20': ok(EPICS),
+      'GET /projects/FLT/issues?sprint=backlog&epic=FLT-180&limit=20': page([
+        backlogItem('FLT-1', { parent: OFFLINE }),
+      ]),
+      'GET /projects/FLT/issues?sprint=backlog&epic=FLT-212&limit=20': page([]),
+      'GET /projects/FLT/issues?sprint=backlog&epic=none&limit=50': page([backlogItem('FLT-6')]),
+    });
+    expect(text(el.querySelector('#wl-backlog-pane'))).toBe('By epic');
+    expect(text(el)).not.toMatch(/sprint/i);
+  });
+
+  it('offers no sprint verb in the command menu', async () => {
+    localStorage.setItem('wilco:backlog:view', 'one');
+    await render(OFF);
+    const verbs = TestBed.inject(CommandRegistry).page()?.().verbs ?? [];
+    expect(verbs.map((verb) => verb.id).filter((id) => /sprint/.test(id))).toEqual([]);
   });
 });
 

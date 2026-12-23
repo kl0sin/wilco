@@ -11,7 +11,13 @@
       i18n-message
     >
       <div class="layout" (animationstart)="sawSkeleton($event)">
-        <app-issue-skeleton [framed]="holder() !== 'page'" [idea]="ideaShape()" />
+        <app-issue-skeleton
+          [framed]="holder() !== 'page'"
+          [idea]="ideaShape()"
+          [hint]="hints.of(key())"
+          [project]="skeletonProject()"
+          [crumbs]="skeletonCrumbs()"
+        />
       </div>
     </app-page-state>
   }
@@ -140,7 +146,15 @@
                 [requestOf]="requestOf()"
               >
                 @if (!isIdea() && !top.held && store.issue()?.request; as request) {
-                  <app-request-line [request]="request" />
+                  <app-request-line
+                    [request]="request"
+                    [closed]="!!store.issue()?.resolution"
+                    [may]="canUpdate()"
+                    [reopens]="canMove() && !!store.issue()?.transitions?.length"
+                    (reply)="composeMode('reply', true)"
+                    (reopen)="reopen()"
+                    (settle)="settleRequest()"
+                  />
                 }
                 @if (isIdea() && store.issue(); as issue) {
                   @defer (on immediate) {
@@ -160,6 +174,7 @@
               [status]="target"
               [noteLabel]="ideaNote(target)?.label ?? null"
               [noteRequired]="ideaNote(target)?.required ?? false"
+              [hear]="moveHear(target)"
               (confirmed)="move(target, $event)"
               (cancelled)="closeMove()"
             />
@@ -172,6 +187,8 @@
           <app-issue-skeleton
             [part]="'body'"
             [framed]="holder() !== 'page'"
+            [hint]="hints.of(key())"
+            [project]="skeletonProject()"
             aria-hidden="true"
             (animationstart)="sawSkeleton($event)"
           />
@@ -249,6 +266,7 @@
                 <app-epic-section
                   [epic]="issue"
                   [canAdd]="canUpdate()"
+                  [sprints]="store.project()?.sprints !== false"
                   (counted)="store.countChild($event.category, $event.by)"
                 />
               } @placeholder {
@@ -292,15 +310,23 @@
                       [canSetBranch]="canUpdate()"
                     />
                   } @placeholder {
+                    @let rows = code.epicBranch?.repositories?.length ?? 0;
                     <div
                       class="code-room"
-                      [class.with-row]="!!code.epicBranch?.repositories?.length"
-                      [style.--row-lines]="code.epicBranch?.repositories?.length ?? 0"
-                      [style.--row-lines-narrow]="rowLinesNarrow(code.epicBranch)"
+                      [class.with-row]="rows > 0"
+                      [style.--row-lines]="rows"
+                      [style.--row-lines-narrow]="rowLinesNarrow(rows)"
                     ></div>
                   }
                 } @else if (code === undefined && codeRoom(issue.key)) {
-                  <div class="code-room"></div>
+                  <!-- An epic's issue read says how many repositories hold its branch: its row's room is held from the first paint, so Activity does not move when the card comes with it. -->
+                  @let rows = issue.epicBranches ?? 0;
+                  <div
+                    class="code-room"
+                    [class.with-row]="rows > 0"
+                    [style.--row-lines]="rows"
+                    [style.--row-lines-narrow]="rowLinesNarrow(rows)"
+                  ></div>
                 }
               }
               <app-activity-section

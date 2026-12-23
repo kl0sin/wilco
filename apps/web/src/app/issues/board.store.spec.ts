@@ -120,6 +120,10 @@ async function setup(
   return { store, server, keys, sent, gets, entry, signIn };
 }
 
+/** A project's lanes as this browser keeps them for a person (minors round 2, review B1). */
+const lanesKey = (project: string, person = ANNA) =>
+  `wilco.board-lanes:${person.user.id}:${project}`;
+
 describe('BoardStore', () => {
   afterEach(() => vi.restoreAllMocks());
 
@@ -138,6 +142,34 @@ describe('BoardStore', () => {
     expect(store.board()?.cards.length).toBe(BOARD.cards.length);
     await store.reload();
     expect(server.calls.filter((call) => call.method === 'POST')).toHaveLength(1);
+  });
+
+  it('knows the open lanes and a return before the board answers: what this browser drew of the project last time, then the project’s answer, kept for the next visit (minors round 2)', async () => {
+    localStorage.removeItem(lanesKey('FLT'));
+    const open = FLEET.statuses.filter((each) => each.category !== 'done').length;
+    const board = gate();
+    const { store } = await setup({}, { [BOARD_PATH]: board.promise });
+    const first = store.load('FLT', LOAD);
+    const before = [store.openLanes(), store.returning()];
+    await vi.waitFor(() => expect(store.openLanes()).toBe(open));
+    const beforeBoard = store.state();
+    board.open();
+    await first;
+    const kept = localStorage.getItem(lanesKey('FLT'));
+    // Another project's page entry starts from what that project drew last.
+    localStorage.setItem(lanesKey('DPF'), '2');
+    const missing = store.load('DPF', LOAD);
+    const other = [store.openLanes(), store.returning()];
+    await missing;
+    localStorage.removeItem(lanesKey('FLT'));
+    localStorage.removeItem(lanesKey('DPF'));
+    // Drawn here before: the board will have a visit to compare with, and its since-line.
+    expect([before, beforeBoard, kept, other]).toEqual([
+      [0, false],
+      'loading',
+      String(open),
+      [2, true],
+    ]);
   });
 
   it('stamps the visit with the time the board was read', async () => {
@@ -265,6 +297,24 @@ describe('BoardStore', () => {
     expect(gets().at(-1)?.path).toBe(`/projects/FLT/board${SINCE}`);
     expect(back.since()).toBe(BOARD.lastVisit);
     expect(back.board()?.cards.filter((card) => card.changed).length).toBe(4);
+  });
+
+  it('keeps one person’s lanes, and the return they tell, from another who signs in after them on the tab (review B1)', async () => {
+    localStorage.removeItem(lanesKey('FLT'));
+    const { store, entry, signIn } = await setup();
+    await store.load('FLT', LOAD);
+    const anna = localStorage.getItem(lanesKey('FLT'));
+    await signIn(PIOTR);
+    const piotr = entry();
+    const loading = piotr.load('FLT', LOAD);
+    const before = [piotr.openLanes(), piotr.returning()];
+    await loading;
+    localStorage.removeItem(lanesKey('FLT'));
+    localStorage.removeItem(lanesKey('FLT', PIOTR));
+    expect([anna, before]).toEqual([
+      String(FLEET.statuses.filter((each) => each.category !== 'done').length),
+      [0, false],
+    ]);
   });
 
   it('keeps one person’s visit from another who signs in after them', async () => {
@@ -508,6 +558,37 @@ describe('BoardStore', () => {
     expect(await reload).toBe(false);
   });
 
+  it('answers a reload with its own board when a change away and back to its query took over and the read back could not read (minors line 162)', async () => {
+    const gates = [gate(), gate()];
+    let calls = 0;
+    // The two reads of the query shown, each held by its own gate: the older reload's, then the one back.
+    const held = {
+      get [`${BOARD_PATH}${SINCE}`]() {
+        return gates[calls++]!.promise;
+      },
+    };
+    const { store } = await setup(
+      {
+        // In the order the reads answer: the one back, then the older reload's.
+        [`${BOARD_PATH}${SINCE}`]: [refused(500, 'internal'), ok(BOARD)],
+        [`${BOARD_PATH}?scope=open&${SINCE.slice(1)}`]: refused(500, 'internal'),
+      },
+      held,
+    );
+    await store.load('FLT', LOAD);
+    const older = store.reload({ ...LOAD });
+    const away = store.reload({ ...LOAD, scope: 'open' });
+    // Back to the query the older reload asked for: equal filters, another object.
+    const back = store.reload({ scope: null, filters: { ...NO_FILTERS } });
+    gates[1]!.open();
+    expect(await back).toBe(false);
+    expect(await away).toBe(false);
+    gates[0]!.open();
+    // The query asked for now is the older reload's: its board, which came, is shown, and it says so.
+    expect(await older).toBe(true);
+    expect(store.state()).toBe('ready');
+  });
+
   it('reads an owed read out loud when an ordinary reload asked for it too', async () => {
     const { store } = await setup();
     await store.load('FLT', LOAD);
@@ -692,6 +773,33 @@ describe('BoardStore', () => {
     await store.reload({ scope: 'open', filters: NO_FILTERS });
     expect(keys(store.board()?.cards)).not.toContain('FLT-600');
     expect(store.board()?.nextCursor).toBe('c9');
+  });
+
+  it('reads again every page shown on a change away and back to the board shown, before the change away answered (minors line 162)', async () => {
+    const page2 = `${BOARD_PATH}${SINCE}&cursor=c1`;
+    const open = `${BOARD_PATH}?scope=open&${SINCE.slice(1)}`;
+    const away = gate();
+    const { store, keys, gets } = await setup(
+      {
+        [BOARD_PATH]: ok({ ...BOARD, nextCursor: 'c1' }),
+        [`${BOARD_PATH}${SINCE}`]: ok({ ...BOARD, nextCursor: 'c1' }),
+        [page2]: ok({ ...BOARD, cards: [boardCard('FLT-600')], done: [], nextCursor: null }),
+        [open]: ok({ ...BOARD, scope: 'open', cards: [], nextCursor: null }),
+      },
+      { [open]: away.promise },
+    );
+    await store.load('FLT', LOAD);
+    await store.more();
+    const changed = store.reload({ scope: 'open', filters: NO_FILTERS });
+    // Back to the board shown while the change away is on its way: equal filters, another object.
+    const back = store.reload({ scope: null, filters: { ...NO_FILTERS } });
+    expect(await back).toBe(true);
+    away.open();
+    await changed;
+    expect([
+      keys(store.board()?.cards).includes('FLT-600'),
+      gets().filter((call) => `GET ${call.path}` === page2).length,
+    ]).toEqual([true, 2]);
   });
 
   it('keeps the board shown when a reload of the later pages fails, and says so', async () => {

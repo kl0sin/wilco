@@ -22,6 +22,8 @@ import {
   viewChild,
   type TemplateRef,
 } from '@angular/core';
+import { IssueHints } from '../commands/issue-hints';
+import { hintMore } from './custom-value';
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationSkipped, Router, RouterLink } from '@angular/router';
@@ -121,7 +123,9 @@ import { BoardSkeleton } from './board-skeleton';
 import { CommandRegistry } from '../commands/command-registry';
 import {
   NewIssueButton,
+  earlyNewIssue,
   newIssueVerb,
+  createdSaid,
   type NewIssueCreated,
   type NewIssueSubmit,
 } from './new-issue';
@@ -274,11 +278,11 @@ const UNDO = $localize`Undo`;
     '[style.--board-top.px]': 'top()',
     '(animationstart)': 'sawWait($event)',
     '(keydown)': 'keydown($event)',
-    '(document:keydown)': 'previewKeys($event)',
+    '(document:keydown)': 'previewKeys($event); earlyKey($event)',
     '(window:resize)': 'previewResized()',
   },
   templateUrl: './board-page.html',
-  styleUrl: './board-page.css',
+  styleUrls: ['./board-page.css', './board-lanes.css'],
 })
 export class BoardPage {
   readonly key = toSignal(
@@ -396,11 +400,11 @@ export class BoardPage {
   protected readonly doneMost = computed(() =>
     fitDoneWidth(DONE_WIDTH.max, this.width(), this.sizes()),
   );
-  /** The room beside the open Done column at the width it takes (`DoneRoom`); null while it cannot be measured. */
+  /** The room beside the open Done column at the width it takes (`DoneRoom`); null while it cannot be measured. Known before the board's answer where the lanes are (`BoardStore.openLanes`), so the skeleton draws Done as the board will. */
   private readonly room = computed((): DoneRoom | null => {
     const width = this.width();
-    const lanes = this.lanes().open.length;
-    // Not laid out, or the project (re)loading: no answer, so a pass through it is no change of room.
+    const lanes = this.store.openLanes();
+    // Not laid out, or no lane known yet: no answer, so a pass through it is no change of room.
     if (!width || !lanes) return null;
     const size = { ...this.sizes(), done: this.doneWidth() };
     return lanesFit(width, lanes, size) ? 'all' : lanesFit(width, 1.5, size) ? 'some' : 'none';
@@ -621,6 +625,14 @@ export class BoardPage {
 
   /** The header's New issue, shown while the person may add issues; the command menu opens it. */
   protected readonly newIssue = viewChild(NewIssueButton);
+  /** C pressed before New issue is drawn, while the project is read (files-d review minor 6). */
+  protected readonly earlyKey = earlyNewIssue(
+    this.newIssue,
+    this.store,
+    this.key,
+    this.canMove,
+    this.host,
+  );
   /** The empty board's lead (empty-states prototype, take A): for people who may add, and for a Viewer. */
   protected readonly emptyLead = {
     add: (name: string) =>
@@ -670,6 +682,12 @@ export class BoardPage {
   private readonly waitingClose = viewChild('waitingClose', { read: ElementRef });
 
   constructor() {
+    // What these rows say of each issue, for its skeleton (`IssueHints`).
+    const hints = inject(IssueHints);
+    effect(() => {
+      const board = this.board();
+      if (board) hints.note([...board.cards, ...board.done], hintMore(this.store.project()));
+    });
     viewTitle(() => {
       const view = this.viewOpen();
       return view ? $localize`${view.name}:name: · ${this.key()}:key: board – wilco` : null;
@@ -1047,10 +1065,10 @@ export class BoardPage {
   }
 
   /** A created issue: the board read again (its card lands in its lane), and a toast names it with its link. */
-  protected created({ key, sprintFailed }: NewIssueCreated): void {
+  protected created({ key, sprintFailed, notAdded }: NewIssueCreated): void {
     void this.store.reload();
     this.toasts.show(
-      sprintFailed ?? $localize`Created ${key}:key:.`,
+      createdSaid(sprintFailed ?? $localize`Created ${key}:key:.`, notAdded),
       sprintFailed ? 'failure' : 'done',
       ['/issues', key],
     );

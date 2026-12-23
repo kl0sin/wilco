@@ -284,9 +284,10 @@ test('every screen names its help: Issues has its own beside the list, a preview
     await page.goto('/help/assistants/connect-an-assistant');
     await page.getByRole('link', { name: 'The Claude Code plugin' }).click();
     await expect(page).toHaveURL(/\/help\/assistants\/tools-and-prompts#the-claude-code-plugin$/);
-    await expect(
-      page.getByRole('heading', { level: 2, name: 'The Claude Code plugin' }),
-    ).toBeInViewport();
+    const landed = page.getByRole('heading', { level: 2, name: 'The Claude Code plugin' });
+    await expect(landed).toBeInViewport();
+    // Focus goes to that heading too, as "On this page" puts it there, not to the page's h1 or the body (review-phone, older than its branch).
+    await expect(landed).toBeFocused();
   } finally {
     await archive(page, key);
   }

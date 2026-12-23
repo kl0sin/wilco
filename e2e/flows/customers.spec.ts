@@ -85,3 +85,15 @@ test('customers: an Owner adds a company and a person, tells them where to ask, 
   await expect(row).toContainText('Archived');
   await expect(page.locator('tbody tr')).toHaveCount(1);
 });
+
+test('customers: a Member at its address is told who manages customers, not that they could not be loaded', async ({
+  page,
+}) => {
+  await signIn(page, `member.${run}@example.com`, `Member ${run}`);
+  await page.goto('/settings/customers');
+  await expect(page.getByRole('heading', { level: 2, name: 'Customers' })).toBeVisible();
+  await expect(page.getByText('An organisation Owner or Admin manages customers.')).toBeVisible();
+  await expect(page.getByText('The customers could not be loaded.')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+  await checkAccessibility(page, 'Organisation › Customers for a Member');
+});

@@ -13,8 +13,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it("ends with the epic's branch (0043)", () => {
-    expect(migrationNames().at(-1)).toBe('0043_epic_branch');
+  it('ends with the told requests (0045)', () => {
+    expect(migrationNames().at(-1)).toBe('0045_request_told');
   });
 
   it('applies nothing the second time', async () => {
@@ -143,6 +143,8 @@ describe('the next release of projects made before 0029', () => {
       '0041_request_text',
       '0042_request_kind',
       '0043_epic_branch',
+      '0044_project_sprints',
+      '0045_request_told',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -216,6 +218,8 @@ describe('last seen of people made before 0033', () => {
       '0041_request_text',
       '0042_request_kind',
       '0043_epic_branch',
+      '0044_project_sprints',
+      '0045_request_told',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -310,6 +314,8 @@ describe('the code rules ledger of a database made before 0037', () => {
       '0041_request_text',
       '0042_request_kind',
       '0043_epic_branch',
+      '0044_project_sprints',
+      '0045_request_told',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -389,6 +395,8 @@ describe('a request raised before 0041', () => {
       '0041_request_text',
       '0042_request_kind',
       '0043_epic_branch',
+      '0044_project_sprints',
+      '0045_request_told',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -476,6 +484,8 @@ describe('requests raised before 0042', () => {
     expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual([
       '0042_request_kind',
       '0043_epic_branch',
+      '0044_project_sprints',
+      '0045_request_told',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -499,6 +509,56 @@ describe('requests raised before 0042', () => {
       const { rows: files } = await sql<{ in_description: boolean }>`
         select in_description from attachment`.execute(check);
       expect(files).toEqual([{ in_description: false }]);
+    } finally {
+      await check.destroy();
+    }
+  });
+});
+
+// 0044 (sprints switch design, "Calls the controller made" 1): every project made before keeps its sprints, an Ideas project has none.
+describe('projects made before 0044', () => {
+  beforeEach(resetTestDatabase);
+
+  it('keep their sprints, and an Ideas project has none', async () => {
+    const db = connect(TEST_MIGRATION_URL);
+    try {
+      const before = migrations('wilco_app');
+      for (const name of migrationNames()) if (name >= '0044') delete before[name];
+      const { error } = await new Migrator({
+        db,
+        provider: { getMigrations: () => Promise.resolve(before) },
+      }).migrateToLatest();
+      if (error) throw error;
+      const id = async (statement: ReturnType<typeof sql<{ id: string }>>) =>
+        (await statement.execute(db)).rows[0]!.id;
+      const org = await id(sql`insert into organisation (name) values ('Dispatch') returning id`);
+      const anna = await id(
+        sql`insert into "user" (name, email) values ('Anna K.', 'anna@example.com') returning id`,
+      );
+      for (const [key, kind] of [
+        ['DSP', 'delivery'],
+        ['DPF', 'delivery'],
+        ['IDEA', 'ideas'],
+      ] as const)
+        await sql`insert into project (org_id, key, name, kind, created_by) values (${org}, ${key}, ${key}, ${kind}, ${anna})`.execute(
+          db,
+        );
+    } finally {
+      await db.destroy();
+    }
+    expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual([
+      '0044_project_sprints',
+      '0045_request_told',
+    ]);
+    const check = connect(TEST_MIGRATION_URL);
+    try {
+      const { rows } = await sql<{ key: string; sprints: boolean }>`
+        select key, sprints from project order by key`.execute(check);
+      expect(rows).toEqual([
+        { key: 'DPF', sprints: true },
+        { key: 'DSP', sprints: true },
+        { key: 'IDEA', sprints: false },
+      ]);
     } finally {
       await check.destroy();
     }

@@ -305,6 +305,9 @@ export class CommandMenu {
       views: this.projectKey() === null ? null : this.views.views(this.projectKey() ?? ''),
       ideas: this.ideas(),
       projectIdeas: ideasOfProject(ideasPlaces(this.session), this.projectKey() ?? '')?.key ?? null,
+      ownIdeas: ideasPlaces(this.session)
+        .filter((place) => place.parentKey !== null && !place.archived)
+        .map((place) => place.parentKey!),
     }),
   );
   /** The client rows with the issues the lookup and the title search found, one row per key. */
@@ -949,12 +952,12 @@ export class CommandMenu {
     };
   }
 
-  /** Issues assigned to…: the project's people are read when the row is run (the menu holds none), then its step opens; a failure is said in a toast and the menu stays as it was. */
+  /** Issues assigned to…: the project's people are read when the row is run (the menu holds none), with the disabled people who still hold issues there, as the Assignee filter reads them; then its step opens; a failure is said in a toast and the menu stays as it was. */
   private async assigned(key: string, name: string): Promise<void> {
     if (this.readingPeople()) return;
     this.readingPeople.set(true);
     const result = await trackPending(this.tasks, () =>
-      this.api.get(`/projects/${encodeURIComponent(key)}/people`, projectPeopleSchema),
+      this.api.get(`/projects/${encodeURIComponent(key)}/people?holders=1`, projectPeopleSchema),
     );
     this.readingPeople.set(false);
     if (this.done || this.top()) return;

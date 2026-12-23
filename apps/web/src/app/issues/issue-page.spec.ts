@@ -1049,7 +1049,7 @@ describe('IssuePage editing', () => {
       await fixture.whenStable();
     };
     await open('Assignee');
-    expect(options().map((item) => tidy(spoken(item)))).toEqual(['Unassigned', 'Anna K.']);
+    expect(options().map((item) => tidy(spoken(item)))).toEqual(['Unassigned', 'Anna K. (you)']);
     options()[1]?.click();
     await fixture.whenStable();
     await open('Priority');
@@ -1561,6 +1561,27 @@ describe('IssuePage editing', () => {
       'Sprint: Backlog',
       'Your change was not saved. Try again.',
     ]);
+  });
+  it("says the server's sentence when the project turned sprints off meanwhile, and the Sprint row goes (sprints switch review M3)", async () => {
+    const said = 'Fleet does not use sprints. A project Admin turns them on in Settings.';
+    const { el, fixture } = await render({
+      'GET /projects/FLT': [ok(FLEET), ok({ ...FLEET, sprints: false })],
+      'GET /projects/FLT/sprints': ok(SPRINTS),
+      'GET /projects/FLT/people': ok([]),
+      'POST /projects/FLT/order': {
+        status: 409,
+        body: { statusCode: 409, code: 'sprints_off', message: said },
+      },
+    });
+    const row = () =>
+      [...el.querySelectorAll('dt')].find((dt) => dt.textContent?.trim() === 'Sprint');
+    row()?.nextElementSibling?.querySelector('button')?.click();
+    await fixture.whenStable();
+    options()[2]?.click(); // Sprint 15
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(TestBed.inject(ToastService).message()).toBe(said));
+    await vi.waitFor(() => expect(row()).toBeUndefined());
+    await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('h1')));
   });
   describe('the Parent row (epics design, "The web: the Parent row")', () => {
     const MOVE = '019aa0c0-0000-7000-8000-000000000630';
@@ -4817,6 +4838,34 @@ describe('IssuePage, the code that names the issue', () => {
       'The epic’s branch feature/flt-449-sign-in Not into main yet',
     );
   });
+
+  for (const [epicBranches, room] of [
+    [2, [true, '2', '6']],
+    [undefined, [false, '0', '0']],
+  ] as const)
+    it(`on an epic its read says has ${epicBranches ?? 'no'} branch rows, holds that room while the epic’s code is read: one line per repository holding it, so Activity does not move when the card comes (minors round 2)`, async () => {
+      const epicType = FLEET.types.find((type) => type.level === 'epic')!;
+      const code = gate();
+      const { el, fixture } = await render(
+        {
+          ...codeRoutes(),
+          'GET /issues/FLT-449': ok({ ...issue, type: epicType, epicBranches }),
+        },
+        { held: { 'GET /issues/FLT-449/code': code.promise }, settle: false },
+      );
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(el.querySelector('.code-room')).not.toBeNull();
+      });
+      const held = el.querySelector<HTMLElement>('.code-room')!;
+      expect([
+        held.classList.contains('with-row'),
+        held.style.getPropertyValue('--row-lines'),
+        held.style.getPropertyValue('--row-lines-narrow'),
+      ]).toEqual(room);
+      code.open();
+      await fixture.whenStable();
+    });
 
   it('draws nothing, and holds no room, when the issue’s code says it is not connected', async () => {
     const { el } = await render(codeRoutes({ ...ISSUE_CODE, connected: false }));

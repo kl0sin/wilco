@@ -186,6 +186,39 @@ test('request reply: a note stays with the team, a reply reaches the customer', 
     await expect(view).toHaveURL(new RegExp(`/support/requests/${number}\\?preview=`));
     await view.close();
     await expect(noteMode).toHaveAttribute('aria-pressed', 'true');
+
+    // The customer writes again and raises a follow-up (solved-when-shipped design, delivery 1): the request says since whose message it waits, and what follows it; the follow-up says what it follows, its key a link back.
+    const again = await customer.post(`/api/v1/portal/requests/${number}/replies`, {
+      data: { text: 'Gate 4 is dark too.' },
+    });
+    expect(again.ok()).toBe(true);
+    const followed = await customer.post('/api/v1/portal/requests', {
+      data: {
+        project: project.id,
+        kind: project.kinds[0]!.id,
+        title: 'Gate 3 scanner dark again',
+        message: 'Since 6:00.',
+        follows: number,
+      },
+    });
+    expect(followed.ok(), `follow-up: ${followed.status()}`).toBe(true);
+    const later = ((await followed.json()) as { number: number }).number;
+    const laterKey = await keyOf(page, KEY, 'Gate 3 scanner dark again');
+    await page.reload();
+    const line = page.locator('app-request-line');
+    await expect(line.locator('.targets')).toContainText(`since ${LENA.name}’s message at`);
+    await expect(line.locator('.targets b')).toHaveText(/^Waiting \d+ min$/);
+    await expect(line.locator('.follow')).toHaveText(
+      `Followed by request ${later}, ${laterKey} “Gate 3 scanner dark again”.`,
+    );
+    await checkAccessibility(page, 'A request, waiting again, with a follow-up');
+    await line.getByRole('link', { name: laterKey }).click();
+    await expect(page).toHaveURL(new RegExp(`/issues/${laterKey}$`));
+    await expect(page.locator('app-request-line .follow')).toHaveText(
+      `Follows request ${number}, ${key} “${TITLE}”.`,
+    );
+    await page.locator('app-request-line').getByRole('link', { name: key }).click();
+    await expect(page).toHaveURL(new RegExp(`/issues/${key}$`));
   } finally {
     await customer.dispose();
   }

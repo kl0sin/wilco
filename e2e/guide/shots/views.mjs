@@ -1,10 +1,13 @@
-// Views: the issue list's filters, saving a view, a saved view in the sidebar with its menu, and the board. It saves two views of Dispatch once (Bugs on Issues, Map work on the Board) and changes nothing else.
-const VIEWS = [
+// Views: the issue list's filters, saving a view, a saved view in the sidebar with its menu, and the board. It saves two views of Dispatch once (Bugs on Issues, Map work on the Board) and changes nothing else but Dispatch's Customer Service (requests.mjs, only if missing), so the board holds a request.
+import { requests } from './requests.mjs';
+
+export const VIEWS = [
   { page: 'issues', name: 'Bugs', query: 'type=Bug' },
   { page: 'board', name: 'Map work', query: 'label=map&scope=sprint' },
 ];
 
-export default async function ({ as, open, area, mark, unmark, settle }) {
+export default async function ({ BASE, as, open, area, mark, unmark, settle }) {
+  await requests({ BASE, as });
   const piotr = await as('piotr');
   const saved = await piotr('GET', '/api/v1/projects/DSP/views');
   for (const view of VIEWS)
@@ -35,8 +38,15 @@ export default async function ({ as, open, area, mark, unmark, settle }) {
   await area(
     page,
     'filter-menu',
-    [page.getByRole('button', { name: 'Label', exact: true }), menu],
+    [
+      page
+        .locator('app-filter-pill')
+        .filter({ has: page.getByRole('button', { name: 'Label', exact: true }) }),
+      menu,
+    ],
     12,
+    // Only the pill (its host draws its outline) and its menu: the pills beside it and the rows behind would be cut at the edge.
+    { alone: true },
   );
   await page.keyboard.press('Escape');
 

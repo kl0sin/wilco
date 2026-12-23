@@ -27,7 +27,6 @@ import {
   CODE_BRANCH_PREFIX_DEFAULT,
   branchName,
   type ActivityShow,
-  type CodeEpicRow,
   type EpicRef,
   type Issue,
   type IssueLink,
@@ -63,9 +62,12 @@ import { IssueEditor, type EditResult } from './issue-editor';
 import { FOOT_LINES } from '../session/for-you.client';
 import { followSaid, releaseWords } from '../session/for-you-words';
 import { IssueHeader, type HeaderIssue } from './issue-header';
-import { RequestLine, namesWords } from './request-line';
+import { RequestsStore } from './requests.store';
+import { RequestLine, holdsAtDone, moveHearWords, namesWords } from './request-line';
 import type { IssueSeed } from '../commands/issue-seed';
-import { IssueSkeleton } from './issue-skeleton';
+import { IssueSkeleton, type SkeletonProject } from './issue-skeleton';
+import type { SkeletonCrumbs } from './issue-crumbs-skeleton';
+import { ProjectsStore } from '../projects/projects.store';
 import {
   IssueStore,
   type CommentOutcome,
@@ -82,7 +84,7 @@ import { SessionStore } from '../session/session.store';
 import { readRecentIssues } from '../commands/recent-issues';
 import { copyLine } from './board-words';
 import { issueCommands } from './issue-commands';
-import { orderTargets, transitionsFrom } from './move-order';
+import { orderTargets, sendTo, transitionsFrom } from './move-order';
 import { reducedMotion, reordering, withReorderMotion } from '../ui/atoms/reorder-motion';
 import { SAVE_MESSAGES, isSaveMessage } from './save-messages';
 import { announcePolitely } from '../ui/atoms/announce';
@@ -105,7 +107,8 @@ import { ReleaseMoves } from '../code/release-moves';
 import { IdeaBody, IdeaHead, IdeaHealth, type IdeaParts } from '../ideas/idea-sections';
 import { IdeaPageState } from '../ideas/idea-page-state';
 import { ideaShapeOf } from './idea-skeleton-head';
-import { LOAD_FAILED, opensOnKey } from './new-issue';
+import { IssueHints } from '../commands/issue-hints';
+import { LOAD_FAILED, createdSaid, opensOnKey } from './new-issue';
 import { PROSE_STYLES } from '../ui/atoms/prose-styles';
 import { type LiveRead, LiveUpdates } from '../live/live-updates';
 import { Presence } from '../live/presence';
@@ -215,6 +218,8 @@ let frames = 0;
   providers: [
     IssueStore,
     IssueEditor,
+    // A request's Nothing to answer and its Undo, the queue's own calls (solved-when-shipped plan, Task 4.5).
+    RequestsStore,
     // Who changed a field just now, beside its value in Details (live updates design, option B).
     LiveTags,
     { provide: LIVE_TAGS, useFactory: () => inject(LiveTags).tags },
@@ -317,7 +322,7 @@ let frames = 0;
     .code-room {
       min-block-size: var(--space-56);
     }
-    /* An epic's room with its branch's row once the branch is known (epic branch design): the row's 48, or its lines (one per repository) between its 8 and 8. */
+    /* An epic's room with its branch's row (epic branch design), from the first paint: the issue read says how many repositories hold the branch (minors round 2). The row's 48, or its lines (one per repository) between its 8 and 8. */
     .code-room.with-row {
       min-block-size: calc(
         var(--space-56) +
@@ -376,33 +381,13 @@ let frames = 0;
     app-activity-section {
       margin-block-start: var(--space-8);
     }
-    /* A sheet too narrow for the content beside a 380 panel (under 900 px, and at 1024 with the sidebar open): Details goes under the header and keeps its own width instead of stretching to the column, so each value stays next to its chevron (app-designed, not drawn); under 640 the closed Details takes the column (frame 09). */
+    /* A sheet too narrow for the content beside a 380 panel (under 900 px, and at 1024 with the sidebar open): Details goes under the header and takes the column's width, from 640 of sheet with its rows in two columns (option B, details-768 prototype; \`details-rail.ts\`), under 640 the closed Details (frame 09). It kept the panel's 380 below 640 of sheet, which only a 640 to 655 window reached, the sidebar away (minors round 3, review-cs2 note). */
     @container sheet (width < 960px) {
       .layout {
         grid-template-columns: minmax(0, 1fr);
         grid-template-rows: none;
         grid-template-areas: 'head' 'rail' 'body';
         row-gap: var(--space-24);
-      }
-      app-details-rail {
-        max-inline-size: var(--rail-width);
-      }
-    }
-    /* From 640 of sheet, Details takes the column's width with its rows in two columns (option B, details-768 prototype; \`details-rail.ts\`). */
-    @container sheet (640px <= width < 960px) {
-      app-details-rail {
-        max-inline-size: none;
-      }
-    }
-    @media (width < 640px) {
-      app-details-rail {
-        max-inline-size: none;
-      }
-    }
-    /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
-    @container frame (width < 640px) {
-      app-details-rail {
-        max-inline-size: none;
       }
     }
   `,
@@ -453,14 +438,13 @@ export class IssueWork {
       children: null,
     };
     const may = mayWork(project);
-    const targets = may ? orderTargets(project, issue) : null;
     return {
       issue,
       held: true,
       may,
       admin: may && project.role === 'Admin',
       project,
-      next: targets?.allowed.find((each) => each.status.id === targets.preselect)?.status ?? null,
+      next: may ? sendTo(project, row.status) : null,
     };
   });
   readonly shown = output<Issue>();
@@ -498,6 +482,7 @@ export class IssueWork {
   protected readonly store = inject(IssueStore);
   protected readonly editor = inject(IssueEditor);
   private readonly toasts = inject(ToastService);
+  private readonly requests = inject(RequestsStore);
   /** The issue's files (attachments design): read once the issue is, and again after each text that may take or let go of one is saved or sent. */
   protected readonly files = inject(AttachmentsStore);
   protected readonly viewerOn = signal(false);
@@ -634,7 +619,7 @@ export class IssueWork {
     const first = people[0]?.name ?? request.company.name;
     return {
       first,
-      people: people.length ? namesWords(people.map((person) => person.name)) : first,
+      people: namesWords(people.map((person) => person.name)),
       one: people.length < 2,
       company: request.company.name,
     };
@@ -745,7 +730,35 @@ export class IssueWork {
       ideasPlaces(this.session).find((place) => place.key === project),
     );
   });
+  /** What the rows the person saw say of issues (\`IssueHints\`): the loading skeleton's title and status row. */
+  protected readonly hints = inject(IssueHints);
+  private readonly projectList = inject(ProjectsStore);
+  /** What the page's crumbs will say, known before the read: the loading skeleton lays them out as the page will, so nothing under them jumps when the issue arrives (review-phone I-2). An idea's project as the session's Ideas name it; an issue's as the person's project list does, and its epic as a row said it. */
+  protected readonly skeletonCrumbs = computed<SkeletonCrumbs>(() => {
+    const key = this.key();
+    const project = projectOf(key);
+    if (this.ideaShape()) {
+      const place = ideasPlaces(this.session).find((each) => each.key === project);
+      return { idea: true, project: place?.parentKey ? place.name : null };
+    }
+    return {
+      idea: false,
+      project: this.projectList.projects()?.find((each) => each.key === project)?.name ?? null,
+      epic: this.hints.of(key)?.epic ?? null,
+      key,
+    };
+  });
   protected readonly code = inject(CodeStore);
+  /** What the page knows of the key's project before the read, for the skeleton's Details (review-phone minor 7): sprints from the person's project list, environments from its code settings when this visit read them. */
+  protected readonly skeletonProject = computed<SkeletonProject>(() => {
+    const key = projectOf(this.key());
+    const listed = this.projectList.projects()?.find((each) => each.key === key);
+    const code = this.code.project(key);
+    return {
+      ...(listed && { sprints: listed.sprints }),
+      ...(code && { environments: code.environments.length > 0 }),
+    };
+  });
   private readonly releaseMoves = inject(ReleaseMoves);
   /** The issue whose code the page reads (code-and-releases design, "The issue page"): a delivery project's live issue once it is read; null for an idea or a deleted issue. */
   protected readonly codeKey = computed(() => {
@@ -784,9 +797,8 @@ export class IssueWork {
     const key = this.store.issue()?.key;
     return key && this.railProject() ? this.code.environments(key) : null;
   });
-  /** The lines of the epic's branch row under 640: per repository its branch and state, and its name with two or more (the code room holds them while the section's chunk comes). */
-  protected rowLinesNarrow(row: CodeEpicRow | undefined): number {
-    const n = row?.repositories.length ?? 0;
+  /** The lines of the epic's branch row under 640 for `n` repositories holding its branch: per repository its branch and state, and its name with two or more (the code room holds them while the epic's code or the section's chunk comes). */
+  protected rowLinesNarrow(n: number): number {
     return n * (n > 1 ? 3 : 2);
   }
 
@@ -812,6 +824,27 @@ export class IssueWork {
     return first?.id === target.id
       ? { label: $localize`What changed for customers?`, required: false }
       : { label: $localize`Why not? Everyone on the board reads this.`, required: true };
+  };
+  /** On a request, a move to a done status says who hears and when (solved-when-shipped design, support F8), with the project's setting while its fix would hold it; null for every other move. */
+  protected readonly moveHear = (
+    target: Status,
+  ): { text: string; setting: { label: string; link: readonly string[] } | null } | null => {
+    const request = this.store.issue()?.request;
+    const project = this.store.project();
+    if (!request || !project || target.category !== 'done') return null;
+    const closed = target.resolutions.length > 0;
+    const text = moveHearWords(request, closed, this.locale);
+    if (text === null) return null;
+    return {
+      text,
+      setting:
+        holdsAtDone(request, closed) && request.emailed.length > 0
+          ? {
+              label: $localize`${project.name}:project:’s setting`,
+              link: ['/projects', project.key, 'settings', 'service'],
+            }
+          : null,
+    };
   };
   protected readonly whyHeading = $localize`Why it matters, and for whom`;
   protected readonly whyHint = $localize`The first paragraph is the pitch on the list.`;
@@ -952,6 +985,8 @@ export class IssueWork {
   constructor() {
     // prose.css starts with the page, before the issue arrives, so its description and comments are seldom held back for it.
     inject(PROSE_STYLES)();
+    // A key that is not there for the person drops what a row said of it (`IssueHints`).
+    effect(() => this.missing() && this.hints.forget(untracked(this.key)));
     // Another person's change to this issue shows as it happens (live updates design): a nudge naming its key reads it again; an epic hears its whole project, so its issues follow too. The stream's `ready` is the return-to-tab read.
     const live = inject(LiveUpdates);
     effect((cleanup) => {
@@ -1530,7 +1565,10 @@ export class IssueWork {
           message: SAVE_MESSAGES.conflict,
           owner: { kind: 'description' },
         });
-      } else if (result.reason !== 'dropped') this.toasts.show(SAVE_MESSAGES[result.reason]);
+      } else if (result.reason !== 'dropped')
+        this.toasts.show(result.said ?? SAVE_MESSAGES[result.reason]);
+      // Sprints turned off meanwhile: the Sprint row and its button are gone, so focus goes to the heading.
+      if (result.said) this.refocus();
     } else if (!('closed' in result) && !this.editor.draftOpen()) {
       this.fieldErrors.set({});
       // A comment's banner stays until its edit closes.
@@ -1677,14 +1715,17 @@ export class IssueWork {
       sprint: null,
       preset: $localize`It will block ${request}:key:, the customer’s request.`,
       submit: (body) => this.store.createIssue(body),
-      created: ({ key }) =>
+      created: ({ key, notAdded }) =>
         void this.store
           .addLink('blocked_by', key)
           .then((linked) =>
             this.toasts.show(
-              linked.ok
-                ? $localize`Created ${key}:key:, blocking this request.`
-                : $localize`Created ${key}:key:, but it could not be linked. Link it from Linked issues.`,
+              createdSaid(
+                linked.ok
+                  ? $localize`Created ${key}:key:, blocking this request.`
+                  : $localize`Created ${key}:key:, but it could not be linked. Link it from Linked issues.`,
+                notAdded,
+              ),
             ),
           ),
       refused: (message) => this.toasts.show(message),
@@ -1994,6 +2035,35 @@ export class IssueWork {
       return;
     event.preventDefault();
     void this.release();
+  }
+
+  /** A request's Reopen, under its hear line: the status menu, open on the moves the workflow allows; focus on the heading when there is no pill. */
+  protected reopen(): void {
+    if (!this.header()?.openStatus()) focusHeading(this.host, this.heading);
+  }
+
+  /** A request's Nothing to answer, under its hear line (a week to answer): the wait ends with no mail, the issue is read again, the toast says so with Undo; the buttons leave with the wait, so focus goes to the status pill, else the heading. Refused (someone answered first), said, and read again. */
+  protected async settleRequest(): Promise<void> {
+    const key = this.key();
+    const refused = await this.requests.settle(key);
+    await this.readAgain();
+    if (refused !== null) {
+      this.toasts.show(refused.text, refused.tone);
+      return;
+    }
+    this.soon(() => this.focusStatus());
+    this.toasts.show($localize`Nothing to answer on ${key}:key:.`, 'done', undefined, {
+      label: UNDO,
+      run: () => void this.unsettleRequest(key),
+    });
+  }
+
+  /** Its Undo: the wait back, the issue read again; a refusal said. */
+  private async unsettleRequest(key: string): Promise<void> {
+    const refused = await this.requests.unsettle(key);
+    if (key === this.key()) await this.readAgain();
+    if (refused !== null) this.toasts.show(refused.text, refused.tone);
+    else this.soon(() => this.focusStatus());
   }
 
   /** Nothing to answer asked by the holder's view (For you's X on a row with this frame open): true when a mention waits here and the release started. */

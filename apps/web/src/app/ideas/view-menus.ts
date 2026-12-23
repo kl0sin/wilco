@@ -22,7 +22,7 @@ import {
 import type { BoardField, CreateBoardField, IdeasBoard, PutBoardView } from '@wilco/contracts';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
-import { MENU_POSITIONS, MenuItem, MenuPanel } from '../ui/atoms/menu';
+import { MENU_POSITIONS, MenuItem, MenuPanel, margined, menuRoom } from '../ui/atoms/menu';
 import { ColumnsPanel, type FieldResult, type OptionsBody } from './columns-panel';
 
 interface Choice {
@@ -62,14 +62,8 @@ function sortWords(field: BoardField, reverse: boolean): string {
   return $localize`${name}:name:, Z to A`;
 }
 
-/** The menus' distance from their button (MENU_POSITIONS) and the window margin the app's overlays keep. */
-const MENU_OFFSET = 8;
-const MENU_MARGIN = 16;
-/** MENU_POSITIONS for a panel that carries the window's margin as its own (`.panel`'s block margin): the CDK menu places its pane inside the window, margin and all, and the panel stands 8 px from its button as every menu does. */
-const MARGINED_POSITIONS = MENU_POSITIONS.map((position) => ({
-  ...position,
-  offsetY: (position.offsetY ?? 0) + (position.originY === 'bottom' ? -MENU_MARGIN : MENU_MARGIN),
-}));
+/** MENU_POSITIONS for a panel that carries the window's margin as its own (`.panel`'s block margin). */
+const MARGINED_POSITIONS = margined(MENU_POSITIONS);
 
 /**
  * How the Ideas list is drawn (ideas design, "The header", "Sort", "Columns"; the prototype's `.vctl`): Group and Sort as quiet text buttons with their value in semibold ("Group: Horizon", "Sort: Our order") opening the app's menus of radio items, then a hairline and Columns, which opens the Columns panel (`app-columns-panel`) as a non-modal dialog on the app's menu panel, focus kept inside it until Escape or a click outside. Group offers the board's list and person fields, owner, stage, health or nothing (never a field an idea holds several values of); Sort offers our order, the built-ins with their directions and each shown field, a scale both ways, and says out of our order how to move ideas by hand. Below 640 px the three are one "View" menu: Group by, Sort, then "Columns…". Presentational: it emits the view the person chose; the page keeps it.
@@ -380,13 +374,12 @@ export class ViewMenus {
   protected readonly positions = MENU_POSITIONS;
   protected readonly menuPositions = MARGINED_POSITIONS;
   protected readonly columnsOpen = signal(false);
-  /** The height Group's, Sort's or the View menu's panel may take: the larger room under or over its button, less the menu's 8 px offset and the window's 16 px margin, which other overlays keep with a viewport margin and a CDK menu cannot. Measured as the menu opens, before it is placed, so it opens on the side that holds it and never touches the window's edge. */
+  /** The height Group's, Sort's or the View menu's panel may take (`menuRoom()`). */
   protected readonly room = signal<number | null>(null);
   protected readonly anchor = signal<HTMLElement | null>(null);
 
   protected measure(button: HTMLElement): void {
-    const { top, bottom } = button.getBoundingClientRect();
-    this.room.set(Math.max(window.innerHeight - bottom, top) - MENU_OFFSET - MENU_MARGIN);
+    this.room.set(menuRoom(button));
   }
 
   private readonly fieldOf = (id: string) =>

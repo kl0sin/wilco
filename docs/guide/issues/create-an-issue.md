@@ -13,11 +13,11 @@ An issue is one piece of work, such as a bug to fix or a task to do. Each issue 
 
 1. In a project, open **Issues**, **Backlog** or **Board**, and click **New issue** (or press C).
 2. Type the title where it says **What needs doing?**. Tab takes you on to the description; Enter creates the issue at once.
-3. Under it, write a description if it helps. Paste or drop a screenshot into it, or pick a file with **Attach a file**: see [Attach files](attach-files.md#put-a-file-in-a-text) and [Write a description](write-a-description.md).
+3. Under it, write a description if it helps. Paste or drop a screenshot into it. Any other file you drop or pick with **Attach a file** stands as a line under the description and goes to the issue with it: see [Attach files](attach-files.md#put-a-file-in-a-text) and [Write a description](write-a-description.md).
 4. Set what you know with the pills under the text: the type (**Task** at first), **Parent** (an epic), the priority (**Medium** at first), **Assignee**, **Size**, **Labels** and **Sprint** (**Backlog** at first).
 5. Click **Create issue**, or press ⌘Enter (Ctrl+Enter on Windows and Linux).
 
-![The New issue dialog of Dispatch: the title "Stop list loses its place on a slow tablet", the toolbar with Attach a file, a line of description, and the pills Bug, Parent, Medium, Assignee, Size, Labels and Sprint Backlog. Create another, Cancel and Create issue at the foot.](../images/create-new-issue.png)
+![The New issue dialog of Dispatch: the title "Stop list loses its place on a slow tablet", the toolbar with Attach a file, a line of description, the file handover-sheet-riverside.pdf on a line under it with its size and ×, and the pills Bug, Parent, Medium, Assignee, Size, Labels and Sprint Backlog. Create another, Cancel and Create issue at the foot.](../images/create-new-issue.png)
 
 wilco says "Created DSP-42." with **Open**, which opens the new issue. On **Issues** and **Backlog**, if your filters hide the new issue, it says "Created DSP-42. It is hidden by your filters."
 
@@ -43,7 +43,7 @@ Every value can be changed later in the issue's **Details**. See [Change an issu
 
 ## Leave without creating
 
-Click **Cancel** or press Escape. If you typed something, wilco asks "Discard this issue?": **Discard** throws it away, **Keep writing** goes back to the dialog.
+Click **Cancel** or press Escape. If you typed or added something, wilco asks "Discard this issue?": **Discard** throws it away, **Keep writing** goes back to the dialog.
 
 ## Limits
 

@@ -49,7 +49,7 @@ import { HelpParts } from './help-parts';
 import { SupportParts } from './support-parts';
 import { AttachmentParts } from './attachment-parts';
 import { EpicParts } from './epic-parts';
-import { ForYouParts } from './for-you-parts';
+import { ForYouParts, ForYouStripParts } from './for-you-parts';
 import { RequestAtoms } from './request-atoms';
 import { RequestParts } from './request-parts';
 import { ServiceSettingsParts } from './service-settings-parts';
@@ -190,6 +190,7 @@ export type StyleguideCategory = (typeof CATEGORIES)[number]['path'];
     SupportParts,
     AttachmentParts,
     ForYouParts,
+    ForYouStripParts,
     RequestAtoms,
     RequestParts,
     ServiceSettingsParts,

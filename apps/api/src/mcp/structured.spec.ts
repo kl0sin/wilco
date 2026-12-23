@@ -169,7 +169,7 @@ const ISSUE_RULES: Rule[] = [
   { line: /^Blocked by: (\S+) (.+) \((.+)\)$/, at: (s) => s['links'] },
   { line: /^Files:$/, at: (s) => s['attachments'] },
   { line: /^(\S+)  pdf  336 bytes  (.+)  (\S+)$/, at: (s) => s['attachments'] },
-  { line: /^Code: #(\d+) merged (\d{4}-\d{2}-\d{2})$/, at: (s) => s['code'] },
+  { line: /^Code: #(\d+) merged into (\S+) (\d{4}-\d{2}-\d{2})$/, at: (s) => s['code'] },
   { line: /^Branch name: (.+)$/, at: (s) => s['code'] },
   // The release line of N9, and where the issue is.
   { line: /^Release (.+), (open|shipped)\.$/, at: (s) => s['release'] },
@@ -390,6 +390,7 @@ describe('every fact a text says is in the structured part', () => {
         type: { name: 'Task', icon: 'task' },
         status: { name: 'Review', color: 'st-review', category: 'in_progress' },
         projectKey: 'DSP',
+        request: null,
       },
       at: '2026-11-30T08:52:00.000Z',
       opened: false,
@@ -397,6 +398,9 @@ describe('every fact a text says is in the structured part', () => {
       acts: [{ kind: 'commented', actor: PIOTR, viaMcp: false, at: '2026-11-30T08:52:00.000Z' }],
       more: false,
       quote: { commentId: id(30), text: 'Can you read it?' },
+      since: '2026-11-27T10:00:00.000Z',
+      plan: { sprint: null, release: null },
+      stands: null,
       ...more,
     });
     const read: ForYou = {
@@ -408,17 +412,72 @@ describe('every fact a text says is in the structured part', () => {
         }),
       ],
       follow: [item('DPF-140')],
-      older: { needs: false, follow: true },
+      work: {
+        progress: [],
+        next: [
+          item('DSP-230', {
+            at: '2026-11-27T10:00:00.000Z',
+            opened: true,
+            acts: [],
+            quote: null,
+            plan: { sprint: 'Sprint 14', release: '1.1' },
+            stands: { kind: 'no_pull_request' },
+          }),
+        ],
+        waiting: [],
+        blocked: [],
+        done: [],
+      },
+      coming: {
+        today: '2026-11-30',
+        sprints: [
+          {
+            project: { key: 'DSP', name: 'Dispatch' },
+            name: 'Sprint 14',
+            startDate: '2026-11-23',
+            endDate: '2026-12-04',
+            today: '2026-11-30',
+          },
+        ],
+        releases: [
+          {
+            project: { key: 'DSP', name: 'Dispatch' },
+            name: '1.1',
+            target: '2026-12-03',
+            beforeSprint: 'Sprint 14',
+            mine: [{ key: 'DSP-230' }],
+            more: false,
+          },
+        ],
+        requests: [],
+      },
+      older: { needs: false, follow: true, work: false },
     };
     const structured = z.parse(getForYouOutput, read);
     const row =
       /^(\S+-\d+) (Route sheet prints the old depot): (Piotr) commented: “(Can you read it\?)” \((.+ UTC)\)(?:, waiting on your answer)?$/;
+    const work = (s: Record<string, unknown>) => s['work'];
+    const coming = (s: Record<string, unknown>) => s['coming'];
     expectCounterparts(forYouLines(read, ANNA.id), structured, [
       {
-        line: /^(?:Needs you:|On what you follow:|Nothing\.|)$/,
+        line: /^(?:Needs you:|Moved on what you follow:|Nothing\.|)$/,
         at: (s) => [s['needs'], s['follow']],
       },
+      { line: /^(?:Coming:)$/, at: coming },
+      { line: /^(?:Next:)$/, at: work },
       { line: row, at: (s) => [s['needs'], s['follow']] },
+      {
+        line: /^(\S+-\d+) (Route sheet prints the old depot): (Review) since .+\. No pull request yet\. (Sprint 14), release (1\.1)\.$/,
+        at: work,
+      },
+      {
+        line: /^(Sprint 14) in (Dispatch): \d+ working days left, ends .+\.$/,
+        at: coming,
+      },
+      {
+        line: /^Release (1\.1) of (Dispatch): due .+, before (Sprint 14) ends\. Yours not done: (DSP-230)\.$/,
+        at: coming,
+      },
       {
         line: /^Older moves are in each issue's Activity\.$/,
         at: (s) => (s['older'] as { follow: boolean }).follow || undefined,

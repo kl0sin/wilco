@@ -2,7 +2,15 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { choose, docsOf, htmlCategories, pick, references, root } from './affected.mjs';
+import {
+  choose,
+  docsOf,
+  htmlCategories,
+  lockImporters,
+  pick,
+  references,
+  root,
+} from './affected.mjs';
 
 const looks = JSON.parse(
   readFileSync(join(root, 'apps/web/src/app/styleguide/covers.json'), 'utf8'),
@@ -75,9 +83,10 @@ test('every file a part reaches through its imports runs that part’s categorie
 });
 
 test('a web component runs its category and the flows about its screen', () => {
-  const choice = choose(['apps/web/src/app/for-you/for-you-row.ts']);
+  const choice = choose(['apps/web/src/app/for-you/desk-row.ts']);
   assert.deepEqual(choice.look, ['for-you']);
   assert.deepEqual(choice.flows, [
+    'flows/customer-requests.spec.ts',
     'flows/following.spec.ts',
     'flows/foot-line.spec.ts',
     'flows/for-you.spec.ts',
@@ -91,6 +100,7 @@ test('an API service runs its folder’s e2e specs and flows, and no styleguide'
   assert.deepEqual(choice.flows, [
     'flows/code.spec.ts',
     'flows/code-rules.spec.ts',
+    'flows/release-customers.spec.ts',
     'flows/releases.spec.ts',
   ]);
   assert.deepEqual(choice.api, [
@@ -181,4 +191,188 @@ test('a screen change names the docs that show it, less those the branch changes
     ['docs/self-host/sign-in.md'],
   );
   assert.deepEqual(docsOf(['apps/web/src/app/ui/atoms/button.ts'], map), []);
+});
+
+// A lockfile as pnpm writes it (two documents: pnpm's own, then the workspace's), cut to a root, the API, the web app and the contracts they both link.
+const LOCK = `---
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    packageManagerDependencies:
+      pnpm:
+        specifier: 12.4.1
+        version: 12.4.1
+
+snapshots:
+
+  pnpm@12.4.1: {}
+
+---
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+
+importers:
+
+  .:
+    devDependencies:
+      prettier:
+        specifier: 3.10.1
+        version: 3.10.1
+
+  apps/api:
+    dependencies:
+      '@wilco/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      nodemailer:
+        specifier: 10.6.7
+        version: 10.6.7
+
+  apps/web:
+    dependencies:
+      '@angular/core':
+        specifier: 22.3.0
+        version: 22.3.0(rxjs@7.8.2)
+      '@wilco/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+
+  packages/contracts:
+    dependencies:
+      zod:
+        specifier: 4.1.0
+        version: 4.1.0
+
+packages:
+
+  '@angular/core@22.3.0':
+    resolution: {integrity: sha512-a}
+
+  nodemailer@10.6.7:
+    resolution: {integrity: sha512-b}
+
+  prettier@3.10.1:
+    resolution: {integrity: sha512-c}
+
+  rxjs@7.8.2:
+    resolution: {integrity: sha512-d}
+
+  tslib@2.9.1:
+    resolution: {integrity: sha512-e}
+
+  zod@4.1.0:
+    resolution: {integrity: sha512-f}
+
+snapshots:
+
+  '@angular/core@22.3.0(rxjs@7.8.2)':
+    dependencies:
+      rxjs: 7.8.2
+      tslib: 2.9.1
+
+  nodemailer@10.6.7: {}
+
+  prettier@3.10.1: {}
+
+  rxjs@7.8.2:
+    dependencies:
+      tslib: 2.9.1
+
+  tslib@2.9.1: {}
+
+  zod@4.1.0: {}
+`;
+
+test('a lockfile change counts for the importers whose packages it changes, through what they depend on and link', () => {
+  assert.deepEqual(lockImporters(LOCK, LOCK), []);
+  // A version the API alone uses.
+  assert.deepEqual(lockImporters(LOCK, LOCK.replaceAll('10.6.7', '10.7.0')), ['apps/api']);
+  // A package the API alone gains, written right after one the web app reaches.
+  const commander = LOCK.replace(
+    '        version: 10.6.7\n',
+    '        version: 10.6.7\n      commander:\n        specifier: 14.0.0\n        version: 14.0.0\n',
+  )
+    .replace(
+      '  nodemailer@10.6.7:\n    resolution',
+      '  commander@14.0.0:\n    resolution: {integrity: sha512-g}\n\n  nodemailer@10.6.7:\n    resolution',
+    )
+    .replace('  nodemailer@10.6.7: {}', '  commander@14.0.0: {}\n\n  nodemailer@10.6.7: {}');
+  assert.deepEqual(lockImporters(LOCK, commander), ['apps/api']);
+  // A version the web app uses only through other packages: tslib under rxjs, which @angular/core depends on.
+  assert.deepEqual(
+    lockImporters(
+      LOCK,
+      LOCK.replace(
+        '    dependencies:\n      tslib: 2.9.1\n\n  tslib',
+        '    dependencies:\n      tslib: 2.9.2\n\n  tslib',
+      ).replace('  zod@4.1.0: {}', '  tslib@2.9.2: {}\n\n  zod@4.1.0: {}'),
+    ),
+    ['apps/web'],
+  );
+  // The same version of a package the web app reaches, its resolution changed.
+  assert.deepEqual(lockImporters(LOCK, LOCK.replace('sha512-e}', 'sha512-x}')), ['apps/web']);
+  // The contracts' own package: everything that links them.
+  assert.deepEqual(lockImporters(LOCK, LOCK.replaceAll('4.1.0', '4.2.0')), [
+    'apps/api',
+    'apps/web',
+    'packages/contracts',
+  ]);
+});
+
+test('a lockfile change outside what an importer resolves counts as the root', () => {
+  const root = (after, before = LOCK) => assert.deepEqual(lockImporters(before, after), ['.']);
+  // An importer added or taken away: the image builds every workspace.
+  root(
+    LOCK.replace(
+      '\npackages:\n',
+      '  packages/cli:\n    dependencies:\n      zod:\n        specifier: 4.1.0\n        version: 4.1.0\n\npackages:\n',
+    ),
+  );
+  root(LOCK.replace(/ {2}apps\/api:\n(?: {4}.*\n)*\n/, ''));
+  // pnpm itself, the settings, an override, a patch, a catalog, the workspace's lockfileVersion, a section not known yet.
+  root(LOCK.replaceAll('12.4.1', '12.4.2'));
+  root(LOCK.replace('autoInstallPeers: true', 'autoInstallPeers: false'));
+  const before = (section) =>
+    LOCK.replace(
+      '\nimporters:\n\n  .:\n    devDep',
+      `\n${section}\nimporters:\n\n  .:\n    devDep`,
+    );
+  root(before('overrides:\n  tslib: 2.9.1\n'));
+  root(
+    before('patchedDependencies:\n  tslib@2.9.1:\n    hash: abc\n    path: patches/tslib.patch\n'),
+  );
+  root(before('catalogs:\n  default:\n    zod:\n      specifier: 4.1.0\n      version: 4.1.0\n'));
+  root(before('somethingNew: true\n'));
+  root(
+    LOCK.replace(
+      "---\nlockfileVersion: '9.0'\n\nsettings",
+      "---\nlockfileVersion: '9.1'\n\nsettings",
+    ),
+  );
+  // A lockfile not read, on one side or on both.
+  root('');
+  root('not a lockfile\n', 'not a lockfile\n');
+});
+
+test('a lockfile change runs what the package.json of each importer it changes runs', () => {
+  const run = (lock) => {
+    const choice = choose(['pnpm-lock.yaml'], { lock });
+    return [choice.look, choice.flows, choice.api];
+  };
+  assert.deepEqual(run([]), [[], [], []]);
+  assert.deepEqual(run(['packages/cli']), [[], [], ['test/cli.e2e-spec.ts']]);
+  assert.deepEqual(run(['apps/api']), [[], '*', '*']);
+  assert.deepEqual(run(['apps/web']), ['*', '*', []]);
+  assert.deepEqual(run(['e2e']), ['*', '*', []]);
+  // The root is every workspace package: the whole styleguide, every flow, every API spec (the CLI's too).
+  assert.deepEqual(run(['.']), ['*', '*', '*']);
+  // pnpm's own files, which the image copies to install: every category and every flow.
+  for (const file of ['pnpm-workspace.yaml', '.npmrc']) {
+    const choice = choose([file]);
+    assert.deepEqual([choice.look, choice.flows], ['*', '*'], file);
+  }
 });

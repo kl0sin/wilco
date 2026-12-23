@@ -4,6 +4,8 @@ import type { PortalState } from '@wilco/contracts';
 /** A request's state in the customer's words (Customer Service design, "The state in words"), never a workflow's status names. */
 export function stateWords(state: PortalState): string {
   switch (state) {
+    case 'fixed':
+      return $localize`Fixed, on its way`;
     case 'solved':
       return $localize`Solved`;
     case 'closed':
@@ -18,7 +20,7 @@ export function stateWords(state: PortalState): string {
 /** A finished request: solved or closed. */
 export const finished = (state: PortalState): boolean => state === 'solved' || state === 'closed';
 
-/** The state in words with its glyph in the status glyphs' language (customer-service prototype): the team replied a ring with a dot, in ink and the words bold, as the one to read; with the team a wedge; solved a disc with a tick; closed a grey disc with a bar. Never orange. */
+/** The state in words with its glyph in the status glyphs' language (customer-service prototype): the team replied a ring with a dot, in ink and the words bold, as the one to read; with the team a wedge; fixed, on its way a ring with its tick in the done colour (done for the team, not yet with the customer; cs-loops prototype); solved a disc with a tick; closed a grey disc with a bar. Never orange. */
 @Component({
   selector: 'app-state-words',
   host: { '[class]': 'state()' },
@@ -32,6 +34,10 @@ export const finished = (state: PortalState): boolean => state === 'solved' || s
         @case ('closed') {
           <circle cx="7" cy="7" r="6.15" class="fill"></circle>
           <path d="M4.5 7h5" class="mark"></path>
+        }
+        @case ('fixed') {
+          <circle cx="7" cy="7" r="5.6" class="ring"></circle>
+          <path d="M4.6 7.1 6.3 8.8 9.5 5.4" class="tick"></path>
         }
         @case ('with_team') {
           <circle cx="7" cy="7" r="5.4" class="ring"></circle>
@@ -62,7 +68,8 @@ export const finished = (state: PortalState): boolean => state === 'solved' || s
     :host(.with_team) {
       --glyph: var(--st-progress);
     }
-    :host(.solved) {
+    :host(.solved),
+    :host(.fixed) {
       --glyph: var(--st-done);
     }
     :host(.closed) {
@@ -78,6 +85,13 @@ export const finished = (state: PortalState): boolean => state === 'solved' || s
       fill: none;
       stroke: var(--glyph);
       stroke-width: var(--glyph-line);
+    }
+    .tick {
+      fill: none;
+      stroke: var(--glyph);
+      stroke-width: var(--glyph-mark);
+      stroke-linecap: round;
+      stroke-linejoin: round;
     }
     .mark {
       fill: none;

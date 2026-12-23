@@ -47,6 +47,13 @@ describe('undoMessage', () => {
       undoMessage('sprint_ended', 'backlog', 'FLT-441', { sprint: 'Sprint 14 has ended.' }),
     ).toBe('FLT-441 was not put back: Sprint 14 has ended. The backlog was loaded again.');
     expect(
+      undoMessage('sprints_off', 'board', 'YRD-4', {
+        sprint: 'Yard check does not use sprints. A project Admin turns them on in Settings.',
+      }),
+    ).toBe(
+      'YRD-4 was not put back: Yard check does not use sprints. A project Admin turns them on in Settings. The board was loaded again.',
+    );
+    expect(
       undoMessage('epic_gone', 'backlog', 'DSP-273', {
         epic: 'DSP-193 was deleted or is no longer an epic.',
       }),

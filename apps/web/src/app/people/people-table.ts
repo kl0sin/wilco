@@ -1,10 +1,18 @@
-import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
+import { CdkMenu, CdkMenuItem, CdkMenuItemRadio, CdkMenuTrigger } from '@angular/cdk/menu';
 import { Component, LOCALE_ID, computed, inject, input, output, signal } from '@angular/core';
 import type { Invitation, OrganisationRole, PersonAssistant, UserListItem } from '@wilco/contracts';
+import { ButtonDirective } from '../ui/atoms/button';
 import { Chip } from '../ui/atoms/chip';
 import { Face } from '../ui/atoms/face';
 import { Icon } from '../ui/atoms/icon';
-import { MENU_POSITIONS, MenuHeld, MenuItem, MenuPanel } from '../ui/atoms/menu';
+import {
+  MENU_POSITIONS,
+  MenuHeld,
+  MenuItem,
+  MenuPanel,
+  margined,
+  menuRoom,
+} from '../ui/atoms/menu';
 import { formatDate } from '../ui/format/date';
 import { calendarDays, lastChange } from '../ui/format/last-change';
 import { NOW } from '../ui/format/now';
@@ -58,6 +66,22 @@ const ROLE_ORDER: Record<OrganisationRole, number> = { Owner: 0, Admin: 1, Membe
 const ALL_ROLES: readonly OrganisationRole[] = ['Owner', 'Admin', 'Member'];
 const newest = (iso: string | null | undefined) => (iso ? -Date.parse(iso) : null);
 
+/** The stacked table's Sort, as the Ideas list's: each item says its way, every column both ways, one phrase each. */
+const SORTS: readonly { sort: PeopleSort; reversed: boolean; label: string }[] = [
+  { sort: 'name', reversed: false, label: $localize`Person, A to Z` },
+  { sort: 'name', reversed: true, label: $localize`Person, Z to A` },
+  { sort: 'role', reversed: false, label: $localize`Role, Owner first` },
+  { sort: 'role', reversed: true, label: $localize`Role, Member first` },
+  { sort: 'seen', reversed: false, label: $localize`Last seen, most recent first` },
+  { sort: 'seen', reversed: true, label: $localize`Last seen, least recent first` },
+  { sort: 'assistant', reversed: false, label: $localize`Assistant, A to Z` },
+  { sort: 'assistant', reversed: true, label: $localize`Assistant, Z to A` },
+  { sort: 'projects', reversed: false, label: $localize`Projects, A to Z` },
+  { sort: 'projects', reversed: true, label: $localize`Projects, Z to A` },
+  { sort: 'joined', reversed: false, label: $localize`Joined, newest first` },
+  { sort: 'joined', reversed: true, label: $localize`Joined, oldest first` },
+];
+
 /** What each column sorts by, in its natural order: A to Z, Owner first, seen most recently first, newest first; null for an empty cell, which sorts last either way. */
 const KEYS: Record<PeopleSort, (person: UserListItem) => string | number | null> = {
   name: (person) => person.name,
@@ -74,13 +98,15 @@ const KEYS: Record<PeopleSort, (person: UserListItem) => string | number | null>
   joined: (person) => newest(person.joinedAt),
 };
 
-/** People as an Owner or Admin sees them (connect and people design, round 3, option A): a real table with the person (face, name, "You", "Disabled 12 Nov", email), the role as quiet words that open the role menu, when they were last seen, their latest assistant, up to three of their projects as tiles (`PersonProjects`) and the day they joined; "More for Piotr" at the row's end. A header sorts by its column (`aria-sort`), again turns it round; Last seen, most recent first, by default. Below 960 px of sheet each person becomes label and value lines. Presentational, as `PersonRow`: a choice is emitted and the role shown stays the one the server last said. */
+/** People as an Owner or Admin sees them (connect and people design, round 3, option A): a real table with the person (face, name, "You", "Disabled 12 Nov", email), the role as quiet words that open the role menu, when they were last seen, their latest assistant, up to three of their projects as tiles (`PersonProjects`) and the day they joined; "More for Piotr" at the row's end. A header sorts by its column (`aria-sort`), again turns it round; Last seen, most recent first, by default. Below 960 px of sheet each person becomes label and value lines, and the headers' sort is one "Sort: Last seen, most recent first" control over them (the Ideas list's). Presentational, as `PersonRow`: a choice is emitted and the role shown stays the one the server last said. */
 @Component({
   selector: 'app-people-table',
   imports: [
+    ButtonDirective,
     CdkMenuTrigger,
     CdkMenu,
     CdkMenuItem,
+    CdkMenuItemRadio,
     Chip,
     Face,
     Icon,
@@ -90,8 +116,48 @@ const KEYS: Record<PeopleSort, (person: UserListItem) => string | number | null>
     PersonProjects,
     Select,
   ],
-  styleUrls: ['./people-table.css', './more-button.css'],
+  styleUrls: ['./people-table.css', './more-button.css', './people-sort.css'],
   template: `
+    <!-- Stacked (under 960 px of sheet) the headers go: their sort is this one control, the Ideas list's Sort, its menu each column both ways in words. -->
+    <div class="sorting">
+      <!-- Twelve items: the menu takes the room it has on the larger side and scrolls past it, never past the window's edge (the Ideas list's Sort, menuRoom()). -->
+      <button
+        #sortButton
+        type="button"
+        appButton="ghost"
+        size="md"
+        [cdkMenuTriggerFor]="sortMenu"
+        [cdkMenuPosition]="sortPositions"
+        (cdkMenuOpened)="sortRoom.set(menuRoom(sortButton))"
+      >
+        <span
+          ><ng-container i18n>Sort:</ng-container>&ngsp;<b>{{ sortWords() }}</b></span
+        >
+      </button>
+    </div>
+    <ng-template #sortMenu>
+      <div
+        cdkMenu
+        appMenuPanel
+        class="sort-menu"
+        [style.--menu-room.px]="sortRoom()"
+        aria-label="Sort"
+        i18n-aria-label
+      >
+        <p class="heading" aria-hidden="true" i18n>Sort</p>
+        @for (choice of sorts; track choice.label) {
+          <button
+            type="button"
+            cdkMenuItemRadio
+            appMenuItem
+            [cdkMenuItemChecked]="sort() === choice.sort && reversed() === choice.reversed"
+            (cdkMenuItemTriggered)="sort.set(choice.sort); reversed.set(choice.reversed)"
+          >
+            {{ choice.label }}
+          </button>
+        }
+      </div>
+    </ng-template>
     <table aria-labelledby="people-list">
       <colgroup>
         <col class="w-who" />
@@ -373,6 +439,16 @@ export class PeopleTable {
       this.reversed.set(false);
     }
   }
+
+  protected readonly sorts = SORTS;
+  protected readonly sortPositions = margined(MENU_POSITIONS);
+  protected readonly sortRoom = signal<number | null>(null);
+  protected readonly menuRoom = menuRoom;
+  /** The sort in words, for the stacked table's Sort. */
+  protected readonly sortWords = computed(
+    () =>
+      SORTS.find((each) => each.sort === this.sort() && each.reversed === this.reversed())!.label,
+  );
 
   /** Last seen and Joined run newest first, the others A to Z, Owner first. */
   protected ariaSort(column: PeopleSort): string | null {

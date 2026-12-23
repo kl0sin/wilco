@@ -105,6 +105,7 @@ import { apiError, isApiError, validationFailed } from '../http/api-error.js';
 import { RATE_LIMITED } from '../http/error-body.js';
 import type { Limiter } from '../http/limiter.js';
 import {
+  idConflict,
   type IssueService,
   requestTextLocked,
   resolveMe,
@@ -138,6 +139,7 @@ import {
   commentHead,
   commentLines,
   forYouLines,
+  hearSentence,
   byteWords,
   type CustomContext,
   customWords,
@@ -149,6 +151,7 @@ import {
   issueText,
   REQUEST_LOCKED,
   REQUEST_NOTE,
+  requestSaid,
   linkSentence,
   namedMentions,
   oneLine,
@@ -156,12 +159,13 @@ import {
   personLines,
   placedLines,
   projectLines,
+  releaseName,
   schemaLines,
   SLICE,
   sliceText,
   when,
 } from './text.js';
-import { runTool, type ToolOutcome } from './tool-result.js';
+import { FIELD_ARGS, runTool, type ToolOutcome } from './tool-result.js';
 import { loggable } from '../http/loggable.js';
 
 export type ToolContext = {
@@ -273,6 +277,17 @@ export function shown(
                   waitingSince: issue.request.waitingSince,
                   firstReplyDueAt: issue.request.firstReplyDueAt,
                   solveDueAt: issue.request.solveDueAt,
+                  waitingBy: issue.request.waitingBy,
+                  follows:
+                    issue.request.follows === null
+                      ? null
+                      : { number: issue.request.follows.number, key: issue.request.follows.key },
+                  followedBy: issue.request.followedBy.map(({ number, key }) => ({ number, key })),
+                  state: issue.request.state,
+                  toldAt: issue.request.toldAt,
+                  toldWith: releaseName(issue.request.toldWith),
+                  writeUntil: issue.request.writeUntil,
+                  said: requestSaid(issue),
                 }
               : null,
           }),
@@ -387,7 +402,8 @@ export function registerTools(server: McpServer, context: ToolContext): void {
         // Parsed through the contract, which keeps only its own keys at every level: no version, no tally.
         const detail = z.parse(getProjectSchemaOutput, {
           ...schema,
-          sprints: (await planning.sprints(access, schema.key)).sprints,
+          sprints: schema.sprints ? (await planning.sprints(access, schema.key)).sprints : [],
+          usesSprints: schema.sprints,
         });
         const rules = await context.rules.sentences(access, schema.key);
         return { text: schemaLines(detail, rules ?? undefined), structured: detail };
@@ -399,14 +415,20 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: 'Find people',
       description:
-        'People by part of their name, or by their whole email address, to assign issues. Answers names and ids, never email addresses. Use "me" for yourself instead.',
+        'People by part of their name, or by their whole email address, to assign issues or mention them. With project, only the people who can read that project, whom a mention there tells. Answers names and ids, never email addresses. Use "me" for yourself instead.',
       inputSchema: withJsonSchema(findUsersInput),
       outputSchema: withJsonSchema(findUsersOutput),
       annotations: READ,
     },
-    ({ query, limit }, ctx) =>
+    ({ query, limit, project }, ctx) =>
       run(async () => {
-        const users = await people.find(callAccess(context, ctx), query, limit ?? 10);
+        const users = await people.find(
+          callAccess(context, ctx),
+          query,
+          limit ?? 10,
+          false,
+          project,
+        );
         return { text: personLines(users, query), structured: { users } };
       }, logger),
   );
@@ -659,7 +681,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: 'What needs you',
       description:
-        'What needs you and what moved on what you follow, as the app\'s For you page says it: "Needs you:" (what was given to you, asked of you, answered to you, where you were mentioned, or done on your work; "waiting on your answer" where a mention of you in a comment waits until you answer on the issue) and "On what you follow:", one line per issue with its key, title, what happened in words and when. Reading it marks nothing as read. Only projects this token may read.',
+        'What needs you, your work across projects and what is coming, as the app\'s For you says it: "Needs you:" (what was given to you, asked of you, answered to you, where you were mentioned, or done on your work; "waiting on your answer" where a mention of you in a comment waits until you answer on the issue); "Coming:" (your sprints, the releases holding your work, your requests\' reply and solve times); your work in "In progress:", "Next:", "Waiting on someone else:", "Blocked:" and "Done lately:", each issue with its status, where it stands and its plan; and "Moved on what you follow:". One line per issue with its key and title. Reading it marks nothing as read. Only projects this token may read.',
       inputSchema: withJsonSchema(getForYouInput),
       outputSchema: withJsonSchema(getForYouOutput),
       annotations: READ,
@@ -972,6 +994,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
                   current.projectKey,
                   typeId ?? current.type.id,
                   named,
+                  current.customValues,
                 );
           const issue = await issues
             .update(access, key, {
@@ -1012,9 +1035,15 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           const issue = await issues.get(access, key);
           const target = await moveTarget(projects, access, issue, to, resolution);
           const moved = await issues.transition(access, key, { ...fields, ...target });
+          // Into done on a customer's request: who hears it is solved, and when (solved-when-shipped design).
+          const hears =
+            moved.status.category === 'done' && moved.request ? hearSentence(moved.request) : null;
           return {
-            text: `Moved ${moved.key} from ${oneLine(issue.status.name)} to ${oneLine(moved.status.name)} (version ${moved.version}).`,
-            structured: shown(moved, undefined, await customOf(context, access, moved)).structured,
+            text: `Moved ${moved.key} from ${oneLine(issue.status.name)} to ${oneLine(moved.status.name)} (version ${moved.version}).${hears === null ? '' : ` ${hears}`}`,
+            structured: {
+              ...shown(moved, undefined, await customOf(context, access, moved)).structured,
+              ...(hears === null ? {} : { hears }),
+            },
           };
         }, logger),
     );
@@ -1222,7 +1251,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
       'add_comment',
       {
         title: 'Comment on an issue',
-        description: `Add a comment to an issue, as Markdown, as you. ${RETRY_ID} ${MENTION_HOW}`,
+        description: `Add a comment to an issue, as Markdown, as you. ${INTERNAL_NOTE} ${RETRY_ID} ${MENTION_HOW}`,
         inputSchema: withJsonSchema(addCommentInput),
         outputSchema: withJsonSchema(addCommentOutput),
         annotations: { ...WRITE, idempotentHint: false },
@@ -1230,15 +1259,20 @@ export function registerTools(server: McpServer, context: ToolContext): void {
       ({ key, body, id }, ctx) =>
         run(
           async () => {
-            const { comment, created } = await comments.add(callAccess(context, ctx), key, {
+            const access = callAccess(context, ctx);
+            const { comment, created } = await comments.add(access, key, {
               body,
               ...(id === undefined ? {} : { id }),
             });
+            const hiddenFrom = hiddenFromOf(await issues.get(access, comment.issueKey));
+            const said = `${comment.issueKey} (comment ${comment.id}, version ${comment.version})`;
             return {
               text: created
-                ? `Commented on ${comment.issueKey} (comment ${comment.id}, version ${comment.version}).`
-                : `Comment ${comment.id} on ${comment.issueKey} already exists: your earlier call with this id added it.`,
-              structured: z.parse(addCommentOutput, { comment, created }),
+                ? hiddenFrom === null
+                  ? `Commented on ${said}.`
+                  : `Added an internal note on ${said}. ${hiddenFrom} (the customer) does not see it; replies to the customer are written in the app.`
+                : `Comment ${comment.id} on ${comment.issueKey} already exists: your earlier call with this id added it.${noteSaid(hiddenFrom)}`,
+              structured: z.parse(addCommentOutput, { comment, created, hiddenFrom }),
             };
           },
           logger,
@@ -1330,7 +1364,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
       'add_attachment',
       {
         title: 'Add a file to an issue',
-        description: `Put a file on an issue, as the app's "Attach a file" does, with its content in this call: base64 (encoding base64, the default) or, for a text, CSV or JSON file, the text itself (encoding text). At most ${MCP_INLINE_KB} KB; for a larger file, or a file on disk you can send with a shell, call request_upload instead. The name's ending must match the content (a PNG named .png). to: issue (the default: the files under the description), comment (a new comment whose text is comment; a picture shows in it, any other file under it) or description (added at the end of the description; a picture shows in it). ${RETRY_ID}`,
+        description: `Put a file on an issue, as the app's "Attach a file" does, with its content in this call: base64 (encoding base64, the default) or, for a text, CSV or JSON file, the text itself (encoding text). At most ${MCP_INLINE_KB} KB; for a larger file, or a file on disk you can send with a shell, call request_upload instead. The name's ending must match the content (a PNG named .png). to: issue (the default: the files under the description), comment (a new comment whose text is comment; a picture shows in it, any other file under it; on a customer's request an internal note the customer does not see) or description (added at the end of the description; a picture shows in it). On a customer's request the customer sees none of these files: replies to the customer are written in the app. ${RETRY_ID}`,
         inputSchema: withJsonSchema(addAttachmentInput),
         outputSchema: withJsonSchema(addAttachmentOutput),
         annotations: { ...WRITE, idempotentHint: false },
@@ -1354,6 +1388,19 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           const fileId = id ?? uuidv7();
           const markdown = attachmentLink({ id: fileId, name, look: lookOf(kind) });
           const picture = lookOf(kind) === 'image';
+          // A file under a comment is held for it, but the upload takes a file whose id the description links into the description: the comment would then refuse it after it was stored (minors line 28). A repeat of the caller's own call answers first, as the repeat rule does.
+          if (
+            comment !== undefined &&
+            !picture &&
+            attachmentIdsIn(issue.description).includes(fileId) &&
+            !(await context.attachments.get(access, fileId).then(
+              ({ attachment }) =>
+                attachment.issueKey === issue.key &&
+                attachment.uploader.id === access.caller.userId,
+              () => false,
+            ))
+          )
+            throw idConflict();
           const body = comment !== undefined && picture ? `${comment}\n\n${markdown}` : comment;
           if (body !== undefined && !z.safeParse(commentBodySchema, body).success)
             throw validationFailed({ comment: 'too_long' });
@@ -1419,14 +1466,23 @@ export function registerTools(server: McpServer, context: ToolContext): void {
               : issueVersion !== null
                 ? ` in its description (version ${issueVersion})`
                 : '';
+          // On a request the customer sees none of it: a comment is an internal note, and the files under the description are the team's.
+          const hiddenFrom = hiddenFromOf(issue);
+          const unseen =
+            written !== null
+              ? noteSaid(hiddenFrom)
+              : hiddenFrom === null
+                ? ''
+                : ` ${hiddenFrom} (the customer) does not see it.`;
           return {
-            text: `${created ? 'Added' : 'Already added by your earlier call with this id:'} ${oneLine(attachment.name)} (${attachment.look}, ${byteWords(attachment.size)}, id ${attachment.id}) to ${issue.key}${where}.`,
+            text: `${created ? 'Added' : 'Already added by your earlier call with this id:'} ${oneLine(attachment.name)} (${attachment.look}, ${byteWords(attachment.size)}, id ${attachment.id}) to ${issue.key}${where}.${unseen}`,
             structured: z.parse(addAttachmentOutput, {
               attachment,
               created,
               comment: written,
               issueVersion,
               markdown,
+              hiddenFrom,
             }),
           };
         }, logger),
@@ -1469,11 +1525,13 @@ export function registerTools(server: McpServer, context: ToolContext): void {
               : place === 'description'
                 ? `After the upload, call update_issue on ${issue.key} with ${markdown} added to its description.`
                 : null;
+          // As add_attachment says: on a request the customer sees none of it.
+          const hiddenFrom = hiddenFromOf(issue);
           return {
             text: [
               `Upload ${oneLine(name)} to ${issue.key} with this command, <file> being its path, until ${when(link.expiresAt)}:`,
               curl,
-              `It takes one file of at most ${size} bytes and answers the file as stored (id ${id}).${next === null ? '' : ` ${next} The file waits a day for it.`}`,
+              `It takes one file of at most ${size} bytes and answers the file as stored (id ${id}).${next === null ? '' : ` ${next} The file waits a day for it.`}${hiddenFrom === null ? '' : ` ${hiddenFrom} (the customer) does not see it.`}`,
             ].join('\n'),
             structured: z.parse(requestUploadOutput, {
               id,
@@ -1484,6 +1542,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
               curl,
               markdown,
               next,
+              hiddenFrom,
             }),
           };
         }, logger),
@@ -1594,6 +1653,16 @@ const LIST_CUT = 2_000;
 // How a text names a person, said in every tool that writes one (For you design, "MCP"): only this form mentions; a bare @Name is text.
 const MENTION_HOW =
   'To mention a person, find them with find_users and write [@Name](mention:user/<their id>); a bare @Name is plain text. Only people who can read the project are told.';
+// A comment of the team on a customer's request is an internal note (Customer Service design, "Assistants and the CLI": no tool replies to the customer), said where it is written and in the answer, so an assistant never believes it answered the customer.
+const INTERNAL_NOTE =
+  "On a customer's request it is an internal note: the customer does not see it. Replies to the customer are written in the app.";
+/** Who does not see a comment on the issue: a request's requester, else their company; null on a team issue. */
+const hiddenFromOf = (issue: Issue): string | null =>
+  issue.request ? oneLine(issue.request.requester?.name ?? issue.request.company.name) : null;
+const noteSaid = (hiddenFrom: string | null) =>
+  hiddenFrom === null
+    ? ''
+    : ` It is an internal note: ${hiddenFrom} (the customer) does not see it.`;
 // The retry id is optional and never needed: an assistant that makes one up, or runs a shell to make one, wastes a step (live test, 2026-12-03).
 const RETRY_ID =
   'Leave id out. It is only for repeating a call that already sent an id and got no answer: the same id answers what that first call did.';
@@ -1703,7 +1772,7 @@ function byName<T extends { name: string }>(list: readonly T[], name: string): T
 const names = (list: readonly { name: string }[]) =>
   list.map(({ name }) => oneLine(name)).join(', ');
 
-// A sprint word of an assistant as the number the services take (decision 26): "backlog", "current" (the running sprint), "next" (the first planned one), or a name in any case. Settles first, through `sprints`.
+// A sprint word of an assistant as the number the services take (decision 26): "backlog", "current" (the running sprint), "next" (the first planned one), or a name in any case. Settles first, through `sprints`; a project with sprints off takes "backlog" and refuses every other word.
 async function sprintNumberOf(
   planning: PlanningService,
   access: Access,
@@ -1711,8 +1780,10 @@ async function sprintNumberOf(
   word: string,
 ): Promise<'backlog' | number> {
   const wanted = word.trim().toLocaleLowerCase('en');
+  // The backlog is the one list of a project with sprints off too: reordering it is no sprint feature (sprints switch design).
   if (wanted === 'backlog') return 'backlog';
-  const { sprints } = await planning.sprints(access, projectKey);
+  // Any other sprint word in a project with sprints off is refused, before anything is written.
+  const { sprints } = await planning.sprints(access, projectKey, 'refuse');
   if (wanted === 'current' || wanted === 'next') {
     const found = sprints.find((s) => s.state === (wanted === 'current' ? 'active' : 'planned'));
     if (found) return found.number;
@@ -1775,7 +1846,9 @@ function fieldTakes(field: ProjectField): string {
   const name = oneLine(field.name);
   const live = field.options.filter((option) => !option.retired).map((o) => oneLine(o.label));
   if ((field.type === 'select' || field.type === 'multi_select') && live.length === 0)
-    return `${name} has no options yet. Add them in the app first.`;
+    return field.options.length > 0
+      ? `Every option of ${name} is retired. Restore one or add one in the app first.`
+      : `${name} has no options yet. Add them in the app first.`;
   const takes = {
     select: `one of: ${live.join(', ')}`,
     multi_select: `a list of: ${live.join(', ')}`,
@@ -1788,13 +1861,14 @@ function fieldTakes(field: ProjectField): string {
   return `${name} takes ${takes}.`;
 }
 
-// Custom values by field name as the ids PATCH /issues/:key takes, for the one write path (MCP fields and delete design): a field among those the project shows for `typeId` (its first standard type when none), an option by its label among all its options (the service keeps a retired one the issue holds and refuses any other), a person as assignee takes one. A value of another shape is passed on for the service's own check, whose refusal customRefusal words.
+// Custom values by field name as the ids PATCH /issues/:key takes, for the one write path (MCP fields and delete design): a field among those the project shows for `typeId` (its first standard type when none), an option by its label among all its options (the service keeps a retired one the issue holds and refuses any other), a person as assignee takes one. A value of another shape is passed on for the service's own check, whose refusal customRefusal words. `held`: the values the issue has now, on an update.
 async function customValuesOf(
   context: ToolContext,
   access: Access,
   projectKey: string,
   typeId: string | undefined,
   sent: FieldsInput,
+  held: Readonly<Record<string, CustomValue>> = {},
 ): Promise<CustomSent> {
   const schema = await context.projects.getSchema(access, projectKey);
   const type = schema.types.find((t) =>
@@ -1821,13 +1895,19 @@ async function customValuesOf(
     names.push(oneLine(field.name));
     const optionId = (label: string) => {
       if (label.trim() === '') return label;
-      // A live option first: one may share its label with a retired one.
+      // A live option first: one may share its label with a retired one. Then, of the retired ones with that label, the one the issue holds, which the service keeps (minors round 3: two retired options of one label, the issue holding the second).
       const named = field.options.map((option) => ({ ...option, name: option.label }));
+      const holds = [held[field.id] ?? []].flat();
       const found =
         byName(
           named.filter((option) => !option.retired),
           label,
-        ) ?? byName(named, label);
+        ) ??
+        byName(
+          named.filter((option) => holds.includes(option.id)),
+          label,
+        ) ??
+        byName(named, label);
       if (found) return found.id;
       throw apiError(
         422,
@@ -1859,21 +1939,18 @@ async function customValuesOf(
   return { values, names, fields, project: oneLine(schema.name), people };
 }
 
-// A refusal of the service's check of custom values in words: one sentence per field, keyed by the field's name, after the service's own sentence when a built-in field is refused too; any other error as it is.
+// A refusal of the service's check of custom values in words: one sentence per field, keyed by the field's name, then one naming the built-in fields refused too (the service's own "Some fields are not valid." says less); any other error as it is.
 function customRefusal(custom: CustomSent | undefined) {
   return (error: unknown): never => {
     if (custom === undefined || !isApiError(error, 'validation_failed')) throw error;
-    const { fields, message } = error.getResponse() as {
-      fields: Record<string, string>;
-      message: string;
-    };
+    const { fields } = error.getResponse() as { fields: Record<string, string> };
     const said: string[] = [];
     const named: Record<string, string> = {};
-    let builtIn = false;
+    const builtIn: string[] = [];
     for (const [key, code] of Object.entries(fields)) {
       const field = custom.fields.find((f) => key === `customValues.${f.id}`);
       if (!field) {
-        builtIn = true;
+        builtIn.push(FIELD_ARGS[key] ?? key);
         named[key] = code;
         continue;
       }
@@ -1889,7 +1966,7 @@ function customRefusal(custom: CustomSent | undefined) {
       );
     }
     if (said.length === 0) throw error;
-    if (builtIn) said.unshift(message);
+    if (builtIn.length > 0) said.push(`Also not valid: ${builtIn.join(', ')}.`);
     throw apiError(422, 'validation_failed', said.join(' '), { fields: named });
   };
 }

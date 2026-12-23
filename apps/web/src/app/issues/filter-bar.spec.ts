@@ -211,6 +211,13 @@ describe('FilterBar', () => {
     expect(pills()).toEqual(['Type', 'Assignee', 'Priority', 'Label', 'Epic']);
   });
 
+  it('leaves the Sprint pill out in a project with sprints off, and asks for no sprint an address keeps (sprints switch design)', async () => {
+    const { pills, host, el } = await render({ sprint: ['9'] }, { ...FLEET, sprints: false });
+    expect(pills()).toEqual(['Status', 'Type', 'Assignee', 'Priority', 'Label', 'Epic']);
+    expect(host.wanted).not.toContain('sprints');
+    expect(el.textContent).not.toMatch(/sprint/i);
+  });
+
   it('offers "Backlog" and each open sprint as one choice, loaded on first open', async () => {
     const { open, host, settle } = await render();
     expect(host.wanted).toEqual([]);

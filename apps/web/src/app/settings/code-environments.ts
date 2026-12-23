@@ -16,7 +16,6 @@ import { Icon } from '../ui/atoms/icon';
 import { InputDirective } from '../ui/atoms/input';
 import { MENU_POSITIONS, MenuHeld, MenuItem, MenuPanel } from '../ui/atoms/menu';
 import { ConfirmDialog, openDialogCard } from '../ui/molecules/confirm-dialog';
-import { EmptyState } from '../ui/molecules/empty-state';
 import { FormField } from '../ui/molecules/form-field';
 import { ReorderList, ReorderRowEnd, ReorderRowTemplate } from '../ui/molecules/reorder-list';
 import { Select, type SelectOption } from '../ui/molecules/select';
@@ -55,7 +54,7 @@ export function environmentErrors(
 }
 
 /**
- * Settings › Code and environments' environments (code-and-releases design, "Settings › Code and environments", Environments; round 1's Settings): in the order code moves, each row its name, then its repository, branch or pattern and address; Move up and Move down (the app's reorderable list) and More with Edit and Remove, as the statuses list draws them; "Add an environment" under the card, which asks first when it would make the project's second environment ("Add production?", `second-environment-dialog.ts`), since releases then go by environments, not by Done. Project Admins change them; everyone else reads. Not connected: the reason first, the rows dimmed, no Add. No rows and nothing to add: the app's empty state, as the organisation's Fields draws it.
+ * Settings › Code and environments' environments (code-and-releases design, "Settings › Code and environments", Environments; round 1's Settings): in the order code moves, each row its name, then its repository, branch or pattern and address; Move up and Move down (the app's reorderable list) and More with Edit and Remove, as the statuses list draws them; "Add an environment" under the card, which asks first when it would make the project's second environment ("Add production?", `second-environment-dialog.ts`), since releases then go by environments, not by Done. Project Admins change them; everyone else reads. Not connected: the reason first, the rows dimmed, no Add. No ticked repository: no Add either. No rows and nothing to add: one quiet line, "None yet." ("Tick a repository first." for an Admin with GitHub connected; code settings setup design).
  */
 @Component({
   selector: 'app-code-environments',
@@ -64,7 +63,6 @@ export function environmentErrors(
     CdkMenu,
     CdkMenuItem,
     CdkMenuTrigger,
-    EmptyState,
     FormField,
     Icon,
     InputDirective,
@@ -99,6 +97,10 @@ export class CodeEnvironments {
     ['installed', 'suspended'].includes(this.code().connection.state),
   );
   protected readonly changing = computed(() => this.editable() && this.connected());
+  /** An environment reads a ticked repository: with none, "Add an environment" is not offered (code settings setup design, "Fixes that hold in every state"). */
+  protected readonly canAdd = computed(
+    () => this.changing() && this.code().repositories.some((repo) => repo.used),
+  );
   protected readonly busy = signal(false);
   protected readonly repositories = computed<readonly SelectOption<string>[]>(() =>
     this.code()

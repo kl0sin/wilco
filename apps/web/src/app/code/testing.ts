@@ -12,6 +12,7 @@ import type {
   CodeProject,
   CodePullRequest,
   CodeRelease,
+  CodeReleaseCustomer,
   CodeReleaseHow,
   CodeReleaseIssue,
   CodeReleaseSuggestion,
@@ -102,6 +103,7 @@ function branch(
     name,
     deleted,
     pullRequest: pull,
+    pushedSinceMerge: false,
     lastCommitAt: commits[0]?.at ?? null,
     commits,
   };
@@ -120,7 +122,7 @@ export const DSP_221_CODE: CodeIssue = {
         commit('0c4b8d9', 'Keep the stroke under the pen after rotation', ANNA, at(0, '09:31')),
         commit('e5f0a17', 'Re-measure the pad on rotation', ANNA, at(0, '09:12')),
       ],
-      { number: 133, state: 'open' },
+      { number: 133, state: 'open', base: 'main' },
     ),
     branch(
       'feature/dsp-221-signature-pad-off-centre',
@@ -134,7 +136,7 @@ export const DSP_221_CODE: CodeIssue = {
         ),
         commit('7c3d2a1', 'Read the pad size after the keyboard closes', ANNA, at(-2, '11:02')),
       ],
-      { number: 128, state: 'merged' },
+      { number: 128, state: 'merged', base: 'main' },
       true,
     ),
     branch(
@@ -187,7 +189,7 @@ export const DSP_228_CODE: CodeIssue = {
         commit('5aa01c3', 'Show the warning under the photo queue', TOM, at(0, '09:20'), API),
         commit('91be7d0', 'Read the free space on start', TOM, at(-4, '09:50'), API),
       ],
-      { number: 137, state: 'draft' },
+      { number: 137, state: 'draft', base: 'main' },
       false,
       API,
     ),
@@ -229,12 +231,15 @@ export const CODE_PROJECT: CodeProject = {
     },
     account: 'dispatch-team',
     accountType: 'Organization',
+    startedBy: { id: '019aa0c0-0000-7000-8000-000000000001', name: 'Anna K.', image: null },
     since: new Date(2026, 10, 12, 10, 0).toISOString(),
     lastHeardAt: at(0, '11:38'),
     manageUrl: gh('organizations/dispatch-team/settings/installations/1'),
   },
   repositories: REPOSITORIES,
   branchPrefix: 'feature/',
+  hiddenTicks: false,
+  nextIssueNumber: 48,
   environments: [
     {
       id: 'e0e0e0e0-0000-4000-8000-000000000001',
@@ -257,12 +262,15 @@ export const CODE_PROJECT_NONE: CodeProject = {
     app: null,
     account: null,
     accountType: null,
+    startedBy: null,
     since: null,
     lastHeardAt: null,
     manageUrl: null,
   },
   repositories: [],
   branchPrefix: 'feature/',
+  hiddenTicks: false,
+  nextIssueNumber: 48,
   environments: [],
 };
 
@@ -632,6 +640,9 @@ const planned = (name: string, rows: Row[], extra: Partial<CodeRelease> = {}): C
   issues: rows,
   suggestions: [],
   warnings: [],
+  customers: [],
+  customersHidden: false,
+  hiddenHear: { move: false, out: false },
   ...extra,
 });
 
@@ -685,6 +696,84 @@ export const RELEASE_25_BY_DONE = planned(
     from: null,
   },
 );
+
+const NORTHWIND = { name: 'Northwind Logistics', mark: 'Northwind' };
+const customer = (
+  key: string,
+  number: number,
+  title: string,
+  more: Partial<CodeReleaseCustomer> = {},
+): CodeReleaseCustomer => ({
+  key,
+  title,
+  number,
+  company: NORTHWIND,
+  people: ['Lena P.'],
+  fixedBy: ['DSP-242'],
+  self: false,
+  hears: 'ship',
+  // Taken out, the ship tells what it tells anyway.
+  whenOut: (more.hears ?? 'ship') === 'ship' || more.hears === 'nobody' ? 'ship' : null,
+  later: null,
+  laterEnvironment: false,
+  reopened: null,
+  toldAt: null,
+  closed: false,
+  ...more,
+});
+/** The customers waiting for 2.5 (solved-when-shipped design, "The release page and the Ship dialog"), one of each: hears at the ship, nobody left to mail (the request itself in 2.5), also waits for 2.6, its fix in progress (the request itself in 2.5 and Done, so the ship tells it when DSP-241 is taken out), its fix Done and the request not, its project tells at Done. */
+export const CUSTOMERS_25: CodeReleaseCustomer[] = [
+  customer('DSP-260', 14, 'Route export leaves out the last stop'),
+  customer('DSP-261', 12, 'Driver app logs out every hour', {
+    company: { name: 'Saltmarsh Haulage', mark: 'Saltmarsh' },
+    people: [],
+    fixedBy: [],
+    self: true,
+    hears: 'nobody',
+  }),
+  customer('DSP-262', 15, 'Van list sorts by plate', {
+    people: ['Lena P.', 'Marek D.'],
+    hears: 'later',
+    later: '2.6',
+  }),
+  customer('DSP-263', 16, 'Stop times show in the wrong zone', {
+    fixedBy: ['DSP-241'],
+    self: true,
+    hears: 'fix_open',
+    whenOut: 'ship',
+  }),
+  customer('DSP-264', 17, 'Signature pad freezes on the last stop', { hears: 'request_open' }),
+  customer('DPF-31', 3, 'Depot gate list is out of date', { hears: 'at_done' }),
+];
+/** Done and in no release, its blocker DSP-240 not started in 2.5: taken out, nothing of it ships, so the minute pass tells it. */
+export const CUSTOMER_BY_PASS: CodeReleaseCustomer = customer(
+  'DSP-265',
+  18,
+  'Proof photo uploads twice',
+  { fixedBy: ['DSP-240'], hears: 'fix_open', whenOut: 'pass' },
+);
+/** 2.5 by Done with its customers, and some of a project the reader cannot read who hear at this ship either way. */
+export const RELEASE_25_CUSTOMERS: CodeRelease = {
+  ...RELEASE_25_BY_DONE,
+  customers: CUSTOMERS_25,
+  customersHidden: true,
+  hiddenHear: { move: true, out: true },
+};
+/** Who a shipped 2.4 reached: Lena P. at its ship, and a request nobody was left to mail. */
+export const CUSTOMERS_24_REACHED: CodeReleaseCustomer[] = [
+  customer('DSP-260', 14, 'Route export leaves out the last stop', {
+    fixedBy: ['DSP-221'],
+    hears: 'told',
+    toldAt: at(0, '11:38'),
+  }),
+  customer('DSP-261', 12, 'Driver app logs out every hour', {
+    company: { name: 'Saltmarsh Haulage', mark: 'Saltmarsh' },
+    people: [],
+    fixedBy: ['DSP-221'],
+    hears: 'told',
+    toldAt: at(0, '11:38'),
+  }),
+];
 
 const summary = (release: CodeRelease, firstLine: string | null = null) => ({
   name: release.name,

@@ -1,12 +1,15 @@
-// Start: the shell with its parts marked, the phone's top line and menu, the account menu, For you, the follow line and the command menu. Nothing is changed.
+// Start: the shell with its parts marked, the phone's top line and menu, the account menu, For you, the follow line and the command menu. Nothing is changed but Dispatch's Customer Service (requests.mjs, only if missing), so the sidebar and the command menu show Customer requests.
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { requests } from './requests.mjs';
 
 const shot = (name) =>
   join(dirname(fileURLToPath(import.meta.url)), `../../../docs/guide/images/${name}.png`);
 
-export default async function ({ open, area, mark, settle }) {
-  const page = await open('piotr', { width: 1440, height: 800 });
+export default async function ({ BASE, as, open, area, mark, settle }) {
+  await requests({ BASE, as });
+  // Tall enough that the sidebar's last row, Piotr's, is whole.
+  const page = await open('piotr', { width: 1440, height: 860 });
   await page.goto('/projects/DSP/issues');
   await settle(page);
   const side = page.getByRole('complementary', { name: 'Sidebar' });
@@ -66,24 +69,24 @@ export default async function ({ open, area, mark, settle }) {
   );
   await page.context().close();
 
-  // For you, as Maja W., whose first look it is on a fresh seed.
-  const maja = await open('maja', { width: 1440, height: 1000 });
+  // For you, as Maja W., whose first look it is on a fresh seed: the strip of what is coming, then the desk's groups.
+  const maja = await open('maja', { width: 1440, height: 1400 });
   await maja.goto('/for-you');
   await settle(maja);
-  const needs = maja.getByRole('heading', { name: 'Needs you' });
-  const follows = maja.getByRole('heading', { name: 'On what you follow' });
-  await needs.waitFor();
-  // On what you follow is there for one look: a second run on the same database has only Needs you.
-  const rows = maja.getByRole('list', { name: 'On what you follow' }).getByRole('listitem');
-  const followed = (await rows.count()) > 1;
-  await mark(maja, followed ? [needs, follows] : [needs]);
-  await area(
-    maja,
-    'for-you-page',
-    [maja.getByRole('heading', { level: 1 }), followed ? rows.nth(1) : needs],
-    16,
-    { bottom: followed ? 0 : 16 },
-  );
+  await maja.getByRole('heading', { name: 'Needs you' }).waitFor();
+  // Moved on what you follow is there for one look: a second run on the same database ends with Done lately, or the desk.
+  const group = (name) => maja.getByRole('rowgroup', { name }).locator('tr[data-for-you]');
+  const moved = group('Moved on what you follow');
+  const done = group('Done lately');
+  const followed = (await moved.count()) > 0;
+  const last = followed
+    ? moved.first()
+    : (await done.count()) > 0
+      ? done.last()
+      : maja.locator('.desk .wl-card');
+  await area(maja, 'for-you-page', [maja.getByRole('heading', { level: 1 }), last], 16, {
+    bottom: followed ? 0 : 16,
+  });
   await maja.context().close();
 
   // The phone: the top line, then the menu opened from it.

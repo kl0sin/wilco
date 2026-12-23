@@ -75,12 +75,31 @@ describe('requestClock', () => {
 });
 
 describe('portalState', () => {
+  const told = { told: true, wroteAfterDone: false };
   it.each([
-    [{ category: 'done', resolution: "Won't do", waitingSince: null }, 'closed'],
-    [{ category: 'done', resolution: null, waitingSince: new Date() }, 'solved'],
-    [{ category: 'in_progress', resolution: null, waitingSince: null }, 'team_replied'],
-    [{ category: 'todo', resolution: null, waitingSince: new Date() }, 'with_team'],
+    [{ category: 'done', resolution: "Won't do", waitingSince: null, ...told }, 'closed'],
+    [{ category: 'done', resolution: null, waitingSince: new Date(), ...told }, 'solved'],
+    [{ category: 'in_progress', resolution: null, waitingSince: null, ...told }, 'team_replied'],
+    [{ category: 'todo', resolution: null, waitingSince: new Date(), ...told }, 'with_team'],
   ] as const)('%j is %s', (request, expected) => {
     expect(portalState(request)).toBe(expected);
+  });
+
+  // Solved-when-shipped design, "Told, stored once" and settled 1.
+  it('says fixed while done and not told, solved once told, closed with a resolution, and with the team while a message after Done waits', () => {
+    const done = { category: 'done', resolution: null, waitingSince: null } as const;
+    expect(portalState({ ...done, told: false, wroteAfterDone: false })).toBe('fixed');
+    expect(portalState({ ...done, told: true, wroteAfterDone: false })).toBe('solved');
+    expect(
+      portalState({ ...done, resolution: "Won't do", told: true, wroteAfterDone: false }),
+    ).toBe('closed');
+    // A wait from before Done is answered by the Done; one after it is the team's.
+    const waiting = { ...done, waitingSince: new Date() };
+    expect(portalState({ ...waiting, told: false, wroteAfterDone: false })).toBe('fixed');
+    expect(portalState({ ...waiting, told: false, wroteAfterDone: true })).toBe('with_team');
+    expect(portalState({ ...waiting, told: true, wroteAfterDone: true })).toBe('with_team');
+    expect(
+      portalState({ ...waiting, resolution: "Won't do", told: true, wroteAfterDone: true }),
+    ).toBe('with_team');
   });
 });

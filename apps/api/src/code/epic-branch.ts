@@ -23,7 +23,8 @@ import { validationFailed } from '../http/api-error.js';
 import { issueNotFound } from '../issues/issue.service.js';
 import { parseIssueKey } from '../issues/issue-key.js';
 import { settingsError } from '../projects/config-command.js';
-import { actorNames, usedRepositories } from './code.service.js';
+import { actorNames } from './actor-names.js';
+import { epicBranchesIn, usedRepositories } from './epic-branches.js';
 
 // The epic's branch (design 2026-12-18-wilco-epic-branch, "How the page decides"): per repository the project uses, the branch the team merges the epic's children into, found by the epic's key in its name or set by hand; each child's standing there; the merges of the branch into the default branch; and the commits first pushed to it that name no issue. Only what the webhook already stores; the web builds every word.
 
@@ -151,19 +152,6 @@ export function mergeThatTook(
   return took?.number ?? null;
 }
 
-/** Among the branches named with the epic's key in one repository: the base of the most pull requests, then the first heard, then by name. */
-export function pickBranch(
-  candidates: readonly { name: string; based: number; firstHeard: Date }[],
-): string | null {
-  const [first] = [...candidates].sort(
-    (a, b) =>
-      b.based - a.based ||
-      a.firstHeard.getTime() - b.firstHeard.getTime() ||
-      a.name.localeCompare(b.name),
-  );
-  return first?.name ?? null;
-}
-
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** git's or GitHub's merge of the default branch into another, by its first line ("Merge branch 'main' into …", "Merge remote-tracking branch 'origin/main' into …"). */
@@ -245,44 +233,19 @@ async function epicHeads(
         .execute()
     ).map((r) => [r.id, r.default_branch ?? 'main']),
   );
-  const hand = new Map(
-    (
-      await db
-        .selectFrom('epic_branch')
-        .select(['repository_id', 'branch'])
-        .where('issue_id', '=', epicId)
-        .where('repository_id', 'in', usedIds)
-        .execute()
-    ).map((r) => [r.repository_id, r.branch]),
-  );
-  const candidates = (
-    await sql<{ repository_id: string; name: string; created_at: Date; based: number }>`
-      select distinct b.repository_id, b.name, b.created_at,
-        (select count(*) from code_pull_request p where p.repository_id = b.repository_id and p.base_branch = b.name)::int as based
-      from code_branch b join code_issue_link l on l.branch_id = b.id
-      where l.issue_id = ${epicId}::uuid and l.source = 'branch_name' and b.repository_id = any(${usedIds}::uuid[])`.execute(
-      db,
-    )
-  ).rows;
+  const branches = await epicBranchesIn(db, epicId, usedIds);
   const heads: Head[] = [];
   const unbranched: string[] = [];
   for (const [repositoryId, fullName] of used) {
     const defaultBranch = defaults.get(repositoryId)!;
-    const set = hand.get(repositoryId);
-    const branch =
-      set ??
-      pickBranch(
-        candidates
-          .filter((c) => c.repository_id === repositoryId)
-          .map((c) => ({ name: c.name, based: c.based, firstHeard: c.created_at })),
-      );
+    const { branch = null, found = 'key' } = branches.get(repositoryId) ?? {};
     if (branch === null) unbranched.push(fullName);
     heads.push({
       repositoryId,
       fullName,
       defaultBranch,
       branch,
-      found: set === undefined ? 'key' : 'hand',
+      found,
       toMain: branch === null ? [] : await pullsToMain(db, repositoryId, branch, defaultBranch),
     });
   }

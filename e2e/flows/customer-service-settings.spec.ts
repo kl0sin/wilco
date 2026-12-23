@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { stampNow } from '../stamp.js';
 
-// Project › Settings › Customer Service (Customer Service plan, Task 6): an Admin turns it on with the three kinds offered, sets response targets in one save, gives a stamped company access, turns on "Notify me" and opens View as customer in a new tab; a Member reads the page and switches only themself.
+// Project › Settings › Customer Service (Customer Service plan, Task 6): an Admin turns it on with the three kinds offered, sets response targets in one save, chooses to tell the customer it is solved when it is Done, gives a stamped company access, turns on "Notify me" and opens View as customer in a new tab; a Member reads the page and switches only themself.
 const run = stampNow().toString(36);
 const KEY = `C${run.toUpperCase().slice(-7)}`;
 const NAME = `Courier ${run}`;
@@ -78,6 +78,33 @@ test('customer service settings: an Admin turns it on, sets targets, gives a com
   await page.reload();
   await expect(page.getByRole('textbox', { name: /^Solved within/ })).toHaveValue('2');
   await expect(page.getByRole('button', { name: /^Solved within/ })).toContainText('days');
+
+  // Tell the customer it is solved (solved-when-shipped design): When its fix ships by default; When it is Done says the 10 minutes line until it is saved.
+  const solved = page.getByRole('group', { name: 'Tell the customer it is solved' });
+  const ships = solved.getByRole('radio', { name: /^When its fix ships/ });
+  const done = solved.getByRole('radio', { name: /^When it is Done/ });
+  await expect(ships).toBeChecked();
+  const tenMinutes = page.getByText(
+    'Requests fixed and not out yet hear it is solved in about 10 minutes.',
+  );
+  await expect(tenMinutes).toHaveCount(0);
+  // The arrows move within the one group.
+  await ships.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(done).toBeChecked();
+  await expect(done).toBeFocused();
+  await expect(tenMinutes).toBeVisible();
+  const switched = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'PATCH' &&
+      response.url().endsWith(`/projects/${KEY}/service`),
+  );
+  await bar.getByRole('button', { name: 'Save' }).click();
+  expect((await switched).request().postDataJSON()).toMatchObject({ solvedWhen: 'done' });
+  await expect(page.getByRole('region', { name: 'Changes saved' })).toBeVisible();
+  await expect(tenMinutes).toHaveCount(0);
+  await page.reload();
+  await expect(done).toBeChecked();
 
   // A company gets access at once.
   await page.getByRole('button', { name: /^Give a company access/ }).click();

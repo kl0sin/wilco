@@ -35,6 +35,7 @@ describe('ComposerFiles', () => {
         [...el.querySelectorAll('li .name')].map((name) => name.textContent),
       ];
     };
+    expect(el.querySelector('ul')?.getAttribute('aria-label')).toBe('Files');
     expect(await remove()).toEqual(['Remove pad-sizes.csv', ['pad-sizes.csv']]);
     expect(await remove()).toEqual(['Comment', []]);
     expect(files.composerIds()).toEqual([]);

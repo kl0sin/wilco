@@ -69,6 +69,7 @@ import { CustomersService } from './service/customers.service.js';
 import {
   ProjectServiceController,
   RequestQueueController,
+  RequestSettleController,
 } from './service/project-service.controller.js';
 import { PortalController } from './service/portal.controller.js';
 import { PortalService } from './service/portal.service.js';
@@ -107,6 +108,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     CustomersController,
     ProjectServiceController,
     RequestQueueController,
+    RequestSettleController,
     PortalController,
   ],
   providers: [

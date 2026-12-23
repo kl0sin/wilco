@@ -8,6 +8,8 @@ import {
   CODE_GITHUB_NONE,
   CODE_GITHUB_SUSPENDED,
   CODE_NOW,
+  CODE_PROJECT,
+  REPOSITORIES,
   at,
 } from '../code/testing';
 import { SessionClient } from '../session/session.client';
@@ -69,8 +71,10 @@ async function render(
   github: CodeGithub | Reply,
   me: Me = ANNA as Me,
   health: CodeGithubHealth | Reply | readonly Reply[] = HEALTH,
+  more: Record<string, Reply> = {},
 ) {
   const server = fakeServer({
+    ...more,
     'GET /code/github': 'connection' in (github as object) ? ok(github) : (github as Reply),
     'GET /code/github/health':
       Array.isArray(health) || !('state' in (health as object))
@@ -98,7 +102,110 @@ async function render(
 }
 
 describe('OrgGithubSection', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    sessionStorage.clear();
+  });
+
+  it('back from GitHub, installed, for a project whose code tab sent the person: Next to its repositories takes the focus, and only this once', async () => {
+    sessionStorage.setItem(
+      'wilco.code.back',
+      JSON.stringify({ key: 'DSP', name: 'Dispatch', at: Date.now() }),
+    );
+    const unticked = REPOSITORIES.map((repo) => ({ ...repo, used: false }));
+    const { el, text, calls } = await render(CODE_GITHUB, ANNA as Me, HEALTH, {
+      'GET /projects/DSP/code': ok({ ...CODE_PROJECT, repositories: unticked }),
+    });
+    const next = el.querySelector<HTMLAnchorElement>('.next a');
+    expect(text(next)).toBe('Next: pick Dispatch’s repositories');
+    expect(next?.getAttribute('href')).toBe('/projects/DSP/settings/code');
+    expect(document.activeElement).toBe(next);
+    // It sits between the lead and the card.
+    expect(el.querySelector('.lead + .next + .card')).not.toBeNull();
+    expect(calls.map((call) => call.path)).toContain('/projects/DSP/code');
+    expect(sessionStorage.getItem('wilco.code.back')).toBeNull();
+    TestBed.resetTestingModule();
+    const again = await render(CODE_GITHUB);
+    expect(again.el.querySelector('.next')).toBeNull();
+  });
+
+  it('back from GitHub for a project that has its repositories again (an installation lost, then installed): Next back to its code settings', async () => {
+    sessionStorage.setItem(
+      'wilco.code.back',
+      JSON.stringify({ key: 'DSP', name: 'Dispatch', at: Date.now() }),
+    );
+    const { el, text } = await render(CODE_GITHUB, ANNA as Me, HEALTH, {
+      'GET /projects/DSP/code': ok(CODE_PROJECT),
+    });
+    expect(text(el.querySelector('.next a'))).toBe('Next: back to Dispatch’s code settings');
+  });
+
+  it('shows no Next for a project the person cannot read, for a key that is not one, or before the app is installed', async () => {
+    sessionStorage.setItem(
+      'wilco.code.back',
+      JSON.stringify({ key: 'DSP', name: 'Dispatch', at: Date.now() }),
+    );
+    const gone = await render(CODE_GITHUB);
+    expect(gone.el.querySelector('.next')).toBeNull();
+    TestBed.resetTestingModule();
+    sessionStorage.setItem('wilco.code.back', '{"key":"<b>","name":"Dispatch"}');
+    const odd = await render(CODE_GITHUB);
+    expect(odd.el.querySelector('.next')).toBeNull();
+    expect(odd.calls.some((call) => call.path.startsWith('/projects/'))).toBe(false);
+    TestBed.resetTestingModule();
+    sessionStorage.setItem(
+      'wilco.code.back',
+      JSON.stringify({ key: 'DSP', name: 'Dispatch', at: Date.now() }),
+    );
+    const created = await render(CODE_GITHUB_CREATED);
+    expect(created.el.querySelector('.next')).toBeNull();
+    // Kept for the return from the installation.
+    expect(sessionStorage.getItem('wilco.code.back')).not.toBeNull();
+  });
+
+  it('shows no Next for a project kept more than an hour ago (a round trip to GitHub left unfinished), and forgets it', async () => {
+    const kept = (at: number) =>
+      sessionStorage.setItem(
+        'wilco.code.back',
+        JSON.stringify({ key: 'DSP', name: 'Dispatch', at }),
+      );
+    kept(Date.now() - 61 * 60_000);
+    const stale = await render(CODE_GITHUB, ANNA as Me, HEALTH, {
+      'GET /projects/DSP/code': ok(CODE_PROJECT),
+    });
+    expect(stale.el.querySelector('.next')).toBeNull();
+    expect(stale.calls.some((call) => call.path.startsWith('/projects/'))).toBe(false);
+    expect(sessionStorage.getItem('wilco.code.back')).toBeNull();
+    TestBed.resetTestingModule();
+    kept(Date.now() - 59 * 60_000);
+    const fresh = await render(CODE_GITHUB, ANNA as Me, HEALTH, {
+      'GET /projects/DSP/code': ok(CODE_PROJECT),
+    });
+    expect(fresh.el.querySelector('.next a')).not.toBeNull();
+  });
+
+  it('back from GitHub after Create: Install it on GitHub takes the focus; opened any other way, nothing does', async () => {
+    const plain = await render(CODE_GITHUB_CREATED);
+    expect(plain.el.querySelector('.install')).not.toBeNull();
+    expect(document.activeElement).not.toBe(plain.el.querySelector('.install'));
+    TestBed.resetTestingModule();
+    sessionStorage.setItem('wilco.github.created', '1');
+    const back = await render(CODE_GITHUB_CREATED);
+    expect(document.activeElement).toBe(back.el.querySelector('.install'));
+    expect(sessionStorage.getItem('wilco.github.created')).toBeNull();
+  });
+
+  it('back from a Create GitHub did not make, the mark of the Create goes, so a later visit does not take the focus; a read that failed keeps it (minors round 3)', async () => {
+    sessionStorage.setItem('wilco.github.created', '1');
+    await render({ status: 500, body: { code: 'internal', message: 'Something went wrong.' } });
+    expect(sessionStorage.getItem('wilco.github.created')).toBe('1');
+    TestBed.resetTestingModule();
+    await render(CODE_GITHUB_NONE);
+    expect(sessionStorage.getItem('wilco.github.created')).toBeNull();
+    TestBed.resetTestingModule();
+    const later = await render(CODE_GITHUB_CREATED);
+    expect(document.activeElement).not.toBe(later.el.querySelector('.install'));
+  });
 
   it('connected: who it is connected as, when GitHub was last heard, Manage on GitHub, then every repository wilco hears with the projects that use it', async () => {
     const { el, text } = await render(CODE_GITHUB);
@@ -346,6 +453,8 @@ describe('OrgGithubSection', () => {
     expect(text(create())).toBe('Create the app on dispatch-team');
     expect(create().getAttribute('href')).toBe('/api/v1/code/github/connect?account=dispatch-team');
     expect(click()).toBe(false);
+    // Followed: back from GitHub, Install it on GitHub will take the focus.
+    expect(sessionStorage.getItem('wilco.github.created')).toBe('1');
     expect(text(el.querySelector('.card > p.quiet:last-child'))).toBe(
       `GitHub must reach this install over HTTPS, at ${location.host}.`,
     );
@@ -400,7 +509,7 @@ describe('OrgGithubSection', () => {
     const steps = () => [...el.querySelectorAll('.steps > li')];
     expect(steps().map((li) => li.getAttribute('aria-current'))).toEqual([null, 'step']);
     expect(text(steps()[0])).toBe(
-      'Create wilco’s app on GitHub Done. Created on anna-k, your own account. It installs only there. Create it on another account',
+      'Create wilco’s app on GitHub Done. Created on anna-k by you, your own account. It installs only there. Create it on another account',
     );
     expect(el.querySelector('input[type="radio"]')).toBeNull();
     // Another account: the choice again, with what it replaces; Keep puts the created state back.
@@ -418,13 +527,30 @@ describe('OrgGithubSection', () => {
     expect(document.activeElement).toBe(el.querySelector('.again'));
   });
 
-  it('created on an organisation, or before wilco kept the kind: only the account', async () => {
-    for (const accountType of ['Organization', null] as const) {
+  // Review m1: who created the App, as Settings › Code says it; "by you" to its creator.
+  it('created on an organisation, or before wilco kept the kind: the account and who created it, when that is known', async () => {
+    const piotr = { id: PIOTR.user.id, name: PIOTR.user.name, image: null };
+    const cases = [
+      [
+        'Organization',
+        CODE_GITHUB_CREATED.connection.startedBy,
+        'Created on dispatch-team by you.',
+      ],
+      [null, CODE_GITHUB_CREATED.connection.startedBy, 'Created on dispatch-team by you.'],
+      ['Organization', piotr, `Created on dispatch-team by ${PIOTR.user.name}.`],
+      ['Organization', null, 'Created on dispatch-team.'],
+      [
+        'User',
+        piotr,
+        `Created on dispatch-team, ${PIOTR.user.name}’s own account. It installs only there.`,
+      ],
+    ] as const;
+    for (const [accountType, startedBy, words] of cases) {
       const { el, text } = await render({
         ...CODE_GITHUB_CREATED,
-        connection: { ...CODE_GITHUB_CREATED.connection, accountType },
+        connection: { ...CODE_GITHUB_CREATED.connection, accountType, startedBy },
       });
-      expect(text(el.querySelector('.steps .words'))).toBe('Created on dispatch-team.');
+      expect(text(el.querySelector('.steps .words'))).toBe(words);
       TestBed.resetTestingModule();
       vi.restoreAllMocks();
     }

@@ -377,7 +377,7 @@ test('the Scrum and Kanban scopes, a card moved with Alt and the four arrows, Mo
     await openBoard(page, KEY, '?scope=open&assignee=me');
     await expect(page.locator('app-board-column li[data-key]')).toHaveCount(1);
     await expect(card(page, `${KEY}-5`)).toBeVisible();
-    await expect(page.getByText('Showing issues assigned to you.')).toBeVisible();
+    await expect(page.getByRole('main').getByText('Showing issues assigned to you.')).toBeVisible();
 
     // 7. Twenty-five more in To do: the strip scrolls inside itself to the column's foot, and every head stays at its top.
     for (let n = 0; n < 25; n++)
@@ -914,7 +914,9 @@ test('since your last visit: another person changes two cards; the line, the mar
     await expect(page).toHaveURL(/changed=1/);
     await expect(pill).toHaveAttribute('aria-pressed', 'true');
     await expect(all).toHaveCount(3);
-    await expect(page.getByText('Showing issues changed since your last visit.')).toBeVisible();
+    await expect(
+      page.getByRole('main').getByText('Showing issues changed since your last visit.'),
+    ).toBeVisible();
     await checkAccessibility(page, 'the board with the changed filter on');
     await page.goBack();
     await expect(page).not.toHaveURL(/changed=1/);
@@ -1330,7 +1332,9 @@ test('labels on cards and backlog rows: the chip row, "+N" and its popover by cl
     await chips.locator(':scope > button.label').first().click();
     expect((await read).ok()).toBe(true);
     await expect(page).toHaveURL(/label=proof(%20|\+)of(%20|\+)delivery/);
-    await expect(page.getByText('Showing issues labelled proof of delivery.')).toBeVisible();
+    await expect(
+      page.getByRole('main').getByText('Showing issues labelled proof of delivery.'),
+    ).toBeVisible();
     await expect(card(page, `${KEY}-2`)).toHaveCount(0);
     await expect(chips.locator(':scope > button.label.on')).toHaveText('proof of delivery');
     await expect(title).toBeFocused();
@@ -1777,5 +1781,97 @@ test('the open Done column: a row’s text starts at its section’s edge, and t
     expect(await width()).toBe(404);
   } finally {
     await archive(page, KEY);
+  }
+});
+
+test('the strip shows whole lanes: none is cut at its edges at 1280, 1440 and 1920, with the Done column folded and open, nor at the right edge scrolled to its end; fewer lanes than fit fill the strip (the owner, 2026-12-20)', async ({
+  page,
+}) => {
+  const KEY = keyFor('C');
+  const FEW = keyFor('Y');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, 'anna@example.com', 'Anna K.');
+  try {
+    // Six open lanes (the software template's): more than fit beside the Done column at any of these widths.
+    await seed(page, KEY, ['Driver app keeps the route when the depot Wi-Fi drops']);
+    await openBoard(page, KEY, '?scope=open', false);
+    await expect(page.locator('app-board-column')).toHaveCount(6);
+    // A scroll bar that takes room is always there, so no lane passes under it. The flows' Chrome hides scroll bars, where `auto` passes every cut below as well: the style itself is read (minors line 350).
+    expect(
+      await page.locator('.strip').evaluate((strip) => getComputedStyle(strip).overflowY),
+    ).toBe('scroll');
+    // The lanes a sideways scroll of the strip leaves partly in its box, and on which edge.
+    const cut = () =>
+      page.locator('.strip').evaluate((strip) => {
+        const box = strip.getBoundingClientRect();
+        const right = box.left + strip.clientWidth;
+        return [...strip.querySelectorAll('app-board-column')].flatMap((lane) => {
+          const at = lane.getBoundingClientRect();
+          const name = lane.querySelector('h2')?.textContent?.trim();
+          if (at.left < right - 0.5 && at.right > right + 0.5) return [`${name} at the right`];
+          if (at.right > box.left + 0.5 && at.left < box.left - 0.5) return [`${name} at the left`];
+          return [];
+        });
+      });
+    const rail = page.getByRole('button', { name: 'Show the Done column' });
+    const fold = page.getByRole('button', { name: 'Fold the Done column' });
+    for (const width of [1280, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const open of [false, true]) {
+        if (open && (await rail.isVisible())) await rail.click();
+        if (!open && (await fold.isVisible())) await fold.click();
+        await expect(page.locator('app-board-done-panel')).toHaveCount(open ? 1 : 0);
+        await page.locator('.strip').evaluate((strip) => (strip.scrollLeft = 0));
+        await expect
+          .poll(cut, { message: `${width}, Done ${open ? 'open' : 'folded'}` })
+          .toEqual([]);
+        await page.locator('.strip').evaluate((strip) => (strip.scrollLeft = strip.scrollWidth));
+        expect(
+          (await cut()).filter((each) => each.endsWith('right')),
+          `${width}, Done ${open ? 'open' : 'folded'}, scrolled to the end`,
+        ).toEqual([]);
+      }
+    }
+
+    // Fewer lanes than the strip holds (the simple template's two) take its whole width: no empty slot after the last, none narrower than --lane-min (review I1).
+    await ok(
+      page.request.post('/api/v1/projects', {
+        data: { key: FEW, name: 'Yard', template: 'simple' },
+        headers: origin(page),
+      }),
+    );
+    await ok(
+      page.request.post(`/api/v1/projects/${FEW}/issues`, {
+        data: { title: 'Gate 3 camera misses plates in the rain' },
+        headers: origin(page),
+      }),
+    );
+    await openBoard(page, FEW, '?scope=open', false);
+    await expect(page.locator('app-board-column')).toHaveCount(2);
+    const room = () =>
+      page.locator('.strip').evaluate((strip) => {
+        const right = strip.getBoundingClientRect().left + strip.clientWidth;
+        const lanes = [...strip.querySelectorAll('app-board-column')].map((lane) =>
+          lane.getBoundingClientRect(),
+        );
+        return {
+          after: Math.round(right - lanes.at(-1)!.right),
+          narrowest: Math.round(Math.min(...lanes.map((lane) => lane.width))),
+        };
+      });
+    for (const width of [1440, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const open of [false, true]) {
+        if (open && (await rail.isVisible())) await rail.click();
+        if (!open && (await fold.isVisible())) await fold.click();
+        await expect(page.locator('app-board-done-panel')).toHaveCount(open ? 1 : 0);
+        const message = `two lanes at ${width}, Done ${open ? 'open' : 'folded'}`;
+        await expect.poll(async () => (await room()).after, { message }).toBeLessThanOrEqual(5);
+        expect((await room()).narrowest, message).toBeGreaterThanOrEqual(296);
+      }
+    }
+  } finally {
+    await archive(page, KEY);
+    await archive(page, FEW);
   }
 });

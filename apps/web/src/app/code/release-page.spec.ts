@@ -8,18 +8,23 @@ import { DESCRIPTION_EDITOR } from '../issues/description-field';
 import { ProjectsStore } from '../projects/projects.store';
 import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
+import { declared } from '../ui/atoms/testing';
 import { NOW } from '../ui/format/now';
 import { ReleasePage, releaseMarkdown } from './release-page';
 import {
   CODE_NOW,
+  CUSTOMERS_24_REACHED,
+  CUSTOMERS_25,
   DRAFT_24,
   RELEASE_24,
   RELEASE_24_BY_DONE,
   RELEASE_24_SHIPPED,
   RELEASE_24_WRITTEN,
   RELEASE_25,
+  RELEASE_25_CUSTOMERS,
   RELEASE_26,
   RELEASES,
+  RELEASES_BY_DONE,
   SUGGESTION_247,
   SUGGESTION_250,
 } from './testing';
@@ -31,6 +36,7 @@ async function render(
   routes: Record<string, Reply | readonly Reply[]>,
   role = 'Member',
   url = BASE,
+  customerService = false,
 ) {
   const server = fakeServer(routes);
   vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
@@ -55,7 +61,9 @@ async function render(
         provide: ProjectsStore,
         useValue: {
           ensure: () => Promise.resolve(),
-          projects: signal([{ key: 'DSP', name: 'Dispatch', role, archivedAt: null }]),
+          projects: signal([
+            { key: 'DSP', name: 'Dispatch', role, archivedAt: null, customerService },
+          ]),
         },
       },
     ],
@@ -136,8 +144,155 @@ describe('ReleasePage', () => {
       'DSP-230 Print the handover sheet from the tablet joined when Done yesterday',
       'DSP-219 Show when the stop list was last synced joined when Done yesterday',
     ]);
+    // A key of any length stays whole: its column grows past its width, at any width (CS D2 fix round).
+    const row = issues.querySelector('.row')!;
+    expect(declared(row, 'grid-template-columns')).toContain(
+      'minmax(var(--space-72), max-content)',
+    );
+    expect(declared(row, 'grid-template-columns', 'width < 640px')).toContain(
+      'minmax(var(--space-56), max-content)',
+    );
+    expect(declared(row.querySelector('app-issue-key')!, 'white-space')).toBe('nowrap');
+    // A long name with no break wraps inside Details.
+    expect(declared(el.querySelector('dl dd')!, 'overflow-wrap')).toBe('anywhere');
     expect(button('Draft from the issues')).toBeDefined();
     expect(button('Copy as Markdown')).toBeDefined();
+  });
+
+  it('says under Issues how a customer’s request joins, only with Customer Service on', async () => {
+    const routes = { [`GET ${BASE}`]: ok(RELEASE_24), [`GET ${BASE}/draft`]: ok(DRAFT_24) };
+    const on = await render(routes, 'Member', BASE, true);
+    const line = on.el.querySelector('app-release-issues + .joins');
+    expect(on.text(line)).toBe(
+      'A customer’s request joins a release only when code names it or someone plans it. The work that fixes it joins as before.',
+    );
+    // Its last line never holds one word alone ("before." at 1440: CS D1 review).
+    expect(declared(line!, 'text-wrap')).toBe('pretty');
+    on.harness.fixture.destroy();
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+    const off = await render(routes);
+    expect(off.el.querySelector('app-release-issues')).not.toBeNull();
+    expect(off.el.querySelector('.joins')).toBeNull();
+  });
+
+  // Solved-when-shipped design, "The release page and the Ship dialog".
+  describe('its customers', () => {
+    const URL_25 = '/projects/DSP/releases/2.5';
+    const card = async (release: object, list: object = RELEASES_BY_DONE) => {
+      const page = await render(
+        {
+          'GET /projects/DSP/releases': ok(list),
+          'GET /projects/DSP/releases/2.5': ok(release),
+          'GET /projects/DSP/releases/2.5/draft': ok(DRAFT_24),
+          [`GET ${BASE}`]: ok(release),
+          [`GET ${BASE}/draft`]: ok(DRAFT_24),
+        },
+        'Member',
+        'name' in release && release.name === '2.4' ? BASE : URL_25,
+        true,
+      );
+      const section = page.el.querySelector('app-release-customers');
+      return {
+        ...page,
+        section,
+        heading: page.text(section?.querySelector('h2')),
+        lead: page.text(section?.querySelector('.lead')),
+        rows: [...(section?.querySelectorAll('li') ?? [])].map((row) => page.text(row)),
+        hidden: page.text(section?.querySelector('.hidden')),
+      };
+    };
+    const reset = (harness: { fixture: { destroy(): void } }) => {
+      harness.fixture.destroy();
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+    };
+
+    it('lists Customers waiting for it between Description and Issues, each with what it waits for, absent when empty', async () => {
+      const waiting = await card({ ...RELEASE_25_CUSTOMERS, customersHidden: false });
+      expect(
+        waiting.el.querySelector('app-description-card + app-release-customers'),
+      ).not.toBeNull();
+      expect(
+        waiting.el.querySelector('app-release-customers ~ div app-release-issues'),
+      ).not.toBeNull();
+      expect(waiting.heading).toBe('Customers waiting for it');
+      expect(waiting.lead).toBe(
+        'Requests whose fix is in 2.5. Each customer hears it is solved when 2.5 ships.',
+      );
+      expect(waiting.rows).toEqual([
+        'Northwind DSP-260 Route export leaves out the last stop Request 14 · fixed by DSP-242 Lena P. hears it is solved at the ship',
+        'Saltmarsh DSP-261 Driver app logs out every hour Request 12 No one at Saltmarsh gets the email',
+        'Northwind DSP-262 Van list sorts by plate Request 15 · fixed by DSP-242 Also waits for 2.6',
+        'Northwind DSP-263 Stop times show in the wrong zone Request 16 · fixed by DSP-241 Its fix is in progress',
+        'Northwind DSP-264 Signature pad freezes on the last stop Request 17 · fixed by DSP-242 Its fix is Done; the request is not Done yet',
+        'Northwind DPF-31 Depot gate list is out of date Request 3 · fixed by DSP-242 Lena P. hears it when DPF-31 is Done',
+      ]);
+      expect(waiting.section?.querySelector('li a')?.getAttribute('href')).toBe('/issues/DSP-260');
+      expect(waiting.hidden).toBe('');
+      reset(waiting.harness);
+
+      // Two people hear; a release by environments tells at its last environment; a fix in work the reader cannot read is named as such.
+      const environments = await card(
+        {
+          ...RELEASE_25,
+          customers: [
+            { ...CUSTOMERS_25[0]!, people: ['Lena P.', 'Marek D.'] },
+            { ...CUSTOMERS_25[2]!, later: null },
+            // A blocker open again since the request's Done comes first (owner, 2026-12-22).
+            { ...CUSTOMERS_25[2]!, key: 'DSP-266', reopened: 'DSP-243' },
+            // Open again in this very release (by environments, on staging): no "also" (reopened review, minor 7).
+            { ...CUSTOMERS_25[2]!, key: 'DSP-267', reopened: 'DSP-242' },
+          ],
+        },
+        RELEASES,
+      );
+      expect(environments.lead).toBe(
+        'Requests whose fix is in 2.5. Each customer hears it is solved when 2.5 reaches production.',
+      );
+      expect(environments.rows).toEqual([
+        'Northwind DSP-260 Route export leaves out the last stop Request 14 · fixed by DSP-242 Lena P. and Marek D. hear it is solved at the ship',
+        'Northwind DSP-262 Van list sorts by plate Request 15 · fixed by DSP-242 Also waits for work in another project',
+        'Northwind DSP-266 Van list sorts by plate Request 15 · fixed by DSP-242 Also waits for DSP-243, open again',
+        'Northwind DSP-267 Van list sorts by plate Request 15 · fixed by DSP-242 Waits for DSP-242, open again',
+      ]);
+      reset(environments.harness);
+
+      const empty = await card(RELEASE_25, RELEASES);
+      expect(empty.el.querySelector('app-description-card')).not.toBeNull();
+      expect(empty.section?.querySelector('h2') ?? null).toBeNull();
+    });
+
+    it('a shipped release lists Customers it reached, with when each heard', async () => {
+      const shipped = await card({
+        ...RELEASE_24_SHIPPED,
+        customers: [
+          ...CUSTOMERS_24_REACHED,
+          // Told as closed (a won't-do request), as its mail said (CS D2 review, minor 6).
+          { ...CUSTOMERS_24_REACHED[0]!, key: 'DSP-262', number: 15, closed: true },
+        ],
+      });
+      expect(shipped.heading).toBe('Customers it reached');
+      expect(shipped.lead).toBe('Requests whose fix went out with 2.4.');
+      expect(shipped.rows).toEqual([
+        'Northwind DSP-260 Route export leaves out the last stop Request 14 · fixed by DSP-221 Lena P. heard it is solved Thu 11:38',
+        'Saltmarsh DSP-261 Driver app logs out every hour Request 12 · fixed by DSP-221 No one at Saltmarsh got the email',
+        'Northwind DSP-262 Route export leaves out the last stop Request 15 · fixed by DSP-221 Lena P. heard it is closed Thu 11:38',
+      ]);
+    });
+
+    it('says the hidden line, and no count', async () => {
+      const waiting = await card(RELEASE_25_CUSTOMERS);
+      expect(waiting.hidden).toBe('Customers of requests you cannot see wait for it too.');
+      expect(waiting.text(waiting.section)).not.toMatch(/\d+ (customers|requests)/);
+      reset(waiting.harness);
+
+      // Only hidden ones: the line alone under the heading, no empty rows.
+      const reached = await card({ ...RELEASE_24_SHIPPED, customers: [], customersHidden: true });
+      expect(reached.heading).toBe('Customers it reached');
+      expect(reached.rows).toEqual([]);
+      expect(reached.hidden).toBe('It reached customers of requests you cannot see too.');
+    });
   });
 
   it('drafts from the issues into the editor under the hinted line, and saves it', async () => {
@@ -300,6 +455,7 @@ describe('ReleasePage', () => {
       'Ships to production',
     ]);
     expect(el.querySelectorAll('dd .value-btn').length).toBe(2);
+    expect(declared(el.querySelector('dd .value-btn')!, 'overflow-wrap')).toBe('anywhere');
     expect(button('Copy line for assistant')).toBeDefined();
     expect(text(el.querySelector('.why'))).toBe(
       '2.5 is cut from staging and ships when production gets it. Done issues go with it only once their code is on staging. At the cut, you choose where the rest go.',

@@ -1,11 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { mkdtempSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { COMMANDS, type Context, helpText, parse } from './commands.js';
-import { configPath, readLogin, saveLogin } from './config.js';
-import { AUTH, CliError, USAGE } from './errors.js';
+import { configPath, readConfig, readLogin, saveLogin } from './config.js';
+import { AUTH, CliError, REFUSED, USAGE } from './errors.js';
 import { PLAIN } from './format.js';
+import { WAIT_MS } from './oauth.js';
 import type { Wilco } from './wilco.js';
 
 const usageError = (argv: string[]) => {
@@ -271,6 +274,159 @@ describe('login', () => {
   });
 });
 
+describe('login through the browser with a kept client', () => {
+  // A stand-in for wilco's sign-in: its metadata and token endpoint, and the client id each exchange named.
+  let server: Server | undefined;
+  afterEach(() => server?.close());
+  const wilco = async () => {
+    const exchanged: string[] = [];
+    server = createServer((req, res) => {
+      let body = '';
+      req.on('data', (chunk: Buffer) => (body += chunk.toString()));
+      req.on('end', () => {
+        const send = (value: object) =>
+          res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(value));
+        if (req.url === '/.well-known/oauth-authorization-server/mcp/oauth')
+          return send({
+            issuer: `${url}/mcp/oauth`,
+            authorization_endpoint: `${url}/connect/authorize`,
+            token_endpoint: `${url}/api/v1/oauth/token`,
+            registration_endpoint: `${url}/api/v1/oauth/register`,
+            code_challenge_methods_supported: ['S256'],
+          });
+        exchanged.push(new URLSearchParams(body).get('client_id') ?? '');
+        return send({ access_token: 'wilco_new', token_type: 'Bearer', expires_in: 3600 });
+      });
+    });
+    await new Promise<void>((done) => server?.listen(0, '127.0.0.1', done));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    return { url, exchanged };
+  };
+
+  it('drops the client id before the browser opens, so a sign-in stopped there registers anew; an answer puts it back', async () => {
+    const { url, exchanged } = await wilco();
+    const env = { XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), 'wilco-cli-')) };
+    await saveLogin({ url, token: 'wilco_old', auth: 'browser', clientId: 'kept-1' }, env);
+    const clientId = async () => (await readConfig(env)).hosts[url]?.clientId;
+    const seen: (string | undefined)[] = [];
+    // The browser: what the file keeps when it opens (all a Ctrl-C on a page saying the link is not valid leaves), then the person's answer.
+    const signIn = (answer: 'deny' | 'allow') =>
+      COMMANDS['login']!.run(
+        context(
+          { list_projects: () => ({ projects: [] }) },
+          {
+            env,
+            values: { url, web: true },
+            openBrowser: (address) =>
+              void clientId().then((id) => {
+                seen.push(id);
+                const asked = new URL(address).searchParams;
+                const back = new URLSearchParams({ state: asked.get('state') ?? '' });
+                back.set(
+                  answer === 'deny' ? 'error' : 'code',
+                  answer === 'deny' ? 'access_denied' : 'c1',
+                );
+                void fetch(`${asked.get('redirect_uri')}?${back}`);
+              }),
+          },
+        ),
+      );
+    await expect(signIn('deny')).rejects.toMatchObject({ exitCode: AUTH });
+    expect(seen).toEqual([undefined]);
+    expect(await clientId()).toBe('kept-1');
+    await signIn('allow');
+    expect(seen).toEqual([undefined, undefined]);
+    expect(exchanged).toEqual(['kept-1']);
+    expect(await clientId()).toBe('kept-1');
+  });
+
+  it('says what to do when the page says the link is not valid, and keeps the id dropped when the five minutes run out', async () => {
+    const { url } = await wilco();
+    const env = { XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), 'wilco-cli-')) };
+    await saveLogin({ url, token: 'wilco_old', auth: 'browser', clientId: 'kept-1' }, env);
+    const said: string[] = [];
+    // Only timers are pinned: the stand-in wilco and fetch keep real I/O.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const signIn = COMMANDS['login']!.run(
+        context(
+          { list_projects: () => ({ projects: [] }) },
+          {
+            env,
+            values: { url, web: true },
+            say: (text) => said.push(text),
+            // The page says the link is not valid and sends nothing back, and the person waits it out.
+            openBrowser: () => void vi.advanceTimersByTime(WAIT_MS),
+          },
+        ),
+      );
+      await expect(signIn).rejects.toMatchObject({
+        exitCode: AUTH,
+        message:
+          'No answer came from the browser in 5 minutes. Nothing was saved. Run wilco login again.',
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(said.join('\n')).toContain(
+      'Waiting for the browser (Ctrl-C to stop)…\nIf the page says the link is not valid, stop with Ctrl-C and run wilco login again.',
+    );
+    const kept = (await readConfig(env)).hosts[url];
+    expect(kept?.token).toBe('wilco_old');
+    expect(kept?.clientId).toBeUndefined();
+  });
+});
+
+describe('login over a file that cannot be read', () => {
+  it('says the file is kept aside, and which addresses to sign in to again', async () => {
+    const env = { XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), 'wilco-cli-')) };
+    mkdirSync(join(env.XDG_CONFIG_HOME, 'wilco'));
+    writeFileSync(
+      configPath(env),
+      '{"hosts": {"https://yard.example.com": {"auth": "token", "token": "y"},}}',
+    );
+    const result = await COMMANDS['login']!.run(
+      context(
+        { list_projects: () => ({ projects: [] }) },
+        { env, values: { url: 'https://wilco.example.com' }, readStdin: async () => 'wl_t' },
+      ),
+    );
+    expect(result.lines?.slice(0, 2)).toEqual([
+      `${configPath(env)} could not be read, so it is kept as ${configPath(env)}.broken.`,
+      'It held https://yard.example.com as well: sign in to it again with wilco login --url https://yard.example.com.',
+    ]);
+    expect(result.data).toMatchObject({
+      aside: `${configPath(env)}.broken`,
+      signedOut: ['https://yard.example.com'],
+    });
+  });
+});
+
+describe('login over a file that cannot be opened', () => {
+  it('refuses before the browser opens, so nothing is made in wilco', async () => {
+    const env = { XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), 'wilco-cli-')) };
+    mkdirSync(join(env.XDG_CONFIG_HOME, 'wilco'));
+    writeFileSync(configPath(env), '{}', { mode: 0o000 });
+    const opened: string[] = [];
+    await expect(
+      COMMANDS['login']!.run(
+        context(
+          { list_projects: () => ({ projects: [] }) },
+          {
+            env,
+            values: { url: 'http://127.0.0.1:9', web: true },
+            openBrowser: (address) => void opened.push(address),
+          },
+        ),
+      ),
+    ).rejects.toMatchObject({
+      message: `${configPath(env)} cannot be opened for lack of permission: run chmod 600 ${configPath(env)}, then try again.`,
+      exitCode: AUTH,
+    });
+    expect(opened).toEqual([]);
+  });
+});
+
 describe('login and WILCO_URL', () => {
   const env = () => ({
     XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), 'wilco-cli-')),
@@ -439,6 +595,25 @@ describe('create', () => {
 });
 
 describe('move', () => {
+  it('says who hears after the move, as the tool answers it', async () => {
+    const ctx = context(
+      {
+        get_issue: () => ({
+          issue: { version: 4, status: { name: 'In progress' }, transitions: [] },
+        }),
+        transition_issue: () => ({
+          issue: { version: 5, status: { name: 'Done' } },
+          hears: 'Lena P. hears request 14 is solved when 1.1 ships.',
+        }),
+      },
+      { args: ['DSP-42', 'Done'] },
+    );
+    expect((await COMMANDS['issue move']!.run(ctx)).lines).toEqual([
+      'Moved DSP-42 from In progress to Done.',
+      'Lena P. hears request 14 is solved when 1.1 ships.',
+    ]);
+  });
+
   it('to the status the issue is in is no failure', async () => {
     const ctx = context(
       {
@@ -500,5 +675,131 @@ describe('comment', () => {
     expect(piped.calls).toEqual([['add_comment', { key: 'DSP-12', body: 'Fixed on staging.' }]]);
     const empty = context({}, { args: ['DSP-12'], readStdin: async () => '  \n' });
     await expect(COMMANDS['issue comment']!.run(empty)).rejects.toMatchObject({ exitCode: USAGE });
+  });
+
+  const piotr = { id: '0193b2c4-0000-7000-8000-000000000003', name: 'Piotr' };
+  const mentions = {
+    find_users: (args: Record<string, unknown>) => ({
+      users: args['query'] === 'piotr' || args['query'] === 'piotr@example.com' ? [piotr] : [],
+    }),
+    add_comment: () => ({ comment: {}, created: true, hiddenFrom: null }),
+  };
+  const sent = (ctx: { calls: [string, Record<string, unknown>][] }) =>
+    ctx.calls.at(-1)?.[1]['body'];
+
+  it('at a terminal, turns @Name into a mention, or stops and sends nothing for an @ that names no one', async () => {
+    const said: string[] = [];
+    const typed = (text: string, values = {}) =>
+      context(mentions, {
+        args: ['DSP-7', text],
+        values,
+        interactive: true,
+        stdinIsTTY: true,
+        say: (line) => void said.push(line),
+      });
+    const ctx = typed('@Piotr, can you review?');
+    expect((await COMMANDS['issue comment']!.run(ctx)).lines).toEqual(['Commented on DSP-7.']);
+    expect(ctx.calls).toEqual([
+      ['find_users', { query: 'piotr', project: 'DSP', limit: 20 }],
+      [
+        'add_comment',
+        { key: 'DSP-7', body: `[@Piotr](mention:user/${piotr.id}), can you review?` },
+      ],
+    ]);
+    const unknown = typed('Ask @Tomasz first');
+    await expect(COMMANDS['issue comment']!.run(unknown)).rejects.toMatchObject({
+      exitCode: USAGE,
+      message:
+        'No one who can read DSP is named @Tomasz: write their whole name or email after @.\nNothing was sent. Add --as-text to send the @ as plain text.',
+    });
+    expect(unknown.calls.map(([tool]) => tool)).toEqual(['find_users']);
+    // --as-text sends it as written.
+    const plain = typed('Ask @Tomasz first', { 'as-text': true });
+    await COMMANDS['issue comment']!.run(plain);
+    expect(sent(plain)).toBe('Ask @Tomasz first');
+    expect(said).toEqual([]);
+  });
+
+  it('from a pipe, sends an @ that names no one as plain text and says so, and still mentions a match', async () => {
+    const said: string[] = [];
+    const piped = (text: string) =>
+      context(mentions, {
+        args: ['DSP-7'],
+        readStdin: async () => text,
+        say: (line) => void said.push(line),
+      });
+    const bump = piped('Bump @types/node from 22.0.0 to 24.0.0');
+    expect((await COMMANDS['issue comment']!.run(bump)).lines).toEqual(['Commented on DSP-7.']);
+    expect(sent(bump)).toBe('Bump @types/node from 22.0.0 to 24.0.0');
+    const here = piped('@here the build is green');
+    await COMMANDS['issue comment']!.run(here);
+    expect(sent(here)).toBe('@here the build is green');
+    expect(said).toEqual([
+      '@types names no one who can read DSP: sent as plain text.',
+      '@here names no one who can read DSP: sent as plain text.',
+    ]);
+    said.length = 0;
+    const email = piped('Mail @piotr@example.com, or lena@northwind.example');
+    await COMMANDS['issue comment']!.run(email);
+    expect(sent(email)).toBe(`Mail [@Piotr](mention:user/${piotr.id}), or lena@northwind.example`);
+    const exact = piped('@Piotr can you review?');
+    await COMMANDS['issue comment']!.run(exact);
+    expect(sent(exact)).toBe(`[@Piotr](mention:user/${piotr.id}) can you review?`);
+    expect(said).toEqual([]);
+  });
+
+  it('names the people an @ could be, and asks an older wilco without the project', async () => {
+    const twins = [piotr, { id: '0193b2c4-0000-7000-8000-000000000004', name: 'Piotr' }];
+    const ctx = context(
+      {
+        find_users: (args) => {
+          // As callTool reads an older wilco's refusal of an argument it does not take.
+          if ('project' in args)
+            throw new CliError(
+              'Input validation error: Invalid arguments for tool find_users: Invalid input.',
+              REFUSED,
+            );
+          return { users: twins };
+        },
+      },
+      { args: ['DSP-7', '@Piotr?'], interactive: true, stdinIsTTY: true },
+    );
+    await expect(COMMANDS['issue comment']!.run(ctx)).rejects.toMatchObject({
+      exitCode: USAGE,
+      message: `@Piotr could be Piotr (${twins[0]!.id}) or Piotr (${twins[1]!.id}): write [@Piotr](mention:user/ID) with the one you mean.\nNothing was sent. Add --as-text to send the @ as plain text.`,
+    });
+    expect(ctx.calls).toEqual([
+      ['find_users', { query: 'piotr', project: 'DSP', limit: 20 }],
+      ['find_users', { query: 'piotr', limit: 20 }],
+    ]);
+  });
+
+  it('asks again without the project only when wilco is too old for it, and says any other failure', async () => {
+    for (const failure of [
+      new CliError('Too many requests. Try again in 30 seconds.', REFUSED, 'rate_limited'),
+      new CliError('Cannot reach wilco at https://wilco.example.com (ECONNRESET).', AUTH),
+      new CliError('Project not found.', REFUSED, 'project_not_found'),
+    ]) {
+      const ctx = context(
+        {
+          find_users: () => {
+            throw failure;
+          },
+        },
+        { args: ['DSP-7', '@Piotr, can you review?'], interactive: true, stdinIsTTY: true },
+      );
+      await expect(COMMANDS['issue comment']!.run(ctx)).rejects.toBe(failure);
+      expect(ctx.calls).toEqual([['find_users', { query: 'piotr', project: 'DSP', limit: 20 }]]);
+    }
+  });
+
+  it('says a comment on a customer’s request is an internal note the customer does not see', async () => {
+    const ctx = context(
+      { add_comment: () => ({ comment: {}, created: true, hiddenFrom: 'Lena P.' }) },
+      { args: ['DSP-47', 'Ships at the end of January.'] },
+    );
+    expect((await COMMANDS['issue comment']!.run(ctx)).lines).toEqual([
+      'Added an internal note on DSP-47. Lena P. (the customer) does not see it.',
+    ]);
   });
 });

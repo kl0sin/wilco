@@ -135,6 +135,7 @@ describe('refusals', () => {
       },
       account: 'dispatch-team',
       accountType: 'Organization',
+      startedBy: { id: '019aa0c0-0000-7000-8000-000000000001', name: 'Anna K.', image: null },
       since: '2026-11-12T09:00:00.000Z',
       lastHeardAt: '2026-12-03T11:38:00.000Z',
       manageUrl: 'https://github.com/organizations/dispatch-team/settings/installations',
@@ -155,6 +156,7 @@ describe('refusals', () => {
         app: null,
         account: null,
         accountType: null,
+        startedBy: null,
         since: null,
         lastHeardAt: null,
         manageUrl: null,
@@ -182,6 +184,9 @@ describe('refusals', () => {
       issues: [],
       suggestions: [],
       warnings: [],
+      customers: [],
+      customersHidden: false,
+      hiddenHear: { move: false, out: false },
     };
     expect(codeReleaseSchema.safeParse(release).success).toBe(true);
     expect(codeReleaseSchema.safeParse({ ...release, state: 'draft' }).success).toBe(false);

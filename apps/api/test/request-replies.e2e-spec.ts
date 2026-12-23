@@ -31,7 +31,8 @@ describe('request replies and solves', () => {
       sql<{
         to: string;
         text: string;
-      }>`select "to", text from mail_outbox where issue_id = ${issueId}::uuid and kind = ${kind} order by "to", created_at`,
+        html: string;
+      }>`select "to", text, html from mail_outbox where issue_id = ${issueId}::uuid and kind = ${kind} order by "to", created_at`,
     );
   const clocks = (issueId: string) =>
     one(
@@ -79,9 +80,11 @@ describe('request replies and solves', () => {
     expect((await clocks(id)).waiting_since).not.toBeNull();
     const reply = commentSchema.parse(
       (
-        await comment(key, 'We restarted it. ![screen](/api/v1/attachments/x)', 'public').expect(
-          201,
-        )
+        await comment(
+          key,
+          'We restarted it. ![screen](/api/v1/attachments/x) See **gate 3** on [the status page](https://status.example).',
+          'public',
+        ).expect(201)
       ).body,
     );
     expect(reply).toMatchObject({ visibility: 'public', customer: null });
@@ -90,7 +93,14 @@ describe('request replies and solves', () => {
       'lena@northwind.example',
       'marek@northwind.example',
     ]);
-    expect(sent[0]!.text).toContain('We restarted it. screen');
+    // The reply's Markdown drawn in the HTML and read as plain words in the text (role scan 2026-12-20).
+    expect(sent[0]!.text).toContain(
+      'We restarted it. screen See gate 3 on the status page (https://status.example).',
+    );
+    expect(sent[0]!.html).toContain(
+      'See <strong>gate 3</strong> on <a href="https://status.example">the status page</a>.',
+    );
+    expect(sent[0]!.html).not.toContain('/api/v1/attachments');
     expect(sent[0]!.text).toContain('Piotr replied');
     expect(sent[0]!.text).not.toContain('firmware');
     const answered = await clocks(id);

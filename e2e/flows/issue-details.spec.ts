@@ -183,6 +183,11 @@ test('the Details rail works with the keyboard alone, keeps its values after a r
   expect(at768.sprint.y).toBe(at768.status.y);
   expect(at768.sprint.x).toBeGreaterThan(at768.status.x + at768.status.width - 1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(768);
+  // At a 640 window the sheet is 624: Details still takes the column's width, as at 600 and 768, never the 380 rail's (minors round 3, review-cs2 note).
+  await page.setViewportSize({ width: 640, height: 900 });
+  await expect
+    .poll(async () => (await rail.boundingBox())!.width - (await card.boundingBox())!.width)
+    .toBe(0);
 
   // At 390 px Details comes right after the header, before the description, and nothing scrolls sideways.
   await page.setViewportSize({ width: 390, height: 844 });

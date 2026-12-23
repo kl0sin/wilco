@@ -92,11 +92,12 @@ export async function readableProject(
   name: string;
   visibility: Visibility;
   parentId: string | null;
+  sprints: boolean;
 }> {
   if (!PROJECT_KEY.test(key)) throw projectNotFound(); // a key that cannot exist, a NUL included, never reaches the database
   const project = await db
     .selectFrom('project')
-    .select(['id', 'key', 'name', 'visibility', 'parent_id'])
+    .select(['id', 'key', 'name', 'visibility', 'parent_id', 'sprints'])
     .where('key', '=', key)
     .where('id', 'in', visibleProjectIds(db, access))
     .executeTakeFirst();

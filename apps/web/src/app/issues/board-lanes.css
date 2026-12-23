@@ -1,0 +1,56 @@
+/* The board's lanes fill the strip in whole lanes (the owner, 2026-12-20, in place of plan P2B decision 30's fixed 314; board-page.css lays the strip out): as many lanes as fit at --lane-min share its width (all of it, where the board has fewer), so at rest no lane is cut at its edge and the rest wait whole to the right. Its own file for the component style budget. */
+.strip {
+  container: board-strip / inline-size;
+  /* A scroll bar that takes room (not an overlay one) is always there, so 100cqi leaves it out and no lane passes under it, at rest or scrolled to the end (a stable gutter shortens the scroll by its width in Chrome). */
+  overflow-y: scroll;
+}
+
+.columns {
+  --lane-fit: 1;
+  /* As many lanes as fit, or as the board has where it has fewer (--lanes, from the page): those take the whole width, with no empty slot after them (review I1). */
+  --lane-share: min(var(--lane-fit), var(--lanes, var(--lane-fit)));
+  --column-width: max(
+    var(--lane-min),
+    calc(
+      (100cqi - var(--board-gutter) - var(--space-4) - (var(--lane-share) - 1) * var(--board-gap)) /
+        var(--lane-share)
+    )
+  );
+}
+
+/* k lanes fit from 312k + 16 px: k × (--lane-min 296 + --board-gap 16), less the last gap, with the gutter 28 and the 4 after the last lane. */
+@container board-strip (width >= 640px) {
+  .columns {
+    --lane-fit: 2;
+  }
+}
+@container board-strip (width >= 952px) {
+  .columns {
+    --lane-fit: 3;
+  }
+}
+@container board-strip (width >= 1264px) {
+  .columns {
+    --lane-fit: 4;
+  }
+}
+@container board-strip (width >= 1576px) {
+  .columns {
+    --lane-fit: 5;
+  }
+}
+@container board-strip (width >= 1888px) {
+  .columns {
+    --lane-fit: 6;
+  }
+}
+@container board-strip (width >= 2200px) {
+  .columns {
+    --lane-fit: 7;
+  }
+}
+@container board-strip (width >= 2512px) {
+  .columns {
+    --lane-fit: 8;
+  }
+}

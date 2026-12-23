@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import type { Me, ProjectSettings } from '@wilco/contracts';
-import { fakeServer, type Reply } from '../api/testing';
+import { fakeServer, holdWrites, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA, PIOTR } from '../session/testing';
@@ -154,6 +154,38 @@ describe('GeneralSection', () => {
     ]);
   });
 
+  // Review I3: while its own Save is on its way the person may go without the question; a refusal that comes after they left is taken without a throw.
+  it('lets the person leave while the Save is on its way, and asks again for a draft typed after the answer', async () => {
+    const { fixture, type, asked, settle } = await render(
+      { ...loaded(), 'PATCH /projects/FLT': ok(answered(FLEET_SETTINGS, { name: 'Fleet north' })) },
+      { confirm: false },
+    );
+    await type('Name', 'Fleet north');
+    const release = holdWrites();
+    const saved = (fixture.componentInstance as unknown as { save(): Promise<void> }).save();
+    expect(await fixture.componentInstance.canLeave()).toBe(true);
+    expect(asked).toEqual([]);
+    release();
+    await saved;
+    await settle();
+    await type('Name', 'Fleet south');
+    expect(await fixture.componentInstance.canLeave()).toBe(false);
+    expect(asked.map((request) => request.heading)).toEqual(['Leave without saving?']);
+  });
+
+  it('takes a refusal that comes after the person left without a throw', async () => {
+    const { fixture, type } = await render({
+      ...loaded(),
+      'PATCH /projects/FLT': refused(409, 'version_conflict'),
+    });
+    await type('Name', 'Fleet north');
+    const release = holdWrites();
+    const saved = (fixture.componentInstance as unknown as { save(): Promise<void> }).save();
+    fixture.destroy();
+    release();
+    await expect(saved).resolves.toBeUndefined();
+  });
+
   it('puts focus on the first field after Discard', async () => {
     const { fixture, type, button, control } = await render(loaded());
     await type('Name', 'Fleet north');
@@ -171,6 +203,57 @@ describe('GeneralSection', () => {
     button('Save')?.click();
     await settle();
     expect(patches().map((call) => call.body)).toEqual([{ name: 'Fleet north', version: 7 }]);
+  });
+
+  it('offers an Admin the Sprints switch under who sees it, saved with Save as the other fields', async () => {
+    const { el, button, patches, describedBy, settle } = await render({
+      ...loaded(),
+      'PATCH /projects/FLT': ok(answered(FLEET_SETTINGS, { sprints: false })),
+    });
+    const sprints = () => el.querySelector<HTMLButtonElement>('[role="switch"]');
+    const name = (node: Element | null) =>
+      document.getElementById(node?.getAttribute('aria-labelledby') ?? '')?.textContent?.trim();
+    expect([
+      name(sprints()),
+      sprints()?.getAttribute('aria-checked'),
+      describedBy(sprints()),
+    ]).toEqual(['Sprints', 'true', ['Plan work in sprints on the backlog and the board.']]);
+    const tiles = el.querySelector('app-radio-tiles');
+    expect(
+      (tiles?.compareDocumentPosition(sprints()!) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    sprints()?.click();
+    await settle();
+    expect(sprints()?.getAttribute('aria-checked')).toBe('false');
+    button('Save')?.click();
+    await settle();
+    expect(patches().map((call) => call.body)).toEqual([{ sprints: false, version: 7 }]);
+    expect(sprints()?.getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('says "End Sprint 14 first." when a sprint is running, and keeps the switch as the person left it', async () => {
+    const { el, button, toast, settle } = await render({
+      ...loaded(),
+      'PATCH /projects/FLT': {
+        status: 409,
+        body: { statusCode: 409, code: 'sprint_running', message: 'End Sprint 14 first.' },
+      },
+    });
+    const sprints = () => el.querySelector<HTMLButtonElement>('[role="switch"]');
+    sprints()?.click();
+    await settle();
+    button('Save')?.click();
+    await settle();
+    expect(toast).toHaveBeenCalledWith('End Sprint 14 first.');
+    expect(sprints()?.getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('shows no Sprints switch on an Ideas board, which never has sprints', async () => {
+    const { el } = await render(
+      loaded(answered(FLEET_SETTINGS, { kind: 'ideas', sprints: false, configVersion: 7 })),
+    );
+    expect(el.querySelector('form')).not.toBeNull();
+    expect(el.querySelector('[role="switch"]')).toBeNull();
   });
 
   it('says Saved after a save', async () => {

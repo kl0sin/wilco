@@ -49,6 +49,7 @@ export const FLEET: ProjectDetail = {
   visibility: 'organisation',
   kind: 'delivery',
   archivedAt: null,
+  sprints: true,
   configVersion: 1,
   role: 'Admin',
   types: [
@@ -177,6 +178,7 @@ export function listedProject(
     visibility: 'organisation',
     kind: 'delivery',
     archivedAt: null,
+    sprints: true,
     assignedToMe: 0,
     activity: Array.from({ length: 14 }, () => 0),
     lastChangeAt: null,

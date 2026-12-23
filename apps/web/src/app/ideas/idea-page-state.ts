@@ -31,6 +31,9 @@ export class IdeaPageState {
     return other ? other.board : this.ideas.board();
   });
   private run = 0;
+  /** Counts opens apart from reads: only the newest open writes the board, and a read again waits for it (`opening`), so the idea never shows without its board (minors round 5). */
+  private opens = 0;
+  private opening: Promise<void> = Promise.resolve();
   /** The idea last opened: a read again for another (an Undo answered after a walk) is not made, so it never takes the place of the one shown. */
   private opened: string | null = null;
   /** Every write on the idea on its way (an update posted or edited, work attached or detached), with what follows its answer (the read again, the toast and its Undo), until it is done, failures included: a frame's walk and close wait for them (issue preview design, call 29). */
@@ -42,8 +45,9 @@ export class IdeaPageState {
 
   /** `stage`: the idea's stage the read goes with (`stageOf`). */
   open(key: string, stage?: Issue['status']): Promise<void> {
-    return trackPending(this.tasks, async () => {
+    return (this.opening = trackPending(this.tasks, async () => {
       const run = ++this.run;
+      const mine = ++this.opens;
       this.opened = key;
       this.answer.set(null);
       // The idea's own board: a project's Ideas by its key, the organisation's at `/ideas` (Ideas per project design, "The page").
@@ -62,10 +66,12 @@ export class IdeaPageState {
             ),
         same && this.ideas.state() !== 'ready' ? this.ideas.load(at) : null,
       ]);
-      if (run !== this.run) return;
+      if (mine !== this.opens) return;
+      // A read again begun meanwhile (a live read's catch-up on the first load) answers the idea's state, not its board: the board read here stands (minors round 5).
       this.other.set(other ? { board: other.ok ? other.data : null } : null);
+      if (run !== this.run) return;
       this.answer.set({ key, state: result.ok ? result.data : null, stage });
-    });
+    }));
   }
 
   /** Reads the idea's state again after an attach, a detach or their Undo, keeping the one shown until the answer comes (the header and Delivered by never blank, nothing replays its fade); a failed read keeps it too. `stage`: the new stage after a move answered on the page, which the answer then goes with; without it the stage stays. A failed read after a saved move does not keep it: the state shown is the old stage's (an open form under a done pill), so the idea's part says it could not be read, with Try again, and the state is read once more when the page is next focused. */
@@ -74,6 +80,8 @@ export class IdeaPageState {
     return trackPending(this.tasks, async () => {
       const run = ++this.run;
       const result = await this.api.get(`/ideas/${encodeURIComponent(key)}`, ideaStateSchema);
+      // Never the idea without its board: the open on its way publishes it first.
+      await this.opening.catch(() => undefined);
       const kept = this.answer()?.key === key ? this.answer()?.stage : undefined;
       if (run !== this.run) return;
       if (result.ok) this.answer.set({ key, state: result.data, stage: stage ?? kept });

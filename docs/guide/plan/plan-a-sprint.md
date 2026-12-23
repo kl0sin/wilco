@@ -9,7 +9,7 @@ also: sprint, iteration, scrum, sprint planning, start sprint, complete sprint, 
 
 A sprint is a stretch of one to four weeks in which the team works on a chosen set of issues, such as **Sprint 3**. Sprints follow each other without a gap: each one begins the day after the one before it ends. There is no button to start a sprint. A sprint is active from its first day and ends after its last.
 
-Sprints are on the right of **Backlog**, in the project's sidebar.
+Sprints are on the right of **Backlog**, in the project's sidebar. A project from the **Simple** template has none: a project Admin turns them on in the project's **Settings**, under **General**. See [Create a project](../admin/create-a-project.md#sprints-on-or-off).
 
 ![The Sprints pane of Dispatch's backlog: Sprint 1 ended, Sprint 2 active with 10 working days left, Sprint 3 planned with its dates, goal, issues and sizes, and Plan next sprint.](../images/sprint-sprints-pane.png)
 
@@ -28,7 +28,7 @@ The active sprint shows the working days left and a bar with one mark per workin
 5. Write a **Goal** if you like: what this sprint is for, up to 200 characters.
 6. Click **Plan sprint**.
 
-![The Plan next sprint dialog: Name with Sprint 4 proposed, Begins on Fri 1 Jan, Length 2 weeks with its last day, Goal, Cancel and Plan sprint.](../images/sprint-plan-dialog.png)
+![The Plan next sprint dialog: Name with Sprint 4 proposed, the day it begins, after Sprint 3 ends, Length 2 weeks with its last day, Goal, Cancel and Plan sprint.](../images/sprint-plan-dialog.png)
 
 Current, next and backlog cannot be sprint names: assistants use those words.
 
@@ -65,7 +65,7 @@ When a sprint ends, early or on its last day:
 - Its unfinished issues move to the next sprint. With no next sprint, they go back to the backlog.
 - After **End sprint now**, the next sprint begins today, and every later sprint moves earlier by the same number of days.
 
-A sprint whose last day has passed ends the next time anyone opens the project. The backlog then says, for example, "Sprint 1 ended on Fri 4 Dec." An ended sprint cannot be changed or reopened.
+A sprint whose last day has passed ends the next time anyone opens the project, or when sprints are turned off. The backlog then says, for example, "Sprint 1 ended on Fri 4 Dec." An ended sprint cannot be changed or reopened.
 
 ## Limits
 
@@ -73,6 +73,7 @@ A sprint whose last day has passed ends the next time anyone opens the project. 
 - Sprints cannot overlap or leave a gap between them.
 - A sprint cannot be deleted. Leave a planned sprint empty, or end the active one.
 - wilco has no story points. Sizes (XS to XL) are tallied per sprint instead.
+- In a project with sprints off, nothing can be put in a sprint, here, from an assistant or from the terminal: each says, for example, "Depot floor does not use sprints. A project Admin turns them on in Settings." Sprints cannot be turned off while one is running.
 
 ## With an assistant
 

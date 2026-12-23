@@ -359,6 +359,24 @@ describe('CommentComposer on a request (Customer Service plan, Task 7)', () => {
     expect(text(el.querySelector('.to'))).toBe(
       'Lena P. gets it by email: they opened the request or wrote on it. Everyone at Northwind Logistics sees it in the portal.',
     );
+    // Nobody is mailed (the install sends no mail, CS D3 review): no one is named as getting it.
+    fixture.componentInstance.reply.set({
+      first: 'Lena P.',
+      people: '',
+      one: false,
+      company: 'Northwind Logistics',
+    });
+    await fixture.whenStable();
+    expect(text(el.querySelector('.to'))).toBe(
+      'Everyone at Northwind Logistics sees it in the portal.',
+    );
+    fixture.componentInstance.reply.set({
+      first: 'Lena P.',
+      people: 'Lena P.',
+      one: true,
+      company: 'Northwind Logistics',
+    });
+    await fixture.whenStable();
     const send = [...el.querySelectorAll('app-editor-foot button')].at(-1)!;
     expect([
       text(send),

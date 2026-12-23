@@ -55,12 +55,12 @@
       <div>
         <dt i18n>Reporter</dt>
         <dd>
-          @if (customerReporter(); as name) {
-            <!-- A customer who raised it through support is drawn as a customer, never as a colleague (Customer Service design). -->
+          @if (customerReporter(); as customer) {
+            <!-- A customer who raised it through support is drawn as a customer, never as a colleague (Customer Service design), their company's short name quietly after (details-request option A). -->
             <span class="value"
-              ><app-customer-face [name]="name" [size]="20" /><span class="said">{{
-                name
-              }}</span></span
+              ><app-customer-face [name]="customer.name" [size]="20" /><span class="said"
+                >{{ customer.name }} <span class="quiet">·&nbsp;{{ customer.mark }}</span></span
+              ></span
             >
           } @else {
             <span class="value"><app-person-label [person]="issue().reporter" [size]="20" /></span>
@@ -68,28 +68,25 @@
         </dd>
       </div>
       @if (issue().request; as request) {
-        <!-- A customer's request (Customer Service prototype, screen 8): who asked, its number, kind and state for its company, and who reads it in the portal; right under Reporter, before the project's fields can say otherwise (design review I2). -->
+        <!-- A customer's request (details-request option A): its state in the team's words with the kind its customer chose under it, and who reads it in the portal; right under Reporter, before the project's fields can say otherwise (design review I2). Its number is the key line's. -->
         <div class="group">
-          <dt i18n>Requested by</dt>
-          <dd>
-            <span class="value"
-              ><span class="said">{{ requestedBy(request) }}</span></span
-            >
-          </dd>
-        </div>
-        <div>
           <dt i18n>Request</dt>
           <dd>
-            <span class="value"
-              ><span class="said">{{ requestWords() }}</span></span
-            >
+            <span class="two"
+              ><span>{{ stateWords(request.state) }}</span>
+              @if (request.kind; as kind) {
+                <span class="quiet">{{ kind }}</span>
+              }
+            </span>
           </dd>
         </div>
         <div>
-          <dt i18n>Who sees it</dt>
+          <dt i18n>Visible to</dt>
           <dd>
             <span class="value"
-              ><span class="said">{{ seenBy(request) }}</span></span
+              ><app-icon class="glyph" name="eye" [size]="14" /><span class="said">{{
+                seenBy(request)
+              }}</span></span
             >
           </dd>
         </div>
@@ -192,55 +189,58 @@
           }
         </div>
       }
-      <div class="column-start">
-        <dt i18n>Sprint</dt>
-        <dd [class.wl-fade-in]="whoOf('sprint').length > 0">
-          @if (sprintEditable()) {
-            <app-select
-              look="property"
-              [snug]="whoOf('sprint').length > 0"
-              [options]="sprintChoices()"
-              [value]="issue().sprint?.number ?? null"
-              controlled
-              (picked)="pickSprint($event)"
-              [fallback]="sprintShown()"
-              label="Sprint:"
-              i18n-label
-            >
-              <!-- One line ending in an ellipsis in the row (the full name is the trigger's name), wrapping in the options (sprint frame 17). -->
-              <ng-template
-                appSelectOption
-                [appSelectOptionOf]="sprintChoices()"
-                let-option
-                let-inTrigger="inTrigger"
+      <!-- No Sprint row in a project with sprints off (sprints switch design): the issue keeps its sprint, hidden. -->
+      @if (project()?.sprints !== false) {
+        <div class="column-start">
+          <dt i18n>Sprint</dt>
+          <dd [class.wl-fade-in]="whoOf('sprint').length > 0">
+            @if (sprintEditable()) {
+              <app-select
+                look="property"
+                [snug]="whoOf('sprint').length > 0"
+                [options]="sprintChoices()"
+                [value]="issue().sprint?.number ?? null"
+                controlled
+                (picked)="pickSprint($event)"
+                [fallback]="sprintShown()"
+                label="Sprint:"
+                i18n-label
               >
-                <span [class.line]="inTrigger"
-                  >{{ option.name }}
-                  @if (option.active) {
-                    &ngsp;<span class="quiet">{{ activeWord }}</span>
-                  }
-                </span>
-              </ng-template>
-            </app-select>
-          } @else {
-            <!-- "None" is quiet, as the rail's other empty values are (sprint frame 17); a done issue's ended sprint is its name, then "· ended" quiet, as "· active" is. -->
-            <span
-              class="value"
-              [class.quiet]="!issue().sprint && issue().resolvedAt !== null && !sprintEnded()"
-              >{{ sprintText() }}
-              @if (sprintEnded()) {
-                &ngsp;<span class="quiet">{{ endedWord }}</span>
-              }
-            </span>
+                <!-- One line ending in an ellipsis in the row (the full name is the trigger's name), wrapping in the options (sprint frame 17). -->
+                <ng-template
+                  appSelectOption
+                  [appSelectOptionOf]="sprintChoices()"
+                  let-option
+                  let-inTrigger="inTrigger"
+                >
+                  <span [class.line]="inTrigger"
+                    >{{ option.name }}
+                    @if (option.active) {
+                      &ngsp;<span class="quiet">{{ activeWord }}</span>
+                    }
+                  </span>
+                </ng-template>
+              </app-select>
+            } @else {
+              <!-- "None" is quiet, as the rail's other empty values are (sprint frame 17); a done issue's ended sprint is its name, then "· ended" quiet, as "· active" is. -->
+              <span
+                class="value"
+                [class.quiet]="!issue().sprint && issue().resolvedAt !== null && !sprintEnded()"
+                >{{ sprintText() }}
+                @if (sprintEnded()) {
+                  &ngsp;<span class="quiet">{{ endedWord }}</span>
+                }
+              </span>
+            }
+          </dd>
+          @for (tag of whoOf('sprint'); track tag) {
+            <app-who-tag class="row-tag" [person]="tag.person" [client]="tag.client" />
           }
-        </dd>
-        @for (tag of whoOf('sprint'); track tag) {
-          <app-who-tag class="row-tag" [person]="tag.person" [client]="tag.client" />
-        }
-      </div>
+        </div>
+      }
       <!-- Where its code has landed and the release that holds it (code-and-releases design, "Details, the Environment row"); in a project without environments the Release row alone, once a release holds the issue ("The issue's release without environments"). While a project with environments reads where the issue is, the two rows hold their room, so nothing under Sprint moves when the read lands (the page draws Details once its project's code settings are known, and without environments once that read is in). -->
       @if (reading()) {
-        <div>
+        <div [class.column-start]="planStart() === 'environment'">
           <dt i18n>Environment</dt>
           <dd><span class="value"></span></dd>
         </div>
@@ -250,7 +250,7 @@
         </div>
       } @else if (where(); as where) {
         @if (where.environments.length) {
-          <div>
+          <div [class.column-start]="planStart() === 'environment'">
             <dt i18n>Environment</dt>
             <dd>
               <span class="value">
@@ -270,7 +270,7 @@
           </div>
         }
         <!-- The Release row (release planning design, "The issue"), for every delivery issue: a picker of the planned releases and None while the issue is in a planned release or in none, for a person who may plan; read-only in an open or shipped release ("2.4 · open"). -->
-        <div>
+        <div [class.column-start]="planStart() === 'release'">
           <dt i18n>Release</dt>
           <dd>
             @if (releaseChoices(); as choices) {
@@ -289,8 +289,11 @@
                   let-option
                   let-inTrigger="inTrigger"
                 >
-                  <span [class.line]="inTrigger"
-                    >{{ inTrigger ? option.label : option.name }}
+                  <!-- None on a request whose fix is in a release says where, in whole words: it wraps rather than ends in an ellipsis. -->
+                  <span
+                    [class.line]="inTrigger && option.value !== null"
+                    [class.said]="inTrigger && option.value === null"
+                    ><app-whole-keys [text]="inTrigger ? option.label : option.name" />
                     @if (!inTrigger && option.hint) {
                       &ngsp;<span class="quiet">{{ option.hint }}</span>
                     }
@@ -315,7 +318,7 @@
                     }}</span
                   >
                 } @else {
-                  <span class="quiet" i18n>None</span>
+                  <span class="quiet said"><app-whole-keys [text]="noneWords()" /></span>
                 }
               </span>
             }
@@ -323,7 +326,7 @@
         </div>
       }
       @if (parentShown()) {
-        <div>
+        <div [class.column-start]="planStart() === 'parent'">
           <dt i18n>Parent</dt>
           <dd [class.wl-fade-in]="whoOf('parent').length > 0">
             <app-parent-property
@@ -343,7 +346,7 @@
         </div>
       }
       @if (colour(); as color) {
-        <div>
+        <div [class.column-start]="planStart() === 'colour'">
           <dt i18n>Colour</dt>
           <dd>
             <app-colour-property
@@ -355,7 +358,7 @@
           </dd>
         </div>
       }
-      <div>
+      <div [class.column-start]="planStart() === 'labels'">
         <dt i18n>Labels</dt>
         <dd [class.wl-fade-in]="whoOf('labels').length > 0">
           <app-labels-property
@@ -457,7 +460,11 @@
         let-option
         let-inTrigger="inTrigger"
       >
-        <app-person-label [person]="option.face" [size]="inTrigger ? 20 : 22" />
+        <app-person-label
+          [person]="option.face"
+          [size]="inTrigger ? 20 : 22"
+          [you]="!inTrigger && !!option.you"
+        />
       </ng-template>
     </app-select>
   } @else {

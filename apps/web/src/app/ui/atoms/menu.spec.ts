@@ -1,4 +1,10 @@
-import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
+import {
+  CdkMenu,
+  CdkMenuGroup,
+  CdkMenuItem,
+  CdkMenuItemRadio,
+  CdkMenuTrigger,
+} from '@angular/cdk/menu';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MENU_POSITIONS, MenuHeld, MenuItem, MenuPanel } from './menu';
@@ -82,6 +88,119 @@ describe('MenuPanel and MenuItem', () => {
       ['end', 'bottom', 'end', 'top'],
       ['end', 'top', 'end', 'bottom'],
     ]);
+  });
+});
+
+const SORTS = [
+  'Person, A to Z',
+  'Person, Z to A',
+  'Role',
+  'Joined, newest first',
+  'Joined, oldest first',
+  'Last active',
+];
+
+const GROUPS = ['No groups', 'Group by status'];
+
+@Component({
+  imports: [CdkMenuTrigger, CdkMenu, CdkMenuGroup, CdkMenuItemRadio, MenuPanel, MenuItem],
+  template: `
+    <button type="button" [cdkMenuTriggerFor]="menu" i18n>View</button>
+    <ng-template #menu>
+      <div appMenuPanel>
+        <div cdkMenu>
+          <div cdkMenuGroup>
+            @for (group of groups; track group) {
+              <button
+                type="button"
+                cdkMenuItemRadio
+                appMenuItem
+                [cdkMenuItemChecked]="group === groups[0]"
+              >
+                {{ group }}
+              </button>
+            }
+          </div>
+          <div cdkMenuGroup>
+            @for (sort of sorts; track sort) {
+              <button
+                type="button"
+                cdkMenuItemRadio
+                appMenuItem
+                [cdkMenuItemChecked]="sort === chosen()"
+              >
+                {{ sort }}
+              </button>
+            }
+          </div>
+        </div>
+      </div>
+    </ng-template>
+  `,
+})
+class SortHost {
+  protected readonly groups = GROUPS;
+  protected readonly sorts = SORTS;
+  readonly chosen = signal(SORTS[0]!);
+}
+
+// R2-2: a Sort of twelve at 390 opened on its first item with the chosen one out of sight.
+describe('MenuPanel with a chosen item', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.querySelectorAll('.cdk-overlay-container').forEach((node) => node.replaceChildren());
+  });
+
+  it('opens on a chosen item that lies past the panel’s end, by click or by key, though a chosen Group above it is in view; on the first item when every chosen one is in view', async () => {
+    // The panel shows four items of 40 px, the two groups' first: the fifth on lies past its end.
+    const rect = HTMLElement.prototype.getBoundingClientRect;
+    const ITEMS = [...GROUPS, ...SORTS];
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.classList.contains('wl-menu-panel')) return new DOMRect(0, 100, 200, 160);
+      const at = this.matches('[role="menuitemradio"]')
+        ? ITEMS.indexOf(this.textContent?.trim() ?? '')
+        : -1;
+      return at < 0 ? rect.call(this) : new DOMRect(0, 100 + at * 40, 200, 40);
+    });
+    const fixture = TestBed.createComponent(SortHost);
+    await fixture.whenStable();
+    const trigger = (fixture.nativeElement as HTMLElement).querySelector('button')!;
+    const focused = () => document.activeElement?.textContent?.trim();
+    const opened = [];
+    for (const [chosen, how] of [
+      ['Joined, oldest first', 'click'],
+      ['Last active', 'Enter'],
+      ['Person, Z to A', 'click'],
+    ] as const) {
+      fixture.componentInstance.chosen.set(chosen);
+      await fixture.whenStable();
+      if (how === 'click') trigger.click();
+      else {
+        trigger.focus();
+        trigger.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Enter',
+            keyCode: 13,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      }
+      await fixture.whenStable();
+      opened.push(focused());
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Escape',
+          keyCode: 27,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await fixture.whenStable();
+    }
+    expect(opened).toEqual(['Joined, oldest first', 'Last active', 'No groups']);
   });
 });
 

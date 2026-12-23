@@ -18,8 +18,8 @@ function dayNumber(at: Date, zone: string): number {
   return Date.UTC(y!, m! - 1, d!) / 86_400_000;
 }
 
-/** "16:00" today, "Thu 16:00" within six days, "Wed 23 Dec" later, in the viewer's zone and locale. */
-function whenWords(at: Date, now: Date, zone: string, locale: string): string {
+/** "16:00" today, "Thu 16:00" within six days, "Wed 23 Dec" later, in the viewer's zone and locale (For you's desk says a request's due time with it too). */
+export function whenWords(at: Date, now: Date, zone: string, locale: string): string {
   const part = (options: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat(locale, { timeZone: zone, ...options }).format(at);
   const time = part({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -27,6 +27,51 @@ function whenWords(at: Date, now: Date, zone: string, locale: string): string {
   if (days === 0) return time;
   if (days > 0 && days <= 6) return `${part({ weekday: 'short' })} ${time}`;
   return `${part({ weekday: 'short' })} ${part({ day: 'numeric' })} ${part({ month: 'short' })}`;
+}
+
+/** "Tue 15 Dec" in the zone and locale. */
+export function dayWords(at: string, zone: string, locale: string): string {
+  const part = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(locale, { timeZone: zone, ...options }).format(new Date(at));
+  return `${part({ weekday: 'short' })} ${part({ day: 'numeric' })} ${part({ month: 'short' })}`;
+}
+
+/** "Tue" within the six days before `now`, else "Tue 15 Dec" (solved-when-shipped design: the queue's "Done Tue", the hear line's "Thu 16:00"). */
+export function nearDay(at: string, now: Date, zone: string, locale: string): string {
+  const days = dayNumber(now, zone) - dayNumber(new Date(at), zone);
+  return days >= 0 && days <= 6
+    ? new Intl.DateTimeFormat(locale, { timeZone: zone, weekday: 'short' }).format(new Date(at))
+    : dayWords(at, zone, locale);
+}
+
+/** "07:50" in the zone and locale. */
+export function clockWords(at: string, zone: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    timeZone: zone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(new Date(at));
+}
+
+/**
+ * How long a customer has waited since the message that opened the wait (solved-when-shipped design, the queue's chip and the request page's targets): `lead` "Waiting 1 h", `text` "Waiting 1 h, since Lena P.’s message at 07:50", the message's day said when it was not today ("… message of Fri 18 Dec, 07:50"); `text` is `lead` alone when that message's author cannot be named.
+ */
+export function waitWords(
+  since: string,
+  by: string | null,
+  now: Date,
+  zone: string,
+  locale: string,
+): { lead: string; text: string } {
+  const lead = $localize`Waiting ${durationWords((now.getTime() - new Date(since).getTime()) / MINUTE)}:time:`;
+  if (by === null) return { lead, text: lead };
+  const time = clockWords(since, zone, locale);
+  const text =
+    dayNumber(new Date(since), zone) === dayNumber(now, zone)
+      ? $localize`${lead}:wait:, since ${by}:name:’s message at ${time}:time:`
+      : $localize`${lead}:wait:, since ${by}:name:’s message of ${dayWords(since, zone, locale)}:day:, ${time}:time:`;
+  return { lead, text };
 }
 
 /**
@@ -78,9 +123,11 @@ export function requestStateWords(state: RequestMark['state']): string {
       return $localize`Waiting for the team`;
     case 'team_replied':
       return $localize`Team replied`;
+    case 'fixed':
+      return $localize`Fixed, not out yet`;
     case 'solved':
       return $localize`Solved`;
-    default:
+    case 'closed':
       return $localize`Closed`;
   }
 }

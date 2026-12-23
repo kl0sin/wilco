@@ -12,7 +12,12 @@ import {
   codeReleaseWarningSchema,
 } from './code.js';
 import { boardScopeSchema, boardSprintSchema } from './boards.js';
-import { followWhySchema, forYouActKindSchema } from './for-you.js';
+import {
+  followWhySchema,
+  forYouActKindSchema,
+  forYouComingSchema,
+  forYouPlanSchema,
+} from './for-you.js';
 import {
   commentBodySchema,
   editCommentSchema,
@@ -35,6 +40,7 @@ import {
   versionSchema,
 } from './issues.js';
 import { ideaShareSchema, statusUpdateSchema } from './ideas.js';
+import { portalStateSchema, requestMarkSchema } from './requests.js';
 import { issueLinkSchema } from './links.js';
 import {
   PROJECT_KEY,
@@ -275,6 +281,7 @@ export const getIssueHistoryInput = z.strictObject({
 export const findUsersInput = z.strictObject({
   query: z.string().check(z.trim(), z.minLength(1), z.maxLength(100), storable()),
   limit: z.optional(z.int().check(z.minimum(1), z.maximum(20))),
+  project: z.optional(projectInput), // only the people who can read it: whom a mention there tells
 });
 // Custom values by the field's name as the project shows it, in any case (MCP fields and delete design): an option's label, a list of labels, a person as assignee takes one, a number, a date (YYYY-MM-DD), a text or true/false; null clears. At most 50, as PATCH takes them.
 const fieldsInput = z
@@ -381,7 +388,11 @@ export const listProjectsOutput = z.object({
 // The caller's role is the web's hint; an assistant learns its rights from the tools it is offered. The configuration version is for the settings screens only.
 export const getProjectSchemaOutput = z.extend(
   z.omit(projectDetailSchema, { role: true, configVersion: true }),
-  { sprints: z.array(z.omit(sprintSchema, { version: true, tally: true })) },
+  {
+    sprints: z.array(z.omit(sprintSchema, { version: true, tally: true })),
+    // The project's sprints switch (sprints switch design): `sprints` above is its open sprints, none when off.
+    usesSprints: z.boolean(),
+  },
 );
 export const searchIssuesOutput = z.object({
   issues: z.array(mcpIssueRow),
@@ -432,6 +443,18 @@ export const getIssueOutput = z.object({
         waitingSince: z.nullable(z.string()),
         firstReplyDueAt: z.nullable(z.string()),
         solveDueAt: z.nullable(z.string()),
+        // Whose message it waits on since waitingSince; the request it follows and those that follow it, each by its key only when the token's person reads that project.
+        waitingBy: z.nullable(z.string()),
+        follows: z.nullable(z.object({ number: z.int(), key: z.nullable(mcpKey) })),
+        followedBy: z.array(z.object({ number: z.int(), key: z.nullable(mcpKey) })),
+        // Where it stands for its customer (solved-when-shipped design): `fixed` while its fix is on its way; when its customer was told for its current Done, and the release whose ship told them (null when told at Done or when the token's person cannot read that release's project).
+        state: portalStateSchema,
+        toldAt: z.nullable(z.string()),
+        toldWith: z.nullable(z.string()),
+        // The last day its customer can still write on it, a day (`2026-12-29`) in the project's time zone (else the organisation's), to its end; null outside that week.
+        writeUntil: z.nullable(z.string()),
+        // The request's own lines of the text (who raised it, due times, the wait, follow-ups), for a client that prints only this part.
+        said: z.array(z.string()),
       }),
     ),
   ),
@@ -446,6 +469,8 @@ export const findUsersOutput = z.object({
 export const writeIssueOutput = z.object({
   issue: mcpIssue,
   descriptionNextCursor: z.nullable(z.string()),
+  // transition_issue into a done status on a customer's request: who hears it is solved, and when.
+  hears: z.optional(z.string()),
 });
 // create_issue: `created` false when a retry with the same id answers the issue the first call made.
 export const createIssueOutput = z.extend(writeIssueOutput, { created: z.boolean() });
@@ -530,12 +555,15 @@ export const addAttachmentInput = z.strictObject({
   id: z.optional(z.uuidv7().check(z.toLowerCase())),
 });
 // `comment`: the comment written with it (to: comment); `issueVersion`: the issue's version after its description took the file (to: description); `markdown`: how a comment or the description links it.
+// `hiddenFrom`: on a customer's request, the customer who does not see what was added (its requester, else their company): a comment there is an internal note, and the files under the description are the team's; null on a team issue.
+const hiddenFrom = z.nullable(z.string());
 export const addAttachmentOutput = z.object({
   attachment: mcpAttachment,
   created: z.boolean(),
   comment: z.nullable(commentSchema),
   issueVersion: z.nullable(z.int()),
   markdown: z.string(),
+  hiddenFrom,
 });
 export const requestUploadInput = z.strictObject({
   key: issueKeyInput,
@@ -543,7 +571,7 @@ export const requestUploadInput = z.strictObject({
   size: z.int().check(z.positive()),
   to: z.optional(fileTo),
 });
-// `curl`: the command to run, with <file> standing for the local path; `next`: what to do after it, for a file meant for a comment or the description.
+// `curl`: the command to run, with <file> standing for the local path; `next`: what to do after it, for a file meant for a comment or the description; `hiddenFrom` as add_attachment's.
 export const requestUploadOutput = z.object({
   id: z.uuid(),
   url: z.string(),
@@ -553,6 +581,7 @@ export const requestUploadOutput = z.object({
   curl: z.string(),
   markdown: z.string(),
   next: z.nullable(z.string()),
+  hiddenFrom,
 });
 export const deleteAttachmentInput = getAttachmentInput;
 export const deleteAttachmentOutput = z.object({
@@ -572,7 +601,7 @@ export const getCommentOutput = z.object({
 });
 export const writeCommentOutput = z.object({ comment: commentSchema });
 // add_comment: `created` false when a retry with the same id answers the comment the first call added.
-export const addCommentOutput = z.extend(writeCommentOutput, { created: z.boolean() });
+export const addCommentOutput = z.extend(writeCommentOutput, { created: z.boolean(), hiddenFrom });
 export const deleteCommentOutput = z.object({ id: z.string(), deleted: z.literal(true) });
 
 // The link tools (links design, "MCP and personal tokens"). `created` tells the 200 repeat from a new link, as REST tells them by status (plan decision 20).
@@ -640,7 +669,30 @@ export const listIdeasOutput = z.object({
   truncated: z.boolean(),
 });
 
-// get_for_you: the For you read, lean (GET /me/for-you's own contract is forYouSchema): each row's issue by key, its acts and who did them.
+// get_for_you: the For you read, lean (GET /me/for-you's own contract is forYouSchema): each row's issue by key, its acts and who did them, when it reached its status, its plan, where it stands and its request's mark; my work in its five groups and what is coming. get_for_you always reads whole, so these are never left out.
+// Where an issue of mine stands (forYouStandsSchema), its people lean.
+const mcpForYouStands = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('blocked'),
+    blocker: z.object({ key: mcpKey, status: z.string(), assignee: z.nullable(mcpPerson) }),
+    more: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal('review'),
+    number: z.int(),
+    reviewers: z.array(z.object({ login: z.string(), name: z.string() })),
+  }),
+  z.object({ kind: z.literal('customer'), company: z.string() }),
+  z.object({
+    kind: z.literal('built'),
+    project: z.string(),
+    key: mcpKey,
+    assignee: z.nullable(mcpPerson),
+    more: z.boolean(),
+  }),
+  z.object({ kind: z.literal('no_pull_request') }),
+  z.object({ kind: z.literal('moved_back'), by: mcpPerson, at: z.iso.datetime() }),
+]);
 const mcpForYouItem = z.object({
   issue: z.object({
     key: mcpKey,
@@ -649,10 +701,14 @@ const mcpForYouItem = z.object({
     type: mcpType,
     status: mcpStatus,
     projectKey: z.string(),
+    request: z.nullable(requestMarkSchema),
   }),
   at: z.iso.datetime(),
   opened: z.boolean(),
   waits: z.nullable(z.object({ since: z.iso.datetime(), by: mcpPerson, commentId: z.uuid() })),
+  since: z.iso.datetime(),
+  plan: forYouPlanSchema,
+  stands: z.nullable(mcpForYouStands),
   acts: z.array(
     z.object({
       kind: forYouActKindSchema,
@@ -667,6 +723,7 @@ const mcpForYouItem = z.object({
       blocker: z.optional(z.object({ key: mcpKey })),
       health: z.optional(ideaHealthSchema),
       delivery: z.optional(z.object({ key: mcpKey })),
+      after: z.optional(z.enum(['fixed', 'solved', 'closed'])),
     }),
   ),
   more: z.boolean(),
@@ -675,7 +732,15 @@ const mcpForYouItem = z.object({
 export const getForYouOutput = z.object({
   needs: z.array(mcpForYouItem),
   follow: z.array(mcpForYouItem),
-  older: z.object({ needs: z.boolean(), follow: z.boolean() }),
+  work: z.object({
+    progress: z.array(mcpForYouItem),
+    next: z.array(mcpForYouItem),
+    waiting: z.array(mcpForYouItem),
+    blocked: z.array(mcpForYouItem),
+    done: z.array(mcpForYouItem),
+  }),
+  coming: forYouComingSchema,
+  older: z.object({ needs: z.boolean(), follow: z.boolean(), work: z.boolean() }),
 });
 
 /* ===== Releases (release planning design, "MCP tools"): shares in whole percent, never counts ===== */
@@ -717,6 +782,11 @@ export const getReleaseOutput = z.object({
   suggestions: z.array(codeReleaseSuggestionSchema),
   warnings: z.array(codeReleaseWarningSchema),
   notes: z.string(),
+  // The customers it names (solved-when-shipped design, "What MCP and the CLI show"), each in one line of words; a request outside what the caller reads only said to exist.
+  customers: z.array(
+    z.object({ key: mcpKey, number: z.int(), company: z.string(), line: z.string() }),
+  ),
+  customersHidden: z.boolean(),
 });
 export const createReleaseInput = z.strictObject({
   project: projectInput,
@@ -749,12 +819,24 @@ export const shipReleaseInput = z.strictObject({
   name: codeReleaseNameSchema,
   unfinished: z.enum(['move', 'out']),
 });
+const toldRequest = z.object({
+  key: mcpKey,
+  number: z.int(),
+  company: z.string(),
+  people: z.array(z.string()),
+});
 export const shipReleaseOutput = z.object({
   release: releaseLine,
   unfinished: z.array(mcpKey),
   movedTo: z.nullable(z.string()),
   next: z.string(),
+  // The requests the ship told that they are solved, those outside what the caller reads only said to exist.
+  told: z.array(toldRequest),
+  toldHidden: z.boolean(),
+  // The same in words, the answer's text and what the CLI prints: '' when the ship told nobody.
+  toldLine: z.string(),
 });
+
 export const setReleaseNotesInput = z.strictObject({
   project: projectInput,
   name: releaseInput,

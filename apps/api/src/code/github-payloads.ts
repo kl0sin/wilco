@@ -79,6 +79,21 @@ export const pullRequestPayload = z.object({
 });
 export type PullRequestPayload = z.infer<typeof pullRequestPayload>;
 
+// A review event (GitHub's `pull_request_review`): the review's `user` is the reviewer, `pull_request` the pull request as it stands. Read leniently: wilco takes only the list and the time from it, and the reviewer from `sender` if a review carries no user.
+export const pullRequestReviewPayload = z.object({
+  action: z.string(),
+  repository,
+  installation,
+  review: z.object({ user: login.nullish() }).default({}),
+  pull_request: z.object({
+    number: z.number().int().positive(),
+    requested_reviewers: z.array(z.object({ login: z.string().max(100).optional() })).optional(),
+    updated_at: z.iso.datetime({ offset: true }).optional(),
+  }),
+  sender: login.nullish(),
+});
+export type PullRequestReviewPayload = z.infer<typeof pullRequestReviewPayload>;
+
 export const installationPayload = z.object({
   action: z.string(),
   installation: installation.extend({ account: login }),

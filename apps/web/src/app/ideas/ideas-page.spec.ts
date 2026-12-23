@@ -36,6 +36,7 @@ const PROJECT = {
   visibility: 'organisation_read',
   kind: 'ideas',
   archivedAt: null,
+  sprints: false,
 };
 
 /** The calls but the foot lines' read, which each board read sends beside it (For you plan, task 5.1). */
@@ -1120,6 +1121,7 @@ describe('IdeasPage: a project’s own Ideas', () => {
     visibility: 'organisation',
     kind: 'delivery',
     archivedAt: null,
+    sprints: true,
     role,
     assignedToMe: 0,
     activity: Array<number>(14).fill(0),

@@ -10,6 +10,7 @@ export function projectItem(overrides: Partial<ProjectListItem> = {}): ProjectLi
     visibility: 'organisation',
     kind: 'delivery',
     archivedAt: null,
+    sprints: true,
     role: 'Member',
     assignedToMe: 0,
     activity: Array<number>(14).fill(0),

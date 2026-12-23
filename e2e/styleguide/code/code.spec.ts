@@ -8,6 +8,9 @@ categoryChecks('code');
 // The issue's Code section in the styleguide (code-and-releases plan, delivery 2, task 7): what jsdom cannot measure. The head is one line of round 2's 56 px; the fold opens at once and only fades (nothing animates height); the empty state is one line; nothing scrolls sideways at 390. Light and dark.
 const sample = (page: Page, name: 'folded' | 'open' | 'draft' | 'empty') =>
   page.locator(`app-code-parts app-code-section.${name}`);
+/** Where each of these starts on the line, to the pixel. */
+const lefts = (locator: Locator) =>
+  locator.evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().left)));
 const style = (locator: Locator, property: string) =>
   locator.evaluate((node, name) => getComputedStyle(node).getPropertyValue(name), property);
 
@@ -109,7 +112,7 @@ test('Settings’ environments, not connected, keep their contrast', async ({ pa
   await checkAccessibility(page, 'Settings’ environments, not connected');
 });
 
-// Release planning (delivery 2): the code's suggestion (strong, weak with "This may be a stray reference"), a later release's issues with the kept line, the share bar, the Cut dialog with "Move to 2.6" chosen and Cancel focused, and "Add production?" with its Done issues; nothing scrolls sideways at 390, every target is 24 px, axe in both themes.
+// Release planning (delivery 2): the code's suggestion (strong, weak with "This may be a stray reference"), a later release's issues with the kept line, the share bar, the Cut dialog with "Move to 2.6" chosen and Cancel focused, and "Add production?" with its Done issues; the customers of a release and the Ship dialog that names them under either choice (solved-when-shipped, delivery 3); nothing scrolls sideways at 390, every target is 24 px, axe in both themes.
 for (const width of [1280, 390] as const)
   test(`the release parts at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -130,8 +133,22 @@ for (const width of [1280, 390] as const)
       'DSP-252 stays in 2.6: kept by Anna K., though its code is on staging.',
     );
     await expect(parts.locator('.shares app-share-bar').first()).toHaveText('40% done');
+    // The customers of a release (solved-when-shipped design): names, never a count; whole words, the rows stacking at 390.
+    await expect(parts.locator('app-release-customers.waiting li')).toHaveCount(6);
+    await expect(parts.locator('app-release-customers.waiting .hidden')).toHaveText(
+      'Customers of requests you cannot see wait for it too.',
+    );
+    await expect(parts.locator('app-release-customers.reached h2')).toHaveText(
+      'Customers it reached',
+    );
+    // The rows share their columns: keys and titles start at one x whatever the company's name, Northwind or Saltmarsh (at 390 they stack).
+    if (width > 640)
+      for (const part of ['app-issue-key', '.title'])
+        expect(
+          new Set(await lefts(parts.locator(`app-release-customers.waiting li ${part}`))).size,
+        ).toBe(1);
     for (const target of await parts
-      .locator('app-release-suggestion button, app-release-issues button')
+      .locator('app-release-suggestion button, app-release-issues button, app-release-customers a')
       .all()) {
       const box = await target.boundingBox();
       expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(24);
@@ -153,6 +170,34 @@ for (const width of [1280, 390] as const)
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await parts.getByRole('button', { name: 'Open Cut 2.5 with every issue there' }).click();
     await expect(page.getByRole('dialog', { name: 'Cut 2.5?' }).getByRole('radio')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    // Ship by Done names who hears (solved-when-shipped design): Cancel first, Ship in ink; with only hidden customers, the hidden line alone.
+    await parts.getByRole('button', { name: 'Open Ship 2.5 with its customers' }).click();
+    const ship = page.getByRole('dialog', { name: 'Ship 2.5?' });
+    await expect(ship.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await expect(
+      ship.getByRole('heading', { name: 'They hear their request is solved' }),
+    ).toBeVisible();
+    await expect(ship.locator('.customers li')).toHaveCount(2);
+    await expect(ship.locator('.customers p')).toHaveCount(3);
+    // Taken out, the list follows the choice: DSP-263 told by the ship, DSP-265 by the minute pass about 10 minutes later.
+    await ship.getByRole('radio', { name: /Take out of any release/ }).check();
+    await expect(ship.locator('.customers li')).toHaveCount(4);
+    await expect(ship.locator('.customers li').last()).toContainText(
+      'About 10 minutes after the ship',
+    );
+    if (width > 640)
+      for (const part of ['app-issue-key', '.who'])
+        expect(new Set(await lefts(ship.locator(`.customers li ${part}`))).size).toBe(1);
+    const shipBox = await ship.boundingBox();
+    expect(shipBox!.x + shipBox!.width).toBeLessThanOrEqual(width);
+    await checkAccessibility(page, `the Ship dialog with its customers at ${width} px`);
+    await ship.getByRole('button', { name: 'Cancel' }).click();
+    await parts.getByRole('button', { name: 'Open Ship 2.5 with only hidden customers' }).click();
+    await expect(ship.locator('.customers li')).toHaveCount(0);
+    await expect(ship.locator('.customers p')).toHaveText([
+      'Customers of requests you cannot see hear it too.',
+    ]);
     await page.keyboard.press('Escape');
     // Adding the second environment (github-polish 6a, option B): the Done issues not on staging, Cancel first, the action in ink, never orange.
     await parts.getByRole('button', { name: 'Open Add production' }).click();

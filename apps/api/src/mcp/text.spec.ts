@@ -2,6 +2,7 @@ import type {
   Board,
   BoardCard,
   CodeIssue,
+  CodeReleaseCustomer,
   Comment,
   ForYou,
   ForYouItem,
@@ -25,6 +26,7 @@ import {
   briefText,
   cleanClientName,
   codeLines,
+  customerLine,
   evidenceWords,
   whereLines,
   releaseListLines,
@@ -35,6 +37,7 @@ import {
   deliveryWords,
   followLine,
   forYouLines,
+  workingDaysLeft,
   historyLines,
   ideaListLines,
   ideaStateLines,
@@ -45,9 +48,13 @@ import {
   parentLines,
   placedLines,
   projectLines,
+  releaseLines,
+  hearSentence,
+  requestSaid,
   schemaLines,
   sliceText,
   SLICE,
+  toldWords,
 } from './text.js';
 
 type SchemaOutput = z.infer<typeof getProjectSchemaOutput>;
@@ -257,6 +264,7 @@ describe('the lines a read tool answers', () => {
       { id: id(4), name: 'To do', fromStatusId: null, toStatusId: id(1) },
     ],
     sprints: [],
+    usesSprints: true,
   };
   it('lists projects with their keys, a description after a colon', () => {
     expect(
@@ -302,6 +310,9 @@ describe('the lines a read tool answers', () => {
     expect(schemaLines({ ...project, sprints }).split('\n')[3]).toBe(
       'Sprints: Sprint 14 (active, 2026-11-16 to 2026-11-26), Sprint 15 (planned, 2026-11-27 to 2026-12-10, goal "Desk replies by email")',
     );
+  });
+  it('says Sprints: off for a project with sprints off', () => {
+    expect(schemaLines({ ...project, usesSprints: false }).split('\n')[3]).toBe('Sprints: off');
   });
   it('keeps a sprint name with a line break on one line', () => {
     expect(
@@ -522,6 +533,8 @@ describe('text a person wrote, on one line', () => {
     parent: null,
     epicColor: null,
     children: null,
+    sprint: null,
+    endedSprint: null,
     version: 3,
     createdVia: 'web',
     createdAt: '2026-11-20T08:00:00.000Z',
@@ -555,6 +568,12 @@ describe('text a person wrote, on one line', () => {
       'Line two.',
       'Description continues: call get_issue with descriptionCursor Mg',
     ]);
+  });
+  it('leaves the Sprint line out in a project with sprints off, whose issue carries none', () => {
+    const { sprint: _sprint, endedSprint: _ended, ...off } = issue;
+    const text = issueText(off, { text: '', next: null }).split('\n');
+    expect(text.filter((line) => line.startsWith('Sprint'))).toEqual([]);
+    expect(text).toContain('Size: -');
   });
   it("names a standard issue's epic on one line, and an epic's issues by category, never its colour", () => {
     const lines = (fields: Partial<Issue>) =>
@@ -1059,6 +1078,7 @@ describe('boardOutput', () => {
     visibility: 'organisation' as const,
     kind: 'delivery' as const,
     archivedAt: null,
+    sprints: true,
     configVersion: 1,
     types: [],
     statuses: [todo, review, done, closed],
@@ -1243,6 +1263,7 @@ describe('custom fields in the text', () => {
     statuses: [{ id: id(5), name: 'To do', category: 'todo', color: 'st-todo', resolutions: [] }],
     transitions: [{ id: id(6), name: 'To do', fromStatusId: null, toStatusId: id(5) }],
     sprints: [],
+    usesSprints: true,
   };
 
   it("prints a project's fields with their options and where they are required", () => {
@@ -1700,9 +1721,509 @@ describe('For you in the text (get_for_you, get_issue)', () => {
       'DSP-221 Route sheet prints the old depot: Piotr moved it to Review and commented: “Can you read it?” (2026-11-30 08:52 UTC)',
       'DSP-224 Dock 4 door sensor: You took it and moved it to In progress, over MCP (2026-11-30 08:52 UTC)',
       '',
-      'On what you follow:',
+      'Moved on what you follow:',
       'DPF-140 Pallet weights: Jan S. changed the priority to High; Piotr added it to Sprint 14 and made other changes (2026-11-30 08:52 UTC)',
       "Older moves are in each issue's Activity.",
+    ]);
+  });
+
+  // A week to answer: a customer's message on a done request says when it came (solved-when-shipped design, "For you").
+  it('says a customer wrote after it was solved, after it was closed, or while its fix is on its way', () => {
+    const LENA = { id: '00000000-0000-4000-8000-0000000000a5', name: 'Lena P.', image: null };
+    const said = (after?: 'fixed' | 'solved' | 'closed') =>
+      forYouLines(
+        {
+          readAt: '2026-11-30T09:00:00.000Z',
+          look: null,
+          needs: [
+            item('DSP-42', 'Route export leaves out the last stop', {
+              acts: [act('commented', LENA, { viaPortal: true, ...(after ? { after } : {}) })],
+            }),
+          ],
+          follow: [],
+          older: { needs: false, follow: false },
+        },
+        ANNA.id,
+      ).split('\n')[1];
+    expect(said('solved')).toBe(
+      'DSP-42 Route export leaves out the last stop: Lena P. wrote after it was solved (2026-11-30 08:52 UTC)',
+    );
+    expect(said('closed')).toContain('Lena P. wrote after it was closed');
+    expect(said('fixed')).toContain('Lena P. wrote while its fix is on its way');
+    expect(said()).toContain('Lena P. commented');
+  });
+
+  // The desk's parts (2026-12-21 For you home design, "What MCP returns"; plan delivery 1, Task 1.6).
+  const MAJA = { id: '00000000-0000-4000-8000-0000000000a4', name: 'Maja W.', image: null };
+  const NO_WORK = { progress: [], next: [], waiting: [], blocked: [], done: [] };
+  const NOTHING_COMING = { today: '2026-12-21', sprints: [], releases: [], requests: [] };
+  const work = (key: string, title: string, more: Partial<ForYouItem>): ForYouItem =>
+    item(key, title, {
+      at: '2026-12-17T10:00:00.000Z',
+      since: '2026-12-17T10:00:00.000Z',
+      opened: true,
+      plan: { sprint: null, release: null },
+      stands: null,
+      ...more,
+    });
+  const status = (name: string, category: 'todo' | 'in_progress' | 'done') => ({
+    name,
+    color: 'st-progress',
+    category,
+  });
+  const withStatus = (key: string, title: string, name: string, more: Partial<ForYouItem>) => {
+    const row = work(key, title, more);
+    const category = name === 'Done' ? 'done' : name === 'To do' ? 'todo' : 'in_progress';
+    return { ...row, issue: { ...row.issue, status: status(name, category) } };
+  };
+  const sprint = (
+    name: string,
+    project: string,
+    startDate: string,
+    endDate: string,
+    today = '2026-12-21',
+  ) => ({
+    project: { key: 'DSP', name: project },
+    name,
+    startDate,
+    endDate,
+    today,
+  });
+
+  it('says the parts in the phone’s order, each only with rows', () => {
+    const read: ForYou = {
+      readAt: '2026-12-21T09:00:00.000Z',
+      look: null,
+      needs: [
+        item('YRD-3', 'Trailer plates read twice at the gate', {
+          at: '2026-12-19T09:14:00.000Z',
+          acts: [
+            act('mentioned', { ...PIOTR, name: 'Olek B.' }, { at: '2026-12-19T09:14:00.000Z' }),
+          ],
+          quote: { commentId: '00000000-0000-7000-8000-0000000000c1', text: 'New mount?' },
+          stands: { kind: 'no_pull_request' },
+        }),
+      ],
+      follow: [
+        // Mine, so it has a fact; a Moved line still does not say it.
+        item('DSP-5', 'Recalculate ETAs when a stop is skipped', {
+          at: '2026-12-18T18:30:00.000Z',
+          acts: [act('moved', JAN, { status: 'In progress', at: '2026-12-18T18:30:00.000Z' })],
+          stands: { kind: 'no_pull_request' },
+        }),
+      ],
+      work: {
+        progress: [
+          withStatus('YRD-2', 'Trailer check-in on the yard tablet', 'In progress', {
+            stands: { kind: 'no_pull_request' },
+            plan: { sprint: 'Sprint 1', release: null },
+          }),
+        ],
+        next: [
+          withStatus('DSP-12', 'Driver photo on the route sheet', 'To do', {
+            since: '2026-12-14T08:00:00.000Z',
+          }),
+          withStatus('DSP-14', 'Route sheet footer', 'To do', {
+            since: '2026-12-15T08:00:00.000Z',
+            plan: { sprint: 'Sprint 2', release: '1.1' },
+          }),
+        ],
+        waiting: [
+          withStatus('DSP-10', 'Webhook for route changes', 'Code review', {
+            stands: {
+              kind: 'review',
+              number: 163,
+              reviewers: [{ login: 'jan-s', name: 'Jan S.' }],
+            },
+            plan: { sprint: 'Sprint 2', release: '1.1' },
+          }),
+        ],
+        blocked: [
+          withStatus('DSP-23', 'Lock routes once they are billed', 'To do', {
+            stands: {
+              kind: 'blocked',
+              blocker: { key: 'DSP-22', status: 'Code review', assignee: JAN },
+              more: false,
+            },
+            plan: { sprint: 'Sprint 2', release: '1.2' },
+          }),
+        ],
+        done: [
+          withStatus('DSP-9', 'Stop list jumps to the top after marking a delivery', 'Done', {
+            at: '2026-12-18T15:00:00.000Z',
+          }),
+        ],
+      },
+      coming: {
+        today: '2026-12-21',
+        sprints: [
+          sprint('Sprint 2', 'Dispatch', '2026-12-14', '2026-12-27'),
+          sprint('Sprint 1', 'Yard check', '2026-12-21', '2027-01-01'),
+        ],
+        releases: [
+          {
+            project: { key: 'DSP', name: 'Dispatch' },
+            name: '1.1',
+            target: '2026-12-24',
+            beforeSprint: 'Sprint 2',
+            mine: [{ key: 'DSP-10' }, { key: 'DSP-20' }, { key: 'DSP-19' }],
+            more: false,
+          },
+        ],
+        requests: [
+          {
+            key: 'DSP-50',
+            title: 'Pallet count is off',
+            company: 'Northwind',
+            clock: {
+              kind: 'due',
+              target: 'solve',
+              at: '2026-12-22T14:00:00.000Z',
+              soonAt: '2026-12-22T12:00:00.000Z',
+            },
+          },
+        ],
+      },
+      older: { needs: false, follow: false, work: false },
+    };
+    expect(forYouLines(read, ANNA.id).split('\n')).toEqual([
+      'Needs you:',
+      'YRD-3 Trailer plates read twice at the gate: Olek B. mentioned you: “New mount?” (2026-12-19 09:14 UTC). No pull request yet.',
+      '',
+      'Coming:',
+      'Sprint 2 in Dispatch: 5 working days left, ends Sun 27 Dec.',
+      'Sprint 1 in Yard check: began today, ends Fri 1 Jan.',
+      'Release 1.1 of Dispatch: due Thu 24 Dec, before Sprint 2 ends. Yours not done: DSP-10, DSP-20, DSP-19.',
+      'DSP-50, Northwind’s request: solve by 2026-12-22 14:00 UTC.',
+      '',
+      'In progress:',
+      'YRD-2 Trailer check-in on the yard tablet: In progress since Thu 17 Dec. No pull request yet. Sprint 1.',
+      '',
+      'Next:',
+      'DSP-12 Driver photo on the route sheet: To do since Mon 14 Dec.',
+      'DSP-14 Route sheet footer: To do since Tue 15 Dec. Sprint 2, release 1.1.',
+      '',
+      'Waiting on someone else:',
+      'DSP-10 Webhook for route changes: Code review since Thu 17 Dec. #163 waits for Jan S.’s review. Sprint 2, release 1.1.',
+      '',
+      'Blocked:',
+      'DSP-23 Lock routes once they are billed: To do since Thu 17 Dec. Blocked by DSP-22, Code review with Jan S. Sprint 2, release 1.2.',
+      '',
+      'Done lately:',
+      'DSP-9 Stop list jumps to the top after marking a delivery: Done on Fri 18 Dec.',
+      '',
+      'Moved on what you follow:',
+      'DSP-5 Recalculate ETAs when a stop is skipped: Jan S. moved it to In progress (2026-12-18 18:30 UTC)',
+    ]);
+    // A part with no rows is left out; Next lists every row, with no cut.
+    const quiet: ForYou = {
+      ...read,
+      needs: [],
+      follow: [],
+      work: {
+        ...NO_WORK,
+        next: Array.from({ length: 6 }, (_, n) => work(`DSP-${n + 30}`, 'Stop', {})),
+      },
+      coming: NOTHING_COMING,
+    };
+    expect(forYouLines(quiet, ANNA.id).split('\n')).toEqual([
+      'Needs you:',
+      'Nothing needs you.',
+      '',
+      'Next:',
+      ...Array.from({ length: 6 }, (_, n) => `DSP-${n + 30} Stop: Review since Thu 17 Dec.`),
+    ]);
+  });
+
+  it('says an empty Needs you as "Nothing needs you." on a first look and "Nothing new since your last look." after, and nothing at all as "Nothing needs you."', () => {
+    const empty: ForYou = {
+      readAt: '2026-12-21T09:00:00.000Z',
+      look: null,
+      needs: [],
+      follow: [],
+      work: NO_WORK,
+      coming: NOTHING_COMING,
+      older: { needs: false, follow: false, work: false },
+    };
+    expect(forYouLines(empty, ANNA.id)).toBe('Nothing needs you.');
+    expect(
+      forYouLines(
+        {
+          ...empty,
+          coming: {
+            ...NOTHING_COMING,
+            sprints: [sprint('Sprint 2', 'Dispatch', '2026-12-14', '2026-12-27')],
+          },
+        },
+        ANNA.id,
+      ).split('\n'),
+    ).toEqual([
+      'Needs you:',
+      'Nothing needs you.',
+      '',
+      'Coming:',
+      'Sprint 2 in Dispatch: 5 working days left, ends Sun 27 Dec.',
+    ]);
+    // A first look has no last look to speak of; after one, the words say since when.
+    const followed = { ...empty, follow: [item('DPF-1', 'Bay', { acts: [act('commented')] })] };
+    expect(forYouLines(followed, ANNA.id).split('\n').slice(0, 2)).toEqual([
+      'Needs you:',
+      'Nothing needs you.',
+    ]);
+    expect(forYouLines({ ...followed, look: AT }, ANNA.id).split('\n')).toEqual([
+      'Needs you:',
+      'Nothing new since your last look.',
+      '',
+      'Moved on what you follow:',
+      'DPF-1 Bay: Piotr commented (2026-11-30 08:52 UTC)',
+    ]);
+  });
+
+  it('says each fact line', () => {
+    const facts: [ForYouItem['stands'], string][] = [
+      [
+        {
+          kind: 'blocked',
+          blocker: { key: 'DSP-22', status: 'Code review', assignee: JAN },
+          more: false,
+        },
+        'Blocked by DSP-22, Code review with Jan S.',
+      ],
+      [
+        {
+          kind: 'blocked',
+          blocker: { key: 'DSP-7', status: 'To do', assignee: null },
+          more: false,
+        },
+        'Blocked by DSP-7, To do, nobody has it.',
+      ],
+      [
+        {
+          kind: 'blocked',
+          blocker: { key: 'DSP-22', status: 'Code review', assignee: JAN },
+          more: true,
+        },
+        'Blocked by DSP-22, Code review with Jan S. and other issues.',
+      ],
+      [
+        { kind: 'review', number: 163, reviewers: [{ login: 'jan-s', name: 'Jan S.' }] },
+        '#163 waits for Jan S.’s review.',
+      ],
+      [
+        {
+          kind: 'review',
+          number: 163,
+          reviewers: [
+            { login: 'jan-s', name: 'Jan S.' },
+            { login: 'tom-r', name: 'Tom R.' },
+          ],
+        },
+        '#163 waits for Jan S.’s and Tom R.’s review.',
+      ],
+      [
+        {
+          kind: 'review',
+          number: 163,
+          reviewers: [
+            { login: 'jan-s', name: 'Jan S.' },
+            { login: 'tom-r', name: 'Tom R.' },
+            { login: 'maja-w', name: 'maja-w' },
+          ],
+        },
+        '#163 waits for Jan S.’s review and others’.',
+      ],
+      [{ kind: 'customer', company: 'Northwind' }, 'Northwind’s turn.'],
+      [
+        { kind: 'built', project: 'Dispatch', key: 'DSP-25', assignee: PIOTR, more: false },
+        'In Dispatch: Piotr has DSP-25.',
+      ],
+      [
+        { kind: 'built', project: 'Dispatch', key: 'DSP-25', assignee: null, more: false },
+        'In Dispatch: DSP-25, nobody has it yet.',
+      ],
+      [
+        { kind: 'built', project: 'Dispatch', key: 'DSP-25', assignee: PIOTR, more: true },
+        'In Dispatch: Piotr has DSP-25, and other work.',
+      ],
+      [{ kind: 'no_pull_request' }, 'No pull request yet.'],
+      [
+        { kind: 'moved_back', by: MAJA, at: '2026-12-17T16:00:00.000Z' },
+        'Moved back by Maja W. on Thu 17 Dec.',
+      ],
+    ];
+    for (const [stands, said] of facts) {
+      const read: ForYou = {
+        readAt: '2026-12-21T09:00:00.000Z',
+        look: null,
+        needs: [],
+        follow: [],
+        work: { ...NO_WORK, next: [withStatus('DSP-23', 'Lock routes', 'To do', { stands })] },
+        coming: NOTHING_COMING,
+        older: { needs: false, follow: false, work: false },
+      };
+      expect(forYouLines(read, ANNA.id).split('\n').at(-1)).toBe(
+        `DSP-23 Lock routes: To do since Thu 17 Dec. ${said}`,
+      );
+    }
+  });
+
+  it('says a plan with its request’s due time, and a late one as was due', () => {
+    const due = (target: 'reply' | 'solve', at: string) => ({
+      company: 'Northwind',
+      state: 'with_team' as const,
+      clock: { kind: 'due' as const, target, at, soonAt: at },
+    });
+    const line = (plan: ForYouItem['plan'], request: ForYouItem['issue']['request']) => {
+      const row = withStatus('DSP-50', 'Pallet count', 'To do', { plan });
+      const read: ForYou = {
+        readAt: '2026-12-21T09:00:00.000Z',
+        look: null,
+        needs: [],
+        follow: [],
+        work: { ...NO_WORK, next: [{ ...row, issue: { ...row.issue, request } }] },
+        coming: NOTHING_COMING,
+        older: { needs: false, follow: false, work: false },
+      };
+      return forYouLines(read, ANNA.id).split('\n').at(-1);
+    };
+    expect(line({ sprint: null, release: '1.2' }, null)).toBe(
+      'DSP-50 Pallet count: To do since Thu 17 Dec. Release 1.2.',
+    );
+    expect(line({ sprint: null, release: null }, due('reply', '2026-12-22T14:00:00.000Z'))).toBe(
+      'DSP-50 Pallet count: To do since Thu 17 Dec. Reply by 2026-12-22 14:00 UTC.',
+    );
+    expect(
+      line({ sprint: 'Sprint 2', release: '1.1' }, due('solve', '2026-12-21T08:00:00.000Z')),
+    ).toBe(
+      'DSP-50 Pallet count: To do since Thu 17 Dec. Sprint 2, release 1.1, solve was due 2026-12-21 08:00 UTC.',
+    );
+  });
+
+  it('says each sprint, release and request of Coming', () => {
+    const coming = (more: Partial<NonNullable<ForYou['coming']>>, today = '2026-12-21') => {
+      const read: ForYou = {
+        readAt: `${today}T09:00:00.000Z`,
+        look: null,
+        needs: [],
+        follow: [],
+        work: NO_WORK,
+        coming: { ...NOTHING_COMING, today, ...more },
+        older: { needs: false, follow: false, work: false },
+      };
+      return forYouLines(read, ANNA.id).split('\n').slice(4);
+    };
+    // Review Focus 5: began today, last day, no working day left, then the working days left.
+    expect(
+      coming({ sprints: [sprint('Sprint 3', 'Dispatch', '2026-12-21', '2026-12-21')] }),
+    ).toEqual(['Sprint 3 in Dispatch: began today, ends Mon 21 Dec.']);
+    expect(
+      coming({ sprints: [sprint('Sprint 2', 'Dispatch', '2026-12-14', '2026-12-21')] }),
+    ).toEqual(['Sprint 2 in Dispatch: last day, ends Mon 21 Dec.']);
+    expect(
+      coming(
+        { sprints: [sprint('Sprint 2', 'Dispatch', '2026-12-14', '2026-12-27', '2026-12-26')] },
+        '2026-12-26',
+      ),
+    ).toEqual(['Sprint 2 in Dispatch: no working day left, ends Sun 27 Dec.']);
+    expect(
+      coming(
+        { sprints: [sprint('Sprint 2', 'Dispatch', '2026-12-14', '2026-12-27', '2026-12-25')] },
+        '2026-12-25',
+      ),
+    ).toEqual(['Sprint 2 in Dispatch: 1 working day left, ends Sun 27 Dec.']);
+    const release = {
+      project: { key: 'DSP', name: 'Dispatch' },
+      name: '1.1',
+      target: '2026-12-24',
+      beforeSprint: null,
+      mine: [{ key: 'DSP-10' }, { key: 'DSP-20' }, { key: 'DSP-19' }],
+      more: true,
+    };
+    expect(coming({ releases: [release] })).toEqual([
+      'Release 1.1 of Dispatch: due Thu 24 Dec. Yours not done: DSP-10, DSP-20, DSP-19 and others.',
+    ]);
+    expect(
+      coming({
+        releases: [{ ...release, target: '2026-12-17', mine: [{ key: 'DSP-10' }], more: false }],
+      }),
+    ).toEqual(['Release 1.1 of Dispatch: was due Thu 17 Dec. Yours not done: DSP-10.']);
+    // On the target's own day it is still due.
+    expect(
+      coming({
+        releases: [{ ...release, target: '2026-12-21', mine: [{ key: 'DSP-10' }], more: false }],
+      }),
+    ).toEqual(['Release 1.1 of Dispatch: due Mon 21 Dec. Yours not done: DSP-10.']);
+    expect(
+      coming({
+        requests: [
+          {
+            key: 'DSP-51',
+            title: 'Pallet count',
+            company: 'Northwind',
+            clock: {
+              kind: 'due',
+              target: 'reply',
+              at: '2026-12-21T08:00:00.000Z',
+              soonAt: '2026-12-21T07:00:00.000Z',
+            },
+          },
+        ],
+      }),
+    ).toEqual(['DSP-51, Northwind’s request: reply was due 2026-12-21 08:00 UTC.']);
+  });
+
+  it('counts working days Monday to Friday, both ends', () => {
+    expect(workingDaysLeft('2026-12-21', '2026-12-27')).toBe(5);
+    expect(workingDaysLeft('2026-12-26', '2026-12-27')).toBe(0);
+    expect(workingDaysLeft('2026-12-25', '2026-12-25')).toBe(1);
+  });
+
+  it('says a cut work part once', () => {
+    const read: ForYou = {
+      readAt: '2026-12-21T09:00:00.000Z',
+      look: null,
+      needs: [],
+      follow: [],
+      work: {
+        ...NO_WORK,
+        next: [work('DSP-30', 'Stop', {})],
+        done: [withStatus('DSP-9', 'Gate', 'Done', {})],
+      },
+      coming: NOTHING_COMING,
+      older: { needs: false, follow: false, work: true },
+    };
+    const lines = forYouLines(read, ANNA.id).split('\n');
+    expect(lines.filter((l) => l === "More is in each project's Issues.")).toHaveLength(1);
+    expect(lines.at(-1)).toBe("More is in each project's Issues.");
+  });
+
+  it('says the acts on a work row in place of its since', () => {
+    const read: ForYou = {
+      readAt: '2026-12-21T09:00:00.000Z',
+      look: null,
+      needs: [],
+      follow: [],
+      work: {
+        ...NO_WORK,
+        progress: [
+          withStatus('DSP-16', 'Morning summary', 'In progress', {
+            at: AT,
+            opened: false,
+            acts: [act('moved', JAN, { status: 'In progress' })],
+            stands: { kind: 'no_pull_request' },
+            plan: { sprint: 'Sprint 2', release: null },
+          }),
+        ],
+      },
+      coming: NOTHING_COMING,
+      older: { needs: false, follow: false, work: false },
+    };
+    expect(forYouLines(read, ANNA.id).split('\n')).toEqual([
+      'Needs you:',
+      'Nothing needs you.',
+      '',
+      'In progress:',
+      'DSP-16 Morning summary: In progress. Jan S. moved it to In progress (2026-11-30 08:52 UTC). No pull request yet. Sprint 2.',
     ]);
   });
 
@@ -1806,7 +2327,7 @@ describe('For you in the text (get_for_you, get_issue)', () => {
     ]);
   });
 
-  it('says nothing needs the person, and Nothing. for an empty Needs you, with no number anywhere', () => {
+  it('says nothing needs the person, and Nothing new since your last look. for an empty Needs you, with no number anywhere', () => {
     const empty: ForYou = {
       readAt: AT,
       look: AT,
@@ -1820,7 +2341,10 @@ describe('For you in the text (get_for_you, get_issue)', () => {
       follow: [item('DSP-1', 'Yard map', { acts: [act('created')] })],
     };
     const text = forYouLines(followed, ANNA.id);
-    expect(text.split('\n').slice(0, 2)).toEqual(['Needs you:', 'Nothing.']);
+    expect(text.split('\n').slice(0, 2)).toEqual([
+      'Needs you:',
+      'Nothing new since your last look.',
+    ]);
     expect(text.replace(/DSP-1|\(.*UTC\)/g, '')).not.toMatch(/\d/);
   });
 });
@@ -1871,7 +2395,7 @@ describe("an issue's code in the text (get_issue)", () => {
         }),
       ),
     ).toEqual([
-      'Code: #133 open feature/dsp-221-pad-rotation → main, waiting for Tom R. and Jan S.; #131 draft feature/dsp-221-pad-rotation → main; #128 merged 2026-12-01; #127 closed, not merged',
+      'Code: #133 open feature/dsp-221-pad-rotation → main, waiting for Tom R. and Jan S.; #131 draft feature/dsp-221-pad-rotation → main; #128 merged into main 2026-12-01; #127 closed, not merged',
       'Branch name: feature/dsp-221-signature-pad-draws-off-centre',
     ]);
   });
@@ -1882,6 +2406,7 @@ describe("an issue's code in the text (get_issue)", () => {
       name: 'hotfix/DSP-221',
       deleted: false,
       pullRequest: null,
+      pushedSinceMerge: false,
       lastCommitAt: null,
       commits: [],
     };
@@ -1902,7 +2427,8 @@ describe("an issue's code in the text (get_issue)", () => {
       repository: 'dispatch-team/dispatch-web',
       name: 'stop-list-scroll',
       deleted: true,
-      pullRequest: { number: 5, state: 'closed' as const },
+      pullRequest: { number: 5, state: 'closed' as const, base: 'main' },
+      pushedSinceMerge: false,
       lastCommitAt: null,
       commits: [],
     };
@@ -1915,6 +2441,52 @@ describe("an issue's code in the text (get_issue)", () => {
     // A pull request the issue's list has is said there, not again by its branch.
     expect(codeLines(code({ pullRequests: [pr(5, 'closed')], branches: [branch] }))[0]).toBe(
       'Code: #5 closed, not merged',
+    );
+  });
+
+  it('names where a merged pull request went, and says when the issue’s commits came to its branch after the merge', () => {
+    // A child's pull request into the epic's branch is not "merged" into main.
+    expect(
+      codeLines(
+        code({
+          pullRequests: [
+            pr(160, 'merged', {
+              baseBranch: 'feature/dsp-30-billing-export',
+              mergedAt: '2026-12-19T09:00:00.000Z',
+            }),
+          ],
+        }),
+      )[0],
+    ).toBe('Code: #160 merged into feature/dsp-30-billing-export 2026-12-19');
+    const shared = {
+      repository: 'dispatch-team/dispatch-web',
+      name: 'feature/dsp-30-billing-export',
+      deleted: false,
+      pullRequest: { number: 158, state: 'merged' as const, base: 'main' },
+      pushedSinceMerge: false,
+      lastCommitAt: null,
+      commits: [],
+    };
+    expect(codeLines(code({ branches: [shared] }))[0]).toBe(
+      'Code: branch feature/dsp-30-billing-export, merged into main in #158',
+    );
+    const since = { ...shared, pushedSinceMerge: true };
+    expect(codeLines(code({ branches: [since] }))[0]).toBe(
+      'Code: branch feature/dsp-30-billing-export, commits since #158 not in main yet',
+    );
+    expect(codeLines(code({ branches: [{ ...since, deleted: true }] }))[0]).toBe(
+      'Code: branch feature/dsp-30-billing-export, commits since #158 not in main yet, branch deleted',
+    );
+    // Its pull request in the issue's list says only the merge; the branch still says what came after it.
+    const own = pr(158, 'merged', {
+      headBranch: 'feature/dsp-30-billing-export',
+      mergedAt: '2026-12-19T12:37:00.000Z',
+    });
+    expect(codeLines(code({ pullRequests: [own], branches: [since] }))[0]).toBe(
+      'Code: #158 merged into main 2026-12-19; branch feature/dsp-30-billing-export, commits since #158 not in main yet',
+    );
+    expect(codeLines(code({ pullRequests: [own], branches: [shared] }))[0]).toBe(
+      'Code: #158 merged into main 2026-12-19',
     );
   });
 });
@@ -2133,6 +2705,137 @@ describe('releases in the text', () => {
     );
   });
 
+  // The release knows its customers (solved-when-shipped design, "What MCP and the CLI show").
+  it('lists the customers waiting for a release, and the hidden line', () => {
+    const customer = (more: Partial<CodeReleaseCustomer>): CodeReleaseCustomer => ({
+      key: 'DSP-42',
+      title: 'Route export leaves out the last stop',
+      number: 14,
+      company: { name: 'Northwind Logistics', mark: 'Northwind' },
+      people: ['Lena P.'],
+      fixedBy: ['DSP-55'],
+      self: false,
+      hears: 'ship',
+      whenOut: 'ship',
+      later: null,
+      laterEnvironment: false,
+      reopened: null,
+      toldAt: null,
+      closed: false,
+      ...more,
+    });
+    expect(
+      [
+        customer({}),
+        customer({ people: ['Lena P.', 'Marek D.'] }),
+        customer({ hears: 'later', later: '1.2' }),
+        customer({ hears: 'later', later: null }),
+        customer({ hears: 'later', later: '1.2', reopened: 'DSP-56' }),
+        customer({ hears: 'later', reopened: 'DSP-55' }),
+        customer({ hears: 'fix_open' }),
+        customer({ hears: 'request_open' }),
+        customer({ hears: 'at_done' }),
+        customer({ hears: 'nobody', people: [] }),
+        customer({ hears: 'told', toldAt: '2026-12-24T15:00:00.000Z' }),
+        customer({ hears: 'told', people: [], toldAt: '2026-12-24T15:00:00.000Z' }),
+        // Told as closed (a won't-do request), as its mail said (CS D2 review, minor 6).
+        customer({ hears: 'told', closed: true, toldAt: '2026-12-24T15:00:00.000Z' }),
+      ].map(customerLine),
+    ).toEqual([
+      'DSP-42, request 14 of Northwind Logistics: Lena P. hears it is solved at the ship.',
+      'DSP-42, request 14 of Northwind Logistics: Lena P. and Marek D. hear it is solved at the ship.',
+      'DSP-42, request 14 of Northwind Logistics: Also waits for 1.2.',
+      'DSP-42, request 14 of Northwind Logistics: Also waits for work in another project.',
+      'DSP-42, request 14 of Northwind Logistics: Also waits for DSP-56, open again.',
+      // Open again in this very release (by environments, on staging): no "also".
+      'DSP-42, request 14 of Northwind Logistics: Waits for DSP-55, open again.',
+      'DSP-42, request 14 of Northwind Logistics: Its fix is in progress.',
+      'DSP-42, request 14 of Northwind Logistics: Its fix is Done; the request is not Done yet.',
+      'DSP-42, request 14 of Northwind Logistics: Lena P. hears it when DSP-42 is Done.',
+      'DSP-42, request 14 of Northwind Logistics: No one at Northwind gets the email.',
+      'DSP-42, request 14 of Northwind Logistics: Lena P. heard it is solved 2026-12-24 15:00 UTC.',
+      'DSP-42, request 14 of Northwind Logistics: No one at Northwind got the email.',
+      'DSP-42, request 14 of Northwind Logistics: Lena P. heard it is closed 2026-12-24 15:00 UTC.',
+    ]);
+    const release = (state: 'planned' | 'shipped') => ({
+      name: '1.1',
+      state,
+      target: null,
+      share: null,
+      risk: null,
+      cutAt: state === 'shipped' ? '2026-12-24T15:00:00.000Z' : null,
+      shippedAt: state === 'shipped' ? '2026-12-24T15:00:00.000Z' : null,
+      next: state === 'planned',
+    });
+    const line = {
+      key: 'DSP-42',
+      number: 14,
+      company: 'Northwind Logistics',
+      line: 'DSP-42: a line.',
+    };
+    const read = (state: 'planned' | 'shipped', customers: (typeof line)[], hidden: boolean) =>
+      releaseLines({
+        release: release(state),
+        issues: [],
+        suggestions: [],
+        warnings: [],
+        notes: '',
+        customers,
+        customersHidden: hidden,
+      });
+    expect(read('planned', [line], true)).toContain(
+      'Customers waiting for it:\n- DSP-42: a line.\nCustomers of requests you cannot see wait for it too.\n',
+    );
+    expect(read('shipped', [line], false)).toContain('Customers it reached:\n- DSP-42: a line.\n');
+    expect(read('shipped', [], true)).toContain(
+      'Customers it reached:\nIt reached customers of requests you cannot see too.\n',
+    );
+    expect(read('planned', [], false)).not.toContain('Customers');
+    // ship_release's answer: who was told, never a request the caller cannot read.
+    expect(
+      toldWords(
+        [
+          {
+            key: 'DSP-42',
+            number: 14,
+            company: 'Northwind Logistics',
+            people: ['Lena P.'],
+            closed: false,
+          },
+          { key: 'DSP-46', number: 12, company: 'Oakline Freight', people: [], closed: false },
+        ],
+        true,
+      ),
+    ).toBe(
+      'Told that their request is solved: Lena P. (request 14 of Northwind Logistics, DSP-42). No one got the email for request 12 of Oakline Freight (DSP-46). Customers of requests you cannot see were told too.',
+    );
+    // A request told as closed (a won't-do one) is said closed, as its mail says (CS D3 review).
+    expect(
+      toldWords(
+        [
+          {
+            key: 'DSP-42',
+            number: 14,
+            company: 'Northwind Logistics',
+            people: ['Lena P.'],
+            closed: false,
+          },
+          {
+            key: 'DSP-47',
+            number: 15,
+            company: 'Northwind Logistics',
+            people: ['Marek D.'],
+            closed: true,
+          },
+        ],
+        false,
+      ),
+    ).toBe(
+      'Told that their request is solved: Lena P. (request 14 of Northwind Logistics, DSP-42). Told that their request is closed: Marek D. (request 15 of Northwind Logistics, DSP-47).',
+    );
+    expect(toldWords([], false)).toBe('');
+  });
+
   it('lists releases with shares only, never a count, and the risk word on the next one', () => {
     const text = releaseListLines({
       next: {
@@ -2230,6 +2933,454 @@ describe('serverInstructions', () => {
     expect(text).toContain("get_project_schema for a project's types, statuses and sprints.");
     expect(serverInstructions('Jan S.', false, [])).toContain(
       'It reaches no project Jan S. can see now.',
+    );
+  });
+});
+
+describe("a customer's request in the text (get_issue)", () => {
+  const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const lena = { id: id(11), name: 'Lena P.', image: null };
+  const request: NonNullable<Issue['request']> = {
+    number: 14,
+    kind: 'Something is broken',
+    state: 'with_team',
+    requester: lena,
+    company: { id: id(12), name: 'Northwind Logistics', mark: 'Northwind' },
+    emailed: [lena],
+    seenBy: [lena],
+    sentAt: '2026-12-17T08:40:00.000Z',
+    follows: null,
+    followedBy: [],
+    clock: null,
+    waitingSince: null,
+    waitingBy: null,
+    firstReplyDueAt: '2026-12-17T12:40:00.000Z',
+    firstRepliedAt: null,
+    firstReplyMinutes: null,
+    firstReplyTargetMinutes: 240,
+    solveDueAt: '2026-12-24T08:40:00.000Z',
+    solveMinutes: null,
+    solveTargetMinutes: 7200,
+    dayMinutes: 1440,
+    live: true,
+    done: false,
+    toldAt: null,
+    toldWith: null,
+    toldTo: ['Lena P.'],
+    solvedWhen: 'ships',
+    fix: [],
+    writeUntil: null,
+    after: null,
+  };
+  const issue: Issue = {
+    id: id(1),
+    key: 'DSP-42',
+    projectKey: 'DSP',
+    title: 'Route export leaves out the last stop',
+    description: '',
+    type: { id: id(2), name: 'Bug', icon: 'bug', level: 'standard' },
+    status: {
+      id: id(3),
+      name: 'In progress',
+      category: 'in_progress',
+      color: 'st-progress',
+      resolutions: [],
+    },
+    resolution: null,
+    assignee: null,
+    reporter: lena,
+    priority: 'medium',
+    labels: [],
+    size: null,
+    parentId: null,
+    parent: null,
+    epicColor: null,
+    children: null,
+    version: 2,
+    createdVia: 'portal',
+    createdAt: '2026-12-17T08:40:00.000Z',
+    updatedAt: '2026-12-21T07:50:00.000Z',
+    resolvedAt: null,
+    transitions: [],
+    customValues: {},
+    projectKind: 'delivery',
+    delivers: null,
+    request,
+  };
+
+  it('says since whose message a request waits, and what it follows and what follows it', () => {
+    const replied = {
+      ...request,
+      firstRepliedAt: '2026-12-17T10:05:00.000Z',
+      firstReplyMinutes: 85,
+      waitingSince: '2026-12-21T07:50:00.000Z',
+      waitingBy: 'Lena P.',
+      follows: { number: 10, key: 'DSP-54', title: 'Wrong depot on van WX 4420', solvedAt: null },
+      followedBy: [
+        { number: 12, key: 'DSP-57', title: 'Wrong depot is back on van WX 4420' },
+        { number: 13, key: null, title: null },
+      ],
+    };
+    expect(requestSaid({ ...issue, request: replied })).toEqual([
+      'Request 14 of Northwind Logistics, raised by Lena P. through support.',
+      'Due: solve due 2026-12-24 08:40 UTC.',
+      'Waits for the team since Lena P.’s message of 2026-12-21 07:50 UTC.',
+      'Follows request 10 (DSP-54).',
+      'Followed by request 12 (DSP-57) and request 13.',
+    ]);
+    // The text says the same, then the warning and the lock.
+    const text = issueText({ ...issue, request: replied }, { text: '', next: null }).split('\n');
+    expect(text).toContain('Waits for the team since Lena P.’s message of 2026-12-21 07:50 UTC.');
+    expect(text).toContain('Followed by request 12 (DSP-57) and request 13.');
+    // A message whose author cannot be named, a follow-up in a project the reader cannot see, three followers.
+    expect(
+      requestSaid({
+        ...issue,
+        request: {
+          ...replied,
+          waitingBy: null,
+          follows: { number: 10, key: null, title: null, solvedAt: null },
+          followedBy: [
+            { number: 12, key: 'DSP-57', title: 'x' },
+            { number: 13, key: null, title: null },
+            { number: 15, key: 'DSP-61', title: 'y' },
+          ],
+        },
+      }).slice(2),
+    ).toEqual([
+      'Waits for the team since 2026-12-21 07:50 UTC.',
+      'Follows request 10.',
+      'Followed by request 12 (DSP-57), request 13 and request 15 (DSP-61).',
+    ]);
+  });
+
+  it('says no wait before the first reply, once the team spoke last, or once the request is Done', () => {
+    // Before the first reply the due line says it.
+    expect(
+      requestSaid({
+        ...issue,
+        request: { ...request, waitingSince: '2026-12-17T08:40:00.000Z', waitingBy: 'Lena P.' },
+      }),
+    ).toEqual([
+      'Request 14 of Northwind Logistics, raised by Lena P. through support.',
+      'Due: first reply due 2026-12-17 12:40 UTC, solve due 2026-12-24 08:40 UTC.',
+    ]);
+    const replied = {
+      ...request,
+      firstRepliedAt: '2026-12-17T10:05:00.000Z',
+      firstReplyMinutes: 85,
+    };
+    expect(requestSaid({ ...issue, request: replied }).join('\n')).not.toContain('Waits');
+    expect(
+      requestSaid({
+        ...issue,
+        resolvedAt: '2026-12-22T14:40:00.000Z',
+        request: { ...replied, waitingSince: '2026-12-21T07:50:00.000Z', waitingBy: 'Lena P.' },
+      }).join('\n'),
+    ).not.toContain('Waits');
+  });
+});
+
+describe('a request told solved, in the text', () => {
+  const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const lena = { id: id(11), name: 'Lena P.', image: null };
+  const kasia = { id: id(13), name: 'Kasia W.', image: null };
+  const request: NonNullable<Issue['request']> = {
+    number: 14,
+    kind: 'Something is broken',
+    state: 'fixed',
+    requester: lena,
+    company: { id: id(12), name: 'Northwind Logistics', mark: 'Northwind' },
+    emailed: [lena],
+    seenBy: [lena],
+    sentAt: '2026-12-17T08:40:00.000Z',
+    follows: null,
+    followedBy: [],
+    clock: null,
+    waitingSince: null,
+    waitingBy: null,
+    firstReplyDueAt: null,
+    firstRepliedAt: '2026-12-17T10:05:00.000Z',
+    firstReplyMinutes: 85,
+    firstReplyTargetMinutes: 240,
+    solveDueAt: null,
+    solveMinutes: 2000,
+    solveTargetMinutes: 7200,
+    dayMinutes: 1440,
+    live: true,
+    done: true,
+    toldAt: null,
+    toldWith: null,
+    toldTo: ['Lena P.'],
+    solvedWhen: 'ships',
+    fix: [
+      {
+        key: 'DSP-55',
+        self: false,
+        release: { name: '1.1', target: '2026-12-24', project: null },
+        environment: null,
+        reopened: false,
+      },
+    ],
+    writeUntil: null,
+    after: null,
+  };
+  const issue = (r: Partial<NonNullable<Issue['request']>>): Issue => ({
+    id: id(1),
+    key: 'DSP-42',
+    projectKey: 'DSP',
+    title: 'Route export leaves out the last stop',
+    description: '',
+    type: { id: id(2), name: 'Bug', icon: 'bug', level: 'standard' },
+    status: { id: id(3), name: 'Done', category: 'done', color: 'st-done', resolutions: [] },
+    resolution: null,
+    assignee: null,
+    reporter: lena,
+    priority: 'medium',
+    labels: [],
+    size: null,
+    parentId: null,
+    parent: null,
+    epicColor: null,
+    children: null,
+    version: 5,
+    createdVia: 'portal',
+    createdAt: '2026-12-17T08:40:00.000Z',
+    updatedAt: '2026-12-22T14:40:00.000Z',
+    resolvedAt: '2026-12-22T14:40:00.000Z',
+    transitions: [],
+    customValues: {},
+    projectKind: 'delivery',
+    delivers: null,
+    request: { ...request, ...r },
+  });
+
+  it('says a held request first, and a solved one with when and its release', () => {
+    expect(requestSaid(issue({}))[0]).toBe(
+      'Fixed, not out yet: Lena P. hears it is solved when 1.1 ships.',
+    );
+    expect(
+      requestSaid(
+        issue({
+          state: 'solved',
+          toldAt: '2026-12-24T15:00:00.000Z',
+          toldWith: { name: '1.1', target: '2026-12-24', project: null },
+          fix: [],
+        }),
+      )[0],
+    ).toBe('Solved: Lena P. was told 2026-12-24 15:00 UTC, with 1.1.');
+    // Told at Done, two people, a release of another readable project, and a hidden one.
+    expect(
+      requestSaid(
+        issue({
+          state: 'solved',
+          toldAt: '2026-12-22T14:40:00.000Z',
+          toldTo: ['Lena P.', 'Kasia W.'],
+        }),
+      )[0],
+    ).toBe('Solved: Lena P. and Kasia W. were told 2026-12-22 14:40 UTC.');
+    // Who was told stays the told row's, though nobody would get an email now; nobody told is said in the past (CS D2 review, minor 1).
+    const solved = { state: 'solved' as const, toldAt: '2026-12-22T14:40:00.000Z', fix: [] };
+    expect(requestSaid(issue({ ...solved, emailed: [] }))[0]).toBe(
+      'Solved: Lena P. was told 2026-12-22 14:40 UTC.',
+    );
+    expect(requestSaid(issue({ ...solved, toldTo: [] }))[0]).toBe(
+      'Solved 2026-12-22 14:40 UTC: No one at Northwind got the email.',
+    );
+    expect(
+      requestSaid(
+        issue({
+          fix: [
+            {
+              key: 'DPF-7',
+              self: false,
+              release: { name: '2.0', target: null, project: 'Depot floor' },
+              environment: null,
+              reopened: false,
+            },
+          ],
+        }),
+      )[0],
+    ).toBe('Fixed, not out yet: Lena P. hears it is solved when Depot floor 2.0 ships.');
+    // A blocker open again since its Done (owner, 2026-12-22): it waits for that one to be done again, alone or after a release; hidden, it stays work in another project.
+    const again = { key: 'DSP-55', self: false, release: null, environment: null, reopened: true };
+    expect(requestSaid(issue({ fix: [again] }))[0]).toBe(
+      'Fixed, not out yet: Lena P. hears it is solved when DSP-55 is done again and ships.',
+    );
+    expect(
+      requestSaid(
+        issue({
+          fix: [
+            {
+              key: 'DSP-56',
+              self: false,
+              release: { name: '1.1', target: null, project: null },
+              environment: null,
+              reopened: false,
+            },
+            again,
+          ],
+        }),
+      )[0],
+    ).toBe(
+      'Fixed, not out yet: Lena P. hears it is solved when 1.1 ships and DSP-55 is done again.',
+    );
+    expect(requestSaid(issue({ fix: [again, { ...again, key: 'DSP-57' }] }))[0]).toBe(
+      'Fixed, not out yet: Lena P. hears it is solved when DSP-55 and DSP-57 are done again and ship.',
+    );
+    const hidden = requestSaid(issue({ fix: [{ hidden: true }] }));
+    expect(hidden[0]).toBe('Fixed, not out yet: Lena P. hears when work in another project ships.');
+    expect(hidden.join('\n')).not.toMatch(/DPF|2\.0|Depot/);
+    // Nothing of it before Done.
+    expect(
+      requestSaid({ ...issue({ state: 'with_team', done: false }), resolvedAt: null }).join('\n'),
+    ).not.toMatch(/Fixed|Solved/);
+  });
+
+  // A week to answer (solved-when-shipped design, "What MCP and the CLI show"): a customer's message after Done comes first while it waits; a solved request says until when its customer can still write.
+  it('says a request written on after solved first, and until when a solved one takes a message', () => {
+    const wrote = {
+      state: 'with_team' as const,
+      toldAt: '2026-12-24T15:00:00.000Z',
+      waitingSince: '2026-12-28T07:15:00.000Z',
+      waitingBy: 'Lena P.',
+      writeUntil: '2026-12-31',
+      after: 'solved' as const,
+      fix: [],
+    };
+    expect(requestSaid(issue(wrote))[0]).toBe(
+      'Lena P. wrote after it was solved; it waits for the team since 2026-12-28 07:15 UTC.',
+    );
+    expect(requestSaid(issue({ ...wrote, after: 'closed' }))[0]).toBe(
+      'Lena P. wrote after it was closed; it waits for the team since 2026-12-28 07:15 UTC.',
+    );
+    // Written while held: the newest message came before the tell, or there was none yet.
+    expect(
+      requestSaid(issue({ ...wrote, toldAt: null, writeUntil: null, after: 'fixed' }))[0],
+    ).toBe(
+      'Lena P. wrote while its fix is on its way; it waits for the team since 2026-12-28 07:15 UTC.',
+    );
+    expect(
+      requestSaid(issue({ ...wrote, toldAt: '2026-12-29T09:00:00.000Z', after: 'fixed' }))[0],
+    ).toBe(
+      'Lena P. wrote while its fix is on its way; it waits for the team since 2026-12-28 07:15 UTC.',
+    );
+    // Written while held, told, then written again: the read's `after` decides, as the queue says it (review d4, minor 5), though the wait counts from the first message.
+    expect(requestSaid(issue({ ...wrote, toldAt: '2026-12-29T09:00:00.000Z' }))[0]).toBe(
+      'Lena P. wrote after it was solved; it waits for the team since 2026-12-28 07:15 UTC.',
+    );
+    expect(requestSaid(issue({ ...wrote, waitingBy: null }))[0]).toBe(
+      'The customer wrote after it was solved; it waits for the team since 2026-12-28 07:15 UTC.',
+    );
+    expect(
+      requestSaid(
+        issue({
+          state: 'solved',
+          toldAt: '2026-12-24T15:00:00.000Z',
+          toldWith: { name: '1.1', target: '2026-12-24', project: null },
+          writeUntil: '2026-12-31',
+          fix: [],
+        }),
+      )[0],
+    ).toBe(
+      'Solved: Lena P. was told 2026-12-24 15:00 UTC, with 1.1, and can write on it until the end of 2026-12-31 in the project’s time zone.',
+    );
+    // After the week: when it was told, nothing more.
+    expect(
+      requestSaid(issue({ state: 'solved', toldAt: '2026-12-24T15:00:00.000Z', fix: [] }))[0],
+    ).toBe('Solved: Lena P. was told 2026-12-24 15:00 UTC.');
+  });
+
+  it('says who hears after a move into done, and nothing on an open request', () => {
+    expect(hearSentence(issue({}).request!)).toBe(
+      'Lena P. hears request 14 is solved when 1.1 ships.',
+    );
+    expect(
+      hearSentence(issue({ state: 'solved', toldAt: '2026-12-22T14:40:00.000Z' }).request!),
+    ).toBe('Lena P. gets an email that request 14 is solved.');
+    expect(
+      hearSentence(
+        issue({ state: 'closed', toldAt: '2026-12-22T14:40:00.000Z', emailed: [lena, kasia] })
+          .request!,
+      ),
+    ).toBe('Lena P. and Kasia W. get an email that request 14 is closed.');
+    expect(hearSentence(issue({ fix: [{ hidden: true }] }).request!)).toBe(
+      'Lena P. hears when work in another project ships.',
+    );
+    expect(
+      hearSentence(
+        issue({ state: 'solved', toldAt: '2026-12-22T14:40:00.000Z', emailed: [] }).request!,
+      ),
+    ).toBe('No one at Northwind gets the email.');
+    expect(hearSentence(issue({ state: 'with_team', done: false }).request!)).toBeNull();
+  });
+
+  it('words a request_told change', () => {
+    const told = (release: string | null, people: string[], closed = false): HistoryChange => ({
+      kind: 'request_told',
+      field: null,
+      oldId: null,
+      newId: null,
+      oldDisplay: null,
+      newDisplay: release,
+      told: { release, people, closed },
+    });
+    const page = (change: HistoryChange) =>
+      historyLines({
+        items: [
+          {
+            requestId: id(9),
+            occurredAt: '2026-12-24T15:00:00.000Z',
+            actor: { id: id(20), name: 'Anna K.', image: null },
+            via: 'web',
+            clientName: null,
+            changes: [change],
+          },
+        ],
+        nextCursor: null,
+      });
+    expect(page(told('1.1', ['Lena P.']))).toBe(
+      '2026-12-24 15:00 UTC  Anna K., web: Lena P. got the email that it is solved, when 1.1 shipped',
+    );
+    expect(page(told(null, ['Lena P.', 'Kasia W.']))).toContain(
+      'Lena P. and Kasia W. got the email that it is solved',
+    );
+    expect(page(told(null, ['Lena P.'], true))).toContain(
+      'Lena P. got the email that it is closed',
+    );
+    expect(page(told(null, []))).toContain('Nobody got the email that it is solved');
+  });
+
+  // A week to answer (solved-when-shipped design, "Nothing to answer"): the mark and its Undo, after the actor.
+  it('words a request_settled change and its Undo', () => {
+    const settled = (undo: boolean): HistoryChange => ({
+      kind: 'request_settled',
+      field: null,
+      oldId: null,
+      newId: null,
+      oldDisplay: null,
+      newDisplay: null,
+      undo,
+    });
+    const page = (change: HistoryChange) =>
+      historyLines({
+        items: [
+          {
+            requestId: id(9),
+            occurredAt: '2026-12-28T09:00:00.000Z',
+            actor: { id: id(21), name: 'Maja W.', image: null },
+            via: 'web',
+            clientName: null,
+            changes: [change],
+          },
+        ],
+        nextCursor: null,
+      });
+    expect(page(settled(false))).toBe(
+      '2026-12-28 09:00 UTC  Maja W., web: marked it: nothing to answer',
+    );
+    expect(page(settled(true))).toBe(
+      '2026-12-28 09:00 UTC  Maja W., web: took back “nothing to answer”',
     );
   });
 });

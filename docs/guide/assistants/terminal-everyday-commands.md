@@ -25,7 +25,7 @@ Commands come in groups, as `gh` has them: `wilco issue list`, `wilco release vi
 | Changed or done since a day | `--updated-since 2026-12-01`, `--resolved-since 2026-12-01`  |
 | More than 25                | `--limit 100`                                                |
 
-`wilco for-you` says what needs you, as **For you** in the app does. `wilco board DSP` shows the board of the running sprint; `--all` shows every open issue.
+`wilco for-you` says what needs you, your work across projects and what is coming, as **For you** in the app does. `wilco board DSP` shows the board of the running sprint; `--all` shows every open issue.
 
 ## Read an issue
 
@@ -48,6 +48,10 @@ Commands come in groups, as `gh` has them: `wilco issue list`, `wilco release vi
 The short forms `wilco create`, `edit`, `move`, `start` and `comment` do the same.
 
 `issue create` also takes `--type`, `--assignee`, `--priority`, `--parent` (an epic's key), `--label` (more than once for more), `--size`, `--sprint` and `--field`. The description comes from `--body "…"`, from a file with `--body-file notes.md`, or from stdin with `--body-file -`. Without one, in a terminal, your editor opens (`$EDITOR`). `--assignee none` unassigns. `--field Name=` empties a field. A field with several options takes them with commas: `--field Areas="North, South"`.
+
+Write `@` and a person's whole name or email address to mention them, as in `wilco issue comment DSP-12 "@Tom R. can you review?"`. When no one who can read the project has that name, or several people do, `wilco` says so and sends nothing; add `--as-text` to send the @ as plain text. In a script it sends the @ as plain text and says so.
+
+On a customer's request, a comment from the terminal is an internal note: the customer does not see it. `wilco` says so ("Added an internal note on DSP-47. Lena P. (the customer) does not see it."). Write a reply to the customer in the app.
 
 `issue start` assigns the issue to you and moves it to the first in-progress status. When a move is not allowed, `wilco` says where the issue can go.
 
@@ -99,11 +103,11 @@ A link is `blocks`, `blocked-by`, `duplicates`, `duplicated-by`, `relates`, `del
 
 | To                               | Type                                                         |
 | -------------------------------- | ------------------------------------------------------------ |
-| See the Ideas board              | `wilco idea list`, `--health at-risk`, `--owner me`          |
+| See the Ideas board              | `wilco idea list`, `--health at-risk`, `--owner me`, `--field "Area=Depot floor"` |
 | A project's own ideas            | `wilco idea list --project DSP`                              |
 | Post a status update on an idea  | `wilco idea update IDEA-3 at-risk "Waiting on the depot"`    |
 | See your projects                | `wilco project list` (or `wilco projects`)                   |
-| A project's statuses and fields  | `wilco project view DSP`                                     |
+| A project's statuses, fields and sprints (or "Sprints: off") | `wilco project view DSP`                                     |
 | Find someone                     | `wilco user find maja`                                       |
 | Search wilco's guide             | `wilco docs search "ship a release"`, then `wilco docs view PATH` |
 

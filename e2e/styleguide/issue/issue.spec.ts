@@ -199,3 +199,71 @@ test.describe('issue parts by their container', () => {
     expect(padding).toEqual(['16px', '24px']);
   });
 });
+
+// A key never breaks at its hyphen (review d2 minor: "… ships. DSP-" / "51 is in 1.1" at 390): the hear line's words narrowed pixel by pixel keep "FLT-455" on one line at every width.
+test('a key in the hear line stays whole at any width', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, '/styleguide/issue');
+  const words = page
+    .locator('app-request-parts app-request-line .hear .words', { hasText: 'FLT-455' })
+    .first();
+  await expect(words).toBeVisible();
+  const split = await words.evaluate((el: HTMLElement) => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let node: Text | null = null;
+    while (walker.nextNode()) {
+      const text = walker.currentNode as Text;
+      if (text.data.includes('FLT-455')) node = text;
+    }
+    if (!node) return ['no key'];
+    const start = node.data.indexOf('FLT-455');
+    const range = document.createRange();
+    range.setStart(node, start);
+    range.setEnd(node, start + 'FLT-455'.length);
+    const broken: number[] = [];
+    for (let width = 120; width <= 390; width++) {
+      el.style.maxInlineSize = `${width}px`;
+      const tops = new Set(
+        [...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)),
+      );
+      if (tops.size > 1) broken.push(width);
+    }
+    el.style.maxInlineSize = '';
+    return broken;
+  });
+  expect(split, 'widths at which FLT-455 breaks').toEqual([]);
+});
+
+// The targets line's clock hangs in the line's start (CS D1 review): when the line wraps at a wide window, the parts of the second line start under the words, not under the glyph.
+test('a wrapped targets line starts under its words, not under the clock', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, '/styleguide/issue');
+  const line = page
+    .locator('app-request-parts app-request-line .targets')
+    .filter({ has: page.locator(':scope > app-icon') })
+    .filter({ has: page.locator(':scope > .part + .part') })
+    .first();
+  await expect(line).toBeVisible();
+  const placed = await line.evaluate((el: HTMLElement) => {
+    // Narrow enough that the line takes two rows, at a window wide enough for the one-line layout.
+    el.style.maxInlineSize = '240px';
+    const glyph = el.querySelector(':scope > app-icon')!.getBoundingClientRect();
+    const parts = [...el.querySelectorAll(':scope > .part')].map((part) =>
+      part.getBoundingClientRect(),
+    );
+    el.style.maxInlineSize = '';
+    const first = parts[0]!;
+    return {
+      rows: new Set(parts.map((part) => Math.round(part.top))).size,
+      glyphBeforeWords: glyph.left < first.left,
+      wrappedStarts: parts
+        .filter((part) => Math.round(part.top) > Math.round(first.top))
+        .map((part) => Math.round(part.left - first.left)),
+    };
+  });
+  expect(placed.rows).toBeGreaterThan(1);
+  expect(placed.glyphBeforeWords).toBe(true);
+  // Every part that starts a later row starts where the first part's words do (the dot comes after that start).
+  expect(placed.wrappedStarts.length).toBeGreaterThan(0);
+  expect(Math.min(...placed.wrappedStarts)).toBe(0);
+});

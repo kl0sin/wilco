@@ -2,6 +2,7 @@ import { subject } from '@casl/ability';
 import { Inject, Injectable } from '@nestjs/common';
 import type {
   ProjectService,
+  SolvedWhen,
   SwitchServiceOn,
   UpdateProjectService,
   Visibility,
@@ -124,6 +125,7 @@ export class ProjectServiceService {
           ...(body.supportHours === undefined ? {} : { support_hours: body.supportHours }),
           ...(body.contact === undefined ? {} : { contact: body.contact }),
           ...(body.link === undefined ? {} : { link: body.link }),
+          ...(body.solvedWhen === undefined ? {} : { solved_when: body.solvedWhen }),
           ...(body.targets === undefined
             ? {}
             : {
@@ -503,6 +505,8 @@ export class ProjectServiceService {
         solveTarget: row?.solve_target_minutes != null,
         clock,
       }),
+      // No row reads as the default (solved-when-shipped design, "Told, stored once").
+      solvedWhen: (row?.solved_when ?? 'ships') as SolvedWhen,
       version: row?.version ?? 1,
     };
   }

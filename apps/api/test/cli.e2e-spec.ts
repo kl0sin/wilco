@@ -7,9 +7,10 @@ import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import type { INestApplication } from '@nestjs/common';
 import { createdTokenSchema, type CreateToken, tokenListSchema } from '@wilco/contracts';
+import { sql } from 'kysely';
 import request from 'supertest';
 import { signInAs } from './support/auth.js';
-import { freshDatabase } from './support/db.js';
+import { freshDatabase, one } from './support/db.js';
 import { startApp } from './support/env.js';
 import type { Person } from './support/http.js';
 import { mcpClient } from './support/mcp.js';
@@ -344,6 +345,31 @@ describe('the wilco CLI', () => {
     expect(one.stdout).toMatch(
       /Latest comments\n\nPiotr, Today, \d\d:\d\d\n {2}Picked up for this sprint\.\n\nPiotr, Today, \d\d:\d\d\n {2}The header needs room for it\.\n$/,
     );
+  });
+
+  it('turns @Name into a mention of a person who can read the project, and sends a name no one has as text', async () => {
+    expect(await cli(['comment', 'FLT-1', '@anna k. can you look at the header?'])).toMatchObject({
+      code: 0,
+      stdout: 'Commented on FLT-1.\n',
+    });
+    // wilco counts the form the CLI wrote: Anna is told.
+    expect(
+      await one(
+        sql<{
+          n: number;
+        }>`select count(*)::int as n from issue_mention where user_id = ${anna.userId}::uuid and comment_id is not null`,
+      ),
+    ).toEqual({ n: 1 });
+    // No person at a terminal here: an @ that names no one goes as plain text, said on stderr (a person at a terminal is stopped: commands.spec.ts).
+    expect(await cli(['comment', 'FLT-1', 'Bump @types/node to 24'])).toMatchObject({
+      code: 0,
+      stdout: 'Commented on FLT-1.\n',
+      stderr: '@types names no one who can read FLT: sent as plain text.\n',
+    });
+    expect(await cli(['comment', 'FLT-1', 'Ask @Tomasz first', '--as-text'])).toMatchObject({
+      code: 0,
+      stderr: '',
+    });
   });
 
   it('moves an issue by status name, and says where it can go when refused', async () => {

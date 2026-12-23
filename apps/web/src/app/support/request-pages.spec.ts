@@ -139,6 +139,17 @@ describe('New request', () => {
     vi.restoreAllMocks();
     sessionStorage.clear();
   });
+  // An install that sends no mail promises none (CS D2 review, I1); one that does says when the email comes.
+  it('promises an email only on an install that sends mail', async () => {
+    const mailed = await open('/support/new');
+    expect(mailed.text()).toContain('We email you when the team answers.');
+    expect(mailed.text()).toContain('Someone answers here, in support hours. You get an email.');
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+    const { text } = await open('/support/new', { me: { ...LENA_ME, mail: false } });
+    expect(text()).toContain('Someone answers here, in support hours.');
+    expect(text()).not.toMatch(/email/i);
+  });
   it('refuses each missing part beside it, and focuses the first', async () => {
     const { harness, host, text, button, calls } = await open('/support/new');
     button('Send request')!.click();
@@ -198,6 +209,42 @@ describe('New request', () => {
     expect(TestBed.inject(Router).url).toBe('/support/requests/16');
     // The sent form left the history: Back never shows an empty New request.
     expect(navigate.mock.calls.at(-1)?.[1]).toEqual({ replaceUrl: true });
+  });
+  it('says a file it cannot send in its row as it is chosen, and sends only the others (role scan 2026-12-20)', async () => {
+    const { harness, host, text, button, type } = await open(`/support/new?product=${DEPOT.id}`, {
+      routes: {
+        'POST /portal/requests': { status: 201, body: { ...REQUEST_14, number: 16 } },
+        'GET /portal/requests/16': { status: 200, body: { ...REQUEST_14, number: 16 } },
+      },
+    });
+    expect(text()).toContain('Screenshots, photos or logs, up to 25 MB each.');
+    type('Title', 'Scanner beeps twice');
+    type('Describe it', 'At the Gdańsk depot.');
+    const big = new File(['c'], 'big-route-log.txt');
+    Object.defineProperty(big, 'size', { value: 26 * 1024 * 1024 });
+    const picker = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(picker, 'files', {
+      value: [new File(['a'], 'scan.jpg'), new File(['b'], 'setup-driver.exe'), big],
+      configurable: true,
+    });
+    picker.dispatchEvent(new Event('change'));
+    await harness.fixture.whenStable();
+    const row = (name: string) =>
+      text(
+        [...host.querySelectorAll('app-portal-files li')].find((li) => text(li).includes(name))!,
+      );
+    expect(row('setup-driver.exe')).toContain('This kind is not allowed.');
+    expect(row('big-route-log.txt')).toContain('Too large: 25 MB at most.');
+    expect(row('scan.jpg')).not.toMatch(/allowed|Too large/);
+    button('Send request')!.click();
+    for (let i = 0; i < 10 && !FakeXhr.made.length; i++) await tick();
+    FakeXhr.made[0]!.answer(201, { id: FILE, name: 'scan.jpg', kind: 'image', size: 1 });
+    await harness.fixture.whenStable();
+    for (let i = 0; i < 5; i++) await tick();
+    // Only the file it could send went; the sent request shows no row of the others.
+    expect(FakeXhr.made.map((xhr) => xhr.query())).toEqual([{ name: 'scan.jpg' }]);
+    expect(TestBed.inject(Router).url).toBe('/support/requests/16');
+    expect(text()).not.toMatch(/setup-driver|big-route-log|Could not be sent|Too large/);
   });
   it('keeps what is typed when the customer leaves, gives it back, and drops it once sent (customer review I1)', async () => {
     const routes = {
@@ -414,6 +461,44 @@ describe('A request’s page', () => {
     ]);
     expect(calls.filter((call) => call.path === '/portal/requests/14').length).toBe(2);
   });
+  it('says a file of a reply it cannot send as it is chosen, too large included, and sends only the others', async () => {
+    const { harness, host, text, button, type } = await open('/support/requests/14', {
+      routes: {
+        'POST /portal/requests/14/replies': {
+          status: 201,
+          body: { ...REQUEST_14.messages[2]!, id: '019aa0c0-0000-7000-8000-00000000f109' },
+        },
+      },
+    });
+    type('Add a message', 'The log is attached.');
+    // Over the install's limit (minors line 323): the reply box knows it too.
+    const big = new File(['c'], 'big-route-log.txt');
+    Object.defineProperty(big, 'size', { value: 26 * 1024 * 1024 });
+    const picker = host.querySelector<HTMLInputElement>('app-reply-box input[type="file"]')!;
+    Object.defineProperty(picker, 'files', {
+      value: [new File(['a'], 'route.log'), new File(['b'], 'setup-driver.exe'), big],
+      configurable: true,
+    });
+    picker.dispatchEvent(new Event('change'));
+    await harness.fixture.whenStable();
+    const row = (name: string) =>
+      text(
+        [...host.querySelectorAll('app-reply-box app-portal-files li')].find((li) =>
+          text(li).includes(name),
+        )!,
+      );
+    expect(row('setup-driver.exe')).toContain('This kind is not allowed.');
+    expect(row('big-route-log.txt')).toContain('Too large: 25 MB at most.');
+    button('Send')!.click();
+    for (let i = 0; i < 10 && !FakeXhr.made.length; i++) await tick();
+    FakeXhr.made[0]!.answer(201, { id: FILE, name: 'route.log', kind: 'text', size: 1 });
+    await harness.fixture.whenStable();
+    for (let i = 0; i < 5; i++) await tick();
+    expect(FakeXhr.made.map((xhr) => xhr.query())).toEqual([
+      { name: 'route.log', message: expect.any(String) },
+    ]);
+    expect(text()).not.toMatch(/setup-driver|big-route-log|Could not be sent|Too large/);
+  });
   it('keeps a reply typed when the customer leaves, gives it back, and drops it once sent (customer review I1)', async () => {
     const routes = {
       'POST /portal/requests/14/replies': {
@@ -439,15 +524,14 @@ describe('A request’s page', () => {
     ['solved', '2026-12-16T09:00:00.000Z', 'Solved today.'],
     ['closed', '2026-12-15T09:00:00.000Z', 'Closed yesterday.'],
     ['solved', '2026-12-14T09:00:00.000Z', 'Solved on Mon 14 Dec.'],
-    ['closed', null, 'Closed.'],
   ] as const)(
-    'a %s request (%s) has no box, but Raise a new request that follows it',
+    'after the week, a %s request (%s) has no box, but Raise a new request that follows it',
     async (state, finishedAt, said) => {
       const { host, text, button } = await open('/support/requests/14', {
         routes: {
           'GET /portal/requests/14': {
             status: 200,
-            body: { ...REQUEST_14, state, finishedAt },
+            body: { ...REQUEST_14, state, finishedAt, closed: state === 'closed' },
           },
         },
       });
@@ -467,7 +551,10 @@ describe('A request’s page', () => {
         },
         'GET /portal/requests/14': [
           { status: 200, body: REQUEST_14 },
-          { status: 200, body: { ...REQUEST_14, state: 'solved' } },
+          {
+            status: 200,
+            body: { ...REQUEST_14, state: 'solved', finishedAt: '2026-12-16T14:00:00.000Z' },
+          },
         ],
       },
     });
@@ -476,6 +563,152 @@ describe('A request’s page', () => {
     await harness.fixture.whenStable();
     expect(host.querySelector('textarea')).toBeNull();
     expect(text()).toContain('The request was finished before your message went. It was not sent.');
+  });
+  // Solved-when-shipped design, "The portal": the foot reads the stamps, never the state word.
+  const held = (fields: Partial<PortalRequest>) => ({
+    routes: {
+      'GET /portal/requests/14': {
+        status: 200,
+        body: { ...REQUEST_14, state: 'fixed', fixedAt: '2026-12-14T13:40:00.000Z', ...fields },
+      },
+    },
+  });
+  const FIXED =
+    'The team fixed it on Mon 14 Dec. It reaches you with the next update. We email you then.';
+  it('a held request reads Fixed, on its way, with the fixed sentence above the reply box', async () => {
+    const { host, text } = await open('/support/requests/14', held({}));
+    expect(text(host.querySelector('app-state-words'))).toBe('Fixed, on its way');
+    const said = host.querySelector('.on-way')!;
+    expect(text(said)).toBe(FIXED);
+    expect(said.querySelector('svg path.tick')).not.toBeNull();
+    const box = host.querySelector('app-reply-box')!;
+    expect(said.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(text()).toContain('Piotr replied. Write here if you need anything else.');
+    expect(text()).not.toMatch(/Solved|1\.1|DSP-|release/);
+  });
+  it('a held request promises no email on an install that sends none', async () => {
+    const { host, text } = await open('/support/requests/14', {
+      ...held({}),
+      me: { ...LENA_ME, mail: false },
+    });
+    expect(text(host.querySelector('.on-way'))).toBe(
+      'The team fixed it on Mon 14 Dec. It reaches you with the next update.',
+    );
+    expect(text()).not.toMatch(/email/i);
+  });
+  it('keeps the fixed sentence while the customer’s message waits, the pill With the team', async () => {
+    const { host, text } = await open('/support/requests/14', held({ state: 'with_team' }));
+    expect(text(host.querySelector('app-state-words'))).toBe('With the team');
+    expect(text(host.querySelector('.on-way'))).toBe(FIXED);
+    expect(host.querySelector('textarea')).not.toBeNull();
+  });
+  it('a request written on while held and then shipped says Solved, not Closed, under the pill With the team', async () => {
+    const { host, text } = await open(
+      '/support/requests/14',
+      held({ state: 'with_team', fixedAt: null, finishedAt: '2026-12-16T10:00:00.000Z' }),
+    );
+    expect(text(host.querySelector('app-state-words'))).toBe('With the team');
+    expect(host.querySelector('textarea')).toBeNull();
+    expect(host.querySelector('.on-way')).toBeNull();
+    expect(text(host.querySelector('.foot .said'))).toBe('Solved today.');
+  });
+  it('a won’t-do request reads Closed by its stamp', async () => {
+    const { host, text } = await open(
+      '/support/requests/14',
+      held({
+        state: 'closed',
+        fixedAt: null,
+        finishedAt: '2026-12-16T10:00:00.000Z',
+        closed: true,
+      }),
+    );
+    expect(text(host.querySelector('.foot .said'))).toBe('Closed today.');
+  });
+  // A week to answer (solved-when-shipped design, "The portal (Lena P.)"): the box stays while writeUntil is set, with the week's words.
+  const week = (fields: Partial<PortalRequest>) => ({
+    routes: {
+      'GET /portal/requests/14': {
+        status: 200,
+        body: {
+          ...REQUEST_14,
+          state: 'solved',
+          finishedAt: '2026-12-14T15:00:00.000Z',
+          writeUntil: '2026-12-21',
+          ...fields,
+        },
+      },
+    },
+  });
+  it('a solved request keeps its box for the week, says the update and the last day', async () => {
+    const { host, text } = await open('/support/requests/14', week({ withUpdate: true }));
+    expect(text(host.querySelector('app-state-words'))).toBe('Solved');
+    expect(text(host.querySelector('.week'))).toBe(
+      'Solved on Mon 14 Dec. The fix came with that day’s update.',
+    );
+    expect(host.querySelector('textarea')).not.toBeNull();
+    expect(text(host.querySelector('app-reply-box'))).toContain(
+      'Still something wrong? Tell us here until Mon 21 Dec. The team gets it back.',
+    );
+    // The day never wraps inside itself (review cs1 minor 1: "until Mon 21" / "Dec." at 390).
+    expect(host.querySelector('app-reply-box')?.textContent).toContain(
+      'until Mon\u00a021\u00a0Dec.',
+    );
+    expect(text()).not.toContain('Raise a new request');
+  });
+  it.each([
+    [false, 'Solved today.'],
+    [true, 'Solved today. The fix came with today’s update.'],
+  ])('told today (by a ship: %s) says %s', async (withUpdate, said) => {
+    const { host, text } = await open(
+      '/support/requests/14',
+      week({ finishedAt: '2026-12-16T09:00:00.000Z', withUpdate }),
+    );
+    expect(text(host.querySelector('.week'))).toBe(said);
+  });
+  it('a closed one asks for questions until its last day', async () => {
+    const { host, text } = await open(
+      '/support/requests/14',
+      week({
+        state: 'closed',
+        closed: true,
+        finishedAt: '2026-12-15T09:00:00.000Z',
+        writeUntil: '2026-12-22',
+      }),
+    );
+    expect(text(host.querySelector('.week'))).toBe('Closed yesterday.');
+    expect(text(host.querySelector('app-reply-box'))).toContain(
+      'Questions about it? Tell us here until Tue 22 Dec.',
+    );
+    expect(text()).not.toContain('The team gets it back');
+  });
+  it('after writing, the pill is With the team and the box says the team has the message', async () => {
+    const { host, text } = await open(
+      '/support/requests/14',
+      week({ state: 'with_team', withUpdate: true }),
+    );
+    expect(text(host.querySelector('app-state-words'))).toBe('With the team');
+    expect(host.querySelector('.week')).toBeNull();
+    expect(text(host.querySelector('app-reply-box'))).toContain(
+      'The team has your message. You can write here until Mon 21 Dec.',
+    );
+  });
+  it('the preview shows the same words without the box', async () => {
+    sessionStorage.setItem(
+      'wilco.portal-preview',
+      JSON.stringify({ company: '019aa0c0-0000-7000-8000-00000000c001', person: null }),
+    );
+    const { host, text } = await open('/support/requests/14', {
+      me: PREVIEW_ME,
+      ...week({ withUpdate: true }),
+    });
+    expect(host.querySelector('textarea')).toBeNull();
+    expect(text(host.querySelector('.week'))).toBe(
+      'Solved on Mon 14 Dec. The fix came with that day’s update.',
+    );
+    expect(text(host.querySelector('.foot'))).toBe(
+      'Still something wrong? Tell us here until Mon 21 Dec. The team gets it back.',
+    );
+    expect(text()).not.toContain('Raise a new request');
   });
   it('in a preview: no box and no Raise a new request', async () => {
     sessionStorage.setItem(

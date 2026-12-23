@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ANSI,
   colours,
+  columns,
   dayOf,
   lastChange,
   localTimes,
@@ -48,6 +49,26 @@ describe('wrap', () => {
   });
 });
 
+describe('columns', () => {
+  it('counts a wide character as two, a cluster as one character', () => {
+    expect(columns('Dark map')).toBe(8);
+    expect(columns('地図が暗い')).toBe(10);
+    expect(columns('ｱ')).toBe(1);
+    expect(columns('ＡＢ')).toBe(4);
+    expect(columns('Ship 🚚')).toBe(7);
+    expect(columns('❤️ é')).toBe(4);
+  });
+
+  it('wraps by columns, and breaks text without spaces between its wide characters', () => {
+    expect(wrap('配送アプリの地図が暗い', 10)).toEqual(['配送アプリ', 'の地図が暗', 'い']);
+    expect(wrap('Map 地図が暗い after the update', 12)).toEqual([
+      'Map 地図が暗',
+      'い after the',
+      'update',
+    ]);
+  });
+});
+
 describe('table', () => {
   const rows = [
     ['KEY', 'STATUS', 'TITLE'],
@@ -64,8 +85,126 @@ describe('table', () => {
     ]);
   });
 
-  it('gives the last column at least 20 characters on a narrow terminal', () => {
-    expect(table(rows, 10)[1]).toBe('DSP-12  In progress  Sign-in loop on the');
+  it('puts the last column under its row where it would have under 20 columns, and never runs wider', () => {
+    const issues = [
+      ['KEY', 'STATUS', 'ASSIGNEE', 'UPDATED', 'TITLE'],
+      [
+        'DSP-12',
+        'In progress',
+        'Anna K.',
+        'Today, 09:05',
+        'Sign-in loop on the driver app after an update',
+      ],
+      ['DSP-9', 'To do', '-', 'Yesterday', '配送アプリの地図が暗い時がある'],
+    ];
+    const lines = table(issues, 40);
+    // Every row breaks at the same cell as the header: UPDATED is as wide as its widest cell.
+    expect(lines).toEqual([
+      'KEY     STATUS       ASSIGNEE',
+      '  UPDATED',
+      '  TITLE',
+      'DSP-12  In progress  Anna K.',
+      '  Today, 09:05',
+      '  Sign-in loop on the driver app after',
+      '  an update',
+      'DSP-9   To do        -',
+      '  Yesterday',
+      '  配送アプリの地図が暗い時がある',
+    ]);
+    expect(Math.max(...lines.map(columns))).toBeLessThanOrEqual(40);
+    // The later lines are two spaces in, so their room is 20 at 22: ASSIGNEE and UPDATED (8 + 2 + 12) take a line each.
+    expect(table(issues, 22)).toEqual([
+      'KEY     STATUS',
+      '  ASSIGNEE',
+      '  UPDATED',
+      '  TITLE',
+      'DSP-12  In progress',
+      '  Anna K.',
+      '  Today, 09:05',
+      '  Sign-in loop on the',
+      '  driver app after an',
+      '  update',
+      'DSP-9   To do',
+      '  -',
+      '  Yesterday',
+      '  配送アプリの地図が暗',
+      '  い時がある',
+    ]);
+    expect(table(rows, 32)).toEqual([
+      'KEY     STATUS',
+      '  TITLE',
+      'DSP-12  In progress',
+      '  Sign-in loop on the driver app',
+      '  after an update',
+      'DSP-9   To do',
+      '  Dark map',
+    ]);
+  });
+
+  it('at 12 columns and below, wraps an indented cell by words, and drops the indent where it would push a line past the end', () => {
+    const issues = [
+      ['KEY', 'STATUS', 'ASSIGNEE', 'UPDATED', 'TITLE'],
+      ['DSP-12', 'In progress', 'Anna K.', 'Today, 09:05', 'Sign-in loop after an update'],
+      ['DSP-9', 'To do', '-', 'Yesterday', '配送アプリの地図が暗い'],
+    ];
+    expect(table(issues, 12)).toEqual([
+      'KEY',
+      '  STATUS',
+      '  ASSIGNEE',
+      '  UPDATED',
+      '  TITLE',
+      'DSP-12',
+      '  In',
+      '  progress',
+      '  Anna K.',
+      '  Today,',
+      '  09:05',
+      '  Sign-in',
+      '  loop after',
+      '  an update',
+      'DSP-9',
+      '  To do',
+      '  -',
+      '  Yesterday',
+      '  配送アプリ',
+      '  の地図が暗',
+      '  い',
+    ]);
+    for (const width of [12, 11, 10, 9])
+      expect(Math.max(...table(issues, width).map(columns))).toBeLessThanOrEqual(width);
+    expect(table(issues, 8).slice(0, 5)).toEqual([
+      'KEY',
+      '  STATUS',
+      'ASSIGNEE',
+      'UPDATED',
+      '  TITLE',
+    ]);
+    // Narrower still, a cell's word wider than the whole line ("Yesterday" at 8) starts the line too: no indented line runs past.
+    for (const width of [8, 7])
+      for (const line of table(issues, width).filter((each) => each.startsWith('  ')))
+        expect(columns(line), line).toBeLessThanOrEqual(width);
+    // A word wider than the whole line stays whole, two spaces in, as before.
+    expect(table([['DSP-3', 'Done', 'https://yard.example.com/gate']], 12)).toEqual([
+      'DSP-3  Done',
+      '  https://yard.example.com/gate',
+    ]);
+  });
+
+  it('aligns columns and wraps the last one by the columns a wide character takes', () => {
+    expect(
+      table(
+        [
+          ['DSP-3', '地図', 'Dark map on the driver app at night'],
+          ['DSP-12', 'Done', '配送アプリの地図が暗い時がある'],
+        ],
+        40,
+      ),
+    ).toEqual([
+      'DSP-3   地図  Dark map on the driver app',
+      '              at night',
+      'DSP-12  Done  配送アプリの地図が暗い時が',
+      '              ある',
+    ]);
   });
 
   it('is one line a row in a pipe', () => {

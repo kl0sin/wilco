@@ -7,7 +7,7 @@ import {
   projectViewSchema,
 } from '@wilco/contracts';
 import { sql } from 'kysely';
-import { type Desk, startDesk } from './support/customers.js';
+import { customerSession, type Desk, startDesk } from './support/customers.js';
 import { one } from './support/db.js';
 import { client } from './support/http.js';
 import { seedIssue } from './support/links.js';
@@ -160,8 +160,109 @@ describe('request marks', () => {
     const as = async (who: typeof d.anna) =>
       issueSchema.parse((await client(d.app, who).get(`/issues/${key}`).expect(200)).body).request
         ?.follows;
-    expect(await as(d.anna)).toEqual({ number: earlier.number, key: 'DPF-1' });
-    expect(await as(d.jan)).toEqual({ number: earlier.number, key: null });
+    expect(await as(d.anna)).toEqual({
+      number: earlier.number,
+      key: 'DPF-1',
+      title: 'Bay 7 scale',
+      solvedAt: null,
+    });
+    expect(await as(d.jan)).toEqual({
+      number: earlier.number,
+      key: null,
+      title: null,
+      solvedAt: null,
+    });
+  });
+
+  it("names the requests that follow it, and the earlier one's title, by key only to a reader of that project", async () => {
+    const earlier = await d.raise(d.lena, 'Wrong depot on van WX 4420');
+    const earlierKey = await keyOf(earlier.number);
+    const raiseIn = async (project: { id: string; key: string }, title: string) =>
+      portalRequestSchema.parse(
+        (
+          await d
+            .portal(d.lena)
+            .post('/requests', {
+              project: project.id,
+              kind: (await d.service(project.key)).kinds[0]!.id,
+              title,
+              message: `${title}.`,
+              follows: earlier.number,
+            })
+            .expect(201)
+        ).body,
+      );
+    // The Depot floor follow-up first, so it has the lower number.
+    const there = await raiseIn(d.dpf, 'Wrong depot at Depot floor');
+    const here = await raiseIn(d.dsp, 'Wrong depot is back on van WX 4420');
+    const hereKey = await keyOf(here.number);
+    const read = async (who: typeof d.anna, key: string) =>
+      issueSchema.parse((await client(d.app, who).get(`/issues/${key}`).expect(200)).body).request!;
+    expect((await read(d.anna, earlierKey)).followedBy).toEqual([
+      { number: there.number, key: 'DPF-2', title: 'Wrong depot at Depot floor' },
+      { number: here.number, key: hereKey, title: 'Wrong depot is back on van WX 4420' },
+    ]);
+    expect((await read(d.jan, earlierKey)).followedBy).toEqual([
+      { number: there.number, key: null, title: null },
+      { number: here.number, key: hereKey, title: 'Wrong depot is back on van WX 4420' },
+    ]);
+    expect((await read(d.jan, hereKey)).follows).toEqual({
+      number: earlier.number,
+      key: earlierKey,
+      title: 'Wrong depot on van WX 4420',
+      solvedAt: null,
+    });
+    // A deleted follow-up leaves the list.
+    await client(d.app, d.anna).delete(`/issues/${hereKey}`).expect(204);
+    expect((await read(d.anna, earlierKey)).followedBy.map((one) => one.number)).toEqual([
+      there.number,
+    ]);
+  });
+
+  it("names the waiting message's author, the next one once it is deleted, and nobody once none is left", async () => {
+    const kasia = await customerSession(
+      d.app,
+      'kasia.w@northwind.example',
+      'Kasia W.',
+      'Northwind Logistics',
+    );
+    const sent = await d.raise(d.lena, 'Dock door 2 sensor');
+    const key = await keyOf(sent.number);
+    const request = async () => (await issue(key)).request!;
+    // The request itself waits, on its requester.
+    expect(await request()).toMatchObject({ waitingBy: 'Lena P.' });
+    await reply(key);
+    expect(await request()).toMatchObject({ waitingSince: null, waitingBy: null });
+    const write = (who: typeof d.lena, text: string) =>
+      d.portal(who).post(`/requests/${sent.number}/replies`, { text }).expect(201);
+    const first = (await write(kasia, 'Door 2 again.')).body as { id: string };
+    const second = (await write(d.lena, 'And door 3.')).body as { id: string };
+    expect(await request()).toMatchObject({ waitingBy: 'Kasia W.' });
+    // Kasia leaves the company: her message still opens the wait, under her name.
+    await client(d.app, d.anna)
+      .delete(`/customers/${d.northwind}/people/${kasia.userId}`)
+      .expect(204);
+    expect(await request()).toMatchObject({ waitingBy: 'Kasia W.' });
+    const { waitingSince } = await request();
+    const remove = (id: string) =>
+      one(
+        sql`update issue_comment set deleted_at = now(), deleted_by = author_id, body = '' where id = ${id}::uuid returning id`,
+      );
+    await remove(first.id);
+    expect(await request()).toMatchObject({ waitingSince, waitingBy: 'Lena P.' });
+    await remove(second.id);
+    expect(await request()).toMatchObject({ waitingSince, waitingBy: null });
+  });
+
+  // The wait is the request itself until the first reply (CS D1 review): another customer writing then does not take it over.
+  it('names the requester while the wait is the request itself, though another customer wrote before the first reply', async () => {
+    const sent = await d.raise(d.lena, 'Dock door 4 sensor');
+    const key = await keyOf(sent.number);
+    await d
+      .portal(d.marek)
+      .post(`/requests/${sent.number}/replies`, { text: 'Door 4 here too.' })
+      .expect(201);
+    expect((await issue(key)).request).toMatchObject({ waitingBy: 'Lena P.' });
   });
 
   it("keeps a request's title and description as the customer wrote them, and every other field the team's", async () => {

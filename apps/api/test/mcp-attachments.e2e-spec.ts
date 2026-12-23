@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Client } from '@modelcontextprotocol/client';
 import {
   attachmentListSchema,
@@ -13,7 +15,8 @@ import { TokenService } from '../src/tokens/token.service.js';
 import { fetchFile, fixtures, textPdf, upload } from './support/attachments.js';
 import { signInAs } from './support/auth.js';
 import { auditRows, rows } from './support/db.js';
-import { type Fleet, startFleet } from './support/fleet.js';
+import { TEST_ATTACHMENTS_DIR } from './support/env.js';
+import { type Fleet, startFleet, uuidv7 } from './support/fleet.js';
 import { client, type Person } from './support/http.js';
 import { callTool, mcpClient, tokenFor } from './support/mcp.js';
 
@@ -314,6 +317,63 @@ describe('MCP file tools', () => {
     const down = links.download(access, answer.id);
     expect((await put(down.url, Buffer.from('a,b\n')).expect(403)).body).toMatchObject(notValid);
     expect((await list('DSP-1')).map((file) => file.name)).not.toContain('late.csv');
+  });
+
+  it('refuses a file for a comment under an id the description links, before anything is stored (minors line 28)', async () => {
+    const id = await uuidv7();
+    const made = (
+      await as(f.anna)
+        .post('/projects/DSP/issues', {
+          title: 'Handover sheet for the night shift',
+          description: `The sheet: [handover.pdf](/api/v1/attachments/${id})`,
+        })
+        .expect(201)
+    ).body as { key: string };
+    const answer = await callTool(anna, 'add_attachment', {
+      key: made.key,
+      name: 'handover.pdf',
+      content: b64(files.pdf),
+      to: 'comment',
+      comment: 'The handover sheet, signed.',
+      id,
+    });
+    expect(await rows(sql`select 1 from attachment where id = ${id}`)).toEqual([]);
+    expect(existsSync(join(TEST_ATTACHMENTS_DIR, id))).toBe(false);
+    expect(answer.structured).toMatchObject({ error: { code: 'id_conflict' } });
+    expect(
+      await rows(sql`select 1 from issue_comment where body = 'The handover sheet, signed.'`),
+    ).toEqual([]);
+  });
+
+  it('answers a repeat of its own call first, when the description came to link the file meanwhile (minors line 28)', async () => {
+    const made = (
+      await as(f.anna).post('/projects/DSP/issues', { title: 'Night shift tally' }).expect(201)
+    ).body as { key: string };
+    const call = {
+      key: made.key,
+      name: 'night-tally.csv',
+      content: 'bay,count\n7,12\n',
+      encoding: 'text',
+      to: 'comment',
+      comment: 'The night tally.',
+      id: await newId(),
+    };
+    const first = await callTool(anna, 'add_attachment', call);
+    expect(first.structured).toMatchObject({ created: true });
+    await as(f.anna)
+      .patch(`/issues/${made.key}`, {
+        description: `The tally: [night-tally.csv](/api/v1/attachments/${call.id})`,
+        version: 1,
+      })
+      .expect(200);
+    const repeat = await callTool(anna, 'add_attachment', call);
+    expect(repeat.structured).toMatchObject({ created: false, attachment: { id: call.id } });
+    expect(repeat.text).toMatch(
+      /^Already added by your earlier call with this id: night-tally\.csv/,
+    );
+    expect(
+      await rows(sql`select 1 from issue_comment where body = 'The night tally.'`),
+    ).toHaveLength(1);
   });
 
   it('holds an upload for a comment until add_comment links it', async () => {

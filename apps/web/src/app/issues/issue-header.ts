@@ -617,4 +617,9 @@ export class IssueHeader implements OnChanges {
   focusStatus(): boolean {
     return this.status().focus();
   }
+
+  /** The status menu, open (a request's Reopen); false when there is no pill. */
+  openStatus(): boolean {
+    return this.status().open();
+  }
 }

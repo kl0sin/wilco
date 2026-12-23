@@ -74,6 +74,7 @@ module.exports = defineConfig([
             'look',
             'scene',
             'text-anchor',
+            'scope',
           ],
         },
       ],

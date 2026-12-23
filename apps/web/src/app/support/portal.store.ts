@@ -51,6 +51,10 @@ export class PortalStore {
   /** A team member's preview: nothing can be sent. Unknown until the portal has answered, so no write is drawn before. */
   readonly preview = computed(() => this.answer()?.preview ?? null);
   readonly mayWrite = computed(() => this.answer() !== null && this.preview() === null);
+  /** The largest file the install takes, in bytes; null until the portal has answered. */
+  readonly maxBytes = computed(() => this.answer()?.maxBytes ?? null);
+  /** Whether the install sends mail: without it no page promises an email (CS D2 review, I1). */
+  readonly mail = computed(() => this.answer()?.mail ?? false);
   /** Nobody else of the company can sign in: "Your requests", "Only you and <Org> see it". */
   readonly alone = computed(() => this.answer()?.company.alone ?? false);
   private readonly locale = inject(LOCALE_ID);
@@ -172,12 +176,15 @@ export class PortalStore {
             this.filesSent.update((n) => n + 1);
             continue;
           }
+          // A kind refused by its bytes (a name the form let through) is refused again on every try: the form's words, no Try again.
           const [reason, again] =
             answer.status === 413
               ? [$localize`Too large to send.`, false]
-              : answer.error.code === 'request_solved'
-                ? [$localize`Not sent: the request is finished.`, false]
-                : [$localize`Could not be sent.`, true];
+              : answer.status === 415
+                ? [$localize`This kind is not allowed.`, false]
+                : answer.error.code === 'request_solved'
+                  ? [$localize`Not sent: the request is finished.`, false]
+                  : [$localize`Could not be sent.`, true];
           this.change(next.key, { state: 'failed', reason, again });
         }
       } finally {

@@ -39,6 +39,7 @@ $ wilco login --url https://wilco.example.com
 Opening wilco in your browser. If it does not open, go to this address and allow wilco CLI:
   https://wilco.example.com/connect/authorize?response_type=code&client_id=…
 Waiting for the browser (Ctrl-C to stop)…
+If the page says the link is not valid, stop with Ctrl-C and run wilco login again.
 Signed in to https://wilco.example.com as Tom R.
 The sign-in lasts until 10 Mar 2027.
 The token is kept in the macOS keychain.
@@ -102,6 +103,8 @@ Tab completes commands and their options once your shell loads the script:
 | "does not offer sign-in through the browser"                | Your wilco is older, or reached over `http://`. Use `wilco login --with-token`.          |
 | "This wilco does not have … yet"                            | Your wilco is older than the command. Ask whoever runs it to upgrade it.                 |
 | "Cannot reach wilco"                                        | Check the address. A wilco on your own computer is `http://localhost:3000`.              |
+| "cannot be read. Run wilco login again."                    | Run `wilco login`. It keeps the file as `config.json.broken` and names any address to sign in to again. |
+| "cannot be opened for lack of permission"                  | Run the `chmod 600` it names, then try again.                                            |
 | "broke before it answered. The change may have been made"   | Look at the issue in wilco before you run the command again.                             |
 
 ## Related

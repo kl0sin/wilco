@@ -219,22 +219,30 @@ describe('custom values and delete over MCP', () => {
       );
       // A retired option the issue does not hold: the service refuses, the words name the live ones.
       expect(await said({ fields: { Customer: 'Old depot' } })).toBe(
-        'Customer takes one of: Northwind, Contoso. Check these fields: fields.Customer.',
+        'Customer takes one of: Northwind, Contoso.',
       );
       expect(await said({ fields: { 'Estimate hours': 'six', Due: '2026-02-30' } })).toBe(
-        'Due takes a date as YYYY-MM-DD. Estimate hours takes a number. Check these fields: fields.Due, fields.Estimate hours.',
+        'Due takes a date as YYYY-MM-DD. Estimate hours takes a number.',
       );
       expect(await said({ fields: { customer: 'Contoso', Customer: 'Northwind' } })).toBe(
         'Customer is named twice.',
       );
-      // A built-in field refused with a custom one: both are said.
+      // A built-in field refused with a custom one: both are said, the custom field's own sentence first.
       expect(
         await said({
           assignee: '019aa0c0-0000-7000-8000-0000000000ff',
           fields: { Due: '2026-02-30' },
         }),
-      ).toBe(
-        'Some fields are not valid. Due takes a date as YYYY-MM-DD. Check these fields: assignee, fields.Due.',
+      ).toBe('Due takes a date as YYYY-MM-DD. Also not valid: assignee.');
+      // Each field is named once in the words; the structured answer still names them all.
+      const mixed = await callTool(anna, 'update_issue', {
+        key: issue.key,
+        version: issue.version,
+        assignee: '019aa0c0-0000-7000-8000-0000000000ff',
+        fields: { Due: '2026-02-30' },
+      });
+      expect(Object.keys((mixed.structured as { error: { fields: object } }).error.fields)).toEqual(
+        ['assignee', 'fields.Due'],
       );
       expect(await said({ fields: { Reviewer: 'Nobody Here' } })).toMatch(
         /^No one named "Nobody Here" can be chosen here\./,
@@ -254,9 +262,7 @@ describe('custom values and delete over MCP', () => {
         version: set.version,
         fields: { Customer: null },
       });
-      expect(cleared.text).toBe(
-        'Customer is required on this issue and cannot be cleared. Check these fields: fields.Customer.',
-      );
+      expect(cleared.text).toBe('Customer is required on this issue and cannot be cleared.');
       // Customer is shown for Bug alone.
       expect(
         (
@@ -294,9 +300,7 @@ describe('custom values and delete over MCP', () => {
         version: issueOf(cleared).version,
         fields: { Customer: '  ' },
       });
-      expect(blank.text).toBe(
-        'Customer is required on this issue and cannot be cleared. Check these fields: fields.Customer.',
-      );
+      expect(blank.text).toBe('Customer is required on this issue and cannot be cleared.');
     });
 
     it('names a person who cannot read the project', async () => {
@@ -323,9 +327,7 @@ describe('custom values and delete over MCP', () => {
         title: 'Forklift bay lights',
         fields: { Reviewer: 'Piotr' },
       });
-      expect(refused.text).toBe(
-        'Piotr cannot read Depot floor. Check these fields: fields.Reviewer.',
-      );
+      expect(refused.text).toBe('Piotr cannot read Depot floor.');
     });
 
     it('takes the live option of a label a retired one shares', async () => {
@@ -349,6 +351,56 @@ describe('custom values and delete over MCP', () => {
       });
       expect(made.isError).toBe(false);
       expect(issueOf(made).customValues).toEqual({ Customer: 'Old depot' });
+    });
+
+    it('keeps the retired option the issue holds when two retired ones share its label, and says when every option is retired', async () => {
+      // North gate retired, then a second North gate: the issue takes it, and it is retired too.
+      let yard = await define({
+        name: 'Yard gate',
+        type: 'select',
+        options: [{ label: 'North gate', color: 'st-todo' }],
+      });
+      await switchOn(yard);
+      const patch = async (options: object[]) =>
+        (yard = customFieldSchema.parse(
+          (await as().patch(`/fields/${yard.id}`, { version: yard.version, options }).expect(200))
+            .body,
+        ));
+      const [first] = yard.options;
+      if (!first) throw new Error('Yard gate has no option.');
+      await patch([
+        { id: first.id, label: 'North gate', color: 'st-todo', retired: true },
+        { label: 'North gate', color: 'st-done', retired: false },
+      ]);
+      const made = issueOf(
+        await callTool(anna, 'create_issue', {
+          project: 'FLT',
+          title: 'Gate scanner',
+          fields: { 'Yard gate': 'North gate' },
+        }),
+      );
+      await patch(
+        yard.options.map(({ id, label, color }) => ({ id, label, color, retired: true })),
+      );
+      const kept = await callTool(anna, 'update_issue', {
+        key: made.key,
+        version: made.version,
+        title: 'Gate scanner at night',
+        fields: { 'Yard gate': 'North gate' },
+      });
+      expect([kept.isError, kept.text.split('\n')[0]]).toEqual([
+        false,
+        `Updated ${made.key} to version ${made.version + 1}: title, Yard gate.`,
+      ]);
+      expect(issueOf(kept).customValues['Yard gate']).toBe('North gate (retired)');
+      const none = await callTool(anna, 'create_issue', {
+        project: 'FLT',
+        title: 'Gate light',
+        fields: { 'Yard gate': 'South gate' },
+      });
+      expect(none.text).toBe(
+        'Every option of Yard gate is retired. Restore one or add one in the app first.',
+      );
     });
 
     it("sets an idea's Horizon, Impact, Effort and Area, and get_project_schema lists them with their options", async () => {

@@ -16,6 +16,8 @@ import {
   viewChild,
   viewChildren,
 } from '@angular/core';
+import { IssueHints } from '../commands/issue-hints';
+import { hintMore } from './custom-value';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
@@ -46,16 +48,20 @@ import {
   PANE_WIDTH,
   PreviewGesture,
   fitWidth,
+  SHEET_FOR_RESERVE,
   narrowWindow,
   storedWidth,
   paneTop,
   walkKey,
 } from '../commands/preview-gesture';
 import { IssuePreview } from './issue-preview';
+import { keepPlace } from './list-spot';
 import { rowSeed } from './issue-row';
 import {
   NewIssueButton,
+  earlyNewIssue,
   newIssueVerb,
+  createdSaid,
   type NewIssueCreated,
   type NewIssueSubmit,
 } from './new-issue';
@@ -224,7 +230,7 @@ const PANE_UNDER = { header: 'app-page-header', showing: 'app-page-header, app-b
     { provide: FOOT_LINES, useFactory: () => inject(BacklogStore).lines },
   ],
   host: {
-    '(document:keydown)': 'previewKeys($event)',
+    '(document:keydown)': 'previewKeys($event); earlyKey($event)',
     '(window:resize)': 'resized()',
     '[style.--preview-at.px]': 'paneWidth()',
     '[style.--preview-top.px]': 'paneAt()',
@@ -431,6 +437,12 @@ export class BacklogPage {
     ),
   );
   protected readonly retry = new Retry();
+  /** The project has sprints off (sprints switch design): no Sprints pane, no sprint words, no sprint verbs; the backlog is every open issue and fills the sheet. Known with the project's first answer, before the lists. */
+  protected readonly sprintsOff = computed(() =>
+    this.store.state() === 'ready'
+      ? this.store.project()?.sprints === false
+      : this.store.usesSprints() === false,
+  );
   /** Planning needs the right to work in the project, and no archive (M7 decision 17): New issue and, later, the handles, Move to and the sprint actions follow it. */
   protected readonly mayPlan = computed(() => mayWork(this.store.project()));
   /** The project has an epic-level type: the rows name their epics (epics design). */
@@ -474,6 +486,14 @@ export class BacklogPage {
 
   /** The header's New issue, shown while the person may add issues; the command menu opens it. */
   private readonly newIssue = viewChild(NewIssueButton);
+  /** C pressed before New issue is drawn, while the project is read (files-d review minor 6). */
+  protected readonly earlyKey = earlyNewIssue(
+    this.newIssue,
+    this.store,
+    this.key,
+    this.mayPlan,
+    this.host,
+  );
 
   private readonly gesture = inject(PreviewGesture);
   /** The issue the preview shows (`?peek`; issue preview design, "On the backlog"). */
@@ -495,6 +515,8 @@ export class BacklogPage {
   });
   /** The pane's width, the person's own on this sheet: the waiting pane reads it, the grip moves it. The pane lies over the sprints; the backlog keeps its width. */
   protected readonly paneWidth = signal<number>(PANE_WIDTH.start);
+  /** With sprints off the preview docks over the backlog itself: on a sheet wide enough, the list ends where the pane begins (as on the issue list). */
+  protected readonly reserve = signal(false);
   /** What the pane stands under: the header with its view switch, New issue and filter line, and the Showing line, so it covers none of their controls and nothing above the rows moves when it opens. */
   protected readonly under = computed(() =>
     this.showing() ? PANE_UNDER.showing : PANE_UNDER.header,
@@ -516,6 +538,23 @@ export class BacklogPage {
   private closing: Promise<void> | null = null;
 
   constructor() {
+    // What these rows say of each issue, for its skeleton (`IssueHints`), and the group heads' epics too: the grouped view opens an epic from its head, which no row says (minors round 5). The answer names no type: the project's first of epic level.
+    const hints = inject(IssueHints);
+    effect(() => {
+      const project = this.store.project();
+      hints.note([...this.store.lists().values()].flat(), hintMore(project));
+      const type = project?.types.find((each) => each.level === 'epic');
+      if (type)
+        hints.note(
+          (this.store.epics()?.items ?? []).map((epic) => ({
+            ...epic,
+            type,
+            epicColor: epic.color,
+            parent: null,
+          })),
+          hintMore(project),
+        );
+    });
     viewTitle(() => {
       const view = this.viewOpen();
       return view ? $localize`${view.name}:name: · ${this.key()}:key: backlog – wilco` : null;
@@ -623,6 +662,7 @@ export class BacklogPage {
         if (!peek) {
           this.order.set([]);
           this.pickedUp.set(false);
+          this.reserve.set(false);
           return;
         }
         this.fit();
@@ -640,6 +680,32 @@ export class BacklogPage {
       },
     );
     inject(DestroyRef).onDestroy(remove);
+    // The backlog's place (minors round 2), as the issue list's: Back to it draws the rows each list drew (Show more, and the next epics for a group past those shown), the scroll and focus on the row that was opened; the folds are this browser's already. A closed fold draws no row.
+    keepPlace({
+      host: this.host,
+      // In the screen's order: One list's backlog, or the epics (the groups their pages bring) and the open groups; then the sprints.
+      rows: () => {
+        const lists = this.store.lists();
+        const keys = (id: ListId) => (lists.get(id) ?? []).map((item) => item.key);
+        const backlog: [string, string[]][] = lists.has('backlog')
+          ? [['backlog', keys('backlog')]]
+          : [
+              ['epics', (this.store.epics()?.items ?? []).map(groupOf)],
+              ...this.groups()
+                .filter((group) => group.open)
+                .map(({ id }): [string, string[]] => [id, keys(id)]),
+            ];
+        const sprints = this.sprintLists().map(({ sprint }): [number, string[]] => [
+          sprint.number,
+          keys(sprint.number),
+        ]);
+        return new Map<string | number, string[]>([...backlog, ...sprints]);
+      },
+      pages: (list) => this.store.shownPages(list as ListId | 'epics'),
+      peek: () => this.paneKey(),
+      state: () => this.store.state(),
+      more: (list) => (list === 'epics' ? this.store.moreEpics() : this.store.more(list as ListId)),
+    });
     let loaded: string | null = null;
     effect(() => {
       const key = this.key();
@@ -673,7 +739,7 @@ export class BacklogPage {
   async move(keys: readonly string[], to: ListId, place: Place): Promise<PlanOutcome> {
     const outcome = await this.store.place(keys, to, place);
     if (!outcome.ok && outcome.reason !== 'dropped')
-      this.toasts.show(PLAN_MESSAGES[outcome.reason]);
+      this.toasts.show(outcome.said ?? PLAN_MESSAGES[outcome.reason]);
     return outcome;
   }
 
@@ -1141,7 +1207,7 @@ export class BacklogPage {
   /** The command menu's sprint verbs, for a person who may plan (design 2026-11-24, the actions table): Plan a sprint or Plan next sprint with the words of the button the sprint pane shows, exactly while it shows one, opening the page's dialog; End the sprint, found only by its phrases, as a confirm whose way back, Keep it running, comes first and is selected, and whose end waits for the page's `endNow`. */
   private sprintVerbs(): CommandVerb[] {
     const list = !this.retry.busy() && this.store.state() === 'ready' ? this.store.sprints() : null;
-    if (!list) return [];
+    if (!list || this.sprintsOff()) return [];
     const verbs: CommandVerb[] = [];
     if (!this.full())
       verbs.push({
@@ -1279,7 +1345,9 @@ export class BacklogPage {
         return null;
       case 'conflict':
         if (outcome.code === 'version_conflict') return { message: CONFLICT };
-        this.toasts.show(outcome.code === 'too_many_sprints' ? TEN : PLAN_MESSAGES.gone);
+        this.toasts.show(
+          outcome.said ?? (outcome.code === 'too_many_sprints' ? TEN : PLAN_MESSAGES.gone),
+        );
         return null;
       default:
         this.toasts.show(PLAN_MESSAGES[outcome.reason]);
@@ -1326,9 +1394,7 @@ export class BacklogPage {
     if (!done.ok && done.reason !== 'dropped' && done.reason !== 'invalid') {
       this.toasts.show(
         done.reason === 'conflict'
-          ? done.code === 'sprint_not_active'
-            ? NOT_RUNNING
-            : PLAN_MESSAGES.gone
+          ? (done.said ?? (done.code === 'sprint_not_active' ? NOT_RUNNING : PLAN_MESSAGES.gone))
           : PLAN_MESSAGES[done.reason],
       );
     }
@@ -1340,22 +1406,25 @@ export class BacklogPage {
   }
 
   /** A created issue is named in a toast with its link (it may sit on a page of the backlog not loaded: plan decision 34); one the filter hides says so, in the issue list's words (filters design). Placed in a sprint, the lists are read again quietly so it shows there, and whether the filter hides it is known from that answer; the folded active sprint is never read, so there it is the create's own answer. */
-  protected async created({ key, sprint, sprintFailed }: NewIssueCreated): Promise<void> {
+  protected async created({ key, sprint, sprintFailed, notAdded }: NewIssueCreated): Promise<void> {
     let hidden = this.hidden === key;
     this.hidden = null;
     if (sprint !== null) {
       await this.store.refresh();
-      if (this.left) return;
-      if (!this.folded(sprint))
+      // Left during the read, the toast is still said, without the filters' word (files-d review minor 11).
+      if (!this.left && !this.folded(sprint))
         hidden =
           this.filtered() &&
           ![...this.store.lists().values()].some((items) => items.some((item) => item.key === key));
     }
     this.toasts.show(
-      sprintFailed ??
-        (hidden
-          ? $localize`Created ${key}:key:. It is hidden by your filters.`
-          : $localize`Created ${key}:key:.`),
+      createdSaid(
+        sprintFailed ??
+          (hidden
+            ? $localize`Created ${key}:key:. It is hidden by your filters.`
+            : $localize`Created ${key}:key:.`),
+        notAdded,
+      ),
       sprintFailed ? 'failure' : 'done',
       ['/issues', key],
     );
@@ -1684,8 +1753,9 @@ export class BacklogPage {
     else this.fit();
   }
 
-  /** The pane's width and top for the sheet as it is now. */
+  /** The pane's width and top for the sheet as it is now, and whether the lone backlog keeps clear of it. */
   private fit(): void {
+    this.reserve.set(this.sheetWidth() >= SHEET_FOR_RESERVE);
     this.paneWidth.set(fitWidth(storedWidth(this.session.person()?.id), this.sheetWidth()));
     this.paneAt.set(paneTop(this.host.closest('main'), this.under()));
   }

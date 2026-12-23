@@ -106,8 +106,10 @@ describe('ActivitySection', () => {
       seenBy: [lena],
       sentAt: raised.occurredAt,
       follows: null,
+      followedBy: [],
       clock: null,
       waitingSince: raised.occurredAt,
+      waitingBy: 'Lena P.',
       firstReplyDueAt: null,
       firstRepliedAt: null,
       firstReplyMinutes: null,
@@ -115,6 +117,14 @@ describe('ActivitySection', () => {
       solveDueAt: null,
       dayMinutes: 480,
       live: true,
+      done: false,
+      toldAt: null,
+      toldWith: null,
+      toldTo: [],
+      solvedWhen: 'ships',
+      fix: [],
+      writeUntil: null,
+      after: null,
     });
     await fixture.whenStable();
     expect(el.querySelectorAll('.wl-entries > li')).toHaveLength(2);
