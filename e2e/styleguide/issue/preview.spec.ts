@@ -99,21 +99,16 @@ for (const width of [1440, 390]) {
         }
       });
 
-      // The skeleton with its head, as a frame draws it while an issue or an idea is read: in each frame, and inside it. An idea never opens in the board's modal, so only the pane draws its skeleton.
+      // The skeleton with its head, as a frame draws it while an issue or an idea is read: in each frame, and inside it.
       test('the skeletons with their heads, an issue’s and an idea’s, stand inside each frame', async ({
         page,
       }) => {
-        for (const [frame, states] of [
-          ['pane', ['skeleton-issue', 'skeleton-idea']],
-          ['wide', ['skeleton-issue']],
-        ] as const) {
+        for (const frame of ['pane', 'wide']) {
           const at = (state: string) =>
             page.locator(`app-preview-parts [data-frame="${frame}"] [data-state="${state}"]`);
           await expect(at('skeleton-issue').locator('app-issue-skeleton-head')).toHaveCount(1);
-          await expect(at('skeleton-idea').locator('app-idea-skeleton-head')).toHaveCount(
-            states.length - 1,
-          );
-          for (const state of states)
+          await expect(at('skeleton-idea').locator('app-idea-skeleton-head')).toHaveCount(1);
+          for (const state of ['skeleton-issue', 'skeleton-idea'])
             expect(
               await at(state).evaluate((el) => el.scrollWidth - el.clientWidth),
               `${frame} ${state} overflows`,
@@ -126,7 +121,7 @@ for (const width of [1440, 390]) {
         page,
       }) => {
         for (const frame of ['pane', 'wide']) {
-          for (const state of ['skeleton', 'skeleton-issue']) {
+          for (const state of ['skeleton', 'skeleton-issue', 'skeleton-idea']) {
             const boxes = await page
               .locator(`app-preview-parts [data-frame="${frame}"] [data-state="${state}"]`)
               .evaluate((el) => {

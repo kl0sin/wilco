@@ -29,7 +29,7 @@ const idea: IdeaShape = {
   },
 };
 
-/** The issue preview's head and states (issue preview design, "The pane", "States"): the pane's head with the walk hint, Open and its ↵ cap, More for the preview and Close; the missing state's head without Open. Then the states in a frame of the pane's 420 and in a wide one (the board's modal at a 1440 window, about 1120): the header drawn from a seed, held, above the live header in the same boxes, the body's skeleton, the whole skeleton with its head (an issue's; in the pane also an idea's as its row on the Ideas list says it, since an idea never opens in the board's modal: an Ideas has no board), and the page's missing and failed states. The skeletons stand on the issue page's grid, as the app draws them. Invented data only. */
+/** The issue preview's head and states (issue preview design, "The pane", "States"): the pane's head with the walk hint, Open and its ↵ cap, More for the preview and Close; the missing state's head without Open. Then the states in a frame of the pane's 420 and in a wide one (the board's modal at a 1440 window, about 1120): the header drawn from a seed, held, above the live header in the same boxes, the body's skeleton, the whole skeleton with its head (an issue's, then an idea's as its row on the Ideas list says it: an idea opens in the board's modal too, from a link followed inside it), and the page's missing and failed states. The skeletons stand on the issue page's grid, as the app draws them. Invented data only. */
 @Component({
   selector: 'app-preview-parts',
   imports: [PreviewHead, IssueHeader, IssueSkeleton, PageState],
@@ -84,11 +84,9 @@ const idea: IdeaShape = {
         <div class="state skeleton" [attr.data-state]="'skeleton-issue'" aria-hidden="true">
           <app-issue-skeleton [framed]="true" />
         </div>
-        @if (frame === 'pane') {
-          <div class="state skeleton" [attr.data-state]="'skeleton-idea'" aria-hidden="true">
-            <app-issue-skeleton [framed]="true" [idea]="idea" />
-          </div>
-        }
+        <div class="state skeleton" [attr.data-state]="'skeleton-idea'" aria-hidden="true">
+          <app-issue-skeleton [framed]="true" [idea]="idea" />
+        </div>
         <app-page-state
           [attr.data-state]="'missing'"
           kind="missing"
