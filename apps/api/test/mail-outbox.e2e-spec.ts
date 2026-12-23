@@ -188,6 +188,24 @@ describe('the mail outbox', () => {
     expect(await outboxRows()).toEqual([]);
   });
 
+  it('removes mail given up 30 days after it was queued, and keeps mail still to be tried', async () => {
+    await queue('lena@northwind.example', 'replied');
+    await rows(
+      sql`update mail_outbox set next_attempt_at = null, attempts = 8, last_error = 'down'`,
+    );
+    await queue('marek@northwind.example', 'replied');
+    await rows(
+      sql`update mail_outbox set next_attempt_at = now() + interval '60 days' where "to" = 'marek@northwind.example'`,
+    );
+    await outbox.run(new Date(Date.now() + 29 * 86_400_000));
+    expect((await outboxRows()).map((row) => row.to)).toEqual([
+      'lena@northwind.example',
+      'marek@northwind.example',
+    ]);
+    await outbox.run(new Date(Date.now() + 31 * 86_400_000));
+    expect((await outboxRows()).map((row) => row.to)).toEqual(['marek@northwind.example']);
+  });
+
   it('removes sent mail after 30 days', async () => {
     await queue('lena@northwind.example', 'replied');
     expect(await outbox.run()).toBe(1);

@@ -61,7 +61,7 @@ export function failureOf(error: unknown): string {
   return first.replace(/[^\s<>()"',;:]+@[^\s<>()"',;:]+/g, '<address>').slice(0, 200) || 'failed';
 }
 
-// Sends what is queued (Customer Service design, "Email": a queued job with retries). Rows are claimed one at a time `for update skip locked` and sent while held, so two API processes never send one row twice. A sent sign-in or welcome row loses its text, which holds a live link; sent rows go after 30 days.
+// Sends what is queued (Customer Service design, "Email": a queued job with retries). Rows are claimed one at a time `for update skip locked` and sent while held, so two API processes never send one row twice. A sent sign-in or welcome row loses its text, which holds a live link; sent rows go after 30 days, and rows given up 30 days after they were queued.
 @Injectable()
 export class MailOutbox implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger('MailOutbox');
@@ -170,9 +170,20 @@ export class MailOutbox implements OnApplicationBootstrap, OnApplicationShutdown
       if (outcome === 'none') break;
       if (outcome === 'sent') sent++;
     }
+    // Sent mail goes after 30 days, and so does mail given up (never sent, not tried again), counted from when it was queued: no recipient's address is kept for good.
+    const kept = sql<Date>`coalesce(${at}::timestamptz, now()) - interval '30 days'`;
     await this.db
       .deleteFrom('mail_outbox')
-      .where('sent_at', '<', sql<Date>`coalesce(${at}::timestamptz, now()) - interval '30 days'`)
+      .where((eb) =>
+        eb.or([
+          eb('sent_at', '<', kept),
+          eb.and([
+            eb('sent_at', 'is', null),
+            eb('next_attempt_at', 'is', null),
+            eb('created_at', '<', kept),
+          ]),
+        ]),
+      )
       .execute();
     return sent;
   }
