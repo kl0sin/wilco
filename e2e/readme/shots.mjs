@@ -1,6 +1,6 @@
 // The README's pictures in docs/readme/, each in light and dark, at 2x, without numbered marks. Run against a test stack filled by scripts/demo-seed.mjs after e2e/demo-people.mjs gave its people their fixed ids (so each has the same face in every picture), never port 3000:
 //   WILCO_URL=http://localhost:3270 node e2e/readme/shots.mjs [board consent assistant]
-// Give it a fresh seed of its own, never the guide's: `board` is Anna's first look at Dispatch's board after the seed, the one look that marks the cards changed since the last visit, and the guide's board picture (views.mjs) needs that look too. `board` makes the rest of its state through the API without opening the board (Dispatch's requests, so DSP-42 is among the cards; DSP-12 blocked by DSP-13; the two saved views), and writes nothing in docs/guide. `assistant` signs in as Claude Code through the consent page, then drives /mcp with the MCP SDK client named "Claude Code": it starts DSP-16 and comments on it, so the issue's activity says "over MCP · Claude Code", and draws the calls that ran, with their real answers, as a plain terminal beside the issue page. It changes DSP-16, so it runs once per seed.
+// Give it a fresh seed of its own, never the guide's: `board` is Anna's first look at Dispatch's board after the seed, the one look that marks the cards changed since the last visit, and the guide's board picture (views.mjs) needs that look too. `board` makes the rest of its state through the API without opening the board (Dispatch's requests, so DSP-42 is among the cards; DSP-12 blocked by DSP-13; the two saved views; an assistant of Anna's that has connected, so the sidebar has its plain Connect row), and writes nothing in docs/guide. `assistant` signs in as Claude Code through the consent page, then drives /mcp with the MCP SDK client named "Claude Code": it starts DSP-16 and comments on it, so the issue's activity says "over MCP · Claude Code", and draws the calls that ran, with their real answers, as a plain terminal beside the issue page. It changes DSP-16, so it runs once per seed.
 import { createHash, randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -95,7 +95,36 @@ async function board() {
   for (const view of VIEWS)
     if (!saved.some((each) => each.name === view.name))
       await piotr('POST', '/api/v1/projects/DSP/views', view);
-  const page = await open('anna', 'Anna K.', { width: 1440, height: 820 });
+  // An assistant of Anna's that has connected: a token used once, so Connect is the sidebar's plain row, not the button it is until then.
+  const anna = await as('anna');
+  const { secret } = await anna('POST', '/api/v1/tokens', {
+    name: 'Terminal',
+    scope: 'issues:read',
+    expiresInDays: 90,
+  });
+  const used = await fetch(`${BASE}/mcp`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${secret}`,
+      'content-type': 'application/json',
+      Accept: 'application/json, text/event-stream',
+      'MCP-Protocol-Version': '2025-11-25',
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-11-25',
+        capabilities: {},
+        clientInfo: { name: 'wilco', version: '0.2.0' },
+      },
+    }),
+  });
+  if (!used.ok) throw new Error(`The token's first call: ${used.status}`);
+
+  // Tall enough for the whole sidebar, down to Help and Anna's own row at its foot, so no row is cut at the picture's edge.
+  const page = await open('anna', 'Anna K.', { width: 1440, height: 940 });
   await page.goto('/projects/DSP/board');
   await settle(page);
   for (const choice of THEMES) {
