@@ -299,7 +299,7 @@ export async function browserSignIn({
       state,
     });
     say(
-      `${open ? 'Opening wilco in your browser. If it does not open, go' : 'Go'} to this address and allow ${CLIENT_NAME}:\n  ${address}\nWaiting for the browser (Ctrl-C to stop)…`,
+      `${open ? 'Opening wilco in your browser. If it does not open, go' : 'Go'} to this address and allow ${CLIENT_NAME}:\n  ${address}\nWaiting for the browser (Ctrl-C to stop)…\nIf the page says the link is not valid, stop with Ctrl-C and run wilco login again.`,
     );
     open?.(address);
     const code = await listener.code;

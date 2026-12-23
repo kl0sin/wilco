@@ -25,6 +25,7 @@ $ wilco login --url https://wilco.example.com
 Opening wilco in your browser. If it does not open, go to this address and allow wilco CLI:
   https://wilco.example.com/connect/authorize?response_type=code&client_id=…
 Waiting for the browser (Ctrl-C to stop)…
+If the page says the link is not valid, stop with Ctrl-C and run wilco login again.
 Signed in to https://wilco.example.com as Tom R.
 The sign-in lasts until 10 Mar 2027.
 The token is kept in the macOS keychain.

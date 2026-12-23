@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,6 +8,7 @@ import { COMMANDS, type Context, helpText, parse } from './commands.js';
 import { configPath, readConfig, readLogin, saveLogin } from './config.js';
 import { AUTH, CliError, REFUSED, USAGE } from './errors.js';
 import { PLAIN } from './format.js';
+import { WAIT_MS } from './oauth.js';
 import type { Wilco } from './wilco.js';
 
 const usageError = (argv: string[]) => {
@@ -337,6 +338,42 @@ describe('login through the browser with a kept client', () => {
     expect(seen).toEqual([undefined, undefined]);
     expect(exchanged).toEqual(['kept-1']);
     expect(await clientId()).toBe('kept-1');
+  });
+
+  it('says what to do when the page says the link is not valid, and keeps the id dropped when the five minutes run out', async () => {
+    const { url } = await wilco();
+    const env = { XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), 'wilco-cli-')) };
+    await saveLogin({ url, token: 'wilco_old', auth: 'browser', clientId: 'kept-1' }, env);
+    const said: string[] = [];
+    // Only timers are pinned: the stand-in wilco and fetch keep real I/O.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const signIn = COMMANDS['login']!.run(
+        context(
+          { list_projects: () => ({ projects: [] }) },
+          {
+            env,
+            values: { url, web: true },
+            say: (text) => said.push(text),
+            // The page says the link is not valid and sends nothing back, and the person waits it out.
+            openBrowser: () => void vi.advanceTimersByTime(WAIT_MS),
+          },
+        ),
+      );
+      await expect(signIn).rejects.toMatchObject({
+        exitCode: AUTH,
+        message:
+          'No answer came from the browser in 5 minutes. Nothing was saved. Run wilco login again.',
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(said.join('\n')).toContain(
+      'Waiting for the browser (Ctrl-C to stop)…\nIf the page says the link is not valid, stop with Ctrl-C and run wilco login again.',
+    );
+    const kept = (await readConfig(env)).hosts[url];
+    expect(kept?.token).toBe('wilco_old');
+    expect(kept?.clientId).toBeUndefined();
   });
 });
 
