@@ -20,7 +20,7 @@ A project holds the issues of one team, such as Dispatch (DSP). Its template giv
 6. Add a **Description** if you want one: one sentence, shown under the name on the project list.
 7. Click **Create project**.
 
-![New project: the templates Software team, Simple and Ideas, Who sees it, the Name Returns desk with the key RD and its issues RD-1, RD-2, RD-3, and the Description. Beside it, what the template brings and what happens next.](../images/project-new-form.png)
+![New project: the templates Software team and Simple (the organisation has its Ideas board), Who sees it, the Name Returns desk with the key RD and its issues RD-1, RD-2, RD-3, and the Description. Beside it, what the template brings and what happens next.](../images/project-new-form.png)
 
 You land on the project's issue list, which says **Start with the first issue**. Click **New issue**, or press C anywhere, to write it. Under it are a line to ask your assistant, or **Connect your assistant** if none is connected, and **Add people to Returns desk**. See [Create an issue](../issues/create-an-issue.md).
 

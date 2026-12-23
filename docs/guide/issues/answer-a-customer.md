@@ -71,7 +71,7 @@ The queue has up to three groups:
 
 Each row has the key, the title, the company, who raised it, who has it and the time. The **Company** filter narrows the list to one company. Solved requests leave the queue, unless the customer writes again within a week: see [Tell a customer it is solved](tell-a-customer-it-is-solved.md#when-the-customer-writes-after-solved). **Notify me about requests** is in its header.
 
-![Dispatch's Customer requests: the pace line beside the title, the Company filter and Notify me about requests, then Waiting for the team and The team replied, each row with the key, the title, the company, who raised it, who has it and the time.](../images/request-queue.png)
+![Dispatch's Customer requests: the pace line beside the title, the Company filter and Notify me about requests, then Waiting for the team and The team replied, each row with the key, title, company, who raised it, who has it, its wait and due time.](../images/request-queue.png)
 
 Under the page's title one line says how fast the team usually is: "Last 30 days: first reply in 3 h · solved in 2 days · 9 in 10 on time". The last part shows only when the project has targets. It says "Not enough requests yet to show the pace." until there are five requests.
 

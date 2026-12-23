@@ -11,7 +11,7 @@ The board shows a project's issues as cards, one column per status, in the workf
 
 Open **Board** in the project's sidebar.
 
-![Dispatch's board: Sprint 2 with its days left and goal, the filters, the line about your last visit with Next changed, the columns To do, Reopened, In progress and the start of Code review with their cards, and the Done column folded to a rail on the right.](../images/board-overview.png)
+![Dispatch's board: Sprint 2 with its days left and goal, the filters, the line about your last visit with Next changed, the columns To do, Reopened and In progress with their cards, and the Done column folded to a rail on the right.](../images/board-overview.png)
 
 1. **Sprint** or **All open**, in a project with sprints: which issues the board shows.
 2. **Changed since my last visit**: shows only the cards that changed since you last looked.

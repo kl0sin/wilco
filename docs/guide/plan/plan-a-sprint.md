@@ -28,7 +28,7 @@ The active sprint shows the working days left and a bar with one mark per workin
 5. Write a **Goal** if you like: what this sprint is for, up to 200 characters.
 6. Click **Plan sprint**.
 
-![The Plan next sprint dialog: Name with Sprint 4 proposed, Begins on Fri 1 Jan, Length 2 weeks with its last day, Goal, Cancel and Plan sprint.](../images/sprint-plan-dialog.png)
+![The Plan next sprint dialog: Name with Sprint 4 proposed, the day it begins, after Sprint 3 ends, Length 2 weeks with its last day, Goal, Cancel and Plan sprint.](../images/sprint-plan-dialog.png)
 
 Current, next and backlog cannot be sprint names: assistants use those words.
 
