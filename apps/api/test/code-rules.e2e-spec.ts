@@ -1087,6 +1087,19 @@ describe('code rules', () => {
       outcome: 'move',
       from: 'In progress',
     });
+    // A branch pushed before its deletion is not heard pushed again when made again, also when its link was first seen in the deletion's own millisecond, a few microseconds before it (minors line 177).
+    const close = await issue('Yard gate log drops a line');
+    await pushed(close);
+    await send('push', deletion(close));
+    await rows(sql`update code_branch set deleted_at = '2026-12-23 09:00:00.000900+00'
+      where name = ${branch(close)} and deleted_at is not null`);
+    await rows(sql`update code_issue_link set first_seen_at = '2026-12-23 09:00:00.000500+00'
+      where issue_id = ${close.id} and source = 'branch_name'`);
+    await rows(
+      sql`delete from code_rule_run where issue_id = ${close.id} and cause->>'trigger' = 'branch_pushed'`,
+    );
+    await made(close, true);
+    expect(await statusOf(close.key)).toBe('To do');
   });
 
   it('leaves a deleted branch’s issue while another pull request for it is open or merged, and hears its own pull request closed before or after the deletion', async () => {

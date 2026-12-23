@@ -341,7 +341,8 @@ export class WebhookHandler {
         : null;
       let branchId: string | null = null;
       let deletedAt: Date | null = null;
-      let wasDeletedAt: Date | null = null;
+      // Text, so the line keeps its microseconds: a Date holds milliseconds, and a link first seen in the same millisecond before the deletion would read as after it (minors line 177).
+      let wasDeletedAt: string | null = null;
       if (branchIssues.length > 0 || kept.length > 0 || environments.length > 0 || epicBranch) {
         const branch = await trx
           .insertInto('code_branch')
@@ -359,7 +360,11 @@ export class WebhookHandler {
               ...(marks.forced_at === undefined ? {} : { forced_at: marks.forced_at }),
             }),
           )
-          .returning(['id', 'deleted_at', sql<Date | null>`old.deleted_at`.as('was_deleted_at')])
+          .returning([
+            'id',
+            'deleted_at',
+            sql<string | null>`old.deleted_at::text`.as('was_deleted_at'),
+          ])
           .executeTakeFirstOrThrow();
         branchId = branch.id;
         deletedAt = branch.deleted_at;
@@ -446,7 +451,7 @@ export class WebhookHandler {
                 .select('issue_id')
                 .where('branch_id', '=', branchId)
                 .where('source', '=', 'branch_name')
-                .where('first_seen_at', '>=', wasDeletedAt)
+                .where('first_seen_at', '>=', sql<Date>`${wasDeletedAt}::timestamptz`)
                 .where('issue_id', 'in', branchIssues)
                 .execute()
             ).map((l) => l.issue_id)
