@@ -310,7 +310,7 @@ export class HelpPage {
       this.path();
       untracked(() => this.read());
     });
-    // Once a page is drawn: the browser tab says its title, the page starts at its top, or at the heading the address names.
+    // Once a page is drawn: the browser tab says its title, the page starts at its top, or at the heading the address names, which takes the focus as after "On this page" (a link from another help page left it on the page's title: review-phone fix round). The app's own move to the title runs before the text arrives or stops when it finds focus moved.
     afterRenderEffect(() => {
       const doc = this.doc();
       if (doc === null || typeof doc === 'string' || this.landed === doc.page.path) return;
@@ -318,8 +318,10 @@ export class HelpPage {
       this.title.setTitle($localize`${doc.page.title}:title: – wilco`);
       const hash = decodeURIComponent(this.document.defaultView?.location.hash.slice(1) ?? '');
       const heading = hash ? this.document.getElementById(hash) : null;
-      if (heading) heading.scrollIntoView({ block: 'start' });
-      else this.document.defaultView?.scrollTo(0, 0);
+      if (heading) {
+        heading.scrollIntoView({ block: 'start' });
+        heading.focus({ preventScroll: true });
+      } else this.document.defaultView?.scrollTo(0, 0);
       this.follow();
     });
   }
