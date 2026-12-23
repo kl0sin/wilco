@@ -8,9 +8,21 @@
       <div class="layout">
         <app-issue-skeleton>
           <app-issue-skeleton-head class="head">
-            <div class="crumbs">
-              <span class="icon wl-skeleton">
-              <span class="crumb-text wl-skeleton">
+            <app-issue-crumbs-skeleton class="crumbs wl-crumbs">
+              <span class="crumb">
+                <span class="tile wl-skeleton">
+                <span class="name wl-skeleton">
+              <span class="sep">
+              <span class="crumb">
+                <app-skeleton-words style="--words-line: 0px;">
+                  <span class="words">
+                    "Issues"
+                    <span class="last wl-skeleton" style="--at: 0;">
+              <span class="sep">
+              <app-skeleton-words style="--words-line: 0px;">
+                <span class="words">
+                  "FLT-449"
+                  <span class="last wl-skeleton" style="--at: 0;">
             <div class="key">
               <span class="icon wl-skeleton">
               <span class="key-text wl-skeleton">
@@ -59,13 +71,13 @@
               <div class="row">
                 <span class="term wl-skeleton">
                 <span class="value wl-skeleton" style="--w: 30%;">
-              <div class="row two-only">
+              <div class="row">
                 <span class="term wl-skeleton">
                 <span class="value wl-skeleton" style="--w: 34%;">
-              <div class="row two-only">
+              <div class="row">
                 <span class="term wl-skeleton">
                 <span class="value wl-skeleton" style="--w: 28%;">
-              <div class="group row two-only">
+              <div class="group row">
                 <span class="term wl-skeleton">
                 <span class="value wl-skeleton" style="--w: 42%;">
           <div class="body">
