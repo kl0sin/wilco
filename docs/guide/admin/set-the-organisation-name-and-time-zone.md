@@ -13,11 +13,11 @@ Only Owners change these settings. Others read "Only an Owner can change the nam
 
 1. Open **Organisation** in the sidebar, under **Workspace**. **General** opens.
 2. Change the **Name** if you need to.
-3. Open **Time zone** and pick one. Type a city, a region or an offset such as +5:30 to find it. Each zone shows its offset and the time there now. **Use your time zone**, under it, picks the zone of your computer.
+3. Open **Time zone** and pick one. Type a city, a region or an offset such as +5:30 to find it. Each zone shows its offset and the time there now. **Use your time zone**, under it when your computer is in another zone, picks that zone.
 4. Read **Before you save**: it says how the change moves the end of the day, and whether "today" becomes another day.
 5. Click **Save** in the bar at the foot.
 
-![Organisation settings: General with the Name Saltmarsh Haulage, the Time zone UTC with its offset and time, the sentence that says the day it is in the organisation, and Use your time zone; beside it wilco version, "This is wilco 0.1.1, the newest." and when it was checked.](../images/org-general.png)
+![Organisation settings: General with the Name Saltmarsh Haulage, the Time zone UTC with its offset and time, the sentence that says the day it is in the organisation; beside it wilco version, "This is wilco 0.1.1, the newest." and when it was checked.](../images/org-general.png)
 
 wilco says "Saved" and the line under **Time zone** says what today is in the organisation.
 

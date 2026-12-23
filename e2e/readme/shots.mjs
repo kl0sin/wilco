@@ -30,6 +30,8 @@ async function open(who, name, viewport) {
     deviceScaleFactor: 2,
     reducedMotion: 'reduce',
     colorScheme: 'light',
+    // Times and "Use your time zone" read the same on every machine that runs the shots.
+    timezoneId: 'UTC',
   });
   await context.addInitScript(() => localStorage.setItem('wilco.theme', 'light'));
   const page = await context.newPage();
