@@ -1163,19 +1163,19 @@ describe('NewIssueButton and its dialog', () => {
         await vi.waitFor(() => expect(opened().length).toBe(3));
         const [photo, sizes, sheet] = opened();
         photo!.answer(201, stored(photo!, { held: false, inDescription: true }));
-        // All its bytes are out, so it may be stored already: its answer is waited for.
+        // All its bytes are out, but no answer came: it stops too, so a server that never answers cannot hold the dialog.
         sizes!.progress(1);
         sheet!.progress(0.4);
         stopBy[how](dialog);
-        await fixture.whenStable();
+        await dialogClosed();
         expect([
           [photo, sizes, sheet].map((xhr) => xhr!.aborted),
           document.querySelector('app-confirm-dialog'),
-        ]).toEqual([[false, false, true], null]);
-        sizes!.answer(201, stored(sizes!, { held: false, inDescription: true }));
-        await dialogClosed();
-        expect(host.made).toEqual([
-          { key: 'FLT-1', sprint: null, sprintFailed: null, another: false, notAdded: 1 },
+          host.made,
+        ]).toEqual([
+          [false, true, true],
+          null,
+          [{ key: 'FLT-1', sprint: null, sprintFailed: null, another: false, notAdded: 2 }],
         ]);
       },
     );

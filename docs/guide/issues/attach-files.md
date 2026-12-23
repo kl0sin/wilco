@@ -27,7 +27,7 @@ A picture shows in the text. Any other file becomes a link in a description, and
 
 The **New issue** dialog's description takes files the same way. A file dropped anywhere on the dialog, or a picture pasted while you type the title, goes into the description. The files are sent when you click **Create issue**, which waits for them and says "Adding the files…" meanwhile; nobody sees them before the issue exists. **Cancel** drops them. If a file cannot be added, wilco says so and the issue is created with the rest.
 
-To stop waiting, press Escape or click **Cancel** while the files go up. The issue and the files already added stay, the files not sent yet stop, and wilco says how many were not added: "Created DSP-42. 2 files were not added." Pressed while the issue is still being created, it waits for the issue first.
+To stop waiting, press Escape or click **Cancel** while the files go up. The issue and the files already added stay, the files still on their way stop, and wilco says how many were not added: "Created DSP-42. 2 files were not added." Pressed while the issue is still being created, it waits for the issue first.
 
 The dialog checks a file's size only when it is sent, so a file that is too large is said after **Create issue**: wilco names it and says "Too large: 25 MB at most." While the Markdown source is shown, or while the issue is being created, the description takes no file, and the dialog says "The description cannot take a file now."
 

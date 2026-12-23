@@ -504,11 +504,11 @@ export class NewIssueDialog {
     this.close();
   }
 
-  /** Escape, Cancel or Close while busy: the create's answer is waited for, as the issue may exist already; then the files not yet sent stop, those added stay, the dialog closes, and the page's toast says what was not added. While the files go up, a file whose bytes are all out waits for its answer, as it may be stored already. */
+  /** Escape, Cancel or Close while busy: the create's answer is waited for, as the issue may exist already; then every file still on its way stops, those added stay, the dialog closes, and the page's toast says what was not added. A file whose bytes were all out is stopped too, so a server that never answers cannot hold the dialog; it may be stored all the same, and the count then says one too many. */
   private stop(): void {
     this.stopped = true;
     if (!this.sending()) return;
-    for (const each of this.files.uploads()) if (each.progress() < 1) this.files.stop(each.id);
+    for (const each of this.files.uploads()) this.files.stop(each.id);
   }
 
   /** Closes 6 px down in 140 ms (README motion table), at once under reduced motion. */
