@@ -8,7 +8,8 @@ const shot = (name) =>
 
 export default async function ({ BASE, as, open, area, mark, settle }) {
   await requests({ BASE, as });
-  const page = await open('piotr', { width: 1440, height: 800 });
+  // Tall enough that the sidebar's last row, Piotr's, is whole.
+  const page = await open('piotr', { width: 1440, height: 860 });
   await page.goto('/projects/DSP/issues');
   await settle(page);
   const side = page.getByRole('complementary', { name: 'Sidebar' });

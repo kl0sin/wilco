@@ -38,8 +38,15 @@ export default async function ({ BASE, as, open, area, mark, unmark, settle }) {
   await area(
     page,
     'filter-menu',
-    [page.getByRole('button', { name: 'Label', exact: true }), menu],
+    [
+      page
+        .locator('app-filter-pill')
+        .filter({ has: page.getByRole('button', { name: 'Label', exact: true }) }),
+      menu,
+    ],
     12,
+    // Only the pill (its host draws its outline) and its menu: the pills beside it and the rows behind would be cut at the edge.
+    { alone: true },
   );
   await page.keyboard.press('Escape');
 

@@ -1,5 +1,9 @@
 // Issues: the issue page and its parts, as Piotr (an Admin of Dispatch). Nothing is created or saved but one link (DSP-12 is blocked by DSP-13, added once) and Dispatch's Customer Service (requests.mjs, only if missing); a dialog or editor is shot open and closed with Cancel, and the follow toast's Undo puts the follow back.
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { requests, routePace } from './requests.mjs';
+
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '../../fixtures/attachments');
 
 export default async function ({ BASE, as, open, area, mark, unmark, settle }) {
   await requests({ BASE, as });
@@ -25,6 +29,11 @@ export default async function ({ BASE, as, open, area, mark, unmark, settle }) {
   await page.getByRole('option', { name: 'Bug' }).click();
   await dialog.locator('[contenteditable="true"]').click();
   await page.keyboard.type('After a delivery is marked, the list scrolls back to the first stop.');
+  // A file that is not a picture stands as a row under the description, kept till Create (Cancel drops it).
+  await dialog
+    .locator('app-description-editor input[type=file]')
+    .setInputFiles(join(FIXTURES, 'handover-sheet-riverside.pdf'));
+  await dialog.locator('app-composer-files li').waitFor();
   await pause();
   await area(page, 'create-new-issue', [dialog], 12, { alone: true });
   await dialog.getByRole('button', { name: 'Cancel' }).click();

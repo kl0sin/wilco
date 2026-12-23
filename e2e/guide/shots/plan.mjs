@@ -74,6 +74,8 @@ export default async function ({ BASE, as, open, area, mark, unmark, settle }) {
     page.getByRole('button', { name: /^New issue/ }),
     page.getByRole('heading', { name: 'Not in a sprint, by epic' }),
     page.getByText('Vehicle capacity in pallets, not only kg'),
+    // Sprint 2's card, so the Sprints pane beside the group is not cut at its right edge.
+    page.locator('app-sprint-card').filter({ has: more }),
   ]);
   await unmark(page);
   await page.keyboard.press('Enter');
