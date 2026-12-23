@@ -141,6 +141,7 @@
   "e2e/": "*",
   "e2e/styleguide/": [],
   "e2e/guide/": [],
+  "e2e/flows/covers.json": [],
   "e2e/fixtures/attachments/": ["attachments"],
   "Dockerfile": "*",
   "docker-compose.yml": "*",

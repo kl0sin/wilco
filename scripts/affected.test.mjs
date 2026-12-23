@@ -138,6 +138,9 @@ test('docs, unit tests and a flow file run only what they are', () => {
   });
   assert.deepEqual(choose(['e2e/styleguide/board/epics.spec.ts']).look, ['board', 'ideas']);
   assert.equal(choose(['docs/x.md'], { all: true }).flows, '*');
+  // The maps themselves change what runs, not what a run shows: the script tests check them.
+  const maps = choose(['apps/web/src/app/styleguide/covers.json', 'e2e/flows/covers.json']);
+  assert.deepEqual([maps.look, maps.flows, maps.api], [[], [], []]);
   // The guide ships in the image: a page of it runs Help's flow and API spec.
   const guide = choose(['docs/guide/plan/plan-and-ship-a-release.md']);
   assert.deepEqual(
