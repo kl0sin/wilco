@@ -90,12 +90,12 @@ export class ForYouVisit {
     if (held) held.left = { key, top };
   }
 
-  /** Where `key`'s row stood when the person left with it open, once; null for another key or none. */
-  takeLeft(key: string): number | null {
+  /** The open row's key and where it stood when the person last left with the pane open, once: every entry takes it, Back alone uses it. */
+  takeLeft(): { key: string; top: number } | null {
     const held = this.held.get(this.key());
-    const left = held?.left;
+    const left = held?.left ?? null;
     if (held) held.left = null;
-    return left?.key === key ? left.top : null;
+    return left;
   }
 
   private key(): string | null {

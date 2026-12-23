@@ -457,6 +457,8 @@ export class ForYouPage {
   private clicked: HTMLElement | null = null;
   /** The key the pane showed at the last change of the address. */
   private shownPeek: string | null = null;
+  /** Where the open row stood when the person left with the pane open, on Back to this entry only (findOrigin). */
+  private left: { key: string; top: number } | null = null;
   /** R pressed before the pane drew its comment row (its Activity comes after the header, later on a busy machine): the key and where focus stood, so the row's first drawing answers it, unless the pane walked on or focus moved meanwhile. */
   private pendingReply: { key: string; from: Element | null } | null = null;
   /** Room at the page's end for the scroll hold, in px, while the pane is open. */
@@ -512,8 +514,10 @@ export class ForYouPage {
         if (this.peek() === null) history.scrollRestoration = 'manual';
       },
     );
-    // Leaving For you for another page with the pane open: where the open row stands, so Back puts it there again (findOrigin) rather than where focusing it would scroll it (review-foryou minor 6).
+    // Leaving For you for another page with the pane open: where the open row stands, so Back puts it there again (findOrigin) rather than where focusing it would scroll it (review-foryou minor 6). Every entry takes the place; any way in but Back drops it.
     const router = inject(Router);
+    const left = this.visit.takeLeft();
+    if (router.currentNavigation()?.trigger === 'popstate') this.left = left;
     const leaving = router.events.subscribe((event) => {
       const key = this.shownPeek;
       if (!(event instanceof NavigationStart) || !key || narrowWindow()) return;
@@ -877,12 +881,13 @@ export class ForYouPage {
     const row = this.row(key);
     if (!row) return;
     this.origin.set(row);
+    const left = this.left;
+    this.left = null;
     const at = document.activeElement;
     if (at && at !== document.body) return;
-    const stood = this.visit.takeLeft(key);
-    if (stood === null) return row.focus();
+    if (left?.key !== key) return row.focus();
     row.focus({ preventScroll: true });
-    this.keepAt(row, stood);
+    this.keepAt(row, left.top);
   }
 
   protected closePane(): void {
