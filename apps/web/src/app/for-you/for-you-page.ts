@@ -884,7 +884,8 @@ export class ForYouPage {
     const left = this.left;
     this.left = null;
     const at = document.activeElement;
-    if (at && at !== document.body) return;
+    // The page's heading holds the focus the app gave it after the move (app.ts) while the rows were on their way: the row takes it from there.
+    if (at && at !== document.body && at !== this.host.querySelector('h1')) return;
     if (left?.key !== key) return row.focus();
     row.focus({ preventScroll: true });
     this.keepAt(row, left.top);

@@ -808,7 +808,7 @@ describe('ForYouPage with the issue preview’s pane (For you design, "The page"
   // Review-foryou minor 6: Back to For you left with the pane open put the row about 15 to 50 px lower, where focusing it scrolled it.
   it('puts the open row back where it stood in the window on Back to For you left with the pane open; a link there does not', async () => {
     const seen = [];
-    for (const way of ['Back', 'a link'] as const) {
+    for (const way of ['Back', 'Back, the heading focused first', 'a link'] as const) {
       // The pane's own surface stays undrawn: only the desk is under test.
       const since = `${READ}?since=${encodeURIComponent(fyMonday().look ?? '')}${VISIT}`;
       const first = await render(
@@ -842,6 +842,16 @@ describe('ForYouPage with the issue preview’s pane (For you design, "The page"
         await router.navigateByUrl('/?peek=DSP-215');
         fixture = TestBed.createComponent(ForYouPage);
       } else {
+        // The read slower than the app's own settling: the app gives the page's heading the focus before the rows are drawn (app.ts).
+        let answer = () => undefined as void;
+        const slow = new Promise<void>((done) => (answer = done));
+        if (way !== 'Back') {
+          const served = vi.mocked(globalThis.fetch).getMockImplementation()!;
+          vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+            if (String(input).startsWith('/api/v1/me/for-you?')) await slow;
+            return served(input, init);
+          });
+        } else answer();
         // As the app's router does: Back reaches it, and it draws the page inside that navigation.
         router.setUpLocationChangeListener();
         const drawing = router.events.subscribe((event) => {
@@ -851,6 +861,14 @@ describe('ForYouPage with the issue preview’s pane (For you design, "The page"
         TestBed.inject(Location).back();
         await vi.waitFor(() => expect(fixture).toBeDefined());
         drawing.unsubscribe();
+        if (way !== 'Back') {
+          await fakeClock(fixture!)(0);
+          const heading = (fixture!.nativeElement as HTMLElement).querySelector<HTMLElement>('h1')!;
+          heading.tabIndex = -1;
+          heading.focus();
+          expect(document.activeElement).toBe(heading);
+          answer();
+        }
       }
       const settle = fakeClock(fixture!);
       await settle(0);
@@ -869,6 +887,13 @@ describe('ForYouPage with the issue preview’s pane (For you design, "The page"
     }
     expect(seen).toEqual([
       ['Back', '/?peek=DSP-215', true, [{ preventScroll: true }], [[0, -15]]],
+      [
+        'Back, the heading focused first',
+        '/?peek=DSP-215',
+        true,
+        [{ preventScroll: true }],
+        [[0, -15]],
+      ],
       ['a link', '/?peek=DSP-215', true, [], []],
     ]);
   });
