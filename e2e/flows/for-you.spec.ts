@@ -234,12 +234,12 @@ test('For you: the mark, the page in words, the visit kept on a return, a reload
   await again;
   await expect(mark(you)).toBeVisible();
 
-  // Enter on a row goes to the issue's page (a click opens the pane); Back returns to the visit, the row quiet and in its place.
+  // Enter on a row goes to the issue's page (a click opens the pane); Back returns to the visit, the row quiet, in its place and focused.
   await row(you, RETRY).getByRole('link', { name: RETRY }).press('Enter');
   await expect(you.getByRole('heading', { level: 1 })).toHaveText(RETRY);
   await you.goBack();
   await expect(you.getByRole('heading', { level: 1, name: 'For you' })).toBeVisible();
-  await expect(you.getByRole('heading', { level: 1, name: 'For you' })).toBeFocused();
+  await expect(row(you, RETRY).getByRole('link', { name: RETRY })).toBeFocused();
   await expect(row(you, RETRY)).not.toHaveClass(/unread/);
   await expect(row(you, PAD)).toHaveClass(/unread/);
   expect(await deskKeys(you)).toEqual(order);
@@ -261,7 +261,7 @@ test('For you: the mark, the page in words, the visit kept on a return, a reload
   await expect(you.getByRole('heading', { level: 1 })).toHaveText(PAD);
   await seen;
   await you.goBack();
-  await expect(you.getByRole('heading', { level: 1, name: 'For you' })).toBeFocused();
+  await expect(row(you, PAD).getByRole('link', { name: PAD })).toBeFocused();
   await expect(row(you, PAD)).toBeVisible();
   await expect(row(you, PAD)).not.toHaveClass(/unread/);
 
@@ -522,7 +522,7 @@ test('For you at 390 × 844 with touch: the slim top line’s button, no sideway
   await expect(you.getByRole('heading', { level: 1 })).toHaveText(BAY);
   await you.goBack();
   await expect(you.getByRole('heading', { level: 1, name: 'For you' })).toBeVisible();
-  await expect(you.getByRole('heading', { level: 1, name: 'For you' })).toBeFocused();
+  await expect(row(you, BAY).getByRole('link', { name: BAY })).toBeFocused();
   await expect(row(you, BAY)).not.toHaveClass(/unread/);
   expect(await sideways()).toBeLessThanOrEqual(0);
 
@@ -877,6 +877,66 @@ test('For you with the pane: Back after leaving it open puts the row where it st
   await archive(page, KEY);
 });
 
+// Back from an issue opened from its row by Enter, or by a tap on a phone (minors round 3, review-phone "Older than this branch"): the row stands where it stood in the window when the person left, focused, at 1440 and at 390 with touch.
+for (const width of [1440, 390] as const)
+  test(`For you: Back from an issue opened from its row puts the row where it stood, focused, at ${width}`, async ({
+    browser,
+    page,
+  }) => {
+    await signIn(page, 'anna@example.com', 'Anna K.');
+    const KEY = `R${tail}${width === 390 ? 'N' : 'W'}`;
+    await send(page, '/projects', {
+      key: KEY,
+      name: `Dispatch rows ${run} ${width}`,
+      template: 'software',
+      visibility: 'organisation',
+    });
+    const phone = width === 390;
+    const maja = await person(browser, `maja-row-${width}`, `Maja ${run}`, {
+      viewport: phone ? { width, height: 844 } : { width, height: 900 },
+      ...(phone ? { hasTouch: true, isMobile: true } : {}),
+    });
+    // Anna gives Maja enough issues for the page to scroll.
+    for (let at = 1; at <= 18; at++)
+      await send(page, `/projects/${KEY}/issues`, {
+        title: `Bay ${at} screen lags at the gate ${run}`,
+        assigneeId: maja.id,
+      });
+    const you = maja.page;
+    if (phone) {
+      // The phone has no sidebar: For you by its address.
+      const looked = you.waitForResponse(
+        (response) => response.url().endsWith('/me/for-you/look') && response.ok(),
+      );
+      await you.goto('/for-you');
+      await looked;
+    } else await openForYou(you);
+    await expect(you.locator('tr[data-for-you]')).not.toHaveCount(0);
+    await you.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    // A row low in the window.
+    const key = await you.evaluate(
+      () =>
+        [...document.querySelectorAll<HTMLElement>('tr[data-for-you]')].filter(
+          (row) =>
+            row.getBoundingClientRect().top > 400 &&
+            row.getBoundingClientRect().bottom < innerHeight - 40,
+        )[0]!.dataset['forYou']!,
+    );
+    const top = () =>
+      opener(you, key).evaluate((link) => Math.round(link.getBoundingClientRect().top));
+    const left = await top();
+    if (phone) await opener(you, key).tap();
+    else await opener(you, key).press('Enter');
+    await expect(you.getByRole('heading', { level: 1 })).toHaveText(/Bay \d+ screen lags/);
+    expect(peekOf(you)).toBeNull();
+    await you.goBack();
+    await expect(you.getByRole('heading', { level: 1, name: 'For you' })).toBeVisible();
+    await expect(opener(you, key)).toBeFocused();
+    await expect.poll(top).toBe(left);
+    await expect(pane(you)).toHaveCount(0);
+    await archive(page, KEY);
+  });
+
 test('For you, a mention that waits: through an open and the next look, answered with R, released with X and Undo, a description mention cleared by opening', async ({
   browser,
   page,
@@ -999,7 +1059,7 @@ test('For you, a mention that waits: through an open and the next look, answered
   ).toBeVisible();
   await checkAccessibility(you, 'the issue page with Nothing to answer beside a comment');
   await you.goBack();
-  await expect(you.getByRole('heading', { level: 1, name: 'For you' })).toBeFocused();
+  await expect(link).toBeFocused();
 
   // R and ⌘/Ctrl Enter in the pane answer the ask: the row says so, and the next look drops it.
   // R pressed while the pane still reads the issue (its answer held here) waits for the comment row and puts the caret in it once it is drawn (for-you-page.ts, `pendingReply`).

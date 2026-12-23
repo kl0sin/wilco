@@ -805,10 +805,15 @@ describe('ForYouPage with the issue preview’s pane (For you design, "The page"
     ]);
   });
 
-  // Review-foryou minor 6: Back to For you left with the pane open put the row about 15 to 50 px lower, where focusing it scrolled it.
-  it('puts the open row back where it stood in the window on Back to For you left with the pane open; a link there does not', async () => {
+  // Review-foryou minor 6: Back to For you left with the pane open put the row about 15 to 50 px lower, where focusing it scrolled it. Review-phone: Back from a row's issue page (Enter, a tap) left the focus on the heading and the page at its top.
+  it('puts the open row back where it stood in the window on Back to For you left with the pane open or for the row’s page; a link there does not', async () => {
     const seen = [];
-    for (const way of ['Back', 'Back, the heading focused first', 'a link'] as const) {
+    for (const way of [
+      'Back',
+      'Back, the heading focused first',
+      'Back from the row’s page',
+      'a link',
+    ] as const) {
       // The pane's own surface stays undrawn: only the desk is under test.
       const since = `${READ}?since=${encodeURIComponent(fyMonday().look ?? '')}${VISIT}`;
       const first = await render(
@@ -827,12 +832,15 @@ describe('ForYouPage with the issue preview’s pane (For you design, "The page"
           ? new DOMRect(0, top, 320, 24)
           : rect.call(this);
       });
-      link(first.el, 'DSP-215').dispatchEvent(
-        new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, button: 0 }),
-      );
-      await first.tick(0);
       const router = TestBed.inject(Router);
-      await router.navigateByUrl('/issues/DSP-239');
+      if (way === 'Back from the row’s page') await router.navigateByUrl('/issues/DSP-215');
+      else {
+        link(first.el, 'DSP-215').dispatchEvent(
+          new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, button: 0 }),
+        );
+        await first.tick(0);
+        await router.navigateByUrl('/issues/DSP-239');
+      }
       first.fixture.destroy();
       // The page drawn again lays the row 15 px higher than it stood.
       top = 441;
@@ -894,6 +902,7 @@ describe('ForYouPage with the issue preview’s pane (For you design, "The page"
         [{ preventScroll: true }],
         [[0, -15]],
       ],
+      ['Back from the row’s page', '/', true, [{ preventScroll: true }], [[0, -15]]],
       ['a link', '/?peek=DSP-215', true, [], []],
     ]);
   });

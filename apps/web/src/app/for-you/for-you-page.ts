@@ -457,7 +457,7 @@ export class ForYouPage {
   private clicked: HTMLElement | null = null;
   /** The key the pane showed at the last change of the address. */
   private shownPeek: string | null = null;
-  /** Where the open row stood when the person left with the pane open, on Back to this entry only (findOrigin). */
+  /** Where the row stood when the person left For you with its issue open in the pane or on its own page, on Back to this entry only (findOrigin). */
   private left: { key: string; top: number } | null = null;
   /** R pressed before the pane drew its comment row (its Activity comes after the header, later on a busy machine): the key and where focus stood, so the row's first drawing answers it, unless the pane walked on or focus moved meanwhile. */
   private pendingReply: { key: string; from: Element | null } | null = null;
@@ -496,6 +496,10 @@ export class ForYouPage {
         } else if (peek && !was) this.holdAt(clicked);
         if (!peek) {
           this.reserve.set(false);
+          // Back to For you left for a row's issue page (Enter, or a tap): once the rows are drawn, the row stands where it stood, focused.
+          const left = this.left;
+          if (left && order.includes(left.key))
+            afterNextRender(() => this.findOrigin(left.key), { injector: this.injector });
           return;
         }
         this.arriving.add(peek);
@@ -514,17 +518,23 @@ export class ForYouPage {
         if (this.peek() === null) history.scrollRestoration = 'manual';
       },
     );
-    // Leaving For you for another page with the pane open: where the open row stands, so Back puts it there again (findOrigin) rather than where focusing it would scroll it (review-foryou minor 6). Every entry takes the place; any way in but Back drops it.
+    // Leaving For you for another page with the pane open, or for a row's issue page (Enter, or a tap; below 900 px the pane's ?peek goes there too): where that row stands, so Back puts it there again (findOrigin) rather than where focusing it would scroll it (review-foryou minor 6; review-phone, Enter and Back). Every entry takes the place; any way in but Back drops it.
     const router = inject(Router);
     const left = this.visit.takeLeft();
     if (router.currentNavigation()?.trigger === 'popstate') this.left = left;
     const leaving = router.events.subscribe((event) => {
-      const key = this.shownPeek;
-      if (!(event instanceof NavigationStart) || !key || narrowWindow()) return;
+      if (!(event instanceof NavigationStart)) return;
       const path = (url: string) => url.split(/[?#]/)[0];
-      const row = this.row(key);
-      if (row && path(event.url) !== path(router.url))
-        this.visit.leave(key, row.getBoundingClientRect().top);
+      if (path(event.url) === path(router.url)) return;
+      const opened = /^\/issues\/([^/?#]+)/.exec(event.url)?.[1];
+      const key =
+        this.shownPeek && !narrowWindow()
+          ? this.shownPeek
+          : opened
+            ? decodeURIComponent(opened)
+            : null;
+      const row = key === null ? null : this.row(key);
+      if (key !== null && row) this.visit.leave(key, row.getBoundingClientRect().top);
     });
     inject(DestroyRef).onDestroy(() => {
       leaving.unsubscribe();
@@ -876,7 +886,7 @@ export class ForYouPage {
     );
   }
 
-  /** The open row is where focus goes back to; opened by a reload, a pasted address or Back, focus goes there now. Back to For you left with the pane open puts the row where it stood in the window. */
+  /** The open row is where focus goes back to; opened by a reload, a pasted address or Back, focus goes there now. Back to For you left with the pane open, or for the row's issue page, puts the row where it stood in the window. */
   private findOrigin(key: string): void {
     const row = this.row(key);
     if (!row) return;

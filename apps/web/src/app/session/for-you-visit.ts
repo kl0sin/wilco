@@ -16,7 +16,7 @@ interface Held {
   touched: Map<string, string | null>;
   /** "Show all your next work" was pressed during the visit. */
   showAll: boolean;
-  /** The open row's key and its top in the window when the person left For you with the pane open. */
+  /** The key of the row whose issue was open (in the pane, or on its own page) and its top in the window when the person left For you. */
   left: { key: string; top: number } | null;
 }
 
@@ -84,13 +84,13 @@ export class ForYouVisit {
     return parts;
   }
 
-  /** The person leaves For you with `key` open in the pane, its row `top` px from the window's top: Back puts the row there again. */
+  /** The person leaves For you with `key` open in the pane, or for its issue's page, its row `top` px from the window's top: Back puts the row there again. */
   leave(key: string, top: number): void {
     const held = this.held.get(this.key());
     if (held) held.left = { key, top };
   }
 
-  /** The open row's key and where it stood when the person last left with the pane open, once: every entry takes it, Back alone uses it. */
+  /** The row's key and where it stood when the person last left for its issue, once: every entry takes it, Back alone uses it. */
   takeLeft(): { key: string; top: number } | null {
     const held = this.held.get(this.key());
     const left = held?.left ?? null;
