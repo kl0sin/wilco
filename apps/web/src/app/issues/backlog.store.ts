@@ -515,12 +515,12 @@ export class BacklogStore {
     });
   }
 
-  /** Shows the other view (the page's switch, and Try again when the epics did not load): read without the loading state, so the page keeps its lists until the view has loaded. */
+  /** Shows the other view (the page's switch, and Try again when the epics did not load): read without the loading state, so the page keeps its lists until the view has loaded. Its lists start at their first pages, so it waits for no page of Show more: one on its way is for the view left, and is dropped (`stale`, as after a filter change), never counted for the new one (minors 153). */
   switchView(view: BacklogView): Promise<void> {
     this.wanted = view;
-    // The other view's lists start at their first pages.
+    this.stale();
     this.extraPages.clear();
-    return this.refresh();
+    return this.reload(this.run);
   }
 
   /** The row of `issue`, as the server answered it, patched in place in whichever list shows it (issue preview design, call 41): a change made in the preview. A row no list shows is left out; one whose sprint changed shows in its new list once the page reads again, when the pane closes. */

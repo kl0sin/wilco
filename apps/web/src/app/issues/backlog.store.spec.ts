@@ -616,6 +616,42 @@ describe('BacklogStore', () => {
       expect(sent('GET', NEXT)).toHaveLength(1);
     });
 
+    it('switches the view without waiting for a page of Show more on its way, which then never counts for the new view (minors line 153)', async () => {
+      const MORE_15 = `${SPRINT_15}&cursor=s1`;
+      const next = gate();
+      let reached = false;
+      const held = {
+        get [MORE_15]() {
+          reached = true;
+          return next.promise;
+        },
+      };
+      const { store, keys, sent } = setup(
+        {
+          [SPRINT_15]: page(list('FLT-8'), 's1'),
+          [MORE_15]: page(list('FLT-9')),
+          [EPICS_PAGE_PATH]: ok(EPICS),
+          'GET /projects/FLT/issues?sprint=backlog&epic=FLT-180&limit=20': page([]),
+          'GET /projects/FLT/issues?sprint=backlog&epic=FLT-212&limit=20': page([]),
+          'GET /projects/FLT/issues?sprint=backlog&epic=none&limit=50': page([]),
+        },
+        held,
+      );
+      await store.load('FLT');
+      const more = store.more(15);
+      await vi.waitFor(() => expect(reached).toBe(true));
+      const switching = store.switchView('grouped');
+      await vi.waitFor(() => expect(sent('GET', EPICS_PAGE_PATH.slice(4))).toHaveLength(1));
+      await switching;
+      expect(store.view()).toBe('grouped');
+      next.open();
+      expect(await more).toBeNull();
+      expect(keys(15)).toEqual(['FLT-8']);
+      await store.reread(async (change) => change());
+      expect(keys(15)).toEqual(['FLT-8']);
+      expect(sent('GET', MORE_15.slice(4))).toHaveLength(1);
+    });
+
     it('keeps a page of Show more pressed while a live read is drawn, and reads on by it next time', async () => {
       const { store, keys, sent } = setup(PAGED);
       await store.load('FLT');
