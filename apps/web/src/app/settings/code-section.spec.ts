@@ -749,6 +749,31 @@ describe('CodeSettingsSection', () => {
     }
   });
 
+  // Review-small m9: a Save that fails after the person left says where to tick them again, as its toast shows on another page; on the page it says Try again.
+  it('a Save that fails says Try again on the page, and where to tick them again once the person left', async () => {
+    for (const left of [false, true]) {
+      const { el, fixture } = await render(CODE_PROJECT);
+      const show = vi.spyOn(TestBed.inject(ToastService), 'show');
+      let answer!: (outcome: { ok: false; reason: 'failed' }) => void;
+      vi.spyOn(TestBed.inject(CodeStore), 'saveRepositories').mockReturnValue(
+        new Promise((resolve) => (answer = resolve)),
+      );
+      el.querySelector<HTMLInputElement>('.cells input')!.click();
+      await fixture.whenStable();
+      const saved = (fixture.componentInstance as unknown as { save(): Promise<void> }).save();
+      if (left) fixture.destroy();
+      answer({ ok: false, reason: 'failed' });
+      await saved;
+      expect(show.mock.calls.map(([words]) => words)).toEqual([
+        left
+          ? 'The repositories were not saved. Tick them again in Settings › Code.'
+          : 'The repositories were not saved. Try again.',
+      ]);
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+    }
+  });
+
   it('folds nine or more others behind one line once the project uses something; the filter finds by name and marks the words', async () => {
     const many = Array.from({ length: 9 }, (_, i) => ({
       ...REPOSITORIES[2]!,

@@ -494,7 +494,10 @@ export class CodeSettingsSection implements HasDraft {
       return;
     }
     const words = refusalText(outcome, {
-      failed: $localize`The repositories were not saved. Try again.`,
+      // Left while the Save was on its way, the toast shows on another page, where Try again means nothing (review-small m9).
+      failed: this.destroyRef.destroyed
+        ? $localize`The repositories were not saved. Tick them again in Settings › Code.`
+        : $localize`The repositories were not saved. Try again.`,
       // A repository taken away on GitHub since the page read them: the store read them again.
       gone: $localize`Not saved. The repositories changed on GitHub; here they are again.`,
       rules: { ...CODE_RULES, repository_in_use: this.inUse() },
