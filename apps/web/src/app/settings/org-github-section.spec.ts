@@ -195,6 +195,18 @@ describe('OrgGithubSection', () => {
     expect(sessionStorage.getItem('wilco.github.created')).toBeNull();
   });
 
+  it('back from a Create GitHub did not make, the mark of the Create goes, so a later visit does not take the focus; a read that failed keeps it (minors round 3)', async () => {
+    sessionStorage.setItem('wilco.github.created', '1');
+    await render({ status: 500, body: { code: 'internal', message: 'Something went wrong.' } });
+    expect(sessionStorage.getItem('wilco.github.created')).toBe('1');
+    TestBed.resetTestingModule();
+    await render(CODE_GITHUB_NONE);
+    expect(sessionStorage.getItem('wilco.github.created')).toBeNull();
+    TestBed.resetTestingModule();
+    const later = await render(CODE_GITHUB_CREATED);
+    expect(document.activeElement).not.toBe(later.el.querySelector('.install'));
+  });
+
   it('connected: who it is connected as, when GitHub was last heard, Manage on GitHub, then every repository wilco hears with the projects that use it', async () => {
     const { el, text } = await render(CODE_GITHUB);
     expect(text(el.querySelector('h2'))).toBe('GitHub');

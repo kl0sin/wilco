@@ -237,7 +237,9 @@ export class OrgGithubSection {
     if (run !== this.loadRun) return;
     const state = this.code.github()?.connection.state;
     // Back from GitHub: the next step takes the focus. Created, Install it on GitHub (after this page's Create only); installed, the way back to the project that sent the person here, read first, so the page does not move under it.
-    if (state === 'created' && takeCreated()) this.focusAfterRender('.install');
+    // The Create's mark goes with any read that answered: back from a Create GitHub did not make (cancelled there), it must not move a later visit's focus (minors round 3).
+    const created = state !== undefined && takeCreated();
+    if (state === 'created' && created) this.focusAfterRender('.install');
     if (state === 'installed' || state === 'suspended') {
       const back = takeCodeBack();
       if (back) {
