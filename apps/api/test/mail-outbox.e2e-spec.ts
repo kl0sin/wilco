@@ -214,4 +214,21 @@ describe('the mail outbox', () => {
     await outbox.run(new Date(Date.now() + 31 * 86_400_000));
     expect(await outboxRows()).toEqual([]);
   });
+
+  it('with mail turned off, still removes sent and given-up mail after 30 days, sends nothing and keeps mail still to be tried', async () => {
+    await queue('anna@example.com', 'replied');
+    expect(await outbox.run()).toBe(1);
+    await queue('piotr@example.com', 'replied');
+    await rows(
+      sql`update mail_outbox set next_attempt_at = null, attempts = 8, last_error = 'down' where "to" = 'piotr@example.com'`,
+    );
+    await queue('jan@example.com', 'replied');
+    const off = await startApp({ SMTP_URL: undefined, MAIL_FROM: undefined });
+    try {
+      expect(await off.get(MailOutbox).run(new Date(Date.now() + 31 * 86_400_000))).toBe(0);
+    } finally {
+      await off.close();
+    }
+    expect(await outboxRows()).toMatchObject([{ to: 'jan@example.com', sent_at: null }]);
+  });
 });
