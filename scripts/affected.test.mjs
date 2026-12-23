@@ -2,7 +2,15 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { choose, docsOf, htmlCategories, pick, references, root } from './affected.mjs';
+import {
+  choose,
+  docsOf,
+  htmlCategories,
+  lockImporters,
+  pick,
+  references,
+  root,
+} from './affected.mjs';
 
 const looks = JSON.parse(
   readFileSync(join(root, 'apps/web/src/app/styleguide/covers.json'), 'utf8'),
@@ -183,4 +191,162 @@ test('a screen change names the docs that show it, less those the branch changes
     ['docs/self-host/sign-in.md'],
   );
   assert.deepEqual(docsOf(['apps/web/src/app/ui/atoms/button.ts'], map), []);
+});
+
+// A lockfile as pnpm writes it (two documents: pnpm's own, then the workspace's), cut to a root, the API, the web app and the contracts they both link.
+const LOCK = `---
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    packageManagerDependencies:
+      pnpm:
+        specifier: 12.4.1
+        version: 12.4.1
+
+snapshots:
+
+  pnpm@12.4.1: {}
+
+---
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+
+importers:
+
+  .:
+    devDependencies:
+      prettier:
+        specifier: 3.10.1
+        version: 3.10.1
+
+  apps/api:
+    dependencies:
+      '@wilco/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      nodemailer:
+        specifier: 10.6.7
+        version: 10.6.7
+
+  apps/web:
+    dependencies:
+      '@angular/core':
+        specifier: 22.3.0
+        version: 22.3.0(rxjs@7.8.2)
+      '@wilco/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+
+  packages/contracts:
+    dependencies:
+      zod:
+        specifier: 4.1.0
+        version: 4.1.0
+
+packages:
+
+  '@angular/core@22.3.0':
+    resolution: {integrity: sha512-a}
+
+  nodemailer@10.6.7:
+    resolution: {integrity: sha512-b}
+
+  prettier@3.10.1:
+    resolution: {integrity: sha512-c}
+
+  rxjs@7.8.2:
+    resolution: {integrity: sha512-d}
+
+  tslib@2.9.1:
+    resolution: {integrity: sha512-e}
+
+  zod@4.1.0:
+    resolution: {integrity: sha512-f}
+
+snapshots:
+
+  '@angular/core@22.3.0(rxjs@7.8.2)':
+    dependencies:
+      rxjs: 7.8.2
+      tslib: 2.9.1
+
+  nodemailer@10.6.7: {}
+
+  prettier@3.10.1: {}
+
+  rxjs@7.8.2:
+    dependencies:
+      tslib: 2.9.1
+
+  tslib@2.9.1: {}
+
+  zod@4.1.0: {}
+`;
+
+test('a lockfile change counts for the importers whose packages it changes, through what they depend on and link', () => {
+  assert.deepEqual(lockImporters(LOCK, LOCK), []);
+  // An added importer, with a package of its own written right after one the web app reaches: nothing else changes.
+  const cli = LOCK.replace(
+    '\npackages:\n',
+    '  packages/cli:\n    dependencies:\n      commander:\n        specifier: 14.0.0\n        version: 14.0.0\n\npackages:\n',
+  )
+    .replace(
+      '  nodemailer@10.6.7:\n    resolution',
+      '  commander@14.0.0:\n    resolution: {integrity: sha512-g}\n\n  nodemailer@10.6.7:\n    resolution',
+    )
+    .replace('  nodemailer@10.6.7: {}', '  commander@14.0.0: {}\n\n  nodemailer@10.6.7: {}');
+  assert.deepEqual(lockImporters(LOCK, cli), []);
+  // A version the API alone uses.
+  assert.deepEqual(lockImporters(LOCK, LOCK.replaceAll('10.6.7', '10.7.0')), ['apps/api']);
+  // A version the web app uses only through other packages: tslib under rxjs, which @angular/core depends on.
+  assert.deepEqual(
+    lockImporters(
+      LOCK,
+      LOCK.replace(
+        '    dependencies:\n      tslib: 2.9.1\n\n  tslib',
+        '    dependencies:\n      tslib: 2.9.2\n\n  tslib',
+      ).replace('  zod@4.1.0: {}', '  tslib@2.9.2: {}\n\n  zod@4.1.0: {}'),
+    ),
+    ['apps/web'],
+  );
+  // The contracts' own package: everything that links them.
+  assert.deepEqual(lockImporters(LOCK, LOCK.replaceAll('4.1.0', '4.2.0')), [
+    'apps/api',
+    'apps/web',
+    'packages/contracts',
+  ]);
+  // pnpm itself, the settings, an override, or a lockfile not read: the root, which is everything.
+  assert.deepEqual(lockImporters(LOCK, LOCK.replaceAll('12.4.1', '12.4.2')), ['.']);
+  assert.deepEqual(
+    lockImporters(LOCK, LOCK.replace('autoInstallPeers: true', 'autoInstallPeers: false')),
+    ['.'],
+  );
+  assert.deepEqual(
+    lockImporters(
+      LOCK,
+      LOCK.replace(
+        '\nimporters:\n\n  .:\n    devDep',
+        '\noverrides:\n  tslib: 2.9.1\n\nimporters:\n\n  .:\n    devDep',
+      ),
+    ),
+    ['.'],
+  );
+  assert.deepEqual(lockImporters(LOCK, ''), ['.']);
+});
+
+test('a lockfile change runs what the package.json of each importer it changes runs', () => {
+  const run = (lock) => {
+    const choice = choose(['pnpm-lock.yaml'], { lock });
+    return [choice.look, choice.flows, choice.api];
+  };
+  assert.deepEqual(run([]), [[], [], []]);
+  assert.deepEqual(run(['packages/cli']), [[], [], ['test/cli.e2e-spec.ts']]);
+  assert.deepEqual(run(['apps/api']), [[], '*', '*']);
+  assert.deepEqual(run(['apps/web']), ['*', '*', []]);
+  assert.deepEqual(run(['e2e']), ['*', '*', []]);
+  assert.deepEqual(run(['.']), ['*', '*', []]);
 });

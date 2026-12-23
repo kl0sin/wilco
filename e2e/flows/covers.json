@@ -148,7 +148,6 @@
   "scripts/e2e.sh": "*",
   "scripts/demo-seed.mjs": ["ideas-*", "preview-ideas", "preview-reading", "views-backlog-ideas"],
   "package.json": "*",
-  "pnpm-lock.yaml": "*",
   "apps/api/package.json": "*",
   "apps/web/package.json": "*",
   "apps/web/angular.json": "*"

@@ -116,6 +116,72 @@ export function apiSpecs(path, specs) {
   return found.length ? found.map((file) => `test/${file}`) : '*';
 }
 
+/** A top-level section of a lockfile's document: its first line and the lines under it, or undefined. */
+const section = (doc, name) =>
+  new RegExp(`^${name}:.*\\n[\\s\\S]*?(?=^\\S|(?![\\s\\S]))`, 'm').exec(doc)?.[0];
+
+/** The blocks of a lockfile section's entries ("  key:" and the lines under it, or its value on the line), by key, quotes left out. */
+function entries(doc, name) {
+  const out = {};
+  let key;
+  for (const line of section(doc, name)?.split('\n').slice(1) ?? []) {
+    // "  key:", or with its value on the line ("  nodemailer@10.6.7: {}").
+    const head = /^ {2}('[^']*'|[^\s'][^\s:]*):(?: (.*))?$/.exec(line);
+    if (head) out[(key = head[1].replace(/^'(.*)'$/, '$1'))] = head[2] ? `${head[2]}\n` : '';
+    else if (key && line.trim()) out[key] += `${line}\n`;
+  }
+  return out;
+}
+
+/** What a block depends on: in an importer, each name with its `version:` line under it; in a snapshot, each "name: version" line. */
+const dependsOn = (block) =>
+  [
+    ...block.matchAll(
+      /^ {6}('[^']+'|[^\s:'-][^:\n]*):(?: (.+))?\n(?: {8}specifier: .*\n)?(?: {8}version: (.+))?/gm,
+    ),
+  ].map(([, name, version, pinned]) => [name.replace(/^'(.*)'$/, '$1'), pinned ?? version]);
+
+/** The importers of pnpm-lock.yaml whose packages differ between two versions of it: what each resolves, through what those depend on and the workspaces it links, entry by entry. An importer only one side has is left out (its package.json is in the change itself). The root ('.') when anything else differs or nothing is read: pnpm's own document, the settings or the overrides. */
+export function lockImporters(before, after) {
+  const read = (text) => {
+    const docs = text.split(/^---$/m).filter((doc) => doc.trim());
+    const doc = docs.at(-1) ?? '';
+    return {
+      rest: [...docs.slice(0, -1), section(doc, 'settings'), section(doc, 'overrides')].join('\n'),
+      importers: entries(doc, 'importers'),
+      packages: entries(doc, 'packages'),
+      snapshots: entries(doc, 'snapshots'),
+    };
+  };
+  const [a, b] = [read(before), read(after)];
+  if (!Object.keys(a.importers).length || !Object.keys(b.importers).length || a.rest !== b.rest)
+    return ['.'];
+  /** Every entry an importer reaches, each with its block. */
+  const reach = (lock, importer) => {
+    const seen = new Map();
+    const queue = [`importer ${importer}`];
+    while (queue.length) {
+      const id = queue.pop();
+      if (seen.has(id)) continue;
+      const [kind, key] = [id.slice(0, id.indexOf(' ')), id.slice(id.indexOf(' ') + 1)];
+      const block =
+        kind === 'importer'
+          ? (lock.importers[key] ?? '')
+          : (lock.snapshots[key] ?? '') + (lock.packages[key.replace(/\(.*$/, '')] ?? '');
+      seen.set(id, block);
+      for (const [name, at] of dependsOn(block))
+        if (at?.startsWith('link:'))
+          queue.push(`importer ${normalize(join(kind === 'importer' ? key : '.', at.slice(5)))}`);
+        // An alias ("string-width-cjs: string-width@4.2.3") names its package itself.
+        else if (at) queue.push(`package ${/^@?[^@(]+@/.test(at) ? at : `${name}@${at}`}`);
+    }
+    return [...seen].sort().join('\n');
+  };
+  return Object.keys(a.importers)
+    .filter((importer) => importer in b.importers && reach(a, importer) !== reach(b, importer))
+    .sort();
+}
+
 /** The docs (repository paths) docs/guide/covers.json names for the changed files, less the ones the change itself touches. A unit test shows nothing. */
 export function docsOf(files, map = json('docs/guide/covers.json')) {
   const docs = new Set(
@@ -126,8 +192,21 @@ export function docsOf(files, map = json('docs/guide/covers.json')) {
   return [...docs].filter((doc) => !files.includes(doc)).sort();
 }
 
-/** What the changed files need, and a line of why per file. */
-export function choose(files, { all = false, base = 'main' } = {}) {
+/** pnpm-lock.yaml at a commit, or '' where it cannot be read. */
+const lockAt = (rev) => {
+  try {
+    return execFileSync('git', ['show', `${rev}:pnpm-lock.yaml`], {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 1 << 28,
+    });
+  } catch {
+    return '';
+  }
+};
+
+/** What the changed files need, and a line of why per file. A changed pnpm-lock.yaml counts as the package.json of each importer whose packages it changes (`lockImporters`, or `lock` given). */
+export function choose(files, { all = false, base = 'main', lock } = {}) {
   const looks = json('apps/web/src/app/styleguide/covers.json');
   const flowMap = json('e2e/flows/covers.json');
   const flowNames = readdirSync(join(root, 'e2e/flows'))
@@ -148,7 +227,25 @@ export function choose(files, { all = false, base = 'main' } = {}) {
   let flows = new Set();
   let api = new Set();
   const why = [];
-  for (const file of files) {
+  let changed = files;
+  if (files.includes('pnpm-lock.yaml')) {
+    const importers =
+      lock ??
+      lockImporters(
+        lockAt(
+          execFileSync('git', ['merge-base', base, 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
+        ),
+        lockAt('HEAD'),
+      );
+    const manifests = importers.map((each) =>
+      each === '.' ? 'package.json' : `${each}/package.json`,
+    );
+    why.push(
+      `pnpm-lock.yaml\n    changes the packages of ${importers.join(' ') || 'no importer'}: ${manifests.join(' ') || 'nothing'}`,
+    );
+    changed = [...files.filter((file) => file !== 'pnpm-lock.yaml'), ...manifests];
+  }
+  for (const file of changed) {
     // A unit test is run by the unit suites, which land.sh always runs.
     if (/^(apps|packages)\/[^/]+\/src\/.*\.spec\.ts$/.test(file)) {
       why.push(`${file}\n    a unit test: the unit suites`);
