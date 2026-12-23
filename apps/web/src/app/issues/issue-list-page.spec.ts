@@ -1193,6 +1193,51 @@ describe('IssueListPage filters', () => {
     ).toContain('Sprint: Sprint 3 (not found)');
   });
 
+  it('keeps only the answer to the last sprint asked: an earlier one that comes last names nothing (minors round 3, fix round)', async () => {
+    const ended = (number: number, name: string) => ({
+      status: 200,
+      body: { ...SPRINTS, lastEnded: null, ended: [{ number, name }] },
+    });
+    const two = gate();
+    const three = gate();
+    const { el, fixture } = await render(
+      {
+        'GET /projects/FLT/issues?sprint=1': page([loop]),
+        'GET /projects/FLT/issues?sprint=2': page([loop]),
+        'GET /projects/FLT/issues?sprint=3': page([loop]),
+        'GET /projects/FLT/sprints?ended=1': ended(1, 'Sprint 1'),
+        'GET /projects/FLT/sprints?ended=2': ended(2, 'Yard week'),
+        'GET /projects/FLT/sprints?ended=3': ended(3, 'Depot night'),
+      },
+      {
+        url: '/?sprint=1',
+        held: {
+          'GET /projects/FLT/sprints?ended=2': two.promise,
+          'GET /projects/FLT/sprints?ended=3': three.promise,
+        },
+      },
+    );
+    const pill = () => {
+      fixture.detectChanges();
+      return [...el.querySelectorAll('button[aria-haspopup]')]
+        .map((b) => b.getAttribute('aria-label'))
+        .find((name) => name?.startsWith('Sprint'));
+    };
+    const sprintGets = () =>
+      vi.mocked(globalThis.fetch).mock.calls.filter(([input]) => String(input).includes('/sprints'))
+        .length;
+    await TestBed.inject(Router).navigateByUrl('/?sprint=2');
+    await vi.waitFor(() => expect(sprintGets()).toBe(2));
+    await TestBed.inject(Router).navigateByUrl('/?sprint=3');
+    await vi.waitFor(() => expect(sprintGets()).toBe(3));
+    // Sprint 3's answer first, then sprint 2's.
+    three.open();
+    await vi.waitFor(() => expect(pill()).toBe('Sprint: Depot night · ended'));
+    two.open();
+    await fixture.whenStable();
+    expect(pill()).toBe('Sprint: Depot night · ended');
+  });
+
   it('asks the sprints with the address’s sprint, to name an ended one; another ended one asks again and reads its number meanwhile; an open one asks nothing more (minors round 3)', async () => {
     const ended = (number: number, name: string) => ({
       status: 200,
