@@ -73,7 +73,13 @@ const UNDER = 2;
 const padded = (text: string, width: number) =>
   text + ' '.repeat(Math.max(0, width - columns(text)));
 
-// Rows as aligned columns two spaces apart; the last column wraps in the room left, under itself. Where that room is under 20 columns, the last column goes under its row, two spaces in, and the row's other columns break between them. With `header`, the first row is the column names, dim on a terminal.
+// Text two spaces in, wrapped in the room left; a line the indent alone would push past the end starts without it (a word wider than the whole line stays whole, two spaces in).
+const hung = (text: string, width: number) =>
+  wrap(text, width - UNDER).map((line) =>
+    columns(line) + UNDER > width && columns(line) <= width ? line : `${' '.repeat(UNDER)}${line}`,
+  );
+
+// Rows as aligned columns two spaces apart; the last column wraps in the room left, under itself. Where that room is under 20 columns, the last column goes under its row, two spaces in, and the row's other columns break between them, at the same cells in every row (worked out once from the column widths), the lines after the first two spaces in. With `header`, the first row is the column names, dim on a terminal.
 export function table(
   rows: readonly (readonly string[])[],
   width: number,
@@ -86,17 +92,28 @@ export function table(
     .map((_, column) => Math.max(...rows.map((row) => columns(row[column] ?? ''))));
   const lead = widths.reduce((sum, each) => sum + each + GAP.length, 0);
   const under = width - lead < LAST_AT_LEAST;
+  const breaks: number[][] = [];
+  let used = 0;
+  widths.forEach((each, column) => {
+    const line = breaks.at(-1);
+    if (line && used + GAP.length + each <= width - (breaks.length > 1 ? UNDER : 0)) {
+      line.push(column);
+      used += GAP.length + each;
+    } else {
+      breaks.push([column]);
+      used = each;
+    }
+  });
   return rows.flatMap((row, at) => {
     const cells = widths.map((each, column) => padded(row[column] ?? '', each));
     const last = row[row.length - 1] ?? '';
     const lines = under
       ? [
-          ...fill(
-            cells.map((text, column) => ({ gap: column === 0 ? '' : GAP, text })),
-            width,
-            UNDER,
-          ),
-          ...wrap(last, width - UNDER).map((part) => `${' '.repeat(UNDER)}${part}`),
+          ...breaks.flatMap((line, i) => {
+            const text = line.map((column) => cells[column]).join(GAP);
+            return i === 0 ? [text] : hung(text.trimEnd(), width);
+          }),
+          ...hung(last, width),
         ].map((line) => line.trimEnd())
       : wrap(last, width - lead).map((part, i) =>
           `${i === 0 ? cells.join(GAP) + GAP : ' '.repeat(lead)}${part}`.trimEnd(),

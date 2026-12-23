@@ -98,14 +98,17 @@ describe('table', () => {
       ['DSP-9', 'To do', '-', 'Yesterday', '配送アプリの地図が暗い時がある'],
     ];
     const lines = table(issues, 40);
+    // Every row breaks at the same cell as the header: UPDATED is as wide as its widest cell.
     expect(lines).toEqual([
-      'KEY     STATUS       ASSIGNEE  UPDATED',
+      'KEY     STATUS       ASSIGNEE',
+      '  UPDATED',
       '  TITLE',
       'DSP-12  In progress  Anna K.',
       '  Today, 09:05',
       '  Sign-in loop on the driver app after',
       '  an update',
-      'DSP-9   To do        -         Yesterday',
+      'DSP-9   To do        -',
+      '  Yesterday',
       '  配送アプリの地図が暗い時がある',
     ]);
     expect(Math.max(...lines.map(columns))).toBeLessThanOrEqual(40);
@@ -117,6 +120,51 @@ describe('table', () => {
       '  after an update',
       'DSP-9   To do',
       '  Dark map',
+    ]);
+  });
+
+  it('at 12 columns and below, wraps an indented cell by words, and drops the indent only where it alone pushes a word past the line', () => {
+    const issues = [
+      ['KEY', 'STATUS', 'ASSIGNEE', 'UPDATED', 'TITLE'],
+      ['DSP-12', 'In progress', 'Anna K.', 'Today, 09:05', 'Sign-in loop after an update'],
+      ['DSP-9', 'To do', '-', 'Yesterday', '配送アプリの地図が暗い'],
+    ];
+    expect(table(issues, 12)).toEqual([
+      'KEY',
+      '  STATUS',
+      '  ASSIGNEE',
+      '  UPDATED',
+      '  TITLE',
+      'DSP-12',
+      '  In',
+      '  progress',
+      '  Anna K.',
+      '  Today,',
+      '  09:05',
+      '  Sign-in',
+      '  loop after',
+      '  an update',
+      'DSP-9',
+      '  To do',
+      '  -',
+      '  Yesterday',
+      '  配送アプリ',
+      '  の地図が暗',
+      '  い',
+    ]);
+    for (const width of [12, 11, 10, 9])
+      expect(Math.max(...table(issues, width).map(columns))).toBeLessThanOrEqual(width);
+    expect(table(issues, 8).slice(0, 5)).toEqual([
+      'KEY',
+      '  STATUS',
+      'ASSIGNEE',
+      'UPDATED',
+      '  TITLE',
+    ]);
+    // A word wider than the whole line stays whole, two spaces in, as before.
+    expect(table([['DSP-3', 'Done', 'https://yard.example.com/gate']], 12)).toEqual([
+      'DSP-3  Done',
+      '  https://yard.example.com/gate',
     ]);
   });
 
