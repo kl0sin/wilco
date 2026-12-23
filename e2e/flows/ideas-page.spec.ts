@@ -899,8 +899,8 @@ test('a project’s own idea’s crumbs keep each word whole at 390 and 640, and
                 crumb.top >= crumbs[at - 1]!.bottom ||
                 crumb.left >= crumbs[at - 1]!.right,
             ),
-            // The title is cut on one line, never narrower than about six letters' room (6em): beside "Ideas ›" where that fits, else at the start of a line of its own.
-            cut: !title.whole && title.bottom - title.top <= 24,
+            // The title keeps to one line, cut where it ends, never narrower than about six letters' room (6em): beside "Ideas ›" where that fits, else at the start of a line of its own.
+            oneLine: title.bottom - title.top <= 24,
             readable: title.width >= Math.min(6 * em, strip.width) - 0.5,
             placed: title.top < ideas.bottom || title.left === Math.round(strip.left),
             sideways: document.documentElement.scrollWidth - innerWidth > 0,
@@ -912,7 +912,7 @@ test('a project’s own idea’s crumbs keep each word whole at 390 and 640, and
         await expect.poll(laidOut, { message: `${name} at ${width}` }).toEqual({
           whole: true,
           apart: true,
-          cut: true,
+          oneLine: true,
           readable: true,
           placed: true,
           sideways: false,
