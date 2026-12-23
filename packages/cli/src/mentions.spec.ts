@@ -63,6 +63,23 @@ describe('resolveMentions', () => {
     expect(find).not.toHaveBeenCalled();
   });
 
+  it('leaves an @ inside a code span alone, also after a space (minors line 305)', async () => {
+    const find = finder();
+    const text = 'Run `npm i @types/node` and `ping @Tom R.` first.';
+    expect(await resolveMentions(text, find)).toEqual({ body: text, unresolved: [] });
+    expect(find).not.toHaveBeenCalled();
+  });
+
+  it('takes the longest name the words start with: Tom R., not Tom beside him (minors line 305)', async () => {
+    const TOM_ALONE = { id: '0193b2c4-0000-7000-8000-000000000006', name: 'Tom' };
+    const { body, unresolved } = await resolveMentions(
+      '@Tom R. and @Tom, please look.',
+      finder([TOM_ALONE, TOM]),
+    );
+    expect(body).toBe(`${link(TOM)} and ${link(TOM_ALONE)}, please look.`);
+    expect(unresolved).toEqual([]);
+  });
+
   it('reads a name before ’s, and an @ in emphasis or quotes', async () => {
     const { body, unresolved } = await resolveMentions(
       '@Piotr’s branch, @piotr\'s too, **@Tom R.** and "@Piotr"',
