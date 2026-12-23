@@ -1114,6 +1114,28 @@ export class IssueService {
     };
   }
 
+  // The issue list's page (`GET /projects/:key/issues`): the search in the project's order, each epic's row with its children's counts, so the issue's loading picture draws the share its header will (minors round 5). One grouped count when the page holds an epic.
+  async list(
+    access: Access,
+    filter: IssueFilter & { projectKey: string },
+    cursor: string | undefined,
+    pageSize: number,
+  ): Promise<IssueList> {
+    const page = await this.search(access, filter, 'rank', cursor, pageSize);
+    const epics = page.items.filter((item) => item.type.level === 'epic').map((item) => item.id);
+    if (epics.length === 0) return page;
+    const project = await readableProject(this.db, access, filter.projectKey);
+    const counts = await childCounts(this.db, project.id, epics);
+    return {
+      ...page,
+      items: page.items.map((item) =>
+        item.type.level === 'epic'
+          ? { ...item, children: counts.get(item.id) ?? NO_CHILDREN }
+          : item,
+      ),
+    };
+  }
+
   // Visible, not deleted issues matching every filter, `pageSize` a page, in `order`: one query for the issue list (REST, `rank`) and `search_issues` (MCP, `updated`), decision 44. The project check runs before any filter, so a filter cannot probe a hidden project. A read, not a write path. `db` is a caller's read transaction (the board reads its cards and panel from one snapshot); that caller has settled the sprints first, as a read-only transaction cannot.
   async search(
     access: Access,

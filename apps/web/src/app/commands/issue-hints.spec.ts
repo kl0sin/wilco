@@ -45,9 +45,22 @@ describe('IssueHints', () => {
           size: 'M',
           parent: null,
         },
+        // An epic's row on the issue list says its children's counts: the share its header draws (minors round 5).
+        {
+          key: 'FLT-9',
+          title: 'Winter fleet',
+          status: TODO,
+          type: task!,
+          epicColor: 'olive' as const,
+          children: { todo: 2, inProgress: 1, done: 0 },
+        },
       ],
       (row) => ({ fields: count(row), may: true, next: row.status === TODO ? DONE : null }),
     );
+    expect(hints.of('FLT-9')).toMatchObject({
+      epicColor: 'olive',
+      children: { todo: 2, inProgress: 1, done: 0 },
+    });
     expect(['FLT-1', 'FLT-2', 'FLT-3'].map((key) => hints.of(key))).toEqual([
       {
         title: 'Sign-in loop',

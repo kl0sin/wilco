@@ -580,6 +580,38 @@ describe('IssueSkeleton', () => {
       2,
     ]);
   });
+  // Minors round 5: an epic's header draws its share beside the status ("No issues yet", or the bar and "40% done"), which the skeleton's head did not: the copies (1440) or Send to (390) dropped a row when the epic arrived.
+  it('lays out an epic’s share after the status as its header draws it, unseen under a bar: the bar and its words from the list row’s counts, "No issues yet" with none, the bar with a share of two digits when no row said the counts; none for a standard issue', async () => {
+    const epic = (children?: IssueHint['children']): IssueHint => ({
+      title: 'Night shift handover',
+      status: { name: 'To do', color: 'grey', category: 'todo' },
+      type: { name: 'Epic', icon: 'epic' },
+      epicColor: 'olive',
+      ...(children !== undefined && { children }),
+    });
+    const share = async (hint: IssueHint) => {
+      const el = await render('all', false, null, hint);
+      const said = el.querySelector('.status > app-skeleton-words.share');
+      return said
+        ? [
+            [...el.querySelector('.status')!.children].indexOf(said),
+            said.querySelector('.words > app-share-bar')?.textContent?.replace(/\s+/g, ' ').trim(),
+            declared(said.querySelector('.words')!, 'visibility'),
+          ]
+        : null;
+    };
+    expect([
+      await share(epic({ todo: 2, inProgress: 1, done: 2 })),
+      await share(epic({ todo: 0, inProgress: 0, done: 0 })),
+      await share(epic()),
+      await share({ ...epic(), epicColor: null, type: { name: 'Task', icon: 'task' } }),
+    ]).toEqual([
+      [1, '40% done', 'hidden'],
+      [1, 'No issues yet', 'hidden'],
+      [1, '40% done', 'hidden'],
+      null,
+    ]);
+  });
   it('keeps the default room for what the row did not say (For you: no assignee, priority or project), and leaves out Send to, the line to copy and Linked issues for a person who may not work on the issue', async () => {
     const forYou = await render('all', false, null, {
       title: 'Route export',

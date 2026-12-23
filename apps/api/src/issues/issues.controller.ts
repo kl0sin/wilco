@@ -67,7 +67,7 @@ export class IssuesController {
   ): Promise<IssueList> {
     const { text, status, type, assignee, priority, label, epic, sprint, cursor, limit } = query;
     const { customer } = query;
-    return this.issues.search(
+    return this.issues.list(
       access,
       {
         projectKey: key,
@@ -81,7 +81,6 @@ export class IssuesController {
         sprint,
         customer: customer === '1' || undefined,
       },
-      'rank',
       cursor,
       limit,
     );

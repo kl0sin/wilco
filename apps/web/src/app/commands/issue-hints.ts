@@ -1,5 +1,5 @@
 import { Injectable, effect, inject } from '@angular/core';
-import type { EpicColor, PersonRef, Priority, Size } from '@wilco/contracts';
+import type { ChildCounts, EpicColor, PersonRef, Priority, Size } from '@wilco/contracts';
 import { SessionStore } from '../session/session.store';
 
 interface Said {
@@ -8,7 +8,7 @@ interface Said {
   category: string;
 }
 
-/** What a row the person saw says of an issue before its read: its title, status and type, and where the view knows them its assignee, priority, size, epic colour and the title of the epic it is under (null: none; the page's crumbs), whether the person may work on it (Send to and the copy line), Send to's status (null for none), how many of its project's fields Details shows for its type and whether its project has an epic-level type (Details' Parent row). What a view does not know is left out, and a row seen again keeps what an earlier view said of it. */
+/** What a row the person saw says of an issue before its read: its title, status and type, and where the view knows them its assignee, priority, size, epic colour, an epic's children by category (the issue list's rows: the share its header draws) and the title of the epic it is under (null: none; the page's crumbs), whether the person may work on it (Send to and the copy line), Send to's status (null for none), how many of its project's fields Details shows for its type and whether its project has an epic-level type (Details' Parent row). What a view does not know is left out, and a row seen again keeps what an earlier view said of it. */
 export interface IssueHint {
   title: string;
   status: Said;
@@ -17,6 +17,7 @@ export interface IssueHint {
   priority?: Priority;
   size?: Size | null;
   epicColor?: EpicColor | null;
+  children?: ChildCounts | null;
   epic?: string | null;
   may?: boolean;
   next?: { name: string; color: string } | null;
@@ -28,9 +29,11 @@ export interface IssueHint {
 /** What a view knows of a row beyond the row itself, from its project: the role, the workflow, the fields and the types. */
 export type HintMore = Pick<IssueHint, 'may' | 'next' | 'fields' | 'epics'>;
 
-type Row = Omit<IssueHint, keyof HintMore | 'epic'> & {
+type Row = Omit<IssueHint, keyof HintMore | 'epic' | 'children'> & {
   key: string;
   parent?: { title: string } | null;
+  /** The issue list's rows say it for an epic; other views leave it out. */
+  children?: ChildCounts | null | undefined;
 };
 
 /** About as many issues as a person opens in a long day; the oldest seen go first. */
@@ -56,7 +59,8 @@ export class IssueHints {
   note<T extends Row>(rows: Iterable<T>, more?: (row: T) => HintMore): void {
     this.own();
     for (const row of rows) {
-      const { key, title, status, type, assignee, priority, size, epicColor, parent } = row;
+      const { key, title, status, type, assignee, priority, size, epicColor, children, parent } =
+        row;
       const before = this.hints.get(key);
       const said = known({
         title,
@@ -66,6 +70,7 @@ export class IssueHints {
         priority,
         size,
         epicColor,
+        children,
         epic: parent === undefined ? undefined : (parent?.title ?? null),
         ...more?.(row),
       });

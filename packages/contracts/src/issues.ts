@@ -192,7 +192,12 @@ export const deletedIssueListSchema = z.object({
 });
 export type DeletedIssueList = z.infer<typeof deletedIssueListSchema>;
 export const issueListSchema = z.object({
-  items: z.array(issueListItemSchema),
+  items: z.array(
+    z.extend(issueListItemSchema, {
+      // An epic's counts, on the issue list's rows only (`GET /projects/:key/issues`), so the issue's loading picture draws the share its header will (minors round 5); absent on a standard issue's row. Nullable as the issue's own, so an issue stands for its row.
+      children: z.optional(z.nullable(childCountsSchema)),
+    }),
+  ),
   nextCursor: z.nullable(z.string()),
 });
 export type IssueList = z.infer<typeof issueListSchema>;

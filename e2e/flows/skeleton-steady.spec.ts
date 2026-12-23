@@ -481,7 +481,8 @@ for (const width of [1440, 768])
 /* ===== Details as the project draws it: an epic, a project from the Simple template, sprints off ===== */
 
 // Review-phone minor 7: at 1440 the skeleton's Details guessed a plain issue's eleven rows, so an epic's card shrank 30 when it landed, a Simple project's 60 and a project with sprints off 30. What the list and the person's project list already say of the project and the issue shapes it.
-for (const width of [1440, 1920])
+// Minors round 5: an epic's header draws its share beside the status ("No issues yet", or the bar and "50% done"), which the skeleton's head did not, so the body moved 10 at 1440 (the copies took a second row), 40 at 390 (Send to did) and, with issues, 10 at 1920. The list row's counts now lay the share out in the skeleton: both shapes are checked at all three widths.
+for (const width of [1440, 1920, 390])
   test(`Details keeps its height for an epic, a Simple project's issue and a project with sprints off, at ${width}`, async ({
     browser,
   }) => {
@@ -507,6 +508,26 @@ for (const width of [1440, 1920])
         typeId: types.find((type) => type.level === 'epic')!.id,
       });
       opened.push(['an epic', software, epic.key]);
+      // An epic with issues, one of them done and one in progress: its header draws the bar and "50% done".
+      const { id: full, key: withIssues } = await api<{ id: string; key: string }>(
+        page,
+        'post',
+        `/projects/${software}/issues`,
+        { title: TITLES.one, typeId: types.find((type) => type.level === 'epic')!.id },
+      );
+      for (const [title, status] of [
+        ['Gate scanner reads the wrong bay at night', 'Done'],
+        ['Depot handover checklist on the tablet', 'In progress'],
+      ] as const) {
+        const { key: child } = await api<{ key: string }>(
+          page,
+          'post',
+          `/projects/${software}/issues`,
+          { title, parentId: full },
+        );
+        await move(page, software, child, status);
+      }
+      opened.push(['an epic with issues', software, withIssues]);
       // A task of a Simple project: no Sprint (sprints start off) and no Parent (no epic type).
       const simple = await make('simple');
       const task = await api<{ key: string }>(page, 'post', `/projects/${simple}/issues`, {
@@ -533,17 +554,14 @@ for (const width of [1440, 1920])
         await page.goto(`/projects/${key}/issues`);
         const row = page.locator(`a[data-peek="${issue}"]`);
         await expect(row).toBeVisible();
-        // An epic's header draws its share ("No issues yet"), which the skeleton's head does not, so at 1440 its copies take a second row and the body moves 10: a miss of the header's, older than this pin, reported there and not checked until the share is in the skeleton. At 1920 the row has room: checked.
-        await underHead(
-          page,
-          'main',
-          `details ${width} list→page ${shape}`,
-          async () => {
+        // Below 900 px a tap goes to the page; above it Enter on the row does.
+        await underHead(page, 'main', `details ${width} list→page ${shape}`, async () => {
+          if (width < 900) await row.tap();
+          else {
             await row.focus();
             await page.keyboard.press('Enter');
-          },
-          { body: shape !== 'an epic' || width === 1920 },
-        );
+          }
+        });
       }
     } finally {
       for (const key of keys) await archive(page, key);
