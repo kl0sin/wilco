@@ -22,7 +22,7 @@ Your team plans and ships work in wilco: issues, a backlog with sprints, a board
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme/assistant-dark.png">
-    <img src="docs/readme/assistant-light.png" alt="A terminal where Claude Code was asked to start DSP-16 and called get_issue, start_issue and add_comment, beside the issue in wilco, now In progress, whose activity reads: Anna K. moved this from To do to In progress, over MCP · Claude Code, and her comment, also over MCP · Claude Code.">
+    <img src="docs/readme/assistant-light.png" alt="A terminal where Claude Code was asked to start DSP-16 and called get_issue, start_issue and add_comment, beside the issue in wilco, now In progress, whose activity reads: Anna K. moved this from To do to In progress, over MCP · Claude Code, and Anna's comment, also over MCP · Claude Code.">
   </picture>
 </p>
 

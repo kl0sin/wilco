@@ -17,7 +17,7 @@ You need Docker with Compose.
    This builds one image, runs the migrations once as a separate database role, and starts the app. The first run spends most of its time building the image; later runs reuse it. The first lines say `pull access denied for wilco`: Compose looks for the image online before it builds it, and that is expected. With `docker compose up -d --wait` it runs in the background and the command returns once the app is ready.
 
 2. Open http://localhost:3000. http://localhost:3000/readyz answers when it is ready (`/healthz` answers while the process runs).
-3. On the sign-in page, type `anna@example.com` and any name, such as Anna K., and click **Sign in**. She is the Owner.
+3. On the sign-in page, type `anna@example.com` and any name, such as Anna K., and click **Sign in**. That account is the Owner.
 4. Click **New project** to make the first project, then **New issue** in it. See [Create a project](../guide/admin/create-a-project.md).
 5. To connect Claude or another assistant, open **Connect your assistant** in the sidebar. See [Connect Claude or another assistant](../guide/assistants/connect-an-assistant.md).
 
