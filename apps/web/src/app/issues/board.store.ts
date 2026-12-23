@@ -22,7 +22,7 @@ import { SessionStore } from '../session/session.store';
 import { cardsIn, lanesOf, moveOnBoard } from './board';
 import { BoardVisits } from './board-visits';
 import { FilterChoices } from './filter-choices';
-import { filterPairs, hasFilters, type Filters } from './filters';
+import { filterPairs, filtersKey, hasFilters, type Filters } from './filters';
 import { listItemOf } from './issue-list.store';
 import { orderRefusal, samePlace, undoReason, type UndoReason } from './placement';
 
@@ -37,6 +37,13 @@ export interface BoardLoad {
   scope: BoardScope | null;
   filters: Filters;
 }
+/** One query, by its scope and the filters' key: a change away and back (A, B, then A again) asks for the same board in another object (minors line 162). */
+const sameLoad = (a: BoardLoad | null, b: BoardLoad | null): boolean =>
+  a === b ||
+  (a !== null &&
+    b !== null &&
+    a.scope === b.scope &&
+    filtersKey(a.filters) === filtersKey(b.filters));
 /** Why a move did not land (plan decision 26): somebody moved the card meanwhile, the workflow refused it, its neighbour moved, the person may no longer move cards (or see the project), the project was archived, the server did not answer, or the move was given up because the page moved on or the move before it was refused. */
 export type MoveReason =
   'changed' | 'not_allowed' | 'anchor' | 'forbidden' | 'archived' | 'not_saved' | 'dropped';
@@ -274,8 +281,8 @@ export class BoardStore {
           newest = this.newest;
           theirs = await newest;
         }
-        // The read that took over could not read: this one's own board is shown in its place, so a refusal never says the board did not load when it did. Not when the query changed meanwhile: that read's failure is the answer.
-        if (theirs !== false || this.run !== run || this.query !== asked) return theirs;
+        // The read that took over could not read: this one's own board is shown in its place, so a refusal never says the board did not load when it did. Not when the query changed meanwhile (a change away and back is the same query): that read's failure is the answer.
+        if (theirs !== false || this.run !== run || !sameLoad(this.query, asked)) return theirs;
         if (loaded === null) return theirs;
         // A newer read's board was shown meanwhile (the one awaited, or a live read before it): this older one is not painted over it.
         if (this.shownRead > mine) return true;

@@ -558,6 +558,37 @@ describe('BoardStore', () => {
     expect(await reload).toBe(false);
   });
 
+  it('answers a reload with its own board when a change away and back to its query took over and the read back could not read (minors line 162)', async () => {
+    const gates = [gate(), gate()];
+    let calls = 0;
+    // The two reads of the query shown, each held by its own gate: the older reload's, then the one back.
+    const held = {
+      get [`${BOARD_PATH}${SINCE}`]() {
+        return gates[calls++]!.promise;
+      },
+    };
+    const { store } = await setup(
+      {
+        // In the order the reads answer: the one back, then the older reload's.
+        [`${BOARD_PATH}${SINCE}`]: [refused(500, 'internal'), ok(BOARD)],
+        [`${BOARD_PATH}?scope=open&${SINCE.slice(1)}`]: refused(500, 'internal'),
+      },
+      held,
+    );
+    await store.load('FLT', LOAD);
+    const older = store.reload({ ...LOAD });
+    const away = store.reload({ ...LOAD, scope: 'open' });
+    // Back to the query the older reload asked for: equal filters, another object.
+    const back = store.reload({ scope: null, filters: { ...NO_FILTERS } });
+    gates[1]!.open();
+    expect(await back).toBe(false);
+    expect(await away).toBe(false);
+    gates[0]!.open();
+    // The query asked for now is the older reload's: its board, which came, is shown, and it says so.
+    expect(await older).toBe(true);
+    expect(store.state()).toBe('ready');
+  });
+
   it('reads an owed read out loud when an ordinary reload asked for it too', async () => {
     const { store } = await setup();
     await store.load('FLT', LOAD);
