@@ -277,6 +277,21 @@ for (const width of [1440, 390] as const)
           .locator('[aria-label="Sort"]')
           .getByRole('menuitemradio', { name: 'Effort, lowest first', exact: true })
           .click();
+        // Under 640 the one View menu holds Group and Sort, taller than the window: it opens with the chosen sort in view (minors round 3, R2-2 note).
+        if (width === 390) {
+          await menuOf(page, 'Sort');
+          const chosen = page
+            .locator('[aria-label="Sort"]')
+            .getByRole('menuitemradio', { name: 'Effort, lowest first', exact: true });
+          await expect(chosen).toHaveAttribute('aria-checked', 'true');
+          const inView = await chosen.evaluate((item) => {
+            const panel = item.closest('.wl-menu-panel')!.getBoundingClientRect();
+            const box = item.getBoundingClientRect();
+            return box.top >= panel.top && box.bottom <= panel.bottom;
+          });
+          expect(inView).toBe(true);
+          await page.keyboard.press('Escape');
+        }
 
         // Columns: Impact hidden, Owner moved first by Alt+↑, one press at a time, focus kept on its box.
         const panel = await openColumns(page);

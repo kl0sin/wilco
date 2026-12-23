@@ -81,6 +81,29 @@ test('people: an Owner changes a role, disables and enables; a Member reads the 
       .locator('app-people-table tbody tr:not(.invited) .name')
       .allTextContents();
     expect(people).toEqual([...people].sort((a, b) => a.localeCompare(b)));
+    // A chosen sort below the menu's fold (10 of its 12 items show at 390 × 844) is in view when the menu opens, by a click or by Enter, and has the focus (minors round 3, R2-2 note).
+    await sortBy.click();
+    await page.getByRole('menuitemradio', { name: 'Joined, oldest first' }).click();
+    await expect(sortBy).toHaveText('Sort: Joined, oldest first');
+    for (const open of ['click', 'Enter'] as const) {
+      if (open === 'click') await sortBy.click();
+      else {
+        await sortBy.focus();
+        await page.keyboard.press('Enter');
+      }
+      const chosen = page.getByRole('menuitemradio', { name: 'Joined, oldest first' });
+      await expect(chosen).toBeFocused();
+      const inView = await chosen.evaluate((item) => {
+        const menu = item.closest('[role="menu"]')!.getBoundingClientRect();
+        const box = item.getBoundingClientRect();
+        return box.top >= menu.top && box.bottom <= menu.bottom;
+      });
+      expect(inView, `the chosen sort in view on ${open}`).toBe(true);
+      await page.keyboard.press('Escape');
+    }
+    await sortBy.click();
+    await page.getByRole('menuitemradio', { name: 'Person, A to Z' }).click();
+    await expect(sortBy).toHaveText('Sort: Person, A to Z');
     await checkAccessibility(page, 'the stacked people table');
     if (wide) await page.setViewportSize(wide);
     await expect(sortBy).toBeHidden();

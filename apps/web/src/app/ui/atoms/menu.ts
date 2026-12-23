@@ -1,5 +1,14 @@
+import { CdkMenu } from '@angular/cdk/menu';
 import type { ConnectedPosition } from '@angular/cdk/overlay';
-import { DestroyRef, Directive, ElementRef, inject, input } from '@angular/core';
+import {
+  DestroyRef,
+  Directive,
+  ElementRef,
+  afterNextRender,
+  contentChild,
+  inject,
+  input,
+} from '@angular/core';
 
 /** Under the trigger, aligned to its end; above it when there is no room below (the user menu, a row's "More"). */
 export const MENU_POSITIONS: ConnectedPosition[] = [
@@ -31,7 +40,25 @@ export function menuRoom(button: HTMLElement): number {
 
 /** The look of a CDK menu's panel (controls-m6 mockup frame 04; docs/design/design-system.md 5.5 Menu panel): put on the element that carries `cdkMenu`, which keeps the role and the keyboard, or on a wrapper around it when the panel holds more than the menu (the issue's status: a "Move to" heading outside the `menu` role that names it). Its CSS is `menu.css`. */
 @Directive({ selector: '[appMenuPanel]', host: { class: 'wl-menu-panel' } })
-export class MenuPanel {}
+export class MenuPanel {
+  private readonly inner = contentChild(CdkMenu, { descendants: true });
+
+  constructor() {
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    const own = inject(CdkMenu, { self: true, optional: true });
+    // A tall menu opens on its first item; when the chosen one lies past the panel's end (a Sort of twelve at 390), it takes the focus instead, which scrolls it into view (minors round 3, R2-2).
+    afterNextRender(() => {
+      const menu = own ?? this.inner();
+      const chosen = host.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]');
+      if (!menu || !chosen) return;
+      const panel = host.getBoundingClientRect();
+      const { top, bottom } = chosen.getBoundingClientRect();
+      if (top >= panel.top && bottom <= panel.bottom) return;
+      const item = menu.items.find((each) => each._elementRef.nativeElement === chosen);
+      if (item) menu.setActiveMenuItem(item);
+    });
+  }
+}
 
 /** The look of one item of a menu panel, on the element that carries `cdkMenuItem`, `cdkMenuItemRadio` or `cdkMenuItemCheckbox`. `danger` paints a destructive item in the danger colour; its text is the verb that says so ("Disable Piotr…"). */
 @Directive({
