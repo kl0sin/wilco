@@ -40,7 +40,7 @@ Open the epic like any issue, for example by clicking the arrow on its group in 
 ![The page of the epic Billing export: To do, 12% done, Copy branch name, the description, and Issues in this epic with Sprint 3, next and its seven issues, then Show what is done.](../images/epics-epic-page.png)
 
 - Under the title, the bar and "12% done" show how much of the epic is done. The rest of the bar is what is in progress. Percentages are rounded down, so 100% means every issue is done. With no issues it says "No issues yet".
-- **Issues in this epic** lists the open issues by sprint, such as **Sprint 3, next**, then **Backlog, not planned yet**. **Show what is done** adds the Done issues.
+- **Issues in this epic** lists the open issues by sprint, such as **Sprint 3, next**, then **Backlog, not planned yet**; in a project with sprints off, under **Not done yet**. **Show what is done** adds the Done issues.
 - The last line adds issues. Type a key or a few words and pick an issue to bring it into the epic: "DSP-36 is now in this epic." Or type a new title and press Enter to create an issue in the epic: "DSP-39 created in this epic."
 - In **Details**, the **Colour** row shows the epic's colour. A project Admin can change it there, or with ⌘K › **Colour…**.
 

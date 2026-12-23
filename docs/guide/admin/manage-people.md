@@ -32,7 +32,7 @@ Owners and Admins see everyone in a table:
 
 An assistant working on its own does not count as a visit: it shows as their assistant.
 
-Click a column's name to sort by it, and again to turn the order round. The chips above narrow the table: **No assistant yet**, **Not seen for 2 weeks**, **Disabled** and **Invited**. **Everyone** shows all again. On a narrow window or a phone, each person is a block of lines.
+Click a column's name to sort by it, and again to turn the order round. The chips above narrow the table: **No assistant yet**, **Not seen for 2 weeks**, **Disabled** and **Invited**. **Everyone** shows all again. On a narrow window or a phone, each person is a block of lines, and **Sort** above them orders them by any column, either way, such as **Last seen, most recent first**.
 
 Members see only the names and roles.
 

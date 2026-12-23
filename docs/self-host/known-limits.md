@@ -60,7 +60,7 @@ What wilco does not do yet, and where it stops. Each limit says what to do inste
 - A customer cannot close their own request or change its status, priority or fields: the team moves it.
 - Response targets are per project, not per company or priority. Neither clock pauses, working hours know no holidays, and a request's due times are fixed when it arrives.
 - An assistant cannot reply to a customer: over MCP, a comment on a request is always an internal note. A comment cannot change from a note to a reply, or back.
-- Mail waits in the database and goes through `SMTP_URL`. A send that fails is tried again after 2, 4, 8 minutes and so on, and given up after 8 tries. A sign-in or welcome mail is given up once its link has expired.
+- Mail waits in the database and goes through `SMTP_URL`. A send that fails is tried again after 2, 4, 8 minutes and so on, and given up after 8 tries. A sign-in or welcome mail is given up once its link has expired. Sent mail leaves the database 30 days after it was sent, and mail given up 30 days after it was queued, also while mail is not set up; a reply or a "solved" waiting to be sent waits for mail to be set up again.
 
 ## The epic's branch
 

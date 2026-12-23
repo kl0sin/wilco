@@ -7,7 +7,7 @@ also: version, fix version, milestone, release notes, changelog, ship, cut, targ
 
 # Plan and ship a release
 
-A release is a set of issues that go out together, such as **1.1**. Every project always has one **next release**, and you can plan more after it.
+A release is a set of issues that go out together, such as **1.1**. Every project has one **next release**, and you can plan more after it.
 
 Open **Releases** in the sidebar.
 
@@ -18,8 +18,8 @@ Open **Releases** in the sidebar.
 
 ## How an issue gets into a release
 
-- **Someone plans it.** A planned issue stays in its release until a person moves it or takes it out, even if it is reopened.
-- **It joins by itself.** An issue in no release joins the next release when it is Done, and its **Release** row names it. Reopened before the ship, it leaves.
+- **Someone plans it.** A planned issue stays in its release until a person moves it or takes it out, even if reopened.
+- **It joins by itself.** An issue in no release joins the next release when it is Done, and its **Release** row names it. A customer's request also needs merged code naming it. Reopened before the ship, it leaves.
 
 ## Give the next release a target and a line
 
@@ -50,14 +50,14 @@ Each change says what it did, with **Undo**.
 
 ## See how far it has got
 
-The bar under the release's name shows how much is done and in progress. wilco shows no counts.
+The bar under the name shows how much is done and in progress. wilco shows no counts.
 
 The issues are grouped **Not started**, **In progress** and **Done**. Each row says how the issue came in:
 
 | The row says                          | It means                                            |
 | ------------------------------------- | --------------------------------------------------- |
 | planned                               | Someone put it here.                                |
-| added after the target was set, today | Someone put it here after the target date was set.  |
+| added after the target was set, today | Someone put it here after the target was set.       |
 | moved from 1.2 by Maja W.             | Someone moved it here from another planned release. |
 | joined when Done Fri                  | It joined by itself when it was Done.               |
 | moved from 1.1 at its ship            | It was not Done when 1.1 shipped, and moved here.   |
@@ -102,7 +102,7 @@ With Customer Service on, the dialog names the customers who hear it: [who hears
 While a release has no description, its page offers two buttons under **Description**:
 
 - **Draft from the issues** fills the editor with the issues' titles under **New** and **Fixes**. Add the first line, edit, and save.
-- **Copy line for assistant** copies "Write the release notes for Dispatch 1.1 from its issues in wilco." Paste it into an assistant connected to wilco. See [Connect Claude or another assistant](../assistants/connect-an-assistant.md).
+- **Copy line for assistant** copies "Write the release notes for Dispatch 1.1 from its issues in wilco." Paste it into an assistant. See [Connect Claude or another assistant](../assistants/connect-an-assistant.md).
 
 **Copy as Markdown** copies the notes for a changelog or a message.
 
@@ -116,7 +116,7 @@ Until then, **Releases** ends with a link to add them. With two environments, su
 
 ## With an assistant
 
-An assistant connected with **Read and change issues** can do all of this. Ask, for example:
+An assistant with **Read and change issues** can do all of this. Ask, for example:
 
 - "Put DSP-12 and DSP-15 in the next release of Dispatch."
 - "How far is Dispatch 1.1, and what has not started?"

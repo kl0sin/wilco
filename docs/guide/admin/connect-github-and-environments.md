@@ -23,10 +23,10 @@ GitHub is connected once, for the whole organisation, in **Organisation › GitH
 
 ## Connect GitHub
 
-An organisation Owner or Admin does this once, in **Organisation › GitHub**. A project's steps say who that is, and **Next** then leads back there.
+An organisation Owner or Admin does this once, in **Organisation › GitHub**. A project's steps say who that is, and **Next** on Organisation › GitHub then leads back to the project.
 
 1. Under **Create it on**, choose **A GitHub organisation** and type its login, such as `dispatch-team`, or **My own GitHub account**.
-2. Click the button that names it, such as **Create the app on dispatch-team**. GitHub opens with the app's details filled in by wilco. Confirm it there. If it takes a while, click **Continue to GitHub**.
+2. Click the button that names it, such as **Create the app on dispatch-team**. GitHub opens with the app's details filled in. Confirm it there. If it takes a while, click **Continue to GitHub**.
 3. Back in wilco, click **Install it on GitHub**, and choose the repositories there.
 
 For another account, click **Create it on another account**, or **Move to another GitHub account…** once connected, and create the app there. It replaces the old app; projects keep their repositories.
@@ -81,7 +81,7 @@ Once the project uses a repository:
 
 List the environments in the order code moves, first to last. Reorder them with the arrows; **Edit** and **Remove…** are in each row's **⋯** menu.
 
-Each issue's **Details** then show an **Environment** row: where its code is, and since when.
+Each issue's **Details** then show an **Environment** row: where its code is, since when.
 
 ## How environments change releases
 

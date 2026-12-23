@@ -33,7 +33,7 @@ Every tool works as you, in the projects the connection allows, and never does m
 | `get_comment`        | One comment, whole.                                                                                                          |
 | `list_ideas`         | The ideas of the organisation's Ideas or of a project's own, grouped and sorted as your view, with filters.                  |
 | `list_releases`      | A project's releases: the next one with its target and share done, the later ones, then the shipped ones.                    |
-| `get_release`        | One release, or the next one: its issues grouped Not started, In progress and Done, how each came in, and its notes.         |
+| `get_release`        | One release, or the next one: the customers waiting for it, or those it reached, its issues grouped Not started, In progress and Done, how each came in, and its notes.         |
 | `search_help`        | This guide's pages that answer a question.                                                                                   |
 | `get_help_page`      | One page of this guide.                                                                                                      |
 
@@ -57,13 +57,13 @@ These come only with **Read and change issues**.
 | `delete_comment`            | Deletes one of your own comments, for good.                                                                    |
 | `post_status_update`        | Posts a status update on an idea: On track, At risk or Off track, and a sentence or two.                       |
 | `add_attachment`            | Puts a small file on an issue, a comment or the description.                                                  |
-| `request_upload`            | Gives a link to upload a larger file with a shell command. It works for 10 minutes, for one file.              |
+| `request_upload`            | Gives a link to upload one larger file with a shell command.              |
 | `delete_attachment`         | Deletes a file you added.                                                                                      |
 | `restore_attachment`        | Brings back a file deleted in the last 10 minutes.                                                                  |
 | `create_release`            | Plans a later release.                                                                                         |
 | `update_release`            | Renames a planned release or changes its target.                                                               |
 | `set_release`               | Puts issues in a release, or takes them out.                                                                   |
-| `ship_release`              | Ships the next release, or cuts it when the project releases by environments.                                  |
+| `ship_release`              | Ships the next release and says which customers it told, or cuts it when the project releases by environments.                                  |
 | `set_release_notes`         | Saves a release's notes.                                                                                       |
 | `answer_release_suggestion` | Answers a suggestion from the code: move the issue, or keep it where it is planned.                            |
 
@@ -103,7 +103,7 @@ Where sign-in with the browser is off (a plain `http://` address that is not on 
 
 ## Limits
 
-- A change is refused when someone changed the issue after the assistant read it. The assistant reads it again and retries.
+- A change is refused when someone changed the issue after the assistant read it.
 - The download and upload links work for 10 minutes without signing in: anyone who has a link in that time can use it.
 - `add_attachment` takes files up to 256 KB; `request_upload` up to the app's limit, 25 MB unless changed.
 - A customer's request keeps its title and description, and an assistant's comment on it is always an internal note.

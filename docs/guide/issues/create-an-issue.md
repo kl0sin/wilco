@@ -43,7 +43,7 @@ Every value can be changed later in the issue's **Details**. See [Change an issu
 
 ## Leave without creating
 
-Click **Cancel** or press Escape. If you typed something, wilco asks "Discard this issue?": **Discard** throws it away, **Keep writing** goes back to the dialog.
+Click **Cancel** or press Escape. If you typed or added something, wilco asks "Discard this issue?": **Discard** throws it away, **Keep writing** goes back to the dialog.
 
 ## Limits
 

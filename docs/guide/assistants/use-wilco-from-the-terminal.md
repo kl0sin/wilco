@@ -103,6 +103,8 @@ Tab completes commands and their options once your shell loads the script:
 | "does not offer sign-in through the browser"                | Your wilco is older, or reached over `http://`. Use `wilco login --with-token`.          |
 | "This wilco does not have … yet"                            | Your wilco is older than the command. Ask whoever runs it to upgrade it.                 |
 | "Cannot reach wilco"                                        | Check the address. A wilco on your own computer is `http://localhost:3000`.              |
+| "cannot be read. Run wilco login again."                    | Run `wilco login`. It keeps the file as `config.json.broken` and names any address to sign in to again. |
+| "cannot be opened for lack of permission"                  | Run the `chmod 600` it names, then try again.                                            |
 | "broke before it answered. The change may have been made"   | Look at the issue in wilco before you run the command again.                             |
 
 ## Related

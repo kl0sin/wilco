@@ -81,6 +81,9 @@ Each word as wilco uses it on screen and in this guide. Where Jira uses another 
 | Reply             | A comment on a request that the customer sees and gets by email. Written with **Reply to customer**.                | Public comment, reply to customer |
 | Internal note     | A comment on a request that only the team sees. It is the default.                                                  | Internal comment             |
 | Company           | The client a customer belongs to. A project gives companies access, and everyone at a company sees its requests.   | Organization                 |
+| Customer requests | A project's queue of the requests that wait for the team, in its sidebar.                                          | Queue                        |
+| Response targets  | How soon a project's team means to reply to a request first, and to solve it.                                      | SLA                          |
+| Fixed, not out yet | A Done request whose customer hears it is solved once the release with its fix ships. | (none)                       |
 
 ## People and access
 

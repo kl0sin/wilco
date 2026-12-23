@@ -44,7 +44,7 @@ Where several roles reach a project, the highest one counts.
 | Turn sprints on or off                                           | Yes   |        |        |
 | Put back a rule's move                                           | Yes   | Yes    |        |
 | Set an epic's branch by hand                                     | Yes   | Yes    |        |
-| Write internal notes and replies to customers on requests        | Yes   | Yes    |        |
+| Write internal notes and replies to customers on requests, or mark one **Nothing to answer** | Yes | Yes |  |
 | Switch Customer Service on, set it up, give companies access     | Yes   |        |        |
 | Choose who hears about requests; turn it on for yourself         | Yes   | Yourself | Yourself |
 | Give, change and take away roles on **Members**                  | Yes   |        |        |

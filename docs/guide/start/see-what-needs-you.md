@@ -7,7 +7,7 @@ also: notifications, inbox, my work, my issues, dashboard, home, watch, watcher,
 
 # See what needs you
 
-**For you** is your desk: what needs you, your own work across all your projects, what is coming, and what moved on the issues you follow. wilco sends the team no email: this page is where news arrives.
+**For you** is your desk: what needs you, your own work across your projects, what is coming, and what moved on the issues you follow. wilco sends the team no email: this page is where news arrives.
 
 Open **For you** in the sidebar, under **Search or jump to**. When something new arrives, an orange mark lights at the end of its row. The page stays as you opened it until you open it again.
 
@@ -25,7 +25,7 @@ The desk is one table. Each issue is in it once, in the first group that fits:
 6. **Done lately**: done in the last seven days.
 7. **Moved on what you follow**: what others did on issues you follow that are not yours.
 
-Your work is every issue assigned to you and every idea you own. An empty group is left out, except **Needs you**, which says "Nothing new since your last look."
+Your work is every issue assigned to you and every idea you own. An empty group is left out, except **Needs you**, which says "Nothing new since your last look.", or "Nothing needs you." on your first look.
 
 The columns:
 
@@ -77,13 +77,13 @@ A stop holds until you follow the issue again. A new mention still reaches you u
 
 ## Work through the desk
 
-- Click a row, or press Space on it, to see the issue in a pane beside the table. J and K move to the next and the previous row. Enter opens the issue's page. Escape closes the pane.
-- With the pane open, press R to write a comment there.
+- Click a row, or press Space, to see the issue in a pane beside the table. J and K move to the next and the previous row. Enter opens the issue's page. Escape closes the pane.
+- With the pane open, R writes a comment there.
 - On a mention that waits for you, press X or click **Nothing to answer** when it needs no reply. wilco says so on the row, with **Undo**.
 
 Beside the pane the rows stack; on a wide screen they keep their columns. The row you clicked stays where it was.
 
-The rows stay in their places while you are on the page, even after you act on them. A row you answered says what you did, such as "You commented at 09:41"; an issue you moved shows its new status, and moves to its new group when you reload or next open wilco.
+The rows stay in place while you are on the page, even after you act on them. A row you answered says what you did, such as "You commented at 09:41"; an issue you moved shows its new status, and moves to its new group when you reload or next open wilco.
 
 On a phone, a tap opens the issue's page.
 
@@ -104,7 +104,7 @@ Type @ in a comment or a description, then a few letters of a name, and pick the
 
 ## With an assistant
 
-An assistant connected to wilco can read the same list. Ask "What needs me today in wilco?". See [What to ask your assistant](../assistants/what-to-ask.md).
+A connected assistant can read the same list. Ask "What needs me today in wilco?". See [What to ask your assistant](../assistants/what-to-ask.md).
 
 ## Related
 
