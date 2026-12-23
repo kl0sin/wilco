@@ -1202,6 +1202,29 @@ describe('code rules', () => {
     expect(await statusOf(pushFirst.key)).toBe('Code review');
     expect([await moves(pushFirst), await moves(closeFirst)]).toEqual([1, 1]);
 
+    // A pull request heard before 0047 (its head repository unknown) kept the deletion; its close, which names a fork, judges the deletion again as any close does.
+    const known = await issue('Yard gate stays shut');
+    await put(known.key, 'Code review');
+    await pushed(known, 'gate');
+    const old = pr({ title: 'Gate timer', head: branchOf(known, 'gate') });
+    await send('pull_request', pullRequestEvent(DISPATCH_WEB, old));
+    await deleted(known, 'gate');
+    expect(await statusOf(known.key)).toBe('Code review');
+    await send(
+      'pull_request',
+      pullRequestEvent(
+        DISPATCH_WEB,
+        {
+          ...old,
+          state: 'closed',
+          closedAt: later(2),
+          headRepo: { id: 5500999, fullName: 'tom-r/dispatch-web' },
+        },
+        'closed',
+      ),
+    );
+    expect(await statusOf(known.key)).toBe('To do');
+
     const keys = [open, merged, pushFirst, closeFirst].map((i) => i.key);
     expect((await runs()).filter((r) => keys.includes(r.key))).toEqual([
       { key: open.key, state: 'skipped', reason: 'other_pr_open' },
