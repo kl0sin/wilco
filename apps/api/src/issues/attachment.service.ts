@@ -703,32 +703,34 @@ async function descriptionWriter(trx: Kysely<DB>, issueId: string): Promise<stri
   return last?.actor_id ?? null;
 }
 
-// Whether another live issue of the organisation links `id` in a description someone else wrote (minors list, "A file id can be taken first on another issue"): that writer sends the file right after the text, so anyone else's upload under the id is refused before a byte is read and the writer's still lands. The text is stored before anyone else can read the id, so no lock is needed. Found through the trigram index on live descriptions, then read as links. The writer's own upload elsewhere is left as before; a person who copies the text into an issue of their own and sends a file under its id first still takes it.
+// Whether another live issue of the organisation links `id` in a description someone else wrote (minors list, "A file id can be taken first on another issue"): that writer sends the file right after the text, so anyone else's upload under the id is refused before a byte is read and the writer's still lands. The text is stored before anyone else can read the id, so no lock is needed. Found through the trigram index on live descriptions, then read as links. Never for the writer of the issue's own text that links it, wherever else that text was copied; the writer's own upload elsewhere is left as before. Left: a person who copies the text into an issue they write and sends a file there under its id first still takes it.
 async function linkedElsewhere(
   db: Kysely<DB>,
   userId: string,
   at: Place,
   id: string,
 ): Promise<boolean> {
-  const texts = await db
-    .selectFrom('issue as i')
-    .innerJoin('project as p', 'p.id', 'i.project_id')
-    .select(['i.id', 'i.description'])
-    .where(
-      'p.org_id',
-      '=',
-      db.selectFrom('project').select('org_id').where('id', '=', at.projectId),
-    )
-    .where('i.id', '!=', at.issueId)
-    .where('i.deleted_at', 'is', null)
-    .where('i.description', 'ilike', containsPattern(id))
-    .execute();
-  for (const text of texts)
-    if (
-      attachmentIdsIn(text.description).includes(id) &&
-      (await descriptionWriter(db, text.id)) !== userId
-    )
-      return true;
+  const linking = (
+    await db
+      .selectFrom('issue as i')
+      .innerJoin('project as p', 'p.id', 'i.project_id')
+      .select(['i.id', 'i.description'])
+      .where(
+        'p.org_id',
+        '=',
+        db.selectFrom('project').select('org_id').where('id', '=', at.projectId),
+      )
+      .where('i.deleted_at', 'is', null)
+      .where('i.description', 'ilike', containsPattern(id))
+      .execute()
+  ).filter((text) => attachmentIdsIn(text.description).includes(id));
+  if (
+    linking.some((text) => text.id === at.issueId) &&
+    (await descriptionWriter(db, at.issueId)) === userId
+  )
+    return false;
+  for (const text of linking)
+    if (text.id !== at.issueId && (await descriptionWriter(db, text.id)) !== userId) return true;
   return false;
 }
 

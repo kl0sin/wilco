@@ -574,8 +574,9 @@ describe('attachments over /api/v1', () => {
       title: 'Anna’s new picture',
       description: `See ![pad-before.png](/api/v1/attachments/${id})`,
     });
-    // Piotr read the id in Anna's text and sends a file under it to an issue of his own first.
-    const his = (await createIssue(f, { title: 'Piotr’s copy' }, f.piotr)).key;
+    // Piotr read the id in Anna's text, copies the text into an issue he writes, and sends a file under the id to another issue of his own first.
+    await createIssue(f, { title: 'Piotr’s copy', description: made.description }, f.piotr);
+    const his = (await createIssue(f, { title: 'Piotr’s notes' }, f.piotr)).key;
     const refused = await upload(f.app, f.piotr, his, 'copy.png', files.png, { id, held: true });
     expect([refused.status, refused.body.code]).toEqual([409, 'id_conflict']);
     expect((await list(his, f.piotr)).items).toEqual([]);
