@@ -849,7 +849,7 @@ export const GROUP_COMMANDS: Record<string, Command> = {
 
   'idea list': {
     usage:
-      'wilco idea list [--project KEY] [--search TEXT] [--health WORD]... [--owner WHO]... [--stage NAME]... [--group NAME] [--sort NAME]',
+      'wilco idea list [--project KEY] [--search TEXT] [--health WORD]... [--owner WHO]... [--stage NAME]... [--field NAME=VALUE]... [--group NAME] [--sort NAME]',
     about: 'The Ideas board, or a project’s ideas, in its groups',
     options: {
       project: { type: 'string', help: "A project's own ideas", value: 'KEY' },
@@ -862,6 +862,12 @@ export const GROUP_COMMANDS: Record<string, Command> = {
       },
       owner: { type: 'string', help: 'me, none or an id', value: 'WHO', multiple: true },
       stage: { type: 'string', help: 'A stage, such as Exploring', value: 'NAME', multiple: true },
+      field: {
+        type: 'string',
+        help: 'A field and one of its options or none, such as "Area=Depot floor"; give it again for more',
+        value: 'NAME=VALUE',
+        multiple: true,
+      },
       group: { type: 'string', help: 'stage, owner, health, none or a field', value: 'NAME' },
       sort: {
         type: 'string',
@@ -878,6 +884,17 @@ export const GROUP_COMMANDS: Record<string, Command> = {
       const health = many('health')?.map((each) =>
         each.trim().toLowerCase() === 'none' ? 'none' : oneOf(each, HEALTH, 'the health'),
       );
+      // As list_ideas takes them: the values of one field together (any of them), the fields each (all of them); a name in any case.
+      const fields: Record<string, string[]> = {};
+      for (const pair of many('field') ?? []) {
+        const at = pair.indexOf('=');
+        const name = pair.slice(0, at).trim();
+        const value = pair.slice(at + 1).trim();
+        if (at < 1 || name === '' || value === '')
+          throw usage('--field takes NAME=VALUE, such as --field "Area=Depot floor".');
+        const same = Object.keys(fields).find((each) => each.toLowerCase() === name.toLowerCase());
+        (fields[same ?? name] ??= []).push(value);
+      }
       const { structured } = await (
         await ctx.wilco()
       ).call('list_ideas', {
@@ -886,6 +903,7 @@ export const GROUP_COMMANDS: Record<string, Command> = {
         health,
         owner: many('owner'),
         stage: many('stage'),
+        fields: Object.keys(fields).length === 0 ? undefined : fields,
         group: str(ctx, 'group'),
         sort: str(ctx, 'sort'),
       });

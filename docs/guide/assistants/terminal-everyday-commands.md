@@ -103,7 +103,7 @@ A link is `blocks`, `blocked-by`, `duplicates`, `duplicated-by`, `relates`, `del
 
 | To                               | Type                                                         |
 | -------------------------------- | ------------------------------------------------------------ |
-| See the Ideas board              | `wilco idea list`, `--health at-risk`, `--owner me`          |
+| See the Ideas board              | `wilco idea list`, `--health at-risk`, `--owner me`, `--field "Area=Depot floor"` |
 | A project's own ideas            | `wilco idea list --project DSP`                              |
 | Post a status update on an idea  | `wilco idea update IDEA-3 at-risk "Waiting on the depot"`    |
 | See your projects                | `wilco project list` (or `wilco projects`)                   |

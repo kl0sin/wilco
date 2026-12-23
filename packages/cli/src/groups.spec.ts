@@ -253,8 +253,31 @@ const CASES: [string, string[], Record<string, unknown>][] = [
   ['get_for_you', ['for-you'], {}],
   [
     'list_ideas',
-    ['idea', 'list', '--project', 'dsp', '--health', 'at risk', '--owner', 'me', '--sort', 'title'],
-    { project: 'DSP', health: ['at_risk'], owner: ['me'], sort: 'title' },
+    [
+      'idea',
+      'list',
+      '--project',
+      'dsp',
+      '--health',
+      'at risk',
+      '--owner',
+      'me',
+      '--field',
+      'Area=Depot floor',
+      '--field',
+      'Horizon=Now',
+      '--field',
+      'area=none',
+      '--sort',
+      'title',
+    ],
+    {
+      project: 'DSP',
+      health: ['at_risk'],
+      owner: ['me'],
+      fields: { Area: ['Depot floor', 'none'], Horizon: ['Now'] },
+      sort: 'title',
+    },
   ],
   ['get_comment', ['comment', 'view', 'c1'], { id: 'c1' }],
   [
@@ -389,6 +412,16 @@ describe('every tool has a command', () => {
       'get_attachment',
       'request_upload',
     ]);
+  });
+});
+
+describe('idea list --field', () => {
+  it('takes NAME=VALUE only', async () => {
+    for (const given of ['Area', '=Now', 'Area='])
+      await expect(run(['idea', 'list', '--field', given])).rejects.toMatchObject({
+        exitCode: USAGE,
+        message: '--field takes NAME=VALUE, such as --field "Area=Depot floor".',
+      });
   });
 });
 
