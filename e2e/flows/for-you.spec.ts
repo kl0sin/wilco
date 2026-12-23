@@ -816,7 +816,6 @@ for (const [width, colorScheme] of [
     await archive(page, KEY);
   });
 
-// For you plan, task 4c.4: a question in a comment waits through an open and the next look until it is answered, a second is released with X and comes back with Undo, "Nothing to answer" stands beside the comment that asked, a description mention clears when opened. At 1440 with reduced motion.
 // Back after leaving For you with the pane open (minors round 3; review-foryou minor 6): the row that was open stands where it stood in the window when the person left, focused, the pane on it; Escape closes the pane and the row stays under the hand.
 test('For you with the pane: Back after leaving it open puts the row where it stood', async ({
   browser,
@@ -937,6 +936,7 @@ for (const width of [1440, 390] as const)
     await archive(page, KEY);
   });
 
+// For you plan, task 4c.4: a question in a comment waits through an open and the next look until it is answered, a second is released with X and comes back with Undo, "Nothing to answer" stands beside the comment that asked, a description mention clears when opened. At 1440 with reduced motion.
 test('For you, a mention that waits: through an open and the next look, answered with R, released with X and Undo, a description mention cleared by opening', async ({
   browser,
   page,

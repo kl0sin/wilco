@@ -277,13 +277,14 @@ for (const width of [1440, 390] as const)
           .locator('[aria-label="Sort"]')
           .getByRole('menuitemradio', { name: 'Effort, lowest first', exact: true })
           .click();
-        // Under 640 the one View menu holds Group and Sort, taller than the window: it opens with the chosen sort in view (minors round 3, R2-2 note).
+        // Under 640 the one View menu holds Group and Sort, taller than the window: it opens on the chosen sort, in view and focused (minors round 3, R2-2 note).
         if (width === 390) {
           await menuOf(page, 'Sort');
           const chosen = page
             .locator('[aria-label="Sort"]')
             .getByRole('menuitemradio', { name: 'Effort, lowest first', exact: true });
           await expect(chosen).toHaveAttribute('aria-checked', 'true');
+          await expect(chosen).toBeFocused();
           const inView = await chosen.evaluate((item) => {
             const panel = item.closest('.wl-menu-panel')!.getBoundingClientRect();
             const box = item.getBoundingClientRect();
