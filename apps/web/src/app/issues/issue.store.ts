@@ -262,14 +262,18 @@ export class IssueStore {
   /** `quiet`: the page shown stays until the answers are in (a restore, and its Undo, turn a deleted page into the live one and back), instead of the skeleton. */
   load(key: string, quiet = false): Promise<void> {
     const run = ++this.run;
-    // Counted from the start: a link added during the issue's read may answer after the links' read left.
+    // Counted from the start: a write begun during the issue's read may answer after the other reads left.
     const { begun } = this;
+    // A quiet read of the issue shown keeps the save queue and what the server confirmed, so a save begun meanwhile is sent (review P1).
+    const same = quiet && key === this.key;
     this.key = key;
     this.loadingMore.set(false);
     this.generation++;
-    this.queue = Promise.resolve();
+    if (!same) {
+      this.queue = Promise.resolve();
+      this.confirmed = null;
+    }
     this.waiting = 0;
-    this.confirmed = null;
     this.activityLoads++;
     this.pending.set(new Set());
     if (!quiet) {
@@ -315,12 +319,17 @@ export class IssueStore {
         this.state.set('failed');
         return;
       }
-      this.confirmed = issue.data;
-      this.issue.set(issue.data);
+      // A write began while this read quietly (a save, a link, a comment): these answers left before its answer, which shows it already, and a link or a comment changes no version, so they would paint over it (review P1, P2).
+      const fresh = !quiet || this.begun === begun;
+      if (fresh) {
+        this.confirmed = issue.data;
+        this.issue.set(issue.data);
+      }
       this.project.set(project.data);
-      this.placeActivity(show, activity.data, true);
-      // A write began while this read quietly (a link added or removed): the list left before its answer, which placed the link already, and a link changes no version, so this list would paint over it.
-      if (!quiet || this.begun === begun) this.links.set(links.data.items);
+      if (fresh) {
+        this.placeActivity(show, activity.data, true);
+        this.links.set(links.data.items);
+      }
       // Without the people the page still works: the assignee menu offers "Unassigned" only.
       this.people.set(people.ok ? people.data : []);
       // Without its answer the page still works, with no follow line.

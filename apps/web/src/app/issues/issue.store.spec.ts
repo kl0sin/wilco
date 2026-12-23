@@ -152,6 +152,29 @@ describe('IssueStore', () => {
     expect(store.issue()?.title).toBe('Mine');
   });
 
+  it('sends a save begun while a quiet read again was on its way, and the read never paints the old value over it (review P1)', async () => {
+    const { store, server, writes } = await setup({
+      'PATCH /issues/FLT-449': ok(fleetIssue({ version: 6, title: 'Mine' })),
+    });
+    let open = () => undefined as void;
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    let asked = false;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if ((init?.method ?? 'GET') === 'GET' && String(input).endsWith('/issues/FLT-449')) {
+        asked = true;
+        await gate;
+      }
+      return server.fetch(input, init);
+    });
+    const reading = store.load('FLT-449', true);
+    await vi.waitFor(() => expect(asked).toBe(true));
+    // Saved while the read, which left before it, is held.
+    expect(await store.update({ title: 'Mine' })).toEqual({ ok: true });
+    open();
+    await reading;
+    expect([writes().length, store.issue()?.title, store.issue()?.version]).toEqual([1, 'Mine', 6]);
+  });
+
   it('reads live once the page’s load has answered, when asked while it was on its way (review 2026-12-12)', async () => {
     const { store, server } = await setup({
       'GET /issues/FLT-449': [ok(fleetIssue()), ok(fleetIssue()), ok(fresh)],
@@ -1401,7 +1424,7 @@ describe('IssueStore', () => {
       describe('inside a live read on its way (live-minors review)', () => {
         const added = mine(0, { id: '019aa0c0-0000-7000-8000-000000000778', body: 'Fresh' });
         const edited = { ...C, body: 'Edited', version: 2, editedAt: at(-1) };
-        it.each([
+        const commentWrites = [
           [
             'an add',
             { [ADD]: { status: 201, body: added } },
@@ -1417,7 +1440,31 @@ describe('IssueStore', () => {
             { [`DELETE ${ONE}`]: { status: 204 } },
             (store: IssueStore) => store.deleteComment(C.id),
           ],
-        ] as const)(
+        ] as const;
+        it.each(commentWrites)(
+          'keeps %s that began and ended while a quiet read again held its Activity page, which left before it (review P2)',
+          async (_, routes, write) => {
+            const { store, server } = await withC(routes);
+            let open = () => undefined as void;
+            const gate = new Promise<void>((resolve) => (open = resolve));
+            let asked = false;
+            vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+              if ((init?.method ?? 'GET') === 'GET' && String(input).endsWith(BASE)) {
+                asked = true;
+                await gate;
+              }
+              return server.fetch(input, init);
+            });
+            const reading = store.load('FLT-449', true);
+            await vi.waitFor(() => expect(asked).toBe(true));
+            expect((await write(store)).ok).toBe(true);
+            const after = listed(store);
+            open();
+            await reading;
+            expect(listed(store)).toEqual(after);
+          },
+        );
+        it.each(commentWrites)(
           'keeps %s that began and ended while the read was held: its Activity page left before it',
           async (_, routes, write) => {
             const { store, server } = await withC(routes);
