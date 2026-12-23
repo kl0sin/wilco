@@ -671,8 +671,8 @@ describe('IssueSkeleton', () => {
       ['wl-skeleton term', 'term-words', 'wl-skeleton value'],
       [
         'hidden',
-        '104px',
-        'calc(-104px - var(--space-32))',
+        'var(--term-w)',
+        'calc(-1 * var(--term-w) - var(--space-32))',
         'var(--fs-small)',
         'var(--lh-small)',
         'calc((var(--issue-skeleton-row) - var(--lh-small)) / 2)',

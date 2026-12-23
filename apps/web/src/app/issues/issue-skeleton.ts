@@ -227,9 +227,10 @@ export interface SkeletonProject {
     }
     /* A field's name, unseen, in the rail's term column (its 112 less the 8 before the words) and type, padded as the rail pads an idea's term: the row grows by its lines as the drawn one does. It takes no room in the row: the value starts where the others' do. */
     .term-words {
+      --term-w: 104px;
       visibility: hidden;
-      inline-size: 104px;
-      margin-inline-end: calc(-104px - var(--space-32));
+      inline-size: var(--term-w);
+      margin-inline-end: calc(-1 * var(--term-w) - var(--space-32));
       font-size: var(--fs-small);
       line-height: var(--lh-small);
       padding-block: calc((var(--issue-skeleton-row) - var(--lh-small)) / 2);
