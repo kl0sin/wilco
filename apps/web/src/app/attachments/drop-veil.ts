@@ -23,8 +23,9 @@ const box = (rect: DOMRect) => ({
   height: rect.height,
 });
 
-/** The words' height in a dialog before they were first drawn (the mark and the line, 67 px at 1440): measured from then on. */
+/** The words' height before they were first drawn, measured from then on: in a dialog the mark and the line (67 px at 1440); on the page the limit's line and its 6 under them too (91 px at 1440, 87 under 640). */
 const WORDS_ROOM = 72;
+const LIMIT_ROOM = 24;
 
 /** The veils on screen, oldest first: only the newest acts, so a dialog's own (New issue, opened over an issue's preview) takes what is dropped or pasted while it is open, never the issue under it. */
 const veils: object[] = [];
@@ -292,7 +293,7 @@ export class DropVeil {
   private room(): number {
     this.wordsRoom = Math.max(
       this.wordsRoom,
-      this.wordsBox()?.nativeElement.offsetHeight || WORDS_ROOM,
+      this.wordsBox()?.nativeElement.offsetHeight || WORDS_ROOM + (this.dialog() ? 0 : LIMIT_ROOM),
     );
     return this.wordsRoom;
   }

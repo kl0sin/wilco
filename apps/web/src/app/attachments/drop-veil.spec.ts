@@ -186,10 +186,19 @@ describe('DropVeil', () => {
       await fixture.whenStable();
       return said;
     };
-    expect([await over(300), await over(300, -40), await over(560)]).toEqual([
+    // Minors round 5 m3: before the words are first drawn, the page's guess is its words' height with the limit line (91 at 1440), not the dialog's (67): a card that would fit under the dialog's guess but not the page's stays down from the first event, so it never rises and then drops.
+    expect([
+      await over(300),
+      await over(300, -40),
+      await over(560),
+      await over(500),
+      await over(480),
+    ]).toEqual([
       [true, '424px', 'Drop to add to the description'],
       [true, '284px', 'Drop to add to the description'],
       [false, '', 'Drop to add to the description'],
+      [false, '', 'Drop to add to the description'],
+      [true, '604px', 'Drop to add to the description'],
     ]);
     fixture.destroy();
     el.remove();
