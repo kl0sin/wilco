@@ -54,7 +54,7 @@ class CardStub {}
 @Component({
   imports: [DropVeil, CardStub],
   template: `<main><app-description-card /></main>
-    <app-drop-veil issueKey="DSP-221" />`,
+    <app-drop-veil [issueKey]="'DSP-221'" />`,
 })
 class PageHost {}
 
