@@ -98,13 +98,9 @@ export class MailOutbox implements OnApplicationBootstrap, OnApplicationShutdown
     clearInterval(this.timer);
   }
 
-  // One pass: a sign-in or welcome mail whose link has expired given up, then the mails due by `now` (the database's clock when not given) sent, then old mail removed; answers how many were sent. With mail off, only the removal.
+  // One pass: a sign-in or welcome mail whose link has expired given up, then the mails due by `now` (the database's clock when not given) sent, then old mail removed; answers how many were sent. With mail off, nothing is sent: a reply or a solve waits for mail to be on again.
   async run(now?: Date): Promise<number> {
     const at = now ?? null;
-    if (!this.config.mail) {
-      await this.prune(at);
-      return 0;
-    }
     await this.db
       .updateTable('mail_outbox')
       .set({ next_attempt_at: null, text: '', html: '' })
@@ -117,6 +113,10 @@ export class MailOutbox implements OnApplicationBootstrap, OnApplicationShutdown
         sql<Date>`coalesce(${at}::timestamptz, now()) - make_interval(secs => ${LINK_SECONDS})`,
       )
       .execute();
+    if (!this.config.mail) {
+      await this.prune(at);
+      return 0;
+    }
     let sent = 0;
     for (let claimed = 0; claimed < BATCH; claimed++) {
       const outcome = await this.db.transaction().execute(async (trx) => {

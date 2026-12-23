@@ -215,7 +215,7 @@ describe('the mail outbox', () => {
     expect(await outboxRows()).toEqual([]);
   });
 
-  it('with mail turned off, still removes sent and given-up mail after 30 days, sends nothing and keeps mail still to be tried', async () => {
+  it('with mail turned off, still gives up a sign-in mail whose link expired, removes sent and given-up mail after 30 days, sends nothing and keeps mail still to be tried', async () => {
     await queue('anna@example.com', 'replied');
     expect(await outbox.run()).toBe(1);
     await queue('piotr@example.com', 'replied');
@@ -223,9 +223,19 @@ describe('the mail outbox', () => {
       sql`update mail_outbox set next_attempt_at = null, attempts = 8, last_error = 'down' where "to" = 'piotr@example.com'`,
     );
     await queue('jan@example.com', 'replied');
+    // Waiting when mail went off: its link dies after 15 minutes, so its address and link go 30 days after it was queued.
+    await queue('ewa@example.com');
     const off = await startApp({ SMTP_URL: undefined, MAIL_FROM: undefined });
     try {
-      expect(await off.get(MailOutbox).run(new Date(Date.now() + 31 * 86_400_000))).toBe(0);
+      const pass = off.get(MailOutbox);
+      expect(await pass.run(new Date(Date.now() + 16 * 60_000))).toBe(0);
+      expect((await outboxRows()).find((row) => row.to === 'ewa@example.com')).toMatchObject({
+        text: '',
+        html: '',
+        sent_at: null,
+        next_attempt_at: null,
+      });
+      expect(await pass.run(new Date(Date.now() + 31 * 86_400_000))).toBe(0);
     } finally {
       await off.close();
     }
