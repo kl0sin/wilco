@@ -185,7 +185,7 @@ A key only in a pull request's body counts as everywhere in code. A pull request
 
 Migration `0043_epic_branch` (the next free number when built):
 
-- `epic_branch`: `issue_id` (the epic, references `issue`), `repository_id` (references `code_repository`), `branch` (text, 1 to 255), `set_by` (references `user`), `set_at` (timestamptz, default now); primary key (`issue_id`, `repository_id`). The app role may select, insert, update and delete it (0001's pattern, named columns).
+- `epic_branch`: `issue_id` (the epic, references `issue`), `repository_id` (references `code_repository`), `branch` (text, 1 to 255), `set_by` (references `user`), `set_at` (timestamptz, default now); primary key (`issue_id`, `repository_id`). The app role may select, insert, update and delete it (0001's pattern, named columns). A deleted epic's rows stay, as every row a delete leaves alone (deleted issues design), and count for nothing while it is deleted: a push to its branch keeps only the commits that name an issue, and a restore (the delete's Undo included) brings the setting back as it was. Deleting them would lose a branch set by hand on every Undo, with nowhere to keep it without a migration (minors round 3).
 - `code_branch_commit.first_push boolean` (null for rows written before), written from the push payload's `distinct`.
 
 Nothing else: the page is a read over the code tables. `db.types.ts` regenerated and committed.

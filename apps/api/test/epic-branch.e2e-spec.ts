@@ -168,6 +168,25 @@ describe("the epic's branch", () => {
         [],
       );
     });
+
+    it('a deleted epic’s branch keeps nothing more until the epic is restored, and keeps its setting', async () => {
+      const own = await makeEpic('Depot night gate');
+      await rows(sql`
+        insert into epic_branch (issue_id, repository_id, branch, set_by)
+        values (${own.id}::uuid, ${ids.get(DISPATCH_WEB.id)!}::uuid, 'release/night-gate', ${f.anna.userId}::uuid)`);
+      const commits = (word: string) => [
+        { sha: sha(`night-gate:${word}`), message: `Gate lights, ${word}` },
+      ];
+      await as(f.anna).delete(`/issues/${own.key}`).expect(204);
+      await push(DISPATCH_WEB, 'release/night-gate', commits('deleted'));
+      expect(await firstPushes('release/night-gate', [sha('night-gate:deleted')])).toEqual([]);
+      await as(f.anna).post(`/issues/${own.key}/restore`).expect(200);
+      await push(DISPATCH_WEB, 'release/night-gate', commits('restored'));
+      expect(await firstPushes('release/night-gate', [sha('night-gate:restored')])).toHaveLength(1);
+      expect(
+        await rows(sql`select branch from epic_branch where issue_id = ${own.id}::uuid`),
+      ).toEqual([{ branch: 'release/night-gate' }]);
+    });
   });
 
   describe('the read', () => {
