@@ -1157,6 +1157,24 @@ describe('files in the text (attachments design, "Adding a file")', () => {
     );
   });
 
+  // Files D review minor 8: with the Markdown source shown the card takes a file that is not a picture (to the issue's strip) and leaves a picture to the veil, as before; what it takes it takes once.
+  it('with the Markdown source shown, takes a PDF dropped on the card once, and leaves a picture to the issue’s veil', async () => {
+    const { el, made, fixture } = await inCard();
+    el.querySelector<HTMLButtonElement>('button[aria-label="Markdown source"]')!.click();
+    await fixture.whenStable();
+    const dropOnHead = (file: File) => {
+      const drop = new Event('drop', { bubbles: true, cancelable: true });
+      Object.defineProperty(drop, 'dataTransfer', { value: { types: ['Files'], files: [file] } });
+      el.querySelector('h2')!.dispatchEvent(drop);
+      return [drop.defaultPrevented, made().map((xhr) => xhr.query()['name'])];
+    };
+    expect([
+      dropOnHead(new File(['x'], 'bay-7-photo.png')),
+      dropOnHead(new File(['%PDF'], 'handover.pdf')),
+      fixture.componentInstance.value(),
+    ]).toEqual([[false, []], [true, ['handover.pdf']], 'Before.']);
+  });
+
   it('draws a file of the issue only while it is live; any other file draws nothing', async () => {
     const { PAD_AFTER_FIX } = await import('../attachments/testing');
     const GHOST = '019ad2c0-0000-7000-8000-0000000000ee';
