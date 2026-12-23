@@ -112,6 +112,24 @@ describe('table', () => {
       '  配送アプリの地図が暗い時がある',
     ]);
     expect(Math.max(...lines.map(columns))).toBeLessThanOrEqual(40);
+    // The later lines are two spaces in, so their room is 20 at 22: ASSIGNEE and UPDATED (8 + 2 + 12) take a line each.
+    expect(table(issues, 22)).toEqual([
+      'KEY     STATUS',
+      '  ASSIGNEE',
+      '  UPDATED',
+      '  TITLE',
+      'DSP-12  In progress',
+      '  Anna K.',
+      '  Today, 09:05',
+      '  Sign-in loop on the',
+      '  driver app after an',
+      '  update',
+      'DSP-9   To do',
+      '  -',
+      '  Yesterday',
+      '  配送アプリの地図が暗',
+      '  い時がある',
+    ]);
     expect(table(rows, 32)).toEqual([
       'KEY     STATUS',
       '  TITLE',
