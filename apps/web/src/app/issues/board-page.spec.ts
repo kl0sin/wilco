@@ -18,6 +18,7 @@ import { fakeLive } from '../live/testing';
 import { ANNA } from '../session/testing';
 import { runningTransition } from '../ui/atoms/testing';
 import { ToastService } from '../toasts/toast.service';
+import type { NewIssueCreated } from './new-issue';
 import { reordering } from '../ui/atoms/reorder-motion';
 import { NOW } from '../ui/format/now';
 import { previewDialog } from '../commands/preview-ref';
@@ -214,6 +215,18 @@ describe('BoardPage', () => {
     // Ready for QA has no cards in Sprint 14.
     expect(words(el.querySelectorAll('app-board-column')[4]?.querySelector('.none'))).toBe(
       'No cards.',
+    );
+  });
+
+  it('says in the created toast how many of the dialog’s files were not added', async () => {
+    const { fixture } = await render();
+    await (
+      fixture.componentInstance as unknown as {
+        created(outcome: NewIssueCreated): Promise<void> | void;
+      }
+    ).created({ key: 'FLT-7', sprint: null, sprintFailed: null, another: false, notAdded: 2 });
+    expect(TestBed.inject(ToastService).current()?.text).toBe(
+      'Created FLT-7. 2 files were not added.',
     );
   });
 

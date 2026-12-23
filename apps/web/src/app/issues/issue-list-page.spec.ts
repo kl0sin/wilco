@@ -5,6 +5,7 @@ import { fakeServer, type Reply } from '../api/testing';
 import { fyAct, fyItem, FY_PIOTR } from '../for-you/testing';
 import { CommandRegistry } from '../commands/command-registry';
 import { ToastService } from '../toasts/toast.service';
+import type { NewIssueCreated } from './new-issue';
 import { ForYouClient } from '../session/for-you.client';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
@@ -152,6 +153,18 @@ describe('IssueListPage', () => {
       [...el.querySelectorAll('li[data-key]')].map((row) => row.getAttribute('data-key')),
     ).toEqual(['FLT-451', loop.key]);
     expect(TestBed.inject(ToastService).message()).toBeNull();
+  });
+
+  it('says in the created toast how many of the dialog’s files were not added', async () => {
+    const { fixture } = await render({});
+    await (
+      fixture.componentInstance as unknown as {
+        created(outcome: NewIssueCreated): Promise<void> | void;
+      }
+    ).created({ key: 'FLT-7', sprint: null, sprintFailed: null, another: false, notAdded: 2 });
+    expect(TestBed.inject(ToastService).current()?.text).toBe(
+      'Created FLT-7. 2 files were not added.',
+    );
   });
 
   it('shows one row per issue with its type, key, title, status, priority, size and assignee', async () => {

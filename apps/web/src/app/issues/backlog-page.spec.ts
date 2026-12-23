@@ -9,6 +9,7 @@ import { SessionStore } from '../session/session.store';
 import { fakeLive } from '../live/testing';
 import { ANNA } from '../session/testing';
 import { ToastService } from '../toasts/toast.service';
+import type { NewIssueCreated } from './new-issue';
 import { reordering } from '../ui/atoms/reorder-motion';
 import { declared, fakeClock } from '../ui/atoms/testing';
 import type { Moved } from './backlog-list';
@@ -420,6 +421,18 @@ describe('BacklogPage', () => {
       before + 1,
       'failure',
     ]);
+  });
+
+  it('says in the created toast how many of the dialog’s files were not added', async () => {
+    const { fixture } = await render();
+    await (
+      fixture.componentInstance as unknown as {
+        created(outcome: NewIssueCreated): Promise<void> | void;
+      }
+    ).created({ key: 'FLT-7', sprint: null, sprintFailed: null, another: false, notAdded: 2 });
+    expect(TestBed.inject(ToastService).current()?.text).toBe(
+      'Created FLT-7. 2 files were not added.',
+    );
   });
 
   it('keeps the title and says so on the error line when the create did not get through', async () => {
