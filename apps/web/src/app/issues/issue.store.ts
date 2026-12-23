@@ -300,6 +300,7 @@ export class IssueStore {
       this.deletion.set(null);
       const projectPath = `/projects/${encodeURIComponent(issue.data.projectKey)}`;
       const show = this.show();
+      const { begun } = this;
       const [project, activity, people, links, follow] = await Promise.all([
         this.api.get(projectPath, projectDetailSchema),
         this.api.get(this.activityPath(show), streamPage),
@@ -317,7 +318,8 @@ export class IssueStore {
       this.issue.set(issue.data);
       this.project.set(project.data);
       this.placeActivity(show, activity.data, true);
-      this.links.set(links.data.items);
+      // A write began while this read quietly (a link added or removed): the list left before its answer, which placed the link already, and a link changes no version, so this list would paint over it.
+      if (!quiet || this.begun === begun) this.links.set(links.data.items);
       // Without the people the page still works: the assignee menu offers "Unassigned" only.
       this.people.set(people.ok ? people.data : []);
       // Without its answer the page still works, with no follow line.

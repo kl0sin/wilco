@@ -1802,6 +1802,39 @@ describe('IssueStore links', () => {
     ]);
   });
 
+  it.each([
+    ['a live read', (store: IssueStore) => store.live()],
+    [
+      'a quiet read again (a pane changed something)',
+      (store: IssueStore) => store.load('FLT-449', true),
+    ],
+  ] as const)(
+    'keeps a link added while %s of the links was on its way: a link changes no version (live-minors review)',
+    async (_, read) => {
+      const { store, server } = await setup({
+        [LINKS]: ok({ items: [blocker] }),
+        [ADD]: { status: 201, body: issueLink('FLT-9', 'relates') },
+      });
+      let open = () => undefined as void;
+      const gate = new Promise<void>((resolve) => (open = resolve));
+      let asked = false;
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        if ((init?.method ?? 'GET') === 'GET' && String(input).endsWith('/issues/FLT-449/links')) {
+          asked = true;
+          await gate;
+        }
+        return server.fetch(input, init);
+      });
+      const reading = read(store);
+      await vi.waitFor(() => expect(asked).toBe(true));
+      // The add answers while the links read, which left before it, is held.
+      expect((await store.addLink('relates', 'FLT-9')).ok).toBe(true);
+      open();
+      await reading;
+      expect(keys(store)).toEqual(['blocked_by FLT-1', 'relates FLT-9']);
+    },
+  );
+
   it('keeps one row, in its place, when the server answers that the link already exists', async () => {
     const { store } = await setup({
       [LINKS]: ok({ items: [blocker, issueLink('FLT-9', 'blocked_by'), blocks] }),
