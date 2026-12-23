@@ -143,6 +143,8 @@ export type PullArg = {
   reviewers?: string[];
   openedAt?: string;
   updatedAt?: string;
+  // The head's repository as GitHub sends it: another one for a fork's pull request, null once that fork is deleted. Left out, the event has no `head.repo`, as rows made before 0047 know none.
+  headRepo?: Repo | null;
 };
 
 /** A `pull_request` event (`opened` unless named). */
@@ -167,7 +169,13 @@ export function pullRequestEvent(
       merged_by: pr.merged ? { login: pr.merged.by } : null,
       requested_reviewers: (pr.reviewers ?? []).map((login) => ({ login })),
       requested_teams: [],
-      head: { ref: pr.head, sha: pr.headSha ?? sha(`head:${pr.head}`) },
+      head: {
+        ref: pr.head,
+        sha: pr.headSha ?? sha(`head:${pr.head}`),
+        ...(pr.headRepo === undefined
+          ? {}
+          : { repo: pr.headRepo && { id: pr.headRepo.id, full_name: pr.headRepo.fullName } }),
+      },
       base: { ref: pr.base ?? 'main' },
       merged: pr.merged !== undefined && pr.merged !== null,
       merge_commit_sha: pr.merged?.sha ?? sha(`test-merge:${pr.number}`),

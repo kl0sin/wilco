@@ -13,8 +13,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it('ends with the Ideas boards made on 0.1.0 (0046)', () => {
-    expect(migrationNames().at(-1)).toBe('0046_ideas_demo_options');
+  it("ends with the forks' pull requests (0047)", () => {
+    expect(migrationNames().at(-1)).toBe('0047_pull_request_fork');
   });
 
   it('applies nothing the second time', async () => {
@@ -146,6 +146,7 @@ describe('the next release of projects made before 0029', () => {
       '0044_project_sprints',
       '0045_request_told',
       '0046_ideas_demo_options',
+      '0047_pull_request_fork',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -222,6 +223,7 @@ describe('last seen of people made before 0033', () => {
       '0044_project_sprints',
       '0045_request_told',
       '0046_ideas_demo_options',
+      '0047_pull_request_fork',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -319,6 +321,7 @@ describe('the code rules ledger of a database made before 0037', () => {
       '0044_project_sprints',
       '0045_request_told',
       '0046_ideas_demo_options',
+      '0047_pull_request_fork',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -401,6 +404,7 @@ describe('a request raised before 0041', () => {
       '0044_project_sprints',
       '0045_request_told',
       '0046_ideas_demo_options',
+      '0047_pull_request_fork',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -491,6 +495,7 @@ describe('requests raised before 0042', () => {
       '0044_project_sprints',
       '0045_request_told',
       '0046_ideas_demo_options',
+      '0047_pull_request_fork',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -555,6 +560,7 @@ describe('projects made before 0044', () => {
       '0044_project_sprints',
       '0045_request_told',
       '0046_ideas_demo_options',
+      '0047_pull_request_fork',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -667,6 +673,7 @@ describe('Ideas boards made on 0.1.0', () => {
     }
     expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual([
       '0046_ideas_demo_options',
+      '0047_pull_request_fork',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -682,6 +689,54 @@ describe('Ideas boards made on 0.1.0', () => {
         { name: 'Customer segments', labels: ['Grocery', 'Retail', 'Pharma'], version: 2 },
         { name: 'Area', labels: ['Billing'], version: 1 },
       ]);
+    } finally {
+      await check.destroy();
+    }
+  });
+});
+
+// 0047 (minors list, "A fork's pull request with the same branch name counts"): a pull request heard before knows nothing of its head repository, so it keeps the match by its head branch's name.
+describe('pull requests heard before 0047', () => {
+  beforeEach(resetTestDatabase);
+
+  it('know no fork and still match their branch by name', async () => {
+    const db = connect(TEST_MIGRATION_URL);
+    try {
+      const before = migrations('wilco_app');
+      for (const name of migrationNames()) if (name >= '0047') delete before[name];
+      const { error } = await new Migrator({
+        db,
+        provider: { getMigrations: () => Promise.resolve(before) },
+      }).migrateToLatest();
+      if (error) throw error;
+      const { rows } = await sql<{ id: string }>`
+        with o as (insert into organisation (name) values ('Dispatch') returning id),
+        c as (insert into code_connection (org_id, github_url, api_url, app_id, slug, client_id, account, private_key, webhook_secret, client_secret)
+          select id, 'https://github.com', 'https://api.github.com', 1, 'wilco', 'c', 'dispatch-team', 'k', 's', 's' from o returning id),
+        i as (insert into code_installation (connection_id, github_id, account) select id, 7, 'dispatch-team' from c returning id)
+        insert into code_repository (installation_id, github_id, full_name) select id, 5, 'dispatch-team/dispatch-web' from i returning id`.execute(
+        db,
+      );
+      const repo = rows[0]!.id;
+      await sql`insert into code_branch (repository_id, name) values (${repo}, 'fix/dsp-12-night-shift')`.execute(
+        db,
+      );
+      await sql`insert into code_pull_request (repository_id, number, title, state, head_branch, base_branch, author_login, opened_at, updated_at, url)
+        values (${repo}, 280, 'Night shift log', 'open', 'fix/dsp-12-night-shift', 'main', 'jan-s', now(), now(), 'https://github.com/dispatch-team/dispatch-web/pull/280')`.execute(
+        db,
+      );
+    } finally {
+      await db.destroy();
+    }
+    expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual(['0047_pull_request_fork']);
+    const check = connect(TEST_MIGRATION_URL);
+    try {
+      const { rows } = await sql<{ number: number; from_fork: boolean | null }>`
+        select p.number, p.from_fork from code_branch b
+        join code_pull_request p on p.repository_id = b.repository_id and p.head_branch = b.name and p.from_fork is not true`.execute(
+        check,
+      );
+      expect(rows).toEqual([{ number: 280, from_fork: null }]);
     } finally {
       await check.destroy();
     }

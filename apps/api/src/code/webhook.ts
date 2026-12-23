@@ -551,7 +551,11 @@ export class WebhookHandler {
       if (repositoryId === null) return;
       const pr = payload.pull_request;
       const merged = pr.merged_at ?? null;
+      // A fork's (0047): its head is another repository, or one deleted since. Written only when the event says, so a row keeps what it knows.
+      const fromFork =
+        pr.head.repo === undefined ? null : pr.head.repo?.id !== payload.repository.id;
       const values = {
+        ...(fromFork === null ? {} : { from_fork: fromFork }),
         title: pr.title.slice(0, 1000),
         state: pr.state,
         draft: pr.draft,
@@ -671,7 +675,8 @@ export class WebhookHandler {
           `pr:${id}`,
         );
       // Closed without merging, as deleting its head branch does: a deletion of that branch heard first, which stayed for it, is judged again.
-      if (trigger === 'pr_closed') await reopenGivenUp(trx, repositoryId, pr.head.ref);
+      if (trigger === 'pr_closed' && fromFork !== true)
+        await reopenGivenUp(trx, repositoryId, pr.head.ref);
       // Closed without merging: a deletion of another branch that stayed for this pull request is judged again.
       if (trigger === 'pr_closed')
         await reopenWaitingDeletions(

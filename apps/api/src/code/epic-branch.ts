@@ -212,6 +212,7 @@ const pullsToMain = (db: Kysely<DB>, repositoryId: string, branch: string, defau
     .selectAll()
     .where('repository_id', '=', repositoryId)
     .where('head_branch', '=', branch)
+    .where('from_fork', 'is not', true)
     .where('base_branch', '=', defaultBranch)
     .orderBy('opened_at', 'desc')
     .orderBy('number', 'desc')
@@ -457,7 +458,7 @@ export async function epicBranch(db: Kysely<DB>, epicId: string): Promise<CodeEp
                   where bc.branch_id = b.id
                 ), b.created_at) as last_at,
                 exists (
-                  select 1 from code_pull_request p where p.repository_id = b.repository_id and p.head_branch = b.name
+                  select 1 from code_pull_request p where p.repository_id = b.repository_id and p.head_branch = b.name and p.from_fork is not true
                 ) as has_pull_request
               from code_branch b join code_issue_link l on l.branch_id = b.id
               where l.issue_id = any(${childIds}::uuid[]) and l.source = 'branch_name'

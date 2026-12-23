@@ -65,7 +65,12 @@ export const pullRequestPayload = z.object({
     user: login,
     merged_by: login.nullish(),
     requested_reviewers: z.array(z.object({ login: z.string().max(100).optional() })).default([]),
-    head: z.object({ ref: z.string().max(300), sha }),
+    // `repo` is another repository for a fork's pull request, null once that fork is deleted; a payload without it says nothing (0047).
+    head: z.object({
+      ref: z.string().max(300),
+      sha,
+      repo: z.object({ id: z.number().int().positive() }).nullish(),
+    }),
     base: z.object({ ref: z.string().max(300) }),
     merge_commit_sha: sha.nullish(),
     merged: z.boolean().nullish(),

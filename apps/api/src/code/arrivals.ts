@@ -186,7 +186,7 @@ export async function arrivePush(
         join issue i on i.id = l.issue_id
         left join lateral (
           select p.id, p.merged_by_login from code_pull_request p
-          where p.repository_id = b.repository_id and p.head_branch = b.name and p.merged_at is not null
+          where p.repository_id = b.repository_id and p.head_branch = b.name and p.from_fork is not true and p.merged_at is not null
           order by p.merged_at desc limit 1
         ) pr on true
         where c.repository_id = ${push.repositoryId} and c.sha = any(${shas}::text[])
@@ -203,7 +203,7 @@ export async function arrivePush(
         from code_commit c
         join code_branch_commit bc on bc.commit_id = c.id
         join code_branch b on b.id = bc.branch_id and b.id <> ${push.branchId}
-        join code_pull_request p on p.repository_id = b.repository_id and p.head_branch = b.name
+        join code_pull_request p on p.repository_id = b.repository_id and p.head_branch = b.name and p.from_fork is not true
           and p.merged_at is not null and p.merge_commit_sha = any(${shas}::text[])
         where c.repository_id = ${push.repositoryId} and c.sha = any(${shas}::text[])
           and not exists (select 1 from code_branch_commit o where o.commit_id = c.id and o.seen < bc.seen)`.execute(

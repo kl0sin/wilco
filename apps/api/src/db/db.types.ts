@@ -210,6 +210,7 @@ export interface CodePullRequest {
   base_branch: string;
   closed_at: Timestamp | null;
   draft: Generated<boolean>;
+  from_fork: boolean | null;
   head_branch: string;
   head_sha: string | null;
   id: Generated<string>;

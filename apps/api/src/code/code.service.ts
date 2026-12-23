@@ -856,6 +856,8 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
           )
           .whereRef('p.repository_id', '=', 'b.repository_id')
           .whereRef('p.head_branch', '=', 'b.name')
+          // A fork's branch of the same name is another branch (0047).
+          .where('p.from_fork', 'is not', true)
           .orderBy('p.opened_at', 'desc')
           .limit(1)
           .as('pull_request'),
@@ -1005,6 +1007,7 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
           .where('merged_at', 'is not', null)
           .where('repository_id', 'in', repositories)
           .where('head_branch', 'in', [...new Set(order.map(({ branch }) => branch.name))])
+          .where('from_fork', 'is not', true)
           .execute();
   const sinceMerge = ({ branch, commits }: Fold, base: string): boolean => {
     const pushed = commits
