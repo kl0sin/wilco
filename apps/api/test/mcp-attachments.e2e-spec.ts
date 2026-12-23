@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Client } from '@modelcontextprotocol/client';
 import {
   attachmentListSchema,
@@ -13,7 +15,8 @@ import { TokenService } from '../src/tokens/token.service.js';
 import { fetchFile, fixtures, textPdf, upload } from './support/attachments.js';
 import { signInAs } from './support/auth.js';
 import { auditRows, rows } from './support/db.js';
-import { type Fleet, startFleet } from './support/fleet.js';
+import { TEST_ATTACHMENTS_DIR } from './support/env.js';
+import { type Fleet, startFleet, uuidv7 } from './support/fleet.js';
 import { client, type Person } from './support/http.js';
 import { callTool, mcpClient, tokenFor } from './support/mcp.js';
 
@@ -314,6 +317,32 @@ describe('MCP file tools', () => {
     const down = links.download(access, answer.id);
     expect((await put(down.url, Buffer.from('a,b\n')).expect(403)).body).toMatchObject(notValid);
     expect((await list('DSP-1')).map((file) => file.name)).not.toContain('late.csv');
+  });
+
+  it('refuses a file for a comment under an id the description links, before anything is stored (minors line 28)', async () => {
+    const id = await uuidv7();
+    const made = (
+      await as(f.anna)
+        .post('/projects/DSP/issues', {
+          title: 'Handover sheet for the night shift',
+          description: `The sheet: [handover.pdf](/api/v1/attachments/${id})`,
+        })
+        .expect(201)
+    ).body as { key: string };
+    const answer = await callTool(anna, 'add_attachment', {
+      key: made.key,
+      name: 'handover.pdf',
+      content: b64(files.pdf),
+      to: 'comment',
+      comment: 'The handover sheet, signed.',
+      id,
+    });
+    expect(await rows(sql`select 1 from attachment where id = ${id}`)).toEqual([]);
+    expect(existsSync(join(TEST_ATTACHMENTS_DIR, id))).toBe(false);
+    expect(answer.structured).toMatchObject({ error: { code: 'id_conflict' } });
+    expect(
+      await rows(sql`select 1 from issue_comment where body = 'The handover sheet, signed.'`),
+    ).toEqual([]);
   });
 
   it('holds an upload for a comment until add_comment links it', async () => {

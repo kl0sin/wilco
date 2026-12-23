@@ -105,6 +105,7 @@ import { apiError, isApiError, validationFailed } from '../http/api-error.js';
 import { RATE_LIMITED } from '../http/error-body.js';
 import type { Limiter } from '../http/limiter.js';
 import {
+  idConflict,
   type IssueService,
   requestTextLocked,
   resolveMe,
@@ -1387,6 +1388,13 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           const fileId = id ?? uuidv7();
           const markdown = attachmentLink({ id: fileId, name, look: lookOf(kind) });
           const picture = lookOf(kind) === 'image';
+          // A file under a comment is held for it, but the upload takes a file whose id the description links into the description: the comment would then refuse it after it was stored (minors line 28).
+          if (
+            comment !== undefined &&
+            !picture &&
+            attachmentIdsIn(issue.description).includes(fileId)
+          )
+            throw idConflict();
           const body = comment !== undefined && picture ? `${comment}\n\n${markdown}` : comment;
           if (body !== undefined && !z.safeParse(commentBodySchema, body).success)
             throw validationFailed({ comment: 'too_long' });
