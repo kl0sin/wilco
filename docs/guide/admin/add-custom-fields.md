@@ -37,6 +37,8 @@ A required field is asked for when someone clears it. Issues that have no value 
 
 The project's **Changes** says who showed or hid a field, who made it required or not required, and who changed which issue types show it.
 
+One call through the API can show a field and make it required at once. **Changes** then says only that the field was shown.
+
 Turning a field off hides it in this project. The values on its issues are kept, and come back if you turn it on again.
 
 A **Select** or **Multi-select** with no options yet offers nothing on an issue. To Owners and Admins its menu says "Nothing to choose from. Add options in Organisation › Custom fields."
