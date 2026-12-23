@@ -22,7 +22,7 @@ Open **Backlog** in the project's sidebar. The issues that are in no sprint are 
 - **Grouped by epic** (the first choice) shows each epic's issues under its name, in the epics' order, and **No epic** last. Inside each group the issues keep the project's order. The top of the page is not always what is next.
 - **One list** shows the whole order from top to bottom: the first issue is worked on next. Epics are rows of it too, drawn quietly; where an epic sits sets where its group sits in **Grouped by epic**.
 
-Your choice and the groups you fold are kept in this browser. A project without an Epic type shows one list only.
+Your choice and the groups you fold are kept in this browser. Back from an issue you opened brings you to the same place in the backlog, on that issue. A project without an Epic type shows one list only.
 
 The backlog follows other people's changes as they happen: rows they add or move slide into place, and rows they remove fade out, without a reload.
 

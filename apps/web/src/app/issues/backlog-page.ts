@@ -55,6 +55,7 @@ import {
   walkKey,
 } from '../commands/preview-gesture';
 import { IssuePreview } from './issue-preview';
+import { keepPlace } from './list-spot';
 import { rowSeed } from './issue-row';
 import {
   NewIssueButton,
@@ -657,6 +658,25 @@ export class BacklogPage {
       },
     );
     inject(DestroyRef).onDestroy(remove);
+    // The backlog's place (minors round 2), as the issue list's: Back to it draws the rows each list drew (Show more, and the next epics for a group past those shown), the scroll and focus on the row that was opened; the folds are this browser's already. A closed fold draws no row.
+    keepPlace({
+      host: this.host,
+      rows: () =>
+        new Map(
+          [...this.store.lists()]
+            .filter(([id]) => !isGroup(id) || !this.closed().has(id))
+            .map(([id, items]) => [id, items.map((item) => item.key)]),
+        ),
+      peek: () => this.paneKey(),
+      state: () => this.store.state(),
+      more: (list) => {
+        const id = list as ListId;
+        const shown = this.store.epics()?.items.some((epic) => groupOf(epic) === id);
+        return isGroup(id) && !this.store.lists().has(id) && !shown
+          ? this.store.moreEpics()
+          : this.store.more(id);
+      },
+    });
     let loaded: string | null = null;
     effect(() => {
       const key = this.key();

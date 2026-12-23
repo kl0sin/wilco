@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { provideRouter, Router, type Navigation } from '@angular/router';
 import type { IssueListItem, SprintList } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import { fyAct, fyItem, FY_PIOTR } from '../for-you/testing';
@@ -2140,6 +2140,58 @@ describe('BacklogPage, grouped by epic', () => {
       await fixture.whenStable();
       await vi.waitFor(() => expect(document.activeElement).toBe(fold(el, 2)));
     });
+  });
+
+  // Minors round 2, line 273: Back keeps the backlog's place as the issue list's (list-spot.ts).
+  it('on Back draws a group’s Show more page and the next epics again, keeps a closed fold closed, focuses the row that was opened and puts the scroll back', async () => {
+    const STOP = { ...OFFLINE, key: 'FLT-240', title: 'Stop sheet redesign' };
+    const MORE_ROWS = `${group('FLT-180', 50)}&cursor=g1`;
+    const MORE_EPICS = 'GET /projects/FLT/epics?limit=20&cursor=c1';
+    const { fixture, el, text, router, server } = await render({
+      ...GROUPED,
+      [EPICS_PAGE]: ok({ ...EPICS, nextCursor: 'c1' }),
+      [MORE_EPICS]: ok({ items: [{ ...EPICS.items[0]!, ...STOP }], nextCursor: null }),
+      [group('FLT-180')]: page(inEpic(OFFLINE, 'FLT-1', 'FLT-2'), 'g1'),
+      [MORE_ROWS]: page(inEpic(OFFLINE, 'FLT-4', 'FLT-5')),
+      [group('FLT-240')]: page(inEpic(STOP, 'FLT-8')),
+    });
+    const button = (name: string, within = '') =>
+      [...el.querySelectorAll<HTMLButtonElement>(`${within} button`.trim())].find(
+        (each) => text(each) === name,
+      );
+    button('Show more', 'app-backlog-group')?.click();
+    await fixture.whenStable();
+    button('Show more epics')?.click();
+    await fixture.whenStable();
+    el.querySelectorAll<HTMLButtonElement>('app-backlog-group button.fold')[1]?.click();
+    await fixture.whenStable();
+    expect(el.querySelector('li[data-key="FLT-3"]')).toBeNull();
+    el.querySelector<HTMLElement>('li[data-key="FLT-8"] a')?.focus();
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 900 });
+    await router.navigateByUrl('/issues/FLT-8');
+    fixture.destroy();
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
+
+    const scrolled = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    vi.spyOn(router, 'currentNavigation').mockReturnValue({
+      trigger: 'popstate',
+      extractedUrl: router.parseUrl('/'),
+      finalUrl: router.parseUrl('/'),
+    } as Navigation);
+    const again = TestBed.createComponent(BacklogPage);
+    await again.whenStable();
+    const back = again.nativeElement as HTMLElement;
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(back.querySelector('li[data-key="FLT-8"] a')),
+    );
+    expect(scrolled).toHaveBeenCalledWith(0, 900);
+    const sent = (path: string) => server.calls.filter((call) => `GET ${call.path}` === path);
+    expect([sent(MORE_ROWS).length, sent(MORE_EPICS).length]).toEqual([2, 2]);
+    // The closed fold sends nothing and draws no row.
+    expect(sent(group('FLT-212'))).toHaveLength(1);
+    expect(back.querySelector('li[data-key="FLT-3"]')).toBeNull();
+    expect(back.querySelector('li[data-key="FLT-5"]')).not.toBeNull();
+    again.destroy();
   });
 });
 
