@@ -23,6 +23,7 @@ import {
   newIssueDialog,
   NEW_ISSUE_VERB,
   offeredNewIssue,
+  SPRINTS,
   status,
   type,
 } from './testing';
@@ -1192,33 +1193,45 @@ describe('IssueListPage filters', () => {
     ).toContain('Sprint: Sprint 3 (not found)');
   });
 
-  it('asks the sprints with the address’s sprint, to name an ended one; another sprint asks again (minors round 3)', async () => {
+  it('asks the sprints with the address’s sprint, to name an ended one; another ended one asks again and reads its number meanwhile; an open one asks nothing more (minors round 3)', async () => {
     const ended = (number: number, name: string) => ({
       status: 200,
-      body: {
-        today: '2026-11-26',
-        sprints: [],
-        lastEnded: { number: 2, name: 'Yard week', endDate: '2026-11-20' },
-        ended: [{ number, name }],
-      },
+      body: { ...SPRINTS, lastEnded: null, ended: [{ number, name }] },
     });
+    const late = gate();
     const { el, fixture } = await render(
       {
         'GET /projects/FLT/issues?sprint=1': page([loop]),
         'GET /projects/FLT/issues?sprint=2': page([loop]),
+        'GET /projects/FLT/issues?sprint=15': page([loop]),
         'GET /projects/FLT/sprints?ended=1': ended(1, 'Sprint 1'),
         'GET /projects/FLT/sprints?ended=2': ended(2, 'Yard week'),
       },
-      { url: '/?sprint=1' },
+      { url: '/?sprint=1', held: { 'GET /projects/FLT/sprints?ended=2': late.promise } },
     );
     const pill = () =>
       [...el.querySelectorAll('button[aria-haspopup]')]
         .map((b) => b.getAttribute('aria-label'))
         .find((name) => name?.startsWith('Sprint'));
+    const sprintGets = () =>
+      vi
+        .mocked(globalThis.fetch)
+        .mock.calls.map(([input]) => String(input))
+        .filter((url) => url.includes('/sprints'));
     expect(pill()).toBe('Sprint: Sprint 1 · ended');
     await TestBed.inject(Router).navigateByUrl('/?sprint=2');
+    await vi.waitFor(() => expect(sprintGets()).toHaveLength(2));
+    fixture.detectChanges();
+    expect(pill()).toBe('Sprint: Sprint 2');
+    late.open();
     await fixture.whenStable();
     expect(pill()).toBe('Sprint: Yard week · ended');
+    await TestBed.inject(Router).navigateByUrl('/?sprint=15');
+    await fixture.whenStable();
+    expect([pill(), sprintGets()]).toEqual([
+      'Sprint: Sprint 15',
+      ['/api/v1/projects/FLT/sprints?ended=1', '/api/v1/projects/FLT/sprints?ended=2'],
+    ]);
   });
 
   it('reads the list again after a create under a sprint filter, and says it is hidden only when the answer leaves it out', async () => {

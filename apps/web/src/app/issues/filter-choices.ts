@@ -80,20 +80,24 @@ export class FilterChoices {
     );
   }
 
-  /** The open sprints, once per project; `number`, a sprint the address keeps, asks again to name it if it has ended (minors round 3: the server names only the ended sprints asked for). */
+  /** The open sprints, once per project; `number`, a sprint the address keeps that is not among them, asks again to name it if it has ended (minors round 3: the server names only the ended sprints asked for). Meanwhile the pill reads its number, never "(not found)"; only the answer to the last number asked is kept. */
   loadSprints(number?: string): Promise<void> {
-    if (this.asked.sprints && (number === undefined || number === this.endedAsked))
+    const open = this.sprints()?.some((sprint) => String(sprint.number) === number) ?? false;
+    if (this.asked.sprints && (number === undefined || number === this.endedAsked || open))
       return Promise.resolve();
     this.asked.sprints = true;
     this.endedAsked = number;
+    this.sprints.set(null);
     return this.once(
       number === undefined ? 'sprints' : `sprints?ended=${number}`,
       sprintListSchema,
       (data) => {
+        if (this.endedAsked !== number) return;
         this.sprints.set(data.sprints);
-        if (this.endedAsked === number) this.endedSprints.set(data.ended ?? []);
+        this.endedSprints.set(data.ended ?? []);
       },
       () => {
+        if (this.endedAsked !== number) return;
         this.asked.sprints = false;
         this.endedAsked = undefined;
       },
