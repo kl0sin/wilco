@@ -161,7 +161,8 @@ describe('DropVeil', () => {
   });
 
   // Files D review minor 13: over a tall open description the card rose and its words stood under it, out of the window.
-  it('on the page raises an open description with the words under it, and keeps one too tall to leave them room in sight down, the words in the middle of the sheet, saying where the drop goes', async () => {
+  // Fix round B1: a card whose top is scrolled above the window still rises when the words have room under it in sight.
+  it('on the page raises an open description with the words under it, its top in view or scrolled above it, and keeps one too tall to leave them room in sight down, the words in the middle of the sheet, saying where the drop goes', async () => {
     await render();
     const fixture = TestBed.createComponent(PageHost);
     const el = fixture.nativeElement as HTMLElement;
@@ -170,8 +171,8 @@ describe('DropVeil', () => {
     // A sheet 700 px high in the window.
     el.querySelector('main')!.getBoundingClientRect = () => new DOMRect(0, 0, 1200, 700);
     const card = el.querySelector('app-description-card')!;
-    const over = async (height: number) => {
-      card.getBoundingClientRect = () => new DOMRect(0, 100, 800, height);
+    const over = async (height: number, top = 100) => {
+      card.getBoundingClientRect = () => new DOMRect(0, top, 800, height);
       drag('dragenter', el.querySelector('app-description-field p')!, [
         new File(['x'], 'handover.pdf'),
       ]);
@@ -185,8 +186,9 @@ describe('DropVeil', () => {
       await fixture.whenStable();
       return said;
     };
-    expect([await over(300), await over(560)]).toEqual([
+    expect([await over(300), await over(300, -40), await over(560)]).toEqual([
       [true, '424px', 'Drop to add to the description'],
+      [true, '284px', 'Drop to add to the description'],
       [false, '', 'Drop to add to the description'],
     ]);
     fixture.destroy();

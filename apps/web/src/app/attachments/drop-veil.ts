@@ -280,14 +280,10 @@ export class DropVeil {
       (card.matches('app-comment-composer') || !!card.querySelector('app-description-field'));
     const el = open ? card : null;
     this.to.set(!el ? 'issue' : el.matches('app-comment-composer') ? 'comment' : 'description');
-    // As in a dialog: a card that leaves the words no room under it in sight (a tall description) stays down, and the words stand in the middle of the sheet (files-d review minor 13).
+    // As in a dialog: a card that leaves the words no room under it in sight (a tall description) stays down, and the words stand in the middle of the sheet (files-d review minor 13). Its top may be scrolled above the window: it rises when the words fit under it (fix round B1).
     const at = el?.getBoundingClientRect();
     const sheet = this.sheet();
-    const fits =
-      !!at &&
-      !!sheet &&
-      at.top >= sheet.top &&
-      at.bottom + this.gap + this.room() <= sheet.top + sheet.height;
+    const fits = !!at && !!sheet && at.bottom + this.gap + this.room() <= sheet.top + sheet.height;
     this.raise(fits ? el : null);
     this.lit.set(fits && at ? box(at) : null);
   }
