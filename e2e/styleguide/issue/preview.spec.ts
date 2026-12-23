@@ -99,6 +99,23 @@ for (const width of [1440, 390]) {
         }
       });
 
+      // The skeleton with its head, as a frame draws it while an issue or an idea is read: in each frame, and inside it.
+      test('the skeletons with their heads, an issue’s and an idea’s, stand inside each frame', async ({
+        page,
+      }) => {
+        for (const frame of ['pane', 'wide']) {
+          const at = (state: string) =>
+            page.locator(`app-preview-parts [data-frame="${frame}"] [data-state="${state}"]`);
+          await expect(at('skeleton-issue').locator('app-issue-skeleton-head')).toHaveCount(1);
+          await expect(at('skeleton-idea').locator('app-idea-skeleton-head')).toHaveCount(1);
+          for (const state of ['skeleton-issue', 'skeleton-idea'])
+            expect(
+              await at(state).evaluate((el) => el.scrollWidth - el.clientWidth),
+              `${frame} ${state} overflows`,
+            ).toBeLessThanOrEqual(0);
+        }
+      });
+
       // Issue preview plan, task 3.1: the board's modal has the pane's head with "← → lanes" after "J K walk", and nothing else.
       test('the modal’s head is the pane’s, 52 px, with ← → lanes after J K walk', async ({
         page,

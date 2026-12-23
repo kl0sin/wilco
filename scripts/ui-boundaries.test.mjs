@@ -46,6 +46,7 @@ const STYLEGUIDE_SHOWS = [
   'issues/issue-header.ts',
   'issues/presence-line.ts',
   'issues/issue-skeleton.ts',
+  'issues/idea-skeleton-head.ts',
   'issues/preview-head.ts',
   'issues/issue-list.ts',
   'issues/issue-row.ts',
