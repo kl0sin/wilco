@@ -22,6 +22,8 @@ import { exitSuggestion } from '@tiptap/suggestion';
 import {
   ATTACHMENT_ACCEPT,
   attachmentPath,
+  kindByName,
+  lookOf,
   type PersonRef,
   type UserListItem,
   userListSchema,
@@ -590,14 +592,23 @@ export class DescriptionEditor {
   /** Files dropped or pasted off the text (the card's head or foot, the New issue dialog's other parts) go in at its end; false when this text takes none now. */
   takeFiles(files: readonly File[]): boolean {
     const editor = this.editor();
-    if (!files.length || !editor || !this.takesFiles()) return false;
-    editor.commands.focus('end');
+    if (!files.length || !editor || !this.takesFiles(true)) return false;
+    if (!this.source()) editor.commands.focus('end');
+    // With the Markdown source shown, files that never go into the text (a row under it, the issue's strip) are taken as with the editor shown; a picture, or a comment edit's link, is not, and then none of them is, so the caller's words or the issue's veil take them all (files-d review minor 8).
+    else if (!files.every((file) => this.outsideText(file))) return false;
     this.insertFiles(files, null);
     return true;
   }
 
-  private takesFiles(): boolean {
-    return !!this.filesTarget() && !this.readOnly() && !this.locked() && !this.source();
+  /** `source`: also while the Markdown source is shown, for files that stand outside the text. */
+  private takesFiles(source = false): boolean {
+    return !!this.filesTarget() && !this.readOnly() && !this.locked() && (source || !this.source());
+  }
+
+  /** A file that stands outside the text (`insertFiles`): any but a picture, except in a comment's edit, which links it in its text. */
+  private outsideText(file: File): boolean {
+    const kind = kindByName(file.name);
+    return this.filesTarget() !== 'edit' && (kind ? lookOf(kind) : 'file') !== 'image';
   }
 
   protected picked(picker: HTMLInputElement): void {

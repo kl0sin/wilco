@@ -1182,6 +1182,39 @@ describe('NewIssueButton and its dialog', () => {
       await dialogClosed();
     });
 
+    // Files D review minor 8: with the Markdown source shown a PDF was refused ("The description cannot take a file now") though it never goes into the text.
+    it('with the Markdown source shown, takes a file that is not a picture as a row, and still refuses a picture, alone or with others, with today’s words', async () => {
+      const { open, type, fixture } = await render({}, { editor: true });
+      const dialog = await open();
+      await editorIn(dialog, fixture);
+      type(dialog, 'textarea.title', 'Pad off centre');
+      dialog
+        .querySelector<HTMLButtonElement>('[role="toolbar"] button[aria-label="Markdown source"]')!
+        .click();
+      await fixture.whenStable();
+      const pasteOnTitle = async (...files: File[]) => {
+        const event = new Event('paste', { bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'clipboardData', { value: { files, getData: () => '' } });
+        dialog.querySelector('textarea.title')!.dispatchEvent(event);
+        await fixture.whenStable();
+        return [
+          rowsIn(dialog).map(([name]) => name),
+          dialog.querySelector('.said')?.textContent?.trim() || null,
+        ];
+      };
+      expect([
+        await pasteOnTitle(new File(['x'], 'bay-7-photo.png')),
+        await pasteOnTitle(new File(['%PDF'], 'handover.pdf'), new File(['x'], 'bay-7-photo.png')),
+        await pasteOnTitle(new File(['%PDF'], 'handover.pdf')),
+      ]).toEqual([
+        [[], 'The description cannot take a file now.'],
+        [[], 'The description cannot take a file now.'],
+        [['handover.pdf'], null],
+      ]);
+      expect(document.activeElement?.getAttribute('aria-label')).not.toBe('Description');
+      expect(opened()).toEqual([]);
+    });
+
     it('a row whose bytes are all out loses its “×”, as Escape leaves such a file alone: it is stored all the same, so nothing counts it as not added (review B1)', async () => {
       const { host, open, type, fixture } = await render({}, { editor: true });
       const dialog = await open();
