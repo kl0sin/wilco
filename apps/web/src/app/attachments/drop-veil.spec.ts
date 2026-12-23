@@ -161,4 +161,18 @@ describe('DropVeil', () => {
     expect(attach.mock.calls).toEqual([[[shot], 'issue']]);
     field.remove();
   });
+
+  it('hands what a paste on the page started to the strip check, which says “Added” when its row is out of sight (review I1: one check for both)', async () => {
+    const { attach } = await render();
+    const files = TestBed.inject(AttachmentsStore);
+    const said = vi.spyOn(files, 'sayUnseen').mockReturnValue();
+    const started = [{ id: 'shot', name: 'screenshot.png' }] as ReturnType<typeof files.attach>;
+    attach.mockReturnValue(started);
+    const event = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', {
+      value: { files: [new File(['x'], 'screenshot.png')], getData: () => '' },
+    });
+    document.body.dispatchEvent(event);
+    expect(said.mock.calls).toEqual([[started]]);
+  });
 });
