@@ -126,16 +126,24 @@ describe('the portal’s sign-in', () => {
     if (state === 'expired')
       expect(host().querySelector('input')?.value).toBe('lena@northwind.example');
   });
-  // An install without mail sends no link (minors round 3): the page says so, with no form to send one, whatever the state.
+  // An install without mail sends no link (minors round 3): the page says so, with no form to send one, whatever the state; after an expired link, of a new one (review-phone minor 6).
   it.each([
-    ['/support/sign-in', 'Sign in'],
-    ['/support/sign-in?state=expired&as=lena%40northwind.example', 'This link has expired'],
-  ])('offers no link when the install sends no mail: %s', async (url, heading) => {
+    [
+      '/support/sign-in',
+      'Sign in',
+      'We cannot email you a link yet. Ask your contact at Harbor Systems.',
+    ],
+    [
+      '/support/sign-in?state=expired&as=lena%40northwind.example',
+      'This link has expired',
+      'We cannot email you a new link. Ask your contact at Harbor Systems.',
+    ],
+  ])('offers no link when the install sends no mail: %s', async (url, heading, said) => {
     const { host, text, calls } = await open(url, {
       'GET /portal/hello': { status: 200, body: { organisation: 'Harbor Systems', mail: false } },
     });
     expect(host().querySelector('h1')?.textContent).toBe(heading);
-    expect(text()).toContain('We cannot email you a link yet. Ask your contact at Harbor Systems.');
+    expect(text()).toContain(said);
     expect(text()).not.toContain('We email you');
     expect([host().querySelector('form'), linkAsked(calls)]).toEqual([null, []]);
   });

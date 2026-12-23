@@ -73,8 +73,12 @@ export const portalNext = (next: string | null): string | null =>
               }
             }
             @if (!hello.mail) {
-              <!-- An install without mail sends no link (auth.ts, sendPortalLink): no promise of one, and no form to ask for it (minors round 3). -->
-              <p i18n>We cannot email you a link yet. Ask your contact at {{ org }}.</p>
+              <!-- An install without mail sends no link (auth.ts, sendPortalLink): no promise of one, and no form to ask for it (minors round 3); after an expired link, no new one (review-phone minor 6). -->
+              @if (state() === 'expired') {
+                <p i18n>We cannot email you a new link. Ask your contact at {{ org }}.</p>
+              } @else {
+                <p i18n>We cannot email you a link yet. Ask your contact at {{ org }}.</p>
+              }
             } @else {
               <form novalidate (submit)="send($event)">
                 <app-form-field #field label="Email" i18n-label [error]="error()">
