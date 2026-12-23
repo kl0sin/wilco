@@ -226,7 +226,7 @@ export class BacklogStore {
   private reloading = 0;
   /** The epics moved here (`moveEpic`): a read that began before one, or answered while it was on its way, shows it on top of its own order. */
   private epicMoves = new OwnChanges<EpicMove>();
-  /** The rows added here (`add`): a read that began before the add answered may not hold one, so it stays at the bottom of its list over that read. */
+  /** The rows added here (`add`): a read that began before the add answered may not hold one, so it stays at the bottom of its list over that read. Every read takes `after`, never `since`: a full read, an early end's and a group's answer in any order, and one that answers first says nothing of what an older one holds (minors 147, 183); `load` forgets them. */
   private adds = new OwnChanges<{ list: ListId; item: IssueListItem }>();
   private sprintReads = 0;
   /** Counts refused moves: a move still waiting behind a refused one is given up. */
@@ -945,7 +945,7 @@ export class BacklogStore {
   private kept(loaded: Loaded, epicMoves: number, adds: number): Loaded {
     const { epics } = loaded;
     if (filtersKey(loaded.filters) !== filtersKey(this.shownValue())) return loaded;
-    this.keepAdds(loaded.lists, loaded.cursors, this.adds.since(adds));
+    this.keepAdds(loaded.lists, loaded.cursors, this.adds.after(adds));
     if (!epics) return loaded;
     const lists = new Map(loaded.lists);
     const cursors = new Map(loaded.cursors);
@@ -1040,7 +1040,7 @@ export class BacklogStore {
       // First pages only: a later read again reads none of the pages Show more brought before.
       this.extraPages.clear();
       const lists = this.listsOf(backlog.data, list, pages);
-      this.keepAdds(lists.lists, lists.cursors, this.adds.since(adds));
+      this.keepAdds(lists.lists, lists.cursors, this.adds.after(adds));
       this.showBacklog(lists);
     });
   }

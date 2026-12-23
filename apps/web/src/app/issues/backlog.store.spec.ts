@@ -477,6 +477,47 @@ describe('BacklogStore', () => {
       expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-7']);
     });
 
+    it('keeps it over an early end’s read that answers after a full read that began after the add (minors line 147)', async () => {
+      const ended: SprintList = {
+        ...SPRINTS,
+        sprints: SPRINTS.sprints.filter((sprint) => sprint.number !== 14),
+      };
+      const read = gate();
+      let reached = false;
+      let reads = 0;
+      // The early end's read of the backlog (the second) waits; the full read after the add goes by it.
+      const held = {
+        get [BACKLOG]() {
+          if (++reads !== 2) return Promise.resolve();
+          reached = true;
+          return read.promise;
+        },
+      };
+      const added = backlogItem('FLT-7', { id: created.id });
+      const { store, keys } = setup(
+        {
+          'POST /projects/FLT/issues': { status: 201, body: created },
+          'POST /projects/FLT/sprints/14/end': ok(ended),
+          // The load's; the full read's, which began after the add; the early end's, which began before it.
+          [BACKLOG]: [
+            page(list('FLT-1', 'FLT-2', 'FLT-3')),
+            page([...list('FLT-1', 'FLT-2', 'FLT-3'), added]),
+            page(list('FLT-1', 'FLT-2', 'FLT-3')),
+          ],
+        },
+        held,
+      );
+      await store.load('FLT');
+      const ending = store.endSprint(14);
+      await vi.waitFor(() => expect(reached).toBe(true));
+      expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
+      await store.reread(async (change) => change());
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-7']);
+      read.open();
+      expect(await ending).toEqual({ ok: true });
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-7']);
+    });
+
     it('takes the server’s word from a read that began after the add answered', async () => {
       const { store, keys } = setup({
         'POST /projects/FLT/issues': { status: 201, body: created },
@@ -1768,6 +1809,38 @@ describe('BacklogStore', () => {
         const retried = store.retry('epic:none');
         await new Promise((resolve) => setTimeout(resolve));
         expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
+        expect(keys('epic:none')).toEqual(['FLT-6', 'FLT-7']);
+        read.open();
+        expect(await retried).toBe(true);
+        expect(keys('epic:none')).toEqual(['FLT-6', 'FLT-7']);
+      });
+
+      it('keeps it over a group’s Try again that answers after a full read that began after the add (minors line 183)', async () => {
+        const read = gate();
+        let reached = false;
+        let reads = 0;
+        // The Try again's read (the second) waits; the full read after the add goes by it.
+        const held = {
+          get [NONE]() {
+            if (++reads !== 2) return Promise.resolve();
+            reached = true;
+            return read.promise;
+          },
+        };
+        const added = backlogItem('FLT-7', { id: created.id });
+        const { store, keys } = setup(
+          {
+            ...GROUPED,
+            ...ADD,
+            [NONE]: [page(list('FLT-6')), page([...list('FLT-6'), added]), page(list('FLT-6'))],
+          },
+          held,
+        );
+        await store.load('FLT', { view: 'grouped' });
+        const retried = store.retry('epic:none');
+        await vi.waitFor(() => expect(reached).toBe(true));
+        expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
+        await store.reread(async (change) => change());
         expect(keys('epic:none')).toEqual(['FLT-6', 'FLT-7']);
         read.open();
         expect(await retried).toBe(true);
