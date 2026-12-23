@@ -749,10 +749,11 @@ describe('CodeSettingsSection', () => {
     }
   });
 
-  // Review-small m9: a Save that fails after the person left says where to tick them again, as its toast shows on another page; on the page it says Try again.
-  it('a Save that fails says Try again on the page, and where to tick them again once the person left', async () => {
-    for (const left of [false, true]) {
+  // Review-small m9: a Save that fails after the person left says where to tick them again, as its toast shows on another page; on the page it says Try again. Review-phone minor 5: it names the project, also when the person went on to another project's Settings › Code (the section stays, showing that one).
+  it('a Save that fails says Try again on the page, and once the person left that project’s Code, in which project’s Settings › Code to tick them again', async () => {
+    for (const left of ['no', 'page', 'project'] as const) {
       const { el, fixture } = await render(CODE_PROJECT);
+      const store = TestBed.inject(SettingsStore);
       const show = vi.spyOn(TestBed.inject(ToastService), 'show');
       let answer!: (outcome: { ok: false; reason: 'failed' }) => void;
       vi.spyOn(TestBed.inject(CodeStore), 'saveRepositories').mockReturnValue(
@@ -761,13 +762,19 @@ describe('CodeSettingsSection', () => {
       el.querySelector<HTMLInputElement>('.cells input')!.click();
       await fixture.whenStable();
       const saved = (fixture.componentInstance as unknown as { save(): Promise<void> }).save();
-      if (left) fixture.destroy();
+      if (left === 'page') fixture.destroy();
+      if (left === 'project')
+        vi.spyOn(store, 'project').mockReturnValue({
+          ...store.project()!,
+          key: 'DSP',
+          name: 'Dispatch',
+        });
       answer({ ok: false, reason: 'failed' });
       await saved;
       expect(show.mock.calls.map(([words]) => words)).toEqual([
-        left
-          ? 'The repositories were not saved. Tick them again in Settings › Code.'
-          : 'The repositories were not saved. Try again.',
+        left === 'no'
+          ? 'The repositories were not saved. Try again.'
+          : 'The repositories were not saved. Tick them again in Fleet’s Settings › Code.',
       ]);
       TestBed.resetTestingModule();
       vi.restoreAllMocks();

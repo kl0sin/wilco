@@ -465,6 +465,8 @@ export class CodeSettingsSection implements HasDraft {
   protected async save(): Promise<void> {
     const key = this.key();
     if (!this.dirty() || this.saving()) return;
+    // Named when the save fails after the person left this project's Code, which may be for another project's (review-phone minor 5).
+    const name = this.store.project()?.name ?? key;
     const repos = this.code.project(key)?.repositories ?? [];
     const fromSteps = this.steps();
     this.saving.set(true);
@@ -494,10 +496,11 @@ export class CodeSettingsSection implements HasDraft {
       return;
     }
     const words = refusalText(outcome, {
-      // Left while the Save was on its way, the toast shows on another page, where Try again means nothing (review-small m9).
-      failed: this.destroyRef.destroyed
-        ? $localize`The repositories were not saved. Tick them again in Settings › Code.`
-        : $localize`The repositories were not saved. Try again.`,
+      // Left while the Save was on its way (another page, or another project's Code in this same section), the toast shows where Try again means nothing: it names the project (review-small m9, review-phone minor 5).
+      failed:
+        this.destroyRef.destroyed || this.store.project()?.key !== key
+          ? $localize`The repositories were not saved. Tick them again in ${name}:project:’s Settings › Code.`
+          : $localize`The repositories were not saved. Try again.`,
       // A repository taken away on GitHub since the page read them: the store read them again.
       gone: $localize`Not saved. The repositories changed on GitHub; here they are again.`,
       rules: { ...CODE_RULES, repository_in_use: this.inUse() },
