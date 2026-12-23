@@ -84,12 +84,12 @@ export class AttachmentsStore implements ViewerFiles {
   private readonly requests = new Map<string, XMLHttpRequest>();
   /** The files kept unsent, by id: each sends itself to the key it is given, or ends unsent with null. */
   private readonly unsent = new Map<string, (key: string | null) => void>();
-  /** Set where the issue does not exist yet (the New issue dialog): a file put in the text is kept here, drawn from the local file, and sent by `sendKept` once the issue is created. */
+  /** Set where the issue does not exist yet (the New issue dialog): a file put in the text or in its rows is kept here, a picture drawn from the local file, and sent by `sendKept` once the issue is created. */
   keepUnsent = false;
   readonly items = signal<readonly Attachment[]>([]);
   readonly maxBytes = signal(25 * MB);
   readonly uploads = signal<readonly Upload[]>([]);
-  /** The files a comment being written carries as rows (any file but a picture, which goes in its text): their ids, in the order added. */
+  /** The files a draft carries as rows under its text (any file but a picture, which goes in the text): a comment being written, or the New issue dialog's description. Their ids, in the order added. */
   readonly composerIds = signal<readonly string[]>([]);
   /** A refusal said in an open editor's foot instead of a toast (the design's "In an open editor the line goes in the editor's foot instead"). */
   readonly footLine = signal<{ target: FileTarget; text: string } | null>(null);
@@ -348,7 +348,7 @@ export class AttachmentsStore implements ViewerFiles {
     );
   }
 
-  /** Sends a file to the issue `key`, or with no key keeps it unsent till `sendKept` (`keepUnsent`). A description's file that is not a picture stands outside its text on the issue (attachments design, "Files outside the text"): it goes to the issue's files as Attach a file sends it. */
+  /** Sends a file to the issue `key`, or with no key keeps it unsent till `sendKept` (`keepUnsent`). A description's file that is not a picture stands outside its text (attachments design, "Files outside the text"): on the issue it goes to the issue's files as Attach a file sends it; in the New issue dialog it is a row under the text, sent the same way, never held. */
   private send(key: string | null, file: File, put: FileTarget): Upload {
     const id = newId();
     const kind = kindByName(file.name);
@@ -431,12 +431,13 @@ export class AttachmentsStore implements ViewerFiles {
       done,
     };
     this.motion(() => this.uploads.update((uploads) => [upload, ...uploads]));
-    if (target === 'comment' && look !== 'image') this.composerIds.update((ids) => [...ids, id]);
+    if (look !== 'image' && (target === 'comment' || (outside && !key)))
+      this.composerIds.update((ids) => [...ids, id]);
     const go = (to: string) => {
       const query = new URLSearchParams({
         id,
         name: file.name,
-        ...(target === 'issue' ? {} : { held: 'true' }),
+        ...(target === 'issue' || outside ? {} : { held: 'true' }),
       });
       xhr.open('POST', `/api/v1/issues/${encodeURIComponent(to)}/attachments?${query}`);
       // Set here, never the file's own type: a .json would go to the server's JSON parser (attachments design, "Routes").

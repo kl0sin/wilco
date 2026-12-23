@@ -54,6 +54,9 @@
       [(value)]="description"
       (commit)="create()"
     />
+    @if (rows()) {
+      <app-composer-files />
+    }
   </div>
   <div class="pills" role="group" aria-label="Properties" i18n-aria-label>
     <app-select look="pill" [options]="types" [(value)]="typeId" label="Type:" i18n-label>

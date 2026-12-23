@@ -188,7 +188,7 @@ describe('AttachmentsStore', () => {
     expect(toastParts(toasts)).toBe('**scan.pdf** This kind is not allowed.');
   });
 
-  it('keeps a file unsent while there is no issue (the New issue dialog), then sends those the text still links to the new issue and ends the rest', async () => {
+  it('keeps a file unsent while there is no issue (the New issue dialog), any file but a picture as a row, then sends those the text links and the rows to the new issue, the rows not held, and ends the rest', async () => {
     const { files, toasts } = await noIssue();
     expect(files.attach([named('bay-7-photo.jpg')], 'description')).toEqual([]);
     files.keepUnsent = true;
@@ -207,7 +207,14 @@ describe('AttachmentsStore', () => {
       shot!.kept(),
       files.live().has(shot!.id),
       files.footLine()?.text,
-    ]).toEqual([0, true, true, 'run.bat: This kind is not allowed.']);
+      files.composerIds(),
+    ]).toEqual([
+      0,
+      true,
+      true,
+      'run.bat: This kind is not allowed.',
+      [sheet!.id, gone!.id, video!.id],
+    ]);
     const sent = files.sendKept('DSP-230', [shot!.id, sheet!.id, video!.id]);
     expect([
       opened().map((xhr) => [xhr.url.split('?')[0], xhr.query()['id'], xhr.query()['held']]),
@@ -216,15 +223,16 @@ describe('AttachmentsStore', () => {
     ]).toEqual([
       [
         ['/api/v1/issues/DSP-230/attachments', shot!.id, 'true'],
-        ['/api/v1/issues/DSP-230/attachments', sheet!.id, 'true'],
-        ['/api/v1/issues/DSP-230/attachments', video!.id, 'true'],
+        ['/api/v1/issues/DSP-230/attachments', sheet!.id, undefined],
+        ['/api/v1/issues/DSP-230/attachments', video!.id, undefined],
       ],
       false,
       null,
     ]);
+    expect(files.composerIds()).toEqual([sheet!.id, video!.id]);
     opened()[0]!.answer(201, stored(opened()[0]!, { held: false, inDescription: true }));
     // The text that took it is gone by now: a refusal is a toast.
-    opened()[1]!.answer(201, stored(opened()[1]!, { held: false, inDescription: true }));
+    opened()[1]!.answer(201, stored(opened()[1]!));
     // The server's own limit, as it said it.
     opened()[2]!.answer(413, {
       statusCode: 413,

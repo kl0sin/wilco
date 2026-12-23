@@ -214,7 +214,7 @@ export class DescriptionEditor {
   readonly locked = input(false);
   /** A release's description (code-and-releases design, "The release page"): an empty first line above the loaded text, the caret in it and this hint over it ("One line on what it brings"), so the draft carries no blank line of its own. Null on an issue: nothing changes. The line is not an edit; left empty it is not saved. */
   readonly leadLine = input<string | null>(null);
-  /** Where a file put in this text goes (attachments design): the description (in the New issue dialog too, kept unsent till the issue is created; on the issue any file but a picture goes to its strip), a comment being written (any file but a picture as a row under it) or a comment's edit; null where the text takes no file. */
+  /** Where a file put in this text goes (attachments design): the description (in the New issue dialog too, kept unsent till the issue is created; any file but a picture outside the text), a comment being written (any file but a picture as a row under it) or a comment's edit; null where the text takes no file. */
   readonly files = input<FileTarget | null>(null);
   /** The @ picker: off in a reply to a customer (Customer Service design: a reply mentions nobody), where @ stays text. */
   readonly mentions = input(true);
@@ -605,7 +605,7 @@ export class DescriptionEditor {
     picker.value = '';
   }
 
-  /** Sends the files (checked first; a refusal goes in this editor's foot) and puts each in the text at `at`, else at the caret, under its final address from the first moment: a picture as an image, any other file as a link with its name, in a comment being written as a row under the text instead, and in the issue's open description in the strip (`AttachmentsStore.send`). A stopped or failed upload takes its picture or link out again. */
+  /** Sends the files (checked first; a refusal goes in this editor's foot) and puts each picture in the text at `at`, else at the caret, under its final address from the first moment. Any other file stands outside the text: a row under a comment being written or the New issue dialog's description, the strip on the issue (`AttachmentsStore.send`); only a comment's edit takes it as a link with its name. A stopped or failed upload takes its picture or link out again. */
   insertFiles(list: readonly File[], at: number | null): void {
     const editor = this.editor();
     const target = this.filesTarget();
@@ -615,7 +615,7 @@ export class DescriptionEditor {
       const src = attachmentPath(upload.id);
       if (upload.look === 'image')
         content.push({ type: 'image', attrs: { src, alt: upload.name } });
-      else if (target !== 'comment' && upload.target !== 'issue')
+      else if (target === 'edit')
         content.push(
           { type: 'text', text: upload.name, marks: [{ type: 'link', attrs: { href: src } }] },
           { type: 'text', text: ' ' },

@@ -218,8 +218,9 @@ const FEATURE_DOORS = [
   // Customer Service switched in its settings shows in the sidebar's project list at once (review I6).
   { from: 'settings/service.store.ts', to: 'projects/projects.store.ts' },
   { from: 'issues/markdown-view.ts', to: 'attachments/attachments.store.ts' },
-  // The New issue dialog takes files into its description as the issue page's editor does: its own store keeps them unsent till the issue is created, and its own veil (attachments design, "Files in the New issue dialog").
+  // The New issue dialog takes files into its description as the issue page's editor does: its own store keeps them unsent till the issue is created, its own veil, and a comment's rows for any file but a picture (attachments design, "Files in the New issue dialog" and "Files outside the text").
   { from: 'issues/new-issue-dialog.ts', to: 'attachments/attachments.store.ts' },
+  { from: 'issues/new-issue-dialog.ts', to: 'attachments/composer-files.ts' },
   { from: 'issues/new-issue-dialog.ts', to: 'attachments/drop-veil.ts' },
   // Settings › Code and environments, and its aside's example branch name, read and write the same store (design, "Settings › Code and environments").
   { from: 'settings/code-section.ts', to: 'code/code.store.ts' },

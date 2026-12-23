@@ -1000,8 +1000,25 @@ describe('NewIssueButton and its dialog', () => {
         ),
       );
     const opened = () => FakeXhr.made.filter((xhr) => xhr.url);
+    const createNow = (editor: Editor) =>
+      editor.view.dom.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
 
-    it('takes a pasted picture and an attached PDF into the text, sends nothing till the issue exists, then sends them to it and closes once they landed', async () => {
+    /** The rows under the description: each one's name, what its size says, and whether its bar stands. */
+    const rowsIn = (dialog: HTMLElement) =>
+      [...dialog.querySelectorAll('app-composer-files li')].map((row) => [
+        row.querySelector('.name')?.textContent?.trim(),
+        row.querySelector('.size')?.textContent?.trim(),
+        !!row.querySelector('.bar'),
+      ]);
+
+    it('takes a pasted picture into the text and an attached PDF as a row under it, sends nothing till the issue exists, then sends the picture held and the PDF as Attach a file does, and closes once they landed', async () => {
       const { host, open, type, fixture } = await render({}, { editor: true });
       const dialog = await open();
       const editor = await editorIn(dialog, fixture);
@@ -1019,40 +1036,42 @@ describe('NewIssueButton and its dialog', () => {
       await fixture.whenStable();
       const image = () => dialog.querySelector('.ProseMirror .wl-file-image');
       const shot = /img src="\/api\/v1\/attachments\/([^"]+)"/.exec(editor.getHTML())?.[1];
-      // Drawn at full strength from the local file, with no bar: nothing is on its way yet.
-      expect([opened().length, image()?.classList.contains('up')]).toEqual([0, false]);
-      editor.view.dom.dispatchEvent(
-        new KeyboardEvent('keydown', {
-          key: 'Enter',
-          ctrlKey: true,
-          bubbles: true,
-          cancelable: true,
-        }),
-      );
+      // Drawn at full strength from the local file, with no bar: nothing is on its way yet. The PDF is a row with its size, never a link in the text.
+      expect([
+        opened().length,
+        image()?.classList.contains('up'),
+        rowsIn(dialog),
+        editor.getText().includes('handover.pdf'),
+        dialog.querySelector('app-composer-files button')?.getAttribute('aria-label'),
+      ]).toEqual([0, false, [['handover.pdf', '1 KB', false]], false, 'Remove handover.pdf']);
+      createNow(editor);
       await vi.waitFor(() => expect(opened().length).toBe(2));
       const [picture, sheet] = opened();
       const description = host.sent[0]?.description ?? '';
       expect([
         description.includes(`![bay-7-photo.png](/api/v1/attachments/${shot})`),
-        description.includes(`[handover.pdf](/api/v1/attachments/${sheet!.query()['id']})`),
+        description.includes('handover.pdf'),
         [picture, sheet].map((xhr) => [xhr!.url.split('?')[0], xhr!.query()['held']]),
         picture!.query()['id'],
       ]).toEqual([
         true,
-        true,
+        false,
         [
           ['/api/v1/issues/FLT-1/attachments', 'true'],
-          ['/api/v1/issues/FLT-1/attachments', 'true'],
+          ['/api/v1/issues/FLT-1/attachments', undefined],
         ],
         shot,
       ]);
-      // Create waits for them, the picture at 55 % with its bar meanwhile.
+      // Create waits for them, the picture at 55 % with its bar meanwhile, the row "Uploading" with its bar growing.
+      sheet!.progress(0.4);
       await fixture.whenStable();
       expect([
         document.querySelector('app-new-issue-dialog') !== null,
         host.made,
         image()?.classList.contains('up'),
-      ]).toEqual([true, [], true]);
+        rowsIn(dialog),
+        dialog.querySelector<HTMLElement>('app-composer-files .bar')?.style.getPropertyValue('--p'),
+      ]).toEqual([true, [], true, [['handover.pdf', 'Uploading', true]], '0.4']);
       picture!.answer(201, stored(picture!, { held: false, inDescription: true }));
       sheet!.answer(500, {});
       await dialogClosed();
@@ -1061,6 +1080,102 @@ describe('NewIssueButton and its dialog', () => {
         host.made.map((made) => made.key),
         TestBed.inject(ToastService).current()?.text,
       ]).toEqual([['FLT-1'], 'Not added: handover.pdf']);
+    });
+
+    it('a row that landed shows its size again while another file still goes up', async () => {
+      const { open, type, fixture } = await render({}, { editor: true });
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      type(dialog, 'textarea.title', 'Pad off centre');
+      editor.commands.focus('end');
+      paste(editor, new File(['%PDF'], 'handover.pdf'));
+      paste(editor, new File(['x'], 'pad-sizes.csv'));
+      createNow(editor);
+      await vi.waitFor(() => expect(opened().length).toBe(2));
+      const [sheet, sizes] = opened();
+      sheet!.answer(201, stored(sheet!, { size: 1_258_291 }));
+      await fixture.whenStable();
+      expect(rowsIn(dialog)).toEqual([
+        ['handover.pdf', '1.2 MB', false],
+        ['pad-sizes.csv', 'Uploading', true],
+      ]);
+      sizes!.answer(201, stored(sizes!));
+      await dialogClosed();
+    });
+
+    it('“×” on a row before Create leaves the file out: nothing is sent for it, nothing counts it, and focus goes to the text', async () => {
+      const { host, open, type, fixture } = await render({}, { editor: true });
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      type(dialog, 'textarea.title', 'Pad off centre');
+      editor.commands.focus('end');
+      paste(editor, new File(['%PDF'], 'handover.pdf'));
+      await fixture.whenStable();
+      dialog.querySelector<HTMLButtonElement>('app-composer-files button')!.click();
+      await fixture.whenStable();
+      expect([rowsIn(dialog), document.activeElement]).toEqual([
+        [],
+        dialog.querySelector('.ProseMirror'),
+      ]);
+      createNow(editor);
+      await dialogClosed();
+      expect([opened(), host.made.map((made) => made.notAdded)]).toEqual([[], [0]]);
+    });
+
+    it('“×” on a row while it goes up stops it: the issue and the other files stay, the toast counts it', async () => {
+      const { host, open, type, fixture } = await render({}, { editor: true });
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      type(dialog, 'textarea.title', 'Pad off centre');
+      editor.commands.focus('end');
+      paste(editor, new File(['%PDF'], 'handover.pdf'));
+      paste(editor, new File(['x'], 'pad-sizes.csv'));
+      createNow(editor);
+      await vi.waitFor(() => expect(opened().length).toBe(2));
+      const [sheet, sizes] = opened();
+      sheet!.progress(0.3);
+      await fixture.whenStable();
+      dialog.querySelector<HTMLButtonElement>('app-composer-files button')!.click();
+      await fixture.whenStable();
+      expect([sheet!.aborted, rowsIn(dialog), TestBed.inject(ToastService).current()]).toEqual([
+        true,
+        [['pad-sizes.csv', 'Uploading', true]],
+        null,
+      ]);
+      sizes!.answer(201, stored(sizes!));
+      await dialogClosed();
+      expect(host.made.map((made) => made.notAdded)).toEqual([1]);
+    });
+
+    it('Create another clears the rows with the text, and the next draft sends none of them again', async () => {
+      const { host, open, type, fixture } = await render({}, { editor: true });
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      (dialog.querySelector('[role="switch"]') as HTMLElement).click();
+      await fixture.whenStable();
+      type(dialog, 'textarea.title', 'First');
+      editor.commands.focus('end');
+      paste(editor, new File(['%PDF'], 'handover.pdf'));
+      createNow(editor);
+      await vi.waitFor(() => expect(opened().length).toBe(1));
+      opened()[0]!.answer(201, stored(opened()[0]!));
+      await vi.waitFor(() => expect(host.made.length).toBe(1));
+      await fixture.whenStable();
+      expect(rowsIn(dialog)).toEqual([]);
+      createInDialog(dialog, 'Second');
+      await vi.waitFor(() => expect(host.made.length).toBe(2));
+      expect(opened().length).toBe(1);
+    });
+
+    it('asks before discarding a draft that holds only a row', async () => {
+      const { open, fixture } = await render({}, { editor: true });
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      editor.commands.focus('end');
+      paste(editor, new File(['%PDF'], 'handover.pdf'));
+      await fixture.whenStable();
+      escape(dialog);
+      await vi.waitFor(() => expect(document.body.textContent).toContain('Discard this issue?'));
     });
 
     it('says a refused file in its foot line, as an open editor does, and sends nothing', async () => {
@@ -1144,15 +1259,6 @@ describe('NewIssueButton and its dialog', () => {
       expect(leave()).toBe(false);
     });
 
-    const createNow = (editor: Editor) =>
-      editor.view.dom.dispatchEvent(
-        new KeyboardEvent('keydown', {
-          key: 'Enter',
-          ctrlKey: true,
-          bubbles: true,
-          cancelable: true,
-        }),
-      );
     const stopBy = {
       Escape: (dialog: HTMLElement) => escape(dialog),
       Cancel: (dialog: HTMLElement) =>
@@ -1193,7 +1299,7 @@ describe('NewIssueButton and its dialog', () => {
           [{ key: 'FLT-1', sprint: null, sprintFailed: null, another: false, notAdded: 1 }],
         ]);
         // It lands later: nothing more is told.
-        sizes!.answer(201, stored(sizes!, { held: false, inDescription: true }));
+        sizes!.answer(201, stored(sizes!));
         await fixture.whenStable();
         expect(host.made.length).toBe(1);
       },
@@ -1262,7 +1368,7 @@ describe('NewIssueButton and its dialog', () => {
         opened()[0]!.aborted,
         host.made,
       ]).toEqual([true, false, []]);
-      opened()[0]!.answer(201, stored(opened()[0]!, { held: false, inDescription: true }));
+      opened()[0]!.answer(201, stored(opened()[0]!));
       await dialogClosed();
     });
 

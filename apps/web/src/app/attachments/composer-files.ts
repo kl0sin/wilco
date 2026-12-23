@@ -14,7 +14,7 @@ interface Row {
   progress: Signal<number> | null;
 }
 
-/** The files a comment being written carries as rows (attachments design, "A comment with files"): under its text, each with its glyph, name and size ("Uploading" with its bar while it goes) and "×" ("Remove sizes.csv"), which stops an upload or leaves the file out of the comment. A picture is in the text instead. */
+/** The files a draft carries as rows (attachments design, "A comment with files" and "Files outside the text"): under the text of a comment being written or of the New issue dialog's description, each with its glyph, its whole name (wrapped, never cut), its size ("Uploading" with its bar while it goes; a file kept till Create shows its size) and "×" ("Remove sizes.csv"), which stops an upload or leaves the file out. A picture is in the text instead. */
 @Component({
   selector: 'app-composer-files',
   imports: [Enter, ButtonDirective, FileGlyph, Icon],
@@ -77,9 +77,7 @@ interface Row {
     }
     .name {
       min-inline-size: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      overflow-wrap: anywhere;
       color: var(--text);
     }
     .bar {
@@ -107,7 +105,7 @@ export class ComposerFiles {
             name: upload.name,
             look: upload.look,
             size: upload.size,
-            progress: upload.progress,
+            progress: upload.kept() ? null : upload.progress,
           },
         ];
       const file = this.files.items().find((each) => each.id === id);
@@ -125,13 +123,15 @@ export class ComposerFiles {
     return $localize`Remove ${name}:name:`;
   }
 
-  /** "×": an upload stops; a stored file is left out of the comment (held, it is swept a day later). Focus first goes to the next (or last) row's "×", else the comment's text, so it never falls to the body. */
+  /** "×": an upload stops, a file kept till Create is left out; a stored file is left out of the comment (held, it is swept a day later). Focus first goes to the next (or last) row's "×", else the draft's text, so it never falls to the body. */
   protected remove(id: string, button: HTMLElement): void {
     const item = button.closest('li');
     const near = item?.nextElementSibling ?? item?.previousElementSibling;
+    const draft = this.host.closest('app-comment-form, app-new-issue-dialog');
     (
       near?.querySelector<HTMLElement>('button') ??
-      this.host.closest('app-comment-form')?.querySelector<HTMLElement>('.ProseMirror, textarea')
+      draft?.querySelector<HTMLElement>('.ProseMirror') ??
+      draft?.querySelector<HTMLElement>('textarea')
     )?.focus();
     this.files.stop(id);
     this.files.composerIds.update((ids) => ids.filter((each) => each !== id));

@@ -29,6 +29,7 @@ import {
 import { ApiClient } from '../api/api-client';
 import { SessionStore } from '../session/session.store';
 import { AttachmentsStore, type Upload } from '../attachments/attachments.store';
+import { ComposerFiles } from '../attachments/composer-files';
 import { DropVeil } from '../attachments/drop-veil';
 import { announcePolitely } from '../ui/atoms/announce';
 import { newId } from '../api/new-id';
@@ -131,12 +132,13 @@ function endOf(upload: Upload, stopping: Promise<void>): Promise<'added' | 'not'
   ]);
 }
 
-/** The "New issue" dialog (design 2026-11-23, backlog-new-issue mockup; its properties as variant B of new-issue/variants.html, the owner's choice): the project as read-only words, Title (required, one line, Enter creates, Tab goes on into the description's text past its toolbar), Description (the description editor with its toolbar on top, as on the issue page: design 2026-11-24), and a row of property pills: Type, Priority, Assignee (with search), Size, Labels (a pill that turns into its comma field in place), and Sprint when the project has open sprints (Backlog by default). "Create another" keeps it open after a create with the properties kept, the title and description cleared and focus in Title, and says what was made. A picture or file pasted, dropped or attached into Description is kept in the browser, drawn from the local file, and sent to the issue once it is created (attachments design, "Files in the New issue dialog"); Create waits for them, and a file that fails is said by a toast, the issue created with the rest. Create issue (Ctrl or ⌘ and Enter anywhere) creates through the page, then places the issue in the chosen sprint; when that second step fails the issue stays created in the backlog and the page says why. Server refusals show on their field or on the error line; a lost right or an archive closes it. Cancel, Escape and the backdrop ask first when something was typed (after Create another, the properties it kept count as the start); Escape in the link popover closes only the popover. While a create is on its way, Escape, Cancel and Close stop it (`stop`) and the backdrop does nothing. */
+/** The "New issue" dialog (design 2026-11-23, backlog-new-issue mockup; its properties as variant B of new-issue/variants.html, the owner's choice): the project as read-only words, Title (required, one line, Enter creates, Tab goes on into the description's text past its toolbar), Description (the description editor with its toolbar on top, as on the issue page: design 2026-11-24), and a row of property pills: Type, Priority, Assignee (with search), Size, Labels (a pill that turns into its comma field in place), and Sprint when the project has open sprints (Backlog by default). "Create another" keeps it open after a create with the properties kept, the title and description cleared and focus in Title, and says what was made. A picture pasted, dropped or attached into Description lands in its text, drawn from the local file; any other file stands as a row under it, as in a comment, with "×". Both are kept in the browser and sent to the issue once it is created, the rows' files as Attach a file sends them, so they are in its strip (attachments design, "Files in the New issue dialog"); Create waits for them, and a file that fails is said by a toast, the issue created with the rest. Create issue (Ctrl or ⌘ and Enter anywhere) creates through the page, then places the issue in the chosen sprint; when that second step fails the issue stays created in the backlog and the page says why. Server refusals show on their field or on the error line; a lost right or an archive closes it. Cancel, Escape and the backdrop ask first when something was typed (after Create another, the properties it kept count as the start); Escape in the link popover closes only the popover. While a create is on its way, Escape, Cancel and Close stop it (`stop`) and the backdrop does nothing. */
 @Component({
   selector: 'app-new-issue-dialog',
   imports: [
     Enter,
     ButtonDirective,
+    ComposerFiles,
     DescriptionField,
     DropVeil,
     EpicTag,
@@ -165,8 +167,10 @@ export class NewIssueDialog {
   private readonly ref = inject<DialogRef<void>>(DialogRef);
   private readonly api = inject(ApiClient);
   private readonly confirm = inject(ConfirmDialog);
-  /** The files put in Description: there is no issue yet, so they are kept unsent till it is created. */
+  /** The files put in Description, a picture in its text and any other file as a row under it: there is no issue yet, so they are kept unsent till it is created. */
   private readonly files = inject(AttachmentsStore);
+  /** The rows under the description stand only while there is one, so an empty list adds no gap. */
+  protected readonly rows = computed(() => this.files.composerIds().length > 0);
   /** The dialog has closed; a create on its way still finishes. */
   private gone = false;
   /** Escape, Cancel or Close came while the create or its files were on their way: once it answers, the dialog closes with what was made (`stop`). */
@@ -257,11 +261,12 @@ export class NewIssueDialog {
     $localize`Nobody matches “${query}:query:”. Check the spelling.`;
   /** The properties a draft starts with: the defaults, then after a create with Create another the ones it kept. */
   private readonly start = signal(this.properties());
-  /** Something would be lost on close: text in Title or Description, or Labels or a property changed from what the draft started with (Create another keeps the last issue's, which are not lost). */
+  /** Something would be lost on close: text in Title or Description, a file in its rows, or Labels or a property changed from what the draft started with (Create another keeps the last issue's, which are not lost). */
   protected readonly typed = computed(
     () =>
       this.title().trim() !== '' ||
       this.description() !== '' ||
+      this.rows() ||
       JSON.stringify(this.properties()) !== JSON.stringify(this.start()),
   );
 
@@ -301,7 +306,7 @@ export class NewIssueDialog {
     });
   }
 
-  /** A file dropped or pasted in the dialog but off the text goes into the description at its end; when the text cannot take it now (its editor still loading, the Markdown source shown, a create on its way), the foot line says so. */
+  /** A file dropped or pasted in the dialog but off the text goes to the description: a picture into its text at its end, any other file as a row under it; when the text cannot take it now (its editor still loading, the Markdown source shown, a create on its way), the foot line says so. */
   protected takeFiles(files: File[]): void {
     if (!this.descriptionField().takeFiles(files))
       this.files.footLine.set({ target: 'description', text: NOT_NOW });
@@ -396,18 +401,18 @@ export class NewIssueDialog {
       made = true;
       this.id = newId();
       this.files.footLine.set(null);
-      // The files the text still links go to the new issue, which takes them as its description's; the rest end unsent. Stopped while it was created, none is sent.
-      const linked = attachmentIdsIn(description);
-      const linkedKept = this.files
+      // The files the text still links go to the new issue, which takes them as its description's, and the rows' files as Attach a file sends them; the rest end unsent. Stopped while it was created, none is sent.
+      const wanted = [...attachmentIdsIn(description), ...this.files.composerIds()];
+      const wantedKept = this.files
         .uploads()
-        .filter((each) => each.kept() && linked.includes(each.id)).length;
+        .filter((each) => each.kept() && wanted.includes(each.id)).length;
       const stopping = new Promise<void>((resolve) => (this.heard = resolve));
       this.sending.set(true);
-      const sent = this.files.sendKept(result.data.key, this.stopped ? [] : linked);
+      const sent = this.files.sendKept(result.data.key, this.stopped ? [] : wanted);
       const ended = await Promise.all(sent.map((each) => endOf(each, stopping)));
       this.sending.set(false);
       const lost = sent.filter((_, at) => ended[at] === 'not');
-      const count = linkedKept - sent.length + lost.length;
+      const count = wantedKept - sent.length + lost.length;
       // The one refused or failed is named with its own words, as the page's toast replaces its own.
       const said = count === 1 ? lost[0]?.said() : null;
       const sprint = this.sprint();
@@ -425,6 +430,7 @@ export class NewIssueDialog {
       // The fields too: the bound value may not have changed since the last render.
       this.title.set('');
       this.descriptionField().clear();
+      this.files.composerIds.set([]);
       this.titleField().nativeElement.value = '';
       this.said.set(
         sprintFailed ?? $localize`Created ${result.data.key}:key:. Write the next one.`,
