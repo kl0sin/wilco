@@ -173,18 +173,18 @@ const COMMENT_FRAGMENT = /^comment-([0-9a-f-]{36})$/;
     .epic-crumb {
       max-inline-size: 100%;
     }
-    /* The idea's title takes what is left of the line "Ideas ›" ends on and is cut there; with less than 160 px left (a long project name at 1440) it takes a line of its own. The crumbs before it stay whole (page-text.css). */
+    /* The idea's title takes what is left of the line "Ideas ›" ends on and is cut there, never narrower than --idea-title-least (160 px; on a phone about six letters, review-phone I-1): with less left (a long project name) it takes a line of its own. The crumbs before it stay whole (page-text.css). */
     .idea-crumbs .epic-crumb {
-      flex: 1 1 calc(var(--space-40) * 4);
-      min-inline-size: 0;
+      --idea-title-least: calc(var(--space-40) * 4);
+      flex: 1 1 0;
+      min-inline-size: min(var(--idea-title-least), 100%);
       overflow: hidden;
       white-space: nowrap;
       text-overflow: ellipsis;
     }
-    /* On a phone the crumbs stay short: the title keeps to the line "Ideas ›" ends on, however little is left. */
     @container sheet (width < 640px) {
       .idea-crumbs .epic-crumb {
-        flex-basis: 0;
+        --idea-title-least: 6em;
       }
     }
     .epic-crumb .cut {

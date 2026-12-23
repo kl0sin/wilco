@@ -849,7 +849,7 @@ test('reduced motion: the idea’s page runs nothing that moves', async ({ brows
 });
 
 // A project's own idea's crumbs at 390 (minors round 3; review-skeletons minor 14): "Dispatch › Ideas" each whole, never drawn over each other ("Dispatchldeas"), the title alone cut with an ellipsis on the first line; a project's name longer than the line wraps inside its crumb, and nothing goes sideways.
-test('a project’s own idea’s crumbs keep each word whole at 390, and the title room to be read at 1440', async ({
+test('a project’s own idea’s crumbs keep each word whole at 390 and 640, and the title room to be read at 1440', async ({
   browser,
 }) => {
   const ctx = await context(browser, 390, 'light');
@@ -860,6 +860,7 @@ test('a project’s own idea’s crumbs keep each word whole at 390, and the tit
     for (const name of [
       'Dispatch',
       'Dispatch north yard crews',
+      'Dispatch north yard night crews',
       'Dispatch central operations planning for the northern depots and the night shift yard crews',
     ]) {
       const key = `CR${RUN.slice(-5).toUpperCase()}${keys.length}`;
@@ -872,36 +873,52 @@ test('a project’s own idea’s crumbs keep each word whole at 390, and the tit
       await page.goto(`/issues/${idea.key}`);
       const nav = page.locator('main nav.idea-crumbs');
       await expect(nav.getByRole('link', { name: 'Ideas', exact: true })).toBeVisible();
-      const crumbs = await nav.evaluate((node) =>
-        [...node.children].map((child) => {
-          const box = child.getBoundingClientRect();
+      const laidOut = () =>
+        nav.evaluate((node) => {
+          const strip = node.getBoundingClientRect();
+          const crumbs = [...node.children].map((child) => {
+            const box = child.getBoundingClientRect();
+            return {
+              left: Math.round(box.left),
+              right: Math.round(box.right),
+              top: Math.round(box.top),
+              bottom: Math.round(box.bottom),
+              width: box.width,
+              whole: (child as HTMLElement).scrollWidth <= Math.ceil(box.width),
+            };
+          });
+          const title = crumbs.at(-1)!;
+          const ideas = crumbs.at(-3)!;
+          const em = parseFloat(getComputedStyle(node.lastElementChild!).fontSize);
           return {
-            left: Math.round(box.left),
-            right: Math.round(box.right),
-            top: Math.round(box.top),
-            bottom: Math.round(box.bottom),
-            whole: (child as HTMLElement).scrollWidth <= Math.ceil(box.width),
+            // Every crumb but the title shows its words whole, and none starts inside the one before it on its line.
+            whole: crumbs.slice(0, -1).every((crumb) => crumb.whole),
+            apart: crumbs.every(
+              (crumb, at) =>
+                at === 0 ||
+                crumb.top >= crumbs[at - 1]!.bottom ||
+                crumb.left >= crumbs[at - 1]!.right,
+            ),
+            // The title is cut on one line, never narrower than about six letters' room (6em): beside "Ideas ›" where that fits, else at the start of a line of its own.
+            cut: !title.whole && title.bottom - title.top <= 24,
+            readable: title.width >= Math.min(6 * em, strip.width) - 0.5,
+            placed: title.top < ideas.bottom || title.left === Math.round(strip.left),
+            sideways: document.documentElement.scrollWidth - innerWidth > 0,
           };
-        }),
-      );
-      const title = crumbs.at(-1)!;
-      // Every crumb but the title shows its words whole, and none starts inside the one before it on its line.
-      expect(crumbs.slice(0, -1).every((crumb) => crumb.whole)).toBe(true);
-      for (let at = 1; at < crumbs.length; at++)
-        if (crumbs[at]!.top < crumbs[at - 1]!.bottom)
-          expect(crumbs[at]!.left).toBeGreaterThanOrEqual(crumbs[at - 1]!.right);
-      // The title is cut on one line, beside "Ideas ›".
-      const ideas = crumbs.at(-3)!;
-      expect([title.whole, title.bottom - title.top <= 24, title.top < ideas.bottom]).toEqual([
-        false,
-        true,
-        true,
-      ]);
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
-      ).toBeLessThanOrEqual(0);
-      // At 1440 beside a long name the title keeps 160 px at least, on a line of its own if need be.
+        });
       const phone = page.viewportSize()!;
+      for (const width of [390, 640]) {
+        await page.setViewportSize({ width, height: phone.height });
+        await expect.poll(laidOut, { message: `${name} at ${width}` }).toEqual({
+          whole: true,
+          apart: true,
+          cut: true,
+          readable: true,
+          placed: true,
+          sideways: false,
+        });
+      }
+      // At 1440 beside a long name the title keeps 160 px at least, on a line of its own if need be.
       await page.setViewportSize({ width: 1440, height: 900 });
       await expect
         .poll(() =>
