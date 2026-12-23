@@ -379,34 +379,13 @@ let frames = 0;
     app-activity-section {
       margin-block-start: var(--space-8);
     }
-    /* A sheet too narrow for the content beside a 380 panel (under 900 px, and at 1024 with the sidebar open): Details goes under the header and keeps its own width instead of stretching to the column, so each value stays next to its chevron (app-designed, not drawn); under 640 the closed Details takes the column (frame 09). */
+    /* A sheet too narrow for the content beside a 380 panel (under 900 px, and at 1024 with the sidebar open): Details goes under the header and takes the column's width, from 640 of sheet with its rows in two columns (option B, details-768 prototype; \`details-rail.ts\`), under 640 the closed Details (frame 09). It kept the panel's 380 below 640 of sheet, which only a 640 to 655 window reached, the sidebar away (minors round 3, review-cs2 note). */
     @container sheet (width < 960px) {
       .layout {
         grid-template-columns: minmax(0, 1fr);
         grid-template-rows: none;
         grid-template-areas: 'head' 'rail' 'body';
         row-gap: var(--space-24);
-      }
-      app-details-rail {
-        max-inline-size: var(--rail-width);
-      }
-    }
-    /* From 640 of sheet, Details takes the column's width with its rows in two columns (option B, details-768 prototype; \`details-rail.ts\`). */
-    @container sheet (640px <= width < 960px) {
-      app-details-rail {
-        max-inline-size: none;
-      }
-    }
-    /* Under 640 of sheet too: at a 640 window the sheet is 624 and Details is open, filling the column as at 600 and at 768 (minors round 3, review-cs2 note). */
-    @container sheet (width < 640px) {
-      app-details-rail {
-        max-inline-size: none;
-      }
-    }
-    /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
-    @container frame (width < 640px) {
-      app-details-rail {
-        max-inline-size: none;
       }
     }
   `,
