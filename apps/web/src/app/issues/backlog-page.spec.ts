@@ -4,6 +4,7 @@ import type { IssueListItem, SprintList } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import { fyAct, fyItem, FY_PIOTR } from '../for-you/testing';
 import { CommandRegistry } from '../commands/command-registry';
+import { IssueHints } from '../commands/issue-hints';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { fakeLive } from '../live/testing';
@@ -1632,6 +1633,20 @@ describe('BacklogPage, grouped by epic', () => {
     // The keyboard's way and Skip to sprints stay, once, above the groups.
     expect(el.querySelectorAll('a.skip')).toHaveLength(1);
     expect(keys('Backlog')).toEqual([]);
+  });
+
+  // Minors round 5, review I2: the grouped view opens an epic from its group's head, which no row says, so the epic's skeleton knew nothing of it and its body moved (−36 at 1440, +34 at 390). The epics answer says its title, colour, status and counts; the type is the project's first of epic level.
+  it("notes each group head's epic for its skeleton, with its counts", async () => {
+    await render(GROUPED);
+    expect(TestBed.inject(IssueHints).of('FLT-212')).toMatchObject({
+      title: 'Depot handover',
+      status: { name: 'In progress' },
+      type: { name: 'Epic' },
+      epicColor: 'moss',
+      children: { todo: 2, inProgress: 1, done: 0 },
+      epic: null,
+      may: true,
+    });
   });
 
   it('switches to One list and back without the loading state, and remembers the choice in this browser', async () => {

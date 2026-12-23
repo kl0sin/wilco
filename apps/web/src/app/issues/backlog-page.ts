@@ -538,11 +538,23 @@ export class BacklogPage {
   private closing: Promise<void> | null = null;
 
   constructor() {
-    // What these rows say of each issue, for its skeleton (`IssueHints`).
+    // What these rows say of each issue, for its skeleton (`IssueHints`), and the group heads' epics too: the grouped view opens an epic from its head, which no row says (minors round 5). The answer names no type: the project's first of epic level.
     const hints = inject(IssueHints);
-    effect(() =>
-      hints.note([...this.store.lists().values()].flat(), hintMore(this.store.project())),
-    );
+    effect(() => {
+      const project = this.store.project();
+      hints.note([...this.store.lists().values()].flat(), hintMore(project));
+      const type = project?.types.find((each) => each.level === 'epic');
+      if (type)
+        hints.note(
+          (this.store.epics()?.items ?? []).map((epic) => ({
+            ...epic,
+            type,
+            epicColor: epic.color,
+            parent: null,
+          })),
+          hintMore(project),
+        );
+    });
     viewTitle(() => {
       const view = this.viewOpen();
       return view ? $localize`${view.name}:name: · ${this.key()}:key: backlog – wilco` : null;

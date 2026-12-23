@@ -481,7 +481,7 @@ for (const width of [1440, 768])
 /* ===== Details as the project draws it: an epic, a project from the Simple template, sprints off ===== */
 
 // Review-phone minor 7: at 1440 the skeleton's Details guessed a plain issue's eleven rows, so an epic's card shrank 30 when it landed, a Simple project's 60 and a project with sprints off 30. What the list and the person's project list already say of the project and the issue shapes it.
-// Minors round 5: an epic's header draws its share beside the status ("No issues yet", or the bar and "50% done"), which the skeleton's head did not, so the body moved 10 at 1440 (the copies took a second row), 40 at 390 (Send to did) and, with issues, 10 at 1920. The list row's counts now lay the share out in the skeleton: both shapes are checked at all three widths.
+// Minors round 5: an epic's header draws its share beside the status ("No issues yet", or the bar and "50% done"), which the skeleton's head did not, so the body moved 10 at 1440 (the copies took a second row), 40 at 390 (Send to did) and, with issues, 10 at 1920. The list row's counts now lay the share out in the skeleton: both shapes are checked at all three widths, from the list and from the backlog's group head.
 for (const width of [1440, 1920, 390])
   test(`Details keeps its height for an epic, a Simple project's issue and a project with sprints off, at ${width}`, async ({
     browser,
@@ -561,6 +561,16 @@ for (const width of [1440, 1920, 390])
             await row.focus();
             await page.keyboard.press('Enter');
           }
+        });
+      }
+      // Minors round 5, review I2: the backlog opens grouped by epic, and there an epic opens from its group's head, which the epics answer draws (no list row says it): its counts lay the share out as a list row's do.
+      for (const [shape, key, issue] of opened.slice(0, 2)) {
+        await page.goto(`/projects/${key}/backlog`);
+        const head = page.getByRole('link', { name: `Open ${issue}`, exact: true });
+        await expect(head).toBeVisible();
+        await underHead(page, 'main', `details ${width} group head→page ${shape}`, async () => {
+          if (width < 640) await head.tap();
+          else await head.click();
         });
       }
     } finally {
