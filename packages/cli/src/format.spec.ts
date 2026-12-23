@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ANSI,
   colours,
+  columns,
   dayOf,
   lastChange,
   localTimes,
@@ -48,6 +49,26 @@ describe('wrap', () => {
   });
 });
 
+describe('columns', () => {
+  it('counts a wide character as two, a cluster as one character', () => {
+    expect(columns('Dark map')).toBe(8);
+    expect(columns('地図が暗い')).toBe(10);
+    expect(columns('ｱ')).toBe(1);
+    expect(columns('ＡＢ')).toBe(4);
+    expect(columns('Ship 🚚')).toBe(7);
+    expect(columns('❤️ é')).toBe(4);
+  });
+
+  it('wraps by columns, and breaks text without spaces between its wide characters', () => {
+    expect(wrap('配送アプリの地図が暗い', 10)).toEqual(['配送アプリ', 'の地図が暗', 'い']);
+    expect(wrap('Map 地図が暗い after the update', 12)).toEqual([
+      'Map 地図が暗',
+      'い after the',
+      'update',
+    ]);
+  });
+});
+
 describe('table', () => {
   const rows = [
     ['KEY', 'STATUS', 'TITLE'],
@@ -64,8 +85,56 @@ describe('table', () => {
     ]);
   });
 
-  it('gives the last column at least 20 characters on a narrow terminal', () => {
-    expect(table(rows, 10)[1]).toBe('DSP-12  In progress  Sign-in loop on the');
+  it('puts the last column under its row where it would have under 20 columns, and never runs wider', () => {
+    const issues = [
+      ['KEY', 'STATUS', 'ASSIGNEE', 'UPDATED', 'TITLE'],
+      [
+        'DSP-12',
+        'In progress',
+        'Anna K.',
+        'Today, 09:05',
+        'Sign-in loop on the driver app after an update',
+      ],
+      ['DSP-9', 'To do', '-', 'Yesterday', '配送アプリの地図が暗い時がある'],
+    ];
+    const lines = table(issues, 40);
+    expect(lines).toEqual([
+      'KEY     STATUS       ASSIGNEE  UPDATED',
+      '  TITLE',
+      'DSP-12  In progress  Anna K.',
+      '  Today, 09:05',
+      '  Sign-in loop on the driver app after',
+      '  an update',
+      'DSP-9   To do        -         Yesterday',
+      '  配送アプリの地図が暗い時がある',
+    ]);
+    expect(Math.max(...lines.map(columns))).toBeLessThanOrEqual(40);
+    expect(table(rows, 32)).toEqual([
+      'KEY     STATUS',
+      '  TITLE',
+      'DSP-12  In progress',
+      '  Sign-in loop on the driver app',
+      '  after an update',
+      'DSP-9   To do',
+      '  Dark map',
+    ]);
+  });
+
+  it('aligns columns and wraps the last one by the columns a wide character takes', () => {
+    expect(
+      table(
+        [
+          ['DSP-3', '地図', 'Dark map on the driver app at night'],
+          ['DSP-12', 'Done', '配送アプリの地図が暗い時がある'],
+        ],
+        40,
+      ),
+    ).toEqual([
+      'DSP-3   地図  Dark map on the driver app',
+      '              at night',
+      'DSP-12  Done  配送アプリの地図が暗い時が',
+      '              ある',
+    ]);
   });
 
   it('is one line a row in a pipe', () => {

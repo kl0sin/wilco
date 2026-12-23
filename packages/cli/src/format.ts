@@ -14,27 +14,66 @@ export const ANSI: Style = {
   dim: (text) => `\u001b[2m${text}\u001b[22m`,
 };
 
-// The text in lines of at most `width` characters, broken between words only: a word longer than a line stays whole on a line of its own. Lines after the first start with `hang` spaces. An infinite width (a pipe) never breaks.
-// ponytail: counts UTF-16 units, so a wide character (CJK, emoji) counts as one or two; a real width table if people write those in titles.
-export function wrap(text: string, width: number, hang = 0): string[] {
-  if (!Number.isFinite(width) || text.length <= width) return [text];
+// What a terminal gives a character cluster: two columns for a wide one (East Asian Wide or Fullwidth: CJK, kana, Hangul, an emoji drawn as a picture), one for any other.
+// ponytail: the main blocks of East Asian Width W and F, not the whole table; a rare wide symbol outside them counts one.
+const WIDE =
+  /^(?:[\u1100-\u115f\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\u9fff\ua000-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6\u{20000}-\u{3fffd}]|\p{Emoji_Presentation}|.\ufe0f)/u;
+const clusters = new Intl.Segmenter('en', { granularity: 'grapheme' });
+const wide = (cluster: string) => WIDE.test(cluster);
+
+// How many columns the text takes in a terminal.
+export function columns(text: string): number {
+  let count = 0;
+  for (const { segment } of clusters.segment(text)) count += wide(segment) ? 2 : 1;
+  return count;
+}
+
+// The places a line may break in a word: around each wide character, as text without spaces (Chinese, Japanese) breaks anywhere.
+// ponytail: no rule keeps a closing mark such as 。 off the start of a line.
+function pieces(word: string): string[] {
+  const parts: string[] = [];
+  for (const { segment } of clusters.segment(word)) {
+    const last = parts.length - 1;
+    if (last >= 0 && !wide(segment) && !wide(parts[last] ?? '')) parts[last] += segment;
+    else parts.push(segment);
+  }
+  return parts;
+}
+
+// Pieces in lines of at most `width` columns: each joins its line after its `gap`, or starts the next line without it; a piece wider than a line stays whole on a line of its own, and the spaces that end a piece count only when another follows it. Lines after the first start with `hang` spaces.
+function fill(parts: readonly { gap: string; text: string }[], width: number, hang: number) {
   const lines: string[] = [];
   let line = '';
-  for (const word of text.split(/ +/)) {
+  for (const { gap, text } of parts) {
     const room = width - (lines.length > 0 ? hang : 0);
-    if (line !== '' && line.length + 1 + word.length > room) {
+    if (line !== '' && columns(line) + columns(gap) + columns(text.trimEnd()) > room) {
       lines.push(line);
-      line = word;
-    } else line = line === '' ? word : `${line} ${word}`;
+      line = text;
+    } else line = line === '' ? text : `${line}${gap}${text}`;
   }
   lines.push(line);
   return lines.map((each, i) => (i === 0 ? each : `${' '.repeat(hang)}${each}`));
 }
 
+// The text in lines of at most `width` columns, broken between words only (and around a wide character): a word longer than a line stays whole on a line of its own. Lines after the first start with `hang` spaces. An infinite width (a pipe) never breaks.
+export function wrap(text: string, width: number, hang = 0): string[] {
+  if (!Number.isFinite(width) || columns(text) <= width) return [text];
+  return fill(
+    text
+      .split(/ +/)
+      .flatMap((word) => pieces(word).map((part, i) => ({ gap: i === 0 ? ' ' : '', text: part }))),
+    width,
+    hang,
+  );
+}
+
 const GAP = '  ';
 const LAST_AT_LEAST = 20;
+const UNDER = 2;
+const padded = (text: string, width: number) =>
+  text + ' '.repeat(Math.max(0, width - columns(text)));
 
-// Rows as aligned columns two spaces apart; the last column wraps in the room left, under itself. With `header`, the first row is the column names, dim on a terminal.
+// Rows as aligned columns two spaces apart; the last column wraps in the room left, under itself. Where that room is under 20 columns, the last column goes under its row, two spaces in, and the row's other columns break between them. With `header`, the first row is the column names, dim on a terminal.
 export function table(
   rows: readonly (readonly string[])[],
   width: number,
@@ -44,14 +83,24 @@ export function table(
   if (first === undefined) return [];
   const widths = first
     .slice(0, -1)
-    .map((_, column) => Math.max(...rows.map((row) => (row[column] ?? '').length)));
+    .map((_, column) => Math.max(...rows.map((row) => columns(row[column] ?? ''))));
   const lead = widths.reduce((sum, each) => sum + each + GAP.length, 0);
-  const room = Math.max(width - lead, LAST_AT_LEAST);
+  const under = width - lead < LAST_AT_LEAST;
   return rows.flatMap((row, at) => {
-    const start = widths.map((each, column) => (row[column] ?? '').padEnd(each) + GAP).join('');
-    const lines = wrap(row[row.length - 1] ?? '', room).map((part, i) =>
-      `${i === 0 ? start : ' '.repeat(lead)}${part}`.trimEnd(),
-    );
+    const cells = widths.map((each, column) => padded(row[column] ?? '', each));
+    const last = row[row.length - 1] ?? '';
+    const lines = under
+      ? [
+          ...fill(
+            cells.map((text, column) => ({ gap: column === 0 ? '' : GAP, text })),
+            width,
+            UNDER,
+          ),
+          ...wrap(last, width - UNDER).map((part) => `${' '.repeat(UNDER)}${part}`),
+        ].map((line) => line.trimEnd())
+      : wrap(last, width - lead).map((part, i) =>
+          `${i === 0 ? cells.join(GAP) + GAP : ' '.repeat(lead)}${part}`.trimEnd(),
+        );
     return header && at === 0 ? lines.map(style.dim) : lines;
   });
 }
