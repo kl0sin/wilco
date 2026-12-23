@@ -1082,7 +1082,7 @@ describe('NewIssueButton and its dialog', () => {
       ]).toEqual([['FLT-1'], 'Not added: handover.pdf']);
     });
 
-    it('a row that landed shows its size again while another file still goes up', async () => {
+    it('a row that landed shows its size again while another file still goes up, with no “×”: the file is the new issue’s already', async () => {
       const { open, type, fixture } = await render({}, { editor: true });
       const dialog = await open();
       const editor = await editorIn(dialog, fixture);
@@ -1095,9 +1095,17 @@ describe('NewIssueButton and its dialog', () => {
       const [sheet, sizes] = opened();
       sheet!.answer(201, stored(sheet!, { size: 1_258_291 }));
       await fixture.whenStable();
-      expect(rowsIn(dialog)).toEqual([
-        ['handover.pdf', '1.2 MB', false],
-        ['pad-sizes.csv', 'Uploading', true],
+      expect([
+        rowsIn(dialog),
+        [...dialog.querySelectorAll('app-composer-files li')].map((row) =>
+          row.querySelector('button')?.getAttribute('aria-label'),
+        ),
+      ]).toEqual([
+        [
+          ['handover.pdf', '1.2 MB', false],
+          ['pad-sizes.csv', 'Uploading', true],
+        ],
+        [undefined, 'Remove pad-sizes.csv'],
       ]);
       sizes!.answer(201, stored(sizes!));
       await dialogClosed();

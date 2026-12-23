@@ -46,17 +46,20 @@
         (keydown.tab)="$event.preventDefault(); descriptionRef.focus()"
       ></textarea>
     </app-form-field>
-    <app-description-field
-      #descriptionRef
-      look="dialog"
-      [files]="'description'"
-      [locked]="busy()"
-      [(value)]="description"
-      (commit)="create()"
-    />
-    @if (rows()) {
-      <app-composer-files />
-    }
+    <!-- The description and its rows (a comment's, composer-files.ts) as one item of the column, so the rows stand 4 px under it, as in the prototype (D). -->
+    <div>
+      <app-description-field
+        #descriptionRef
+        look="dialog"
+        [files]="'description'"
+        [locked]="busy()"
+        [(value)]="description"
+        (commit)="create()"
+      />
+      @if (rows()) {
+        <app-composer-files />
+      }
+    </div>
   </div>
   <div class="pills" role="group" aria-label="Properties" i18n-aria-label>
     <app-select look="pill" [options]="types" [(value)]="typeId" label="Type:" i18n-label>

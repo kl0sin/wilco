@@ -12,9 +12,11 @@ interface Row {
   look: AttachmentLook;
   size: number;
   progress: Signal<number> | null;
+  /** "×" stands: always while a file goes up or is kept; on a stored file only in a comment, which can still leave it out. */
+  removable: boolean;
 }
 
-/** The files a draft carries as rows (attachments design, "A comment with files" and "Files outside the text"): under the text of a comment being written or of the New issue dialog's description, each with its glyph, its whole name (wrapped, never cut), its size ("Uploading" with its bar while it goes; a file kept till Create shows its size) and "×" ("Remove sizes.csv"), which stops an upload or leaves the file out. A picture is in the text instead. */
+/** The files a draft carries as rows (attachments design, "A comment with files" and "Files outside the text"): under the text of a comment being written or of the New issue dialog's description, each with its glyph, its whole name (wrapped, never cut), its size ("Uploading" with its bar while it goes; a file kept till Create shows its size) and "×" ("Remove sizes.csv"), which stops an upload or leaves the file out. In the New issue dialog a file that has landed while others still go up is the new issue's already: its row shows its size with no "×", its column kept so nothing moves (the strip's rows trade "×" for their menu the same way). A picture is in the text instead. */
 @Component({
   selector: 'app-composer-files',
   imports: [Enter, ButtonDirective, FileGlyph, Icon],
@@ -22,7 +24,7 @@ interface Row {
     @if (rows().length) {
       <ul>
         @for (row of rows(); track row.id) {
-          <li [appEnter]="'wl-enter'">
+          <li [appEnter]="'wl-enter'" [class.up]="!!row.progress">
             <app-file-glyph class="look" [name]="row.look" />
             <span class="name">{{ row.name }}</span>
             <span class="size">
@@ -32,15 +34,17 @@ interface Row {
                 {{ size(row.size) }}
               }
             </span>
-            <button
-              type="button"
-              appButton="ghost"
-              size="sm"
-              [attr.aria-label]="removeLabel(row.name)"
-              (click)="remove(row.id, $any($event.currentTarget))"
-            >
-              <app-icon name="close" [size]="10" />
-            </button>
+            @if (row.removable) {
+              <button
+                type="button"
+                appButton="ghost"
+                size="sm"
+                [attr.aria-label]="removeLabel(row.name)"
+                (click)="remove(row.id, $any($event.currentTarget))"
+              >
+                <app-icon name="close" [size]="10" />
+              </button>
+            }
             @if (row.progress; as progress) {
               <span class="bar" [style.--p]="progress()"></span>
             }
@@ -75,6 +79,9 @@ interface Row {
     .size {
       color: var(--text3);
     }
+    .up .size {
+      color: var(--text2);
+    }
     .name {
       min-inline-size: 0;
       overflow-wrap: anywhere;
@@ -106,11 +113,21 @@ export class ComposerFiles {
             look: upload.look,
             size: upload.size,
             progress: upload.kept() ? null : upload.progress,
+            removable: true,
           },
         ];
       const file = this.files.items().find((each) => each.id === id);
       return file
-        ? [{ id, name: file.name, look: file.look, size: file.size, progress: null }]
+        ? [
+            {
+              id,
+              name: file.name,
+              look: file.look,
+              size: file.size,
+              progress: null,
+              removable: !this.files.keepUnsent,
+            },
+          ]
         : [];
     }),
   );
