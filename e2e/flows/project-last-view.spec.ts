@@ -132,7 +132,7 @@ test('a project opens on the view its person used last; an explicit view address
   await expect(count).toBeVisible();
   await count.click();
   await expect(page).toHaveURL(new RegExp(`/projects/${KEY}/issues\\?assignee=me$`));
-  await expect(page.getByText('Showing issues assigned to you.')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Showing issues assigned to you.')).toBeVisible();
   await expect(page.locator('a[data-peek]')).toHaveCount(1);
 
   const project = (await (await page.request.get(`/api/v1/projects/${KEY}`)).json()) as {

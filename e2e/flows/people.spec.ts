@@ -234,7 +234,9 @@ test('people: an Owner changes a role, disables and enables; a Member reads the 
     await page.getByRole('button', { name: 'Assignee', exact: true }).click();
     await page.getByRole('menuitemcheckbox', { name: `${PIOTR.name} (disabled)` }).click();
     await page.keyboard.press('Escape');
-    await expect(page.getByText(`Showing issues assigned to ${PIOTR.name}.`)).toBeVisible();
+    await expect(
+      page.getByRole('main').getByText(`Showing issues assigned to ${PIOTR.name}.`),
+    ).toBeVisible();
     await expect(page.locator('a[data-peek]')).toHaveText([/Depot handover on the tablet/]);
     await page.getByRole('link', { name: 'People', exact: true }).click();
     await page.getByRole('button', { name: `More for ${PIOTR.name}` }).click();

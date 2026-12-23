@@ -79,7 +79,9 @@ test('filters on the issue list live in the URL: pasted, toggled, Back, cleared,
   await page.goto(`/projects/${KEY}/issues?type=Bug&assignee=me`);
   await expectIssueList(page, `Filters ${run}`);
   await shown(['Bug one']);
-  await expect(page.getByText('Showing issues matching your filters.')).toBeVisible();
+  await expect(
+    page.getByRole('main').getByText('Showing issues matching your filters.'),
+  ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Type: Bug' })).toBeVisible();
 
   // Status "To do" from its menu: the address gains it, in the canonical key order.
@@ -108,7 +110,7 @@ test('filters on the issue list live in the URL: pasted, toggled, Back, cleared,
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${KEY}/issues$`));
   await shown(issues.map(([title]) => title));
-  await expect(page.getByText('Showing all issues.')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Showing all issues.')).toBeVisible();
   await expect(page.getByRole('searchbox', { name: 'Filter by title or key' })).toBeFocused();
 
   // A label from its menu (read from the project's issues).
@@ -117,7 +119,7 @@ test('filters on the issue list live in the URL: pasted, toggled, Back, cleared,
   await page.keyboard.press('Escape');
   await expect(page).toHaveURL(new RegExp(`\\?label=sso$`));
   await shown(['Task five']);
-  await expect(page.getByText('Showing issues labelled sso.')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Showing issues labelled sso.')).toBeVisible();
 
   // A text that matches nothing: the empty result, said and drawn, with its own Clear filters.
   await page.getByRole('searchbox', { name: 'Filter by title or key' }).fill('tachograph');

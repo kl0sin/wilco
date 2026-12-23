@@ -471,7 +471,9 @@ test.describe('the pane on the issue list', () => {
   }) => {
     const { context, page } = await as(browser, PIOTR);
     await page.goto(`/projects/${DSP}/issues?assignee=none`);
-    await expect(page.getByText('Showing issues nobody is assigned to.')).toBeVisible();
+    await expect(
+      page.getByRole('main').getByText('Showing issues nobody is assigned to.'),
+    ).toBeVisible();
     const order = await page
       .locator('a[data-peek]')
       .evaluateAll((links) => links.map((link) => (link as HTMLElement).dataset['peek']!));

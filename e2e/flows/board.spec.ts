@@ -377,7 +377,7 @@ test('the Scrum and Kanban scopes, a card moved with Alt and the four arrows, Mo
     await openBoard(page, KEY, '?scope=open&assignee=me');
     await expect(page.locator('app-board-column li[data-key]')).toHaveCount(1);
     await expect(card(page, `${KEY}-5`)).toBeVisible();
-    await expect(page.getByText('Showing issues assigned to you.')).toBeVisible();
+    await expect(page.getByRole('main').getByText('Showing issues assigned to you.')).toBeVisible();
 
     // 7. Twenty-five more in To do: the strip scrolls inside itself to the column's foot, and every head stays at its top.
     for (let n = 0; n < 25; n++)
@@ -914,7 +914,9 @@ test('since your last visit: another person changes two cards; the line, the mar
     await expect(page).toHaveURL(/changed=1/);
     await expect(pill).toHaveAttribute('aria-pressed', 'true');
     await expect(all).toHaveCount(3);
-    await expect(page.getByText('Showing issues changed since your last visit.')).toBeVisible();
+    await expect(
+      page.getByRole('main').getByText('Showing issues changed since your last visit.'),
+    ).toBeVisible();
     await checkAccessibility(page, 'the board with the changed filter on');
     await page.goBack();
     await expect(page).not.toHaveURL(/changed=1/);
@@ -1330,7 +1332,9 @@ test('labels on cards and backlog rows: the chip row, "+N" and its popover by cl
     await chips.locator(':scope > button.label').first().click();
     expect((await read).ok()).toBe(true);
     await expect(page).toHaveURL(/label=proof(%20|\+)of(%20|\+)delivery/);
-    await expect(page.getByText('Showing issues labelled proof of delivery.')).toBeVisible();
+    await expect(
+      page.getByRole('main').getByText('Showing issues labelled proof of delivery.'),
+    ).toBeVisible();
     await expect(card(page, `${KEY}-2`)).toHaveCount(0);
     await expect(chips.locator(':scope > button.label.on')).toHaveText('proof of delivery');
     await expect(title).toBeFocused();
