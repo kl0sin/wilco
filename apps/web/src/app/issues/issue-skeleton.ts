@@ -3,6 +3,7 @@ import { TEMPLATE_DETAILS, type IdeaShape } from './idea-skeleton-head';
 import type { IssueHint } from '../commands/issue-hints';
 import type { SkeletonCrumbs } from './issue-crumbs-skeleton';
 import { IssueSkeletonHead } from './issue-skeleton-head';
+import { SkeletonTerm } from './skeleton-term';
 import { SkeletonWords } from './skeleton-words';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { PriorityLabel } from '../ui/atoms/priority-label';
@@ -14,7 +15,6 @@ interface SkeletonRow {
   w: string;
   group?: true;
   start?: true;
-  hairline?: true;
   /** A field's name, laid out unseen in the term's column: the row is as tall as its lines. */
   term?: string;
 }
@@ -61,6 +61,7 @@ export interface SkeletonProject {
     PersonLabel,
     PriorityLabel,
     SizeChip,
+    SkeletonTerm,
     SkeletonWords,
     StatusLabel,
     TypeLabel,
@@ -117,16 +118,11 @@ export interface SkeletonProject {
       </div>
       <div class="rows">
         @for (row of rows(); track $index) {
-          <div
-            class="row"
-            [class.group]="row.group"
-            [class.column-start]="row.start"
-            [class.hairline]="row.hairline"
-          >
+          <div class="row" [class.group]="row.group" [class.column-start]="row.start">
             <span class="wl-skeleton term"></span>
             @if (row.term; as term) {
               <!-- The name in the rail's term column and type, unseen (review-phone fix round). -->
-              <span class="term-words">{{ term }}</span>
+              <app-skeleton-term class="term-words" [term]="term" />
             }
             <span class="wl-skeleton value" [style.--w]="row.w"></span>
           </div>
@@ -221,20 +217,6 @@ export interface SkeletonProject {
     .row + .row {
       margin-block-start: var(--space-2);
     }
-    /* An idea's groups keep the rail's 17 at every width. */
-    .row + .row.hairline {
-      margin-block-start: var(--issue-skeleton-group);
-    }
-    /* A field's name, unseen, in the rail's term column (its 112 less the 8 before the words) and type, padded as the rail pads an idea's term: the row grows by its lines as the drawn one does. It takes no room in the row: the value starts where the others' do. */
-    .term-words {
-      --term-w: 104px;
-      visibility: hidden;
-      inline-size: var(--term-w);
-      margin-inline-end: calc(-1 * var(--term-w) - var(--space-32));
-      font-size: var(--fs-small);
-      line-height: var(--lh-small);
-      padding-block: calc((var(--issue-skeleton-row) - var(--lh-small)) / 2);
-    }
     .term {
       inline-size: var(--issue-skeleton-term);
       block-size: var(--space-10);
@@ -298,11 +280,9 @@ export interface SkeletonProject {
       block-size: var(--space-10);
       margin-inline-start: auto;
     }
-    .summary {
-      display: none;
-    }
     /* The closed Details' labels under 640, wrapping as the rail's: each label's 18 line, the face's 20 (the second: the assignee, an idea's owner). */
     .summary {
+      display: none;
       flex-flow: row wrap;
       align-items: flex-start;
       gap: var(--space-6) var(--space-14);
@@ -314,7 +294,7 @@ export interface SkeletonProject {
     .summary > span:nth-child(2) {
       margin-block: var(--space-4);
     }
-    /* Details as a plain issue's, on the page and in a frame: all eleven rows (who, what, the plan, Created) and the rail's 17 above a group, so the card does not grow when the issue lands (review-skeletons minor 16). */
+    /* The rail's 17 above a group (an issue's who, what, the plan, its fields and Created; an idea's groups), at every width, so the card does not grow when the issue lands (review-skeletons minor 16). */
     .row + .row.group {
       margin-block-start: var(--issue-skeleton-group);
     }
@@ -417,7 +397,7 @@ export class IssueSkeleton {
   readonly crumbs = input<SkeletonCrumbs | null>(null);
   /** What the page knows of the project before the read: Details' Sprint and Environment rows. */
   readonly project = input<SkeletonProject | null>(null);
-  /** The rail's rows, as `details-rail.html` draws them for what the row and the project say (review-phone minor 7), a plain issue's where they say nothing: who (Status, Assignee, Reporter), what (Type, Priority, and Size unless an epic has none), the plan (Sprint unless sprints are off, Environment when the project has environments, Release, Parent for a standard issue of a project with an epic type or an epic's Colour, Labels), the project's fields for its type as the hint counts them, and Created; a group's gap before what, the fields and Created (the rail's 17: two 6s, its 1 px rule and the grid's two 2s); on a sheet 640 to 960 wide in two columns, the second from the plan's first row (`start`). An idea's are its Details' (`IdeaShape.details`): its groups behind the rail's gap (`hairline`), at every width, the right column from the first group after who and what, a field's row as tall as its name's lines (`term`). */
+  /** The rail's rows, as `details-rail.html` draws them for what the row and the project say (review-phone minor 7), a plain issue's where they say nothing: who (Status, Assignee, Reporter), what (Type, Priority, and Size unless an epic has none), the plan (Sprint unless sprints are off, Environment when the project has environments, Release, Parent for a standard issue of a project with an epic type or an epic's Colour, Labels), the project's fields for its type as the hint counts them, and Created; a group's gap before what, the fields and Created (the rail's 17: two 6s, its 1 px rule and the grid's two 2s); on a sheet 640 to 960 wide in two columns, the second from the plan's first row (`start`). An idea's are its Details' (`IdeaShape.details`): its groups behind the rail's gap (`group`), at every width, the right column from the first group after who and what, a field's row as tall as its name's lines (`term`). */
   protected readonly rows = computed<readonly SkeletonRow[]>(() => {
     const idea = this.idea();
     if (!idea) {
@@ -448,7 +428,7 @@ export class IssueSkeleton {
     return groups
       .flatMap((group, g) =>
         group.map((term, n) => ({
-          ...(n === 0 && g > 0 && { hairline: true as const }),
+          ...(n === 0 && g > 0 && { group: true as const }),
           ...(n === 0 && g === left && { start: true as const }),
           ...(term && { term }),
         })),

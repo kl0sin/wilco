@@ -802,3 +802,12 @@ test('the board’s whole-lane breakpoints follow --lane-min, --board-gap, --she
       `${k} lanes`,
     );
 });
+
+// Minors round 5 m5: an idea's Details skeleton lays a field's name out unseen in the rail's term column with fields, less the 8 before the rail's words. The two widths are typed in two parts, so a change to either fails here rather than letting the skeleton's rows drift from the drawn ones.
+test('the skeleton’s field names are as wide as the rail’s term column with fields, less the 8 before its words', () => {
+  const rail = readFileSync('apps/web/src/app/issues/details-rail.ts', 'utf8');
+  const column = Number(rail.match(/\.with-fields \{\s*--rail-label: (\d+)px;/)[1]);
+  assert.match(rail, /\n {4}dt \{[^}]*padding-inline-start: var\(--space-8\);/);
+  const term = readFileSync('apps/web/src/app/issues/skeleton-term.ts', 'utf8');
+  assert.equal(Number(term.match(/--term-w: (\d+)px;/)[1]), column - px('--space-8'));
+});

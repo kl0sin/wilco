@@ -621,11 +621,10 @@ describe('IssueSkeleton', () => {
     const summary = [...el.querySelectorAll<HTMLElement>('.summary > .wl-skeleton')];
     expect([
       rows.length,
-      marked('hairline'),
+      marked('group'),
       marked('column-start'),
       rows.flatMap((row, at) => (row.querySelector('.term-words') ? [at] : [])),
       rows[11]!.querySelector('.term-words')?.textContent?.trim(),
-      marked('group'),
       declared(rows[5]!, 'margin-block-start'),
       summary.map((bar) => bar.style.getPropertyValue('--w')),
       declared(el.querySelector('.summary')!, 'flex-flow'),
@@ -635,7 +634,6 @@ describe('IssueSkeleton', () => {
       [9],
       [11],
       'Customer segments',
-      [],
       'var(--space-2) | var(--issue-skeleton-group)',
       ['98px', '65px'],
       'wrap',
