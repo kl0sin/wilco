@@ -869,7 +869,7 @@ test('For you with the pane: Back after leaving it open puts the row where it st
     await route.continue().catch(() => undefined);
   });
   await you.goBack();
-  await expect(you.locator('main h1')).toBeFocused();
+  await expect(you.getByRole('heading', { level: 1, name: 'For you' })).toBeFocused();
   release();
   await expect(pane(you).locator('h2.title')).toBeVisible();
   await expect(opener(you, key)).toBeFocused();
