@@ -353,6 +353,48 @@ describe('custom values and delete over MCP', () => {
       expect(issueOf(made).customValues).toEqual({ Customer: 'Old depot' });
     });
 
+    it('keeps the retired option the issue holds when two retired ones share its label', async () => {
+      // North gate retired, then a second North gate: the issue takes it, and it is retired too.
+      let yard = await define({
+        name: 'Yard gate',
+        type: 'select',
+        options: [{ label: 'North gate', color: 'st-todo' }],
+      });
+      await switchOn(yard);
+      const patch = async (options: object[]) =>
+        (yard = customFieldSchema.parse(
+          (await as().patch(`/fields/${yard.id}`, { version: yard.version, options }).expect(200))
+            .body,
+        ));
+      const [first] = yard.options;
+      if (!first) throw new Error('Yard gate has no option.');
+      await patch([
+        { id: first.id, label: 'North gate', color: 'st-todo', retired: true },
+        { label: 'North gate', color: 'st-done', retired: false },
+      ]);
+      const made = issueOf(
+        await callTool(anna, 'create_issue', {
+          project: 'FLT',
+          title: 'Gate scanner',
+          fields: { 'Yard gate': 'North gate' },
+        }),
+      );
+      await patch(
+        yard.options.map(({ id, label, color }) => ({ id, label, color, retired: true })),
+      );
+      const kept = await callTool(anna, 'update_issue', {
+        key: made.key,
+        version: made.version,
+        title: 'Gate scanner at night',
+        fields: { 'Yard gate': 'North gate' },
+      });
+      expect([kept.isError, kept.text.split('\n')[0]]).toEqual([
+        false,
+        `Updated ${made.key} to version ${made.version + 1}: title, Yard gate.`,
+      ]);
+      expect(issueOf(kept).customValues['Yard gate']).toBe('North gate (retired)');
+    });
+
     it("sets an idea's Horizon, Impact, Effort and Area, and get_project_schema lists them with their options", async () => {
       await startBoard(f);
       const schema = await callTool(anna, 'get_project_schema', { project: 'IDEA' });

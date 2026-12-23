@@ -993,6 +993,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
                   current.projectKey,
                   typeId ?? current.type.id,
                   named,
+                  current.customValues,
                 );
           const issue = await issues
             .update(access, key, {
@@ -1844,13 +1845,14 @@ function fieldTakes(field: ProjectField): string {
   return `${name} takes ${takes}.`;
 }
 
-// Custom values by field name as the ids PATCH /issues/:key takes, for the one write path (MCP fields and delete design): a field among those the project shows for `typeId` (its first standard type when none), an option by its label among all its options (the service keeps a retired one the issue holds and refuses any other), a person as assignee takes one. A value of another shape is passed on for the service's own check, whose refusal customRefusal words.
+// Custom values by field name as the ids PATCH /issues/:key takes, for the one write path (MCP fields and delete design): a field among those the project shows for `typeId` (its first standard type when none), an option by its label among all its options (the service keeps a retired one the issue holds and refuses any other), a person as assignee takes one. A value of another shape is passed on for the service's own check, whose refusal customRefusal words. `held`: the values the issue has now, on an update.
 async function customValuesOf(
   context: ToolContext,
   access: Access,
   projectKey: string,
   typeId: string | undefined,
   sent: FieldsInput,
+  held: Readonly<Record<string, CustomValue>> = {},
 ): Promise<CustomSent> {
   const schema = await context.projects.getSchema(access, projectKey);
   const type = schema.types.find((t) =>
@@ -1877,13 +1879,19 @@ async function customValuesOf(
     names.push(oneLine(field.name));
     const optionId = (label: string) => {
       if (label.trim() === '') return label;
-      // A live option first: one may share its label with a retired one.
+      // A live option first: one may share its label with a retired one. Then, of the retired ones with that label, the one the issue holds, which the service keeps (minors round 3: two retired options of one label, the issue holding the second).
       const named = field.options.map((option) => ({ ...option, name: option.label }));
+      const holds = [held[field.id] ?? []].flat();
       const found =
         byName(
           named.filter((option) => !option.retired),
           label,
-        ) ?? byName(named, label);
+        ) ??
+        byName(
+          named.filter((option) => holds.includes(option.id)),
+          label,
+        ) ??
+        byName(named, label);
       if (found) return found.id;
       throw apiError(
         422,
