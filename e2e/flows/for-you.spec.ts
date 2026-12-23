@@ -817,6 +817,57 @@ for (const [width, colorScheme] of [
   });
 
 // For you plan, task 4c.4: a question in a comment waits through an open and the next look until it is answered, a second is released with X and comes back with Undo, "Nothing to answer" stands beside the comment that asked, a description mention clears when opened. At 1440 with reduced motion.
+// Back after leaving For you with the pane open (minors round 3; review-foryou minor 6): the row that was open stands where it stood in the window when the person left, focused, the pane on it; Escape closes the pane and the row stays under the hand.
+test('For you with the pane: Back after leaving it open puts the row where it stood', async ({
+  browser,
+  page,
+}) => {
+  await signIn(page, 'anna@example.com', 'Anna K.');
+  const KEY = `P${tail}K`;
+  await send(page, '/projects', {
+    key: KEY,
+    name: `Dispatch back ${run}`,
+    template: 'software',
+    visibility: 'organisation',
+  });
+  const maja = await person(browser, 'maja-back', `Maja ${run}`, {
+    viewport: { width: 1440, height: 900 },
+  });
+  // Anna gives Maja enough issues for the page to scroll.
+  for (let at = 1; at <= 18; at++)
+    await send(page, `/projects/${KEY}/issues`, {
+      title: `Bay ${at} screen lags at the gate ${run}`,
+      assigneeId: maja.id,
+    });
+  const you = maja.page;
+  await openForYou(you);
+  await expect(you.locator('tr[data-for-you]')).not.toHaveCount(0);
+  await you.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  // A row low in the window.
+  const key = await you.evaluate(
+    () =>
+      [...document.querySelectorAll<HTMLElement>('tr[data-for-you]')].filter(
+        (row) =>
+          row.getBoundingClientRect().top > 400 &&
+          row.getBoundingClientRect().bottom < innerHeight - 40,
+      )[0]!.dataset['forYou']!,
+  );
+  const top = () =>
+    opener(you, key).evaluate((link) => Math.round(link.getBoundingClientRect().top));
+  await opener(you, key).click();
+  await expect(pane(you).locator('h2.title')).toBeVisible();
+  await expect.poll(() => peekOf(you)).toBe(key);
+  const left = await top();
+  // Away by the sidebar, then Back.
+  await you.getByRole('link', { name: 'Projects', exact: true }).click();
+  await expect(you.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+  await you.goBack();
+  await expect(pane(you).locator('h2.title')).toBeVisible();
+  await expect(opener(you, key)).toBeFocused();
+  await expect.poll(top).toBe(left);
+  await archive(page, KEY);
+});
+
 test('For you, a mention that waits: through an open and the next look, answered with R, released with X and Undo, a description mention cleared by opening', async ({
   browser,
   page,

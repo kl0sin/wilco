@@ -14,7 +14,7 @@ import {
 } from '@angular/core';
 import { IssueHints } from '../commands/issue-hints';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, NavigationStart, Router, RouterLink } from '@angular/router';
 import { Dialog } from '@angular/cdk/dialog';
 import type { ForYou, ForYouItem, ForYouWork, Issue } from '@wilco/contracts';
 import { opensOnKey } from '../commands/page-keys';
@@ -512,7 +512,18 @@ export class ForYouPage {
         if (this.peek() === null) history.scrollRestoration = 'manual';
       },
     );
+    // Leaving For you for another page with the pane open: where the open row stands, so Back puts it there again (findOrigin) rather than where focusing it would scroll it (review-foryou minor 6).
+    const router = inject(Router);
+    const leaving = router.events.subscribe((event) => {
+      const key = this.shownPeek;
+      if (!(event instanceof NavigationStart) || !key || narrowWindow()) return;
+      const path = (url: string) => url.split(/[?#]/)[0];
+      const row = this.row(key);
+      if (row && path(event.url) !== path(router.url))
+        this.visit.leave(key, row.getBoundingClientRect().top);
+    });
     inject(DestroyRef).onDestroy(() => {
+      leaving.unsubscribe();
       remove();
       // Leaving with the pane open: the browser restores the scroll of the pages after this one again.
       history.scrollRestoration = 'auto';
@@ -696,21 +707,21 @@ export class ForYouPage {
       return;
     }
     const before = link.getBoundingClientRect().top;
-    afterNextRender(
-      () => {
-        if (!link.isConnected) return;
-        const moved = link.getBoundingClientRect().top - before;
-        const page = document.documentElement;
-        // Room enough for any scroll first: the page's height is then its content's plus the room, never the window's.
-        const ample = this.room + page.clientHeight + Math.abs(moved);
-        this.roomAtEnd(ample);
-        if (moved !== 0) window.scrollBy(0, moved);
-        // Then only the room the scroll stands on; at the page's top, none.
-        const need = window.scrollY + page.clientHeight - (page.scrollHeight - ample);
-        this.roomAtEnd(window.scrollY > 0 && need > 1 ? Math.ceil(need) : 0);
-      },
-      { injector: this.injector },
-    );
+    afterNextRender(() => this.keepAt(link, before), { injector: this.injector });
+  }
+
+  /** Scrolls the page so that `link`'s top is `before` px from the window's top again, with the room at the page's end that the scroll needs. */
+  private keepAt(link: HTMLElement, before: number): void {
+    if (!link.isConnected) return;
+    const moved = link.getBoundingClientRect().top - before;
+    const page = document.documentElement;
+    // Room enough for any scroll first: the page's height is then its content's plus the room, never the window's.
+    const ample = this.room + page.clientHeight + Math.abs(moved);
+    this.roomAtEnd(ample);
+    if (moved !== 0) window.scrollBy(0, moved);
+    // Then only the room the scroll stands on; at the page's top, none.
+    const need = window.scrollY + page.clientHeight - (page.scrollHeight - ample);
+    this.roomAtEnd(window.scrollY > 0 && need > 1 ? Math.ceil(need) : 0);
   }
 
   private roomAtEnd(px: number): void {
@@ -861,12 +872,17 @@ export class ForYouPage {
     );
   }
 
-  /** The open row is where focus goes back to; opened by a reload or a pasted address, focus goes there now. */
+  /** The open row is where focus goes back to; opened by a reload, a pasted address or Back, focus goes there now. Back to For you left with the pane open puts the row where it stood in the window. */
   private findOrigin(key: string): void {
     const row = this.row(key);
-    if (row) this.origin.set(row);
+    if (!row) return;
+    this.origin.set(row);
     const at = document.activeElement;
-    if (row && (!at || at === document.body)) row.focus();
+    if (at && at !== document.body) return;
+    const stood = this.visit.takeLeft(key);
+    if (stood === null) return row.focus();
+    row.focus({ preventScroll: true });
+    this.keepAt(row, stood);
   }
 
   protected closePane(): void {

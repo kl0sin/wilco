@@ -799,6 +799,48 @@ describe('ForYouPage with the issue preview’s pane (For you design, "The page"
     ]);
   });
 
+  // Review-foryou minor 6: Back to For you left with the pane open put the row about 15 to 50 px lower, where focusing it scrolled it.
+  it('puts the open row back where it stood in the window on a return to For you left with the pane open', async () => {
+    // The pane's own surface stays undrawn: only the desk is under test.
+    const since = `${READ}?since=${encodeURIComponent(fyMonday().look ?? '')}${VISIT}`;
+    const first = await render(
+      { [READ]: ok(fyMonday()), [since]: ok(fyMonday()) },
+      undefined,
+      undefined,
+      DeferBlockBehavior.Manual,
+    );
+    const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => undefined);
+    const rect = HTMLElement.prototype.getBoundingClientRect;
+    let top = 456;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.matches('tr[data-for-you="DSP-215"] a[data-peek]')
+        ? new DOMRect(0, top, 320, 24)
+        : rect.call(this);
+    });
+    link(first.el, 'DSP-215').dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, button: 0 }),
+    );
+    await first.tick(0);
+    await TestBed.inject(Router).navigateByUrl('/issues/DSP-239');
+    first.fixture.destroy();
+    // The page drawn again by the return lays the row 15 px higher than it stood.
+    top = 441;
+    await TestBed.inject(Router).navigateByUrl('/?peek=DSP-215');
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    const fixture = TestBed.createComponent(ForYouPage);
+    const settle = fakeClock(fixture);
+    await settle(0);
+    await settle(0);
+    const row = link(fixture.nativeElement as HTMLElement, 'DSP-215');
+    expect([
+      document.activeElement === row,
+      focus.mock.calls[focus.mock.contexts.indexOf(row)],
+      scroll.mock.calls,
+    ]).toEqual([true, [{ preventScroll: true }], [[0, -15]]]);
+  });
+
   it('walks, focuses and returns focus to the table’s row of a key that the strip also links', async () => {
     const { el, tick } = await render({ [READ]: ok(fyMonday()) });
     const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => undefined);

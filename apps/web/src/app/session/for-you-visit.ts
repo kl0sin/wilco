@@ -16,6 +16,8 @@ interface Held {
   touched: Map<string, string | null>;
   /** "Show all your next work" was pressed during the visit. */
   showAll: boolean;
+  /** The open row's key and its top in the window when the person left For you with the pane open. */
+  left: { key: string; top: number } | null;
 }
 
 /** For you's visit, kept for the life of the loaded app as `BoardVisits` keeps a board's (design calls 35 and 52): the look the first entry found, so later entries read since it and a return from an issue never empties On what you follow; and the rows as last drawn, so a return keeps their order (design "Needs you, On what you follow, and their order"). A reload starts a new visit from the stamped look. Keyed by the person, because signing out does not reload the app. Only lazy code imports it. */
@@ -43,6 +45,7 @@ export class ForYouVisit {
         drawn: null,
         touched: new Map(),
         showAll: false,
+        left: null,
       });
   }
 
@@ -79,6 +82,20 @@ export class ForYouVisit {
     const parts = before ? arranged(before, read) : read;
     if (held) held.drawn = parts;
     return parts;
+  }
+
+  /** The person leaves For you with `key` open in the pane, its row `top` px from the window's top: Back puts the row there again. */
+  leave(key: string, top: number): void {
+    const held = this.held.get(this.key());
+    if (held) held.left = { key, top };
+  }
+
+  /** Where `key`'s row stood when the person left with it open, once; null for another key or none. */
+  takeLeft(key: string): number | null {
+    const held = this.held.get(this.key());
+    const left = held?.left;
+    if (held) held.left = null;
+    return left?.key === key ? left.top : null;
   }
 
   private key(): string | null {
