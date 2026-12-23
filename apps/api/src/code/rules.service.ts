@@ -489,6 +489,13 @@ async function trialsOf(
         .innerJoin('issue as i', 'i.id', 'l.issue_id')
         .select(['l.issue_id', 'b.id as branch_id', 'b.name', 'r.full_name', 'l.first_seen_at'])
         .where('l.source', '=', 'branch_name')
+        // As the webhook: never a branch first heard at its deletion, which pushed nothing (made again, its deletion mark is gone).
+        .where((eb) =>
+          eb.or([
+            eb('b.deleted_at', 'is', null),
+            eb('l.first_seen_at', '<', eb.ref('b.deleted_at')),
+          ]),
+        )
         .where('i.project_id', '=', projectId)
         .where('i.deleted_at', 'is', null)
         .orderBy('l.first_seen_at', 'desc')

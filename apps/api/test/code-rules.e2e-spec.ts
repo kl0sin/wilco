@@ -1008,20 +1008,22 @@ describe('code rules', () => {
     await send('push', cleaned);
     expect(await statusOf(unseen.key)).toBe('Ready for QA');
     expect(await rows(sql`select id from code_rule_run where issue_id = ${unseen.id}`)).toEqual([]);
-    // The dry run leaves it out too.
-    expect(
+    // The dry run leaves it out too, for either trigger; a branch pushed before its deletion is still heard pushed.
+    const previewed = async (rule: CodeRuleDraft) =>
       codeRuleTrialsSchema
         .parse(
-          (
-            await as(f.anna)
-              .post('/projects/DSP/code/rules/preview', {
-                rule: draft({ trigger: 'branch_deleted', direction: 'back', to: 'To do' }),
-              })
-              .expect(200)
-          ).body,
+          (await as(f.anna).post('/projects/DSP/code/rules/preview', { rule }).expect(200)).body,
         )
-        .trials.some((t) => t.issue.key === unseen.key),
-    ).toBe(false);
+        .trials.map((t) => t.issue.key);
+    const asPushed = draft({ trigger: 'branch_pushed', to: 'In progress' });
+    const pushedTrials = await previewed(asPushed);
+    expect([
+      (
+        await previewed(draft({ trigger: 'branch_deleted', direction: 'back', to: 'To do' }))
+      ).includes(unseen.key),
+      pushedTrials.includes(unseen.key),
+      pushedTrials.includes(person.key),
+    ]).toEqual([false, false, true]);
     // Made and pushed again, it is heard pushed: the first push wilco hears of it.
     const made = (item: { key: string }, created: boolean) =>
       send(
@@ -1034,6 +1036,7 @@ describe('code rules', () => {
     await put(unseen.key, 'To do');
     await made(unseen, true);
     expect(await statusOf(unseen.key)).toBe('In progress');
+    expect(await previewed(asPushed)).toContain(unseen.key);
     // A push that did not make the branch (one sent late, after the deletion) brings nothing back.
     const late = await issue('Gate camera clock drifts');
     await send('push', deletion(late));
