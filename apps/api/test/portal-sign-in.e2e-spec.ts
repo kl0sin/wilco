@@ -64,9 +64,9 @@ describe('magic-link sign-in for customers', () => {
   });
   afterAll(() => app?.close());
 
-  it('names the organisation before anyone is signed in', async () => {
+  it('names the organisation before anyone is signed in, and that the install sends mail', async () => {
     const response = await request(app.getHttpServer()).get('/api/v1/portal/hello').expect(200);
-    expect(response.body).toEqual({ organisation: 'Harbor Systems' });
+    expect(response.body).toEqual({ organisation: 'Harbor Systems', mail: true });
   });
 
   it('mails a link to an active customer only, answering every address the same', async () => {
@@ -208,5 +208,19 @@ describe('magic-link sign-in for customers', () => {
       .send({ token: again.token, next: '//evil.example/support' })
       .expect(200);
     expect(outside.body).toEqual({ next: '/support' });
+  });
+});
+
+// An install without mail sends no sign-in link (`sendPortalLink`), so the sign-in page must not promise one: the hello says so. Last in the file: starting an app sets the mail module's own flag for the process.
+describe('the portal’s hello on an install without mail', () => {
+  let bare: INestApplication;
+  beforeAll(async () => {
+    bare = await startApp({ SMTP_URL: undefined, MAIL_FROM: undefined });
+  });
+  afterAll(() => bare?.close());
+
+  it('says no mail goes', async () => {
+    const response = await request(bare.getHttpServer()).get('/api/v1/portal/hello').expect(200);
+    expect(response.body).toEqual({ organisation: 'Harbor Systems', mail: false });
   });
 });

@@ -17,8 +17,8 @@ export type PortalSignIn = z.infer<typeof portalSignInSchema>;
 export const portalSignedInSchema = z.object({ next: z.string() });
 export type PortalSignedIn = z.infer<typeof portalSignedInSchema>;
 
-// What the sign-in pages show before anyone is signed in.
-export const portalHelloSchema = z.object({ organisation: z.string() });
+// What the sign-in pages show before anyone is signed in; `mail`, whether the install sends mail (without it no sign-in link goes, so none is promised).
+export const portalHelloSchema = z.object({ organisation: z.string(), mail: z.boolean() });
 export type PortalHello = z.infer<typeof portalHelloSchema>;
 
 const nameAndFace = { name: z.string(), image: z.nullable(z.string()) };
