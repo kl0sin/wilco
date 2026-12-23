@@ -18,7 +18,7 @@ export class FilterChoices {
   readonly people = signal<readonly ProjectPerson[] | null>(null);
   readonly labels = signal<readonly string[] | null>(null);
   readonly sprints = signal<readonly Sprint[] | null>(null);
-  /** The ended sprints, read with the open ones: only to name one the address keeps (the Sprint pill). */
+  /** The ended sprint the address keeps, read with the open ones by its number: only to name it (the Sprint pill). */
   readonly endedSprints = signal<readonly Pick<Sprint, 'number' | 'name'>[]>([]);
   private readonly firstEpics = signal<readonly EpicRef[] | null>(null);
   private readonly foundEpics = signal<readonly EpicRef[]>([]);
@@ -33,6 +33,8 @@ export class FilterChoices {
   readonly epicsComplete = signal(true);
   private key = '';
   private asked = { people: false, labels: false, sprints: false, epics: false };
+  /** The sprint number the last sprints read asked to name if ended. */
+  private endedAsked: string | undefined;
   private searched = '';
 
   /** Another project forgets the last one's lists. */
@@ -48,6 +50,7 @@ export class FilterChoices {
     this.epicsComplete.set(true);
     this.searched = '';
     this.asked = { people: false, labels: false, sprints: false, epics: false };
+    this.endedAsked = undefined;
   }
 
   loadPeople(): Promise<void> {
@@ -77,18 +80,22 @@ export class FilterChoices {
     );
   }
 
-  loadSprints(): Promise<void> {
-    if (this.asked.sprints) return Promise.resolve();
+  /** The open sprints, once per project; `number`, a sprint the address keeps, asks again to name it if it has ended (minors round 3: the server names only the ended sprints asked for). */
+  loadSprints(number?: string): Promise<void> {
+    if (this.asked.sprints && (number === undefined || number === this.endedAsked))
+      return Promise.resolve();
     this.asked.sprints = true;
+    this.endedAsked = number;
     return this.once(
-      'sprints',
+      number === undefined ? 'sprints' : `sprints?ended=${number}`,
       sprintListSchema,
       (data) => {
         this.sprints.set(data.sprints);
-        this.endedSprints.set(data.ended ?? []);
+        if (this.endedAsked === number) this.endedSprints.set(data.ended ?? []);
       },
       () => {
         this.asked.sprints = false;
+        this.endedAsked = undefined;
       },
     );
   }

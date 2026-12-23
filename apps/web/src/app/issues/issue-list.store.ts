@@ -164,9 +164,9 @@ export class IssueListStore {
     return this.choices.loadLabels();
   }
 
-  /** The project's open sprints, once per project (for the sprint filter). */
-  loadSprints(): Promise<void> {
-    return this.choices.loadSprints();
+  /** The project's open sprints, once per project (for the sprint filter), and the ended one `number` names. */
+  loadSprints(number?: string): Promise<void> {
+    return this.choices.loadSprints(number);
   }
 
   /** The pages of Show more on screen beyond the first: Back draws as many again, no more (list-spot). */

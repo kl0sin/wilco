@@ -712,7 +712,7 @@ export class IssueListPage {
     if (what === 'people') void this.store.loadPeople();
     else if (what === 'labels') void this.store.loadLabels();
     else if (what === 'epics') void this.store.loadEpics();
-    else void this.store.loadSprints();
+    else void this.store.loadSprints(this.filters().sprint.find((value) => value !== 'backlog'));
   }
 
   /** A created issue is named in a toast with its link (the row is already in the list when the filters show it). Under a sprint filter the list is read again first: the dialog placed the issue in its sprint after the create, so only the answer knows whether it belongs. */

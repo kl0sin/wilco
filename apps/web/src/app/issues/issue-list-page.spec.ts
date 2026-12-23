@@ -1079,7 +1079,7 @@ describe('IssueListPage filters', () => {
         {
           'GET /projects/FLT/issues?label=depot&epic=FLT-180&sprint=3': page([loop]),
           'GET /projects/FLT/epics?limit=100': EPICS,
-          'GET /projects/FLT/sprints': {
+          'GET /projects/FLT/sprints?ended=3': {
             status: 200,
             body: { today: '2026-11-26', sprints: [], lastEnded: null },
           },
@@ -1178,7 +1178,7 @@ describe('IssueListPage filters', () => {
     const { issueGets, el } = await render(
       {
         'GET /projects/FLT/issues?label=depot&sprint=3': page([loop]),
-        'GET /projects/FLT/sprints': {
+        'GET /projects/FLT/sprints?ended=3': {
           status: 200,
           body: { today: '2026-11-26', sprints: [], lastEnded: null },
         },
@@ -1190,6 +1190,35 @@ describe('IssueListPage filters', () => {
     expect(
       [...el.querySelectorAll('button[aria-haspopup]')].map((b) => b.getAttribute('aria-label')),
     ).toContain('Sprint: Sprint 3 (not found)');
+  });
+
+  it('asks the sprints with the address’s sprint, to name an ended one; another sprint asks again (minors round 3)', async () => {
+    const ended = (number: number, name: string) => ({
+      status: 200,
+      body: {
+        today: '2026-11-26',
+        sprints: [],
+        lastEnded: { number: 2, name: 'Yard week', endDate: '2026-11-20' },
+        ended: [{ number, name }],
+      },
+    });
+    const { el, fixture } = await render(
+      {
+        'GET /projects/FLT/issues?sprint=1': page([loop]),
+        'GET /projects/FLT/issues?sprint=2': page([loop]),
+        'GET /projects/FLT/sprints?ended=1': ended(1, 'Sprint 1'),
+        'GET /projects/FLT/sprints?ended=2': ended(2, 'Yard week'),
+      },
+      { url: '/?sprint=1' },
+    );
+    const pill = () =>
+      [...el.querySelectorAll('button[aria-haspopup]')]
+        .map((b) => b.getAttribute('aria-label'))
+        .find((name) => name?.startsWith('Sprint'));
+    expect(pill()).toBe('Sprint: Sprint 1 · ended');
+    await TestBed.inject(Router).navigateByUrl('/?sprint=2');
+    await fixture.whenStable();
+    expect(pill()).toBe('Sprint: Yard week · ended');
   });
 
   it('reads the list again after a create under a sprint filter, and says it is hidden only when the answer leaves it out', async () => {

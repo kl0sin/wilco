@@ -71,8 +71,12 @@ type SprintRow = {
   unsized: number;
 };
 
-// The open sprints by start date with their size tallies (decision 25), the organisation's day, the last sprint that ended and every ended one by name (to name one an address keeps). A read: callers settle first (Task 6).
-export async function sprintList(db: Kysely<DB>, projectId: string): Promise<SprintList> {
+// The open sprints by start date with their size tallies (decision 25), the organisation's day, the last sprint that ended, and the ended ones of the numbers `ended` asks for by name (to name one an address keeps; minors round 3: not every ended sprint on every read). A read: callers settle first (Task 6).
+export async function sprintList(
+  db: Kysely<DB>,
+  projectId: string,
+  ended: readonly number[] = [],
+): Promise<SprintList> {
   // One day for the whole answer, even when the reads straddle midnight, and one look-up of the zone.
   const day = await todayOf(db);
   const { rows } = await sql<SprintRow>`
@@ -89,15 +93,15 @@ export async function sprintList(db: Kysely<DB>, projectId: string): Promise<Spr
     where s.project_id = ${projectId} and s.ended_at is null
     group by s.id
     order by s.start_date`.execute(db);
-  const endedAll = await db
+  const endedOnes = db
     .selectFrom('sprint')
     .select(['number', 'name', sql<string>`end_date::text`.as('end')])
     .where('project_id', '=', projectId)
     .where('ended_at', 'is not', null)
     .orderBy('end_date', 'desc')
-    .orderBy('number', 'desc')
-    .execute();
-  const ended = endedAll[0];
+    .orderBy('number', 'desc');
+  const last = await endedOnes.limit(1).executeTakeFirst();
+  const named = ended.length === 0 ? [] : await endedOnes.where('number', 'in', ended).execute();
   return {
     today: day,
     sprints: rows.map((row) => ({
@@ -110,8 +114,8 @@ export async function sprintList(db: Kysely<DB>, projectId: string): Promise<Spr
       version: row.version,
       tally: { XS: row.xs, S: row.s, M: row.m, L: row.l, XL: row.xl, none: row.unsized },
     })),
-    lastEnded: ended ? { number: ended.number, name: ended.name, endDate: ended.end } : null,
-    ended: endedAll.map(({ number, name }) => ({ number, name })),
+    lastEnded: last ? { number: last.number, name: last.name, endDate: last.end } : null,
+    ended: named.map(({ number, name }) => ({ number, name })),
   };
 }
 

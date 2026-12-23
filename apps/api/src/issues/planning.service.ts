@@ -101,11 +101,12 @@ export class PlanningService {
     private readonly audit: AuditLogService,
   ) {}
 
-  // A project with sprints off answers none (`hide`, the REST read: off hides, never deletes), or its refusal (`refuse`, an assistant naming a sprint).
+  // A project with sprints off answers none (`hide`, the REST read: off hides, never deletes), or its refusal (`refuse`, an assistant naming a sprint). `ended`: the numbers of ended sprints to name.
   async sprints(
     access: Access,
     projectKey: string,
     off: 'hide' | 'refuse' = 'hide',
+    ended: readonly number[] = [],
   ): Promise<SprintList> {
     const project = await readableProject(this.db, access, projectKey);
     if (!project.sprints) {
@@ -113,7 +114,7 @@ export class PlanningService {
       return { today: await todayOf(this.db), sprints: [], lastEnded: null, ended: [] };
     }
     await settleSprints(this.db, this.audit, project.id);
-    return sprintList(this.db, project.id);
+    return sprintList(this.db, project.id, ended);
   }
 
   // Moves issues as one block next to one anchor and, with `sprint`, into a sprint or the backlog, writing a rank row and a sprint row per issue that changed; never `version` or `updated_at` (decisions 3 to 8, 19).

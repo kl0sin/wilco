@@ -50,7 +50,7 @@ export const sprintListSchema = z.object({
   lastEnded: z.nullable(
     z.object({ number: sprintNumberSchema, name: z.string(), endDate: isoDateSchema }),
   ),
-  // Every ended sprint, the newest first, to name one an address or a saved view keeps ("Sprint 1 · ended", flow scan 2026-12-18); never offered as a choice. Optional only while older fixtures lack it; the API always sends it.
+  // The ended sprints `GET /projects/:key/sprints?ended=N` asks for by number (none otherwise), to name the one an address or a saved view keeps ("Sprint 1 · ended", flow scan 2026-12-18; minors round 3); never offered as a choice. Optional only while older fixtures lack it; the API always sends it.
   ended: z.optional(z.array(z.object({ number: sprintNumberSchema, name: z.string() }))),
 });
 export type SprintList = z.infer<typeof sprintListSchema>;
