@@ -163,6 +163,7 @@ export class NewIssueButton {
   private readonly button = viewChild.required<ElementRef<HTMLButtonElement>>('button');
   protected readonly opening = signal(false);
   private readonly toasts = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
   /** The dialog's lazy chunk; it fails in a stale tab after a redeploy or offline. */
   protected load = () => import('./new-issue-dialog');
   private ref: Pick<DialogRef, 'close'> | null = null;
@@ -177,7 +178,7 @@ export class NewIssueButton {
         if (this.opened && now !== this.opened) this.ref?.close();
       });
     });
-    inject(DestroyRef).onDestroy(() => this.ref?.close());
+    this.destroyRef.onDestroy(() => this.ref?.close());
   }
 
   protected key(event: KeyboardEvent): void {
@@ -215,6 +216,16 @@ export class NewIssueButton {
         sprint: this.sprint(),
         submit: this.submit(),
         created: (outcome) => {
+          // The page went while the create or its files were on their way (in-app Back): nothing hears the output, so the toast is said here, plainly (files-d review minor 11).
+          if (this.destroyRef.destroyed) {
+            const { key, sprintFailed, notAdded } = outcome;
+            this.toasts.show(
+              createdSaid(sprintFailed ?? $localize`Created ${key}:key:.`, notAdded),
+              sprintFailed ? 'failure' : 'done',
+              ['/issues', key],
+            );
+            return;
+          }
           // After a create from the page focus comes back here, not to `returnTo`: an empty page's New issue leaves with its stage once the issue is there, and focus would fall to the page's body. The menu's opener keeps it.
           if (!how.fromMenu) ref.config.restoreFocus = button;
           this.created.emit(outcome);

@@ -1398,8 +1398,8 @@ export class BacklogPage {
     this.hidden = null;
     if (sprint !== null) {
       await this.store.refresh();
-      if (this.left) return;
-      if (!this.folded(sprint))
+      // Left during the read, the toast is still said, without the filters' word (files-d review minor 11).
+      if (!this.left && !this.folded(sprint))
         hidden =
           this.filtered() &&
           ![...this.store.lists().values()].some((items) => items.some((item) => item.key === key));

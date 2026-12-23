@@ -1215,6 +1215,41 @@ describe('NewIssueButton and its dialog', () => {
       expect(opened()).toEqual([]);
     });
 
+    // Files D review minor 11: in-app Back while the create or its files were on their way took the page and the button with it, and the "Created …" its \`created\` output carried went nowhere.
+    it('says “Created …” all the same when the page went while the create or its file was on its way', async () => {
+      const left = async (hold: 'create' | 'file') => {
+        const { host, open, type, fixture } = await render({}, { editor: true });
+        const show = vi.spyOn(TestBed.inject(ToastService), 'show');
+        let answer = () => undefined as void;
+        if (hold === 'create') host.gate = new Promise((done) => (answer = done));
+        const dialog = await open();
+        const editor = await editorIn(dialog, fixture);
+        type(dialog, 'textarea.title', 'Pad off centre');
+        editor.commands.focus('end');
+        paste(editor, new File(['%PDF'], 'handover.pdf'));
+        createNow(editor);
+        if (hold === 'create') await vi.waitFor(() => expect(host.sent.length).toBe(1));
+        else await vi.waitFor(() => expect(opened().length).toBe(1));
+        fixture.destroy();
+        answer();
+        const [sheet] = await vi.waitFor(() => {
+          expect(opened().length).toBe(1);
+          return opened();
+        });
+        sheet!.answer(201, stored(sheet!));
+        await vi.waitFor(() => expect(show).toHaveBeenCalled());
+        const said = show.mock.calls.map(([words, tone, link]) => [words, tone, link]);
+        await dialogClosed();
+        TestBed.resetTestingModule();
+        vi.restoreAllMocks();
+        return said;
+      };
+      expect([await left('create'), await left('file')]).toEqual([
+        [['Created FLT-1.', 'done', ['/issues', 'FLT-1']]],
+        [['Created FLT-1.', 'done', ['/issues', 'FLT-1']]],
+      ]);
+    });
+
     it('a row whose bytes are all out loses its “×”, as Escape leaves such a file alone: it is stored all the same, so nothing counts it as not added (review B1)', async () => {
       const { host, open, type, fixture } = await render({}, { editor: true });
       const dialog = await open();

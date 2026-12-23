@@ -3131,6 +3131,29 @@ describe('BacklogPage, under a filter (filters design)', () => {
       await other.created({ key: 'FLT-292', sprint: 14, sprintFailed: null });
       expect(toast()?.text).toBe('Created FLT-292. It is hidden by your filters.');
     });
+
+    // Files D review minor 11: in-app Back while the backlog read itself again after a create into a sprint dropped the toast.
+    it('says “Created …” when the page went while it read itself again after a create into a sprint', async () => {
+      const { fixture } = await render(FILTERED, { url: '/?assignee=me' });
+      const page = fixture.componentInstance as unknown as {
+        created(outcome: NewIssueCreated): Promise<void>;
+      };
+      let answer!: () => void;
+      const read = new Promise<void>((done) => (answer = done));
+      const store = fixture.debugElement.injector.get(BacklogStore);
+      vi.spyOn(store, 'refresh').mockReturnValue(read);
+      const said = page.created({
+        key: 'FLT-293',
+        sprint: 14,
+        sprintFailed: null,
+        another: false,
+        notAdded: 0,
+      });
+      fixture.destroy();
+      answer();
+      await said;
+      expect([toast()?.text, toast()?.link]).toEqual(['Created FLT-293.', ['/issues', 'FLT-293']]);
+    });
   });
 });
 
