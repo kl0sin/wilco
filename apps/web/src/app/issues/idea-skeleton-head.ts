@@ -9,7 +9,7 @@ import { SkeletonWords } from './skeleton-words';
 export interface IdeaShape {
   share: 'line' | 'bar' | 'not-yet' | null;
   last: 'sentence' | 'set' | 'signed' | 'alone' | null;
-  /** Details, as the idea's part will count it (`ideaRail`): its groups, each row a field's term by its name (the skeleton lays it out as the rail does), or for a term the board's answer does not name, true when it takes a second line; how many groups stand on the left on a sheet 640 to 960 wide; and the closed Details' summary under 640, the stage's and the owner's words, in characters. Left out, the template board's (`TEMPLATE_DETAILS`). */
+  /** Details, as the idea's part will count it (`ideaRail`): its groups, each row a field's term by its name (the skeleton lays it out as the rail does), or false for a term of one line the board's answer does not name; how many groups stand on the left on a sheet 640 to 960 wide; and the closed Details' summary under 640, the stage's and the owner's words, in characters. Left out, the template board's (`TEMPLATE_DETAILS`). */
   details?: IdeaDetailsShape;
   /** The person is not on a live board: the header ends in the reader's line ("You can read everything here; …"). */
   reader?: boolean;
@@ -20,14 +20,17 @@ export interface IdeaShape {
 }
 
 export interface IdeaDetailsShape {
-  groups: readonly (readonly (boolean | string)[])[];
+  groups: readonly (readonly (string | false)[])[];
   left: number;
   summary: readonly [stage: number, owner: number];
 }
 
-/** The template board's Details for a person on it (16 rows in five groups, "Customer segments" on two lines), and a short stage and owner: what a pasted link's skeleton draws before any row is read. */
+/** The template board's Details for a person on it (16 rows in five groups, "Customer segments" laid out by its name: two lines), and a short stage and owner: what a pasted link's skeleton draws before any row is read. */
 export const TEMPLATE_DETAILS: IdeaDetailsShape = {
-  groups: [...ROLE_GROUPS.map((group) => group.map((role) => role === 'segments')), [false]],
+  groups: [
+    ...ROLE_GROUPS.map((group) => group.map((role) => role === 'segments' && 'Customer segments')),
+    [false],
+  ],
   left: 2,
   summary: [12, 6],
 };

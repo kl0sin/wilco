@@ -221,7 +221,8 @@ describe('IssueSkeleton', () => {
       null,
       ['app-idea-skeleton-head'],
       [false, true],
-      '',
+      // No words but the template's long term, laid out unseen in Details.
+      'Customer segments',
     ]);
   });
   it('draws the share alone, "Not in delivery yet" or neither, and the last line signed with its sentence, signed alone, "No update yet" or none, as the Ideas list’s row says the idea holds', async () => {
@@ -301,7 +302,7 @@ describe('IssueSkeleton', () => {
       expect([cold.share, cold.last, cold.words]).toEqual(['not-yet', 'sentence', undefined]);
       expect([
         TEMPLATE_DETAILS.groups.map((group) => group.length),
-        TEMPLATE_DETAILS.groups.flat().indexOf(true),
+        TEMPLATE_DETAILS.groups.flat().indexOf('Customer segments'),
         TEMPLATE_DETAILS.left,
       ]).toEqual([[5, 4, 4, 2, 1], 11, 2]);
     });
@@ -612,7 +613,7 @@ describe('IssueSkeleton', () => {
       0,
     ]);
   });
-  it('draws an idea’s Details as its shape says: its groups behind the rail’s gap at every width, the right column from the third, a long term’s row a line taller, and one summary line for the stage and the owner', async () => {
+  it('draws an idea’s Details as its shape says: its groups behind the rail’s gap at every width, the right column from the third, a long term laid out by its name, and one summary line for the stage and the owner', async () => {
     const el = await render('all', false, FULL);
     const rows = [...el.querySelectorAll('.rail .rows > .row')];
     const marked = (name: string) =>
@@ -622,10 +623,10 @@ describe('IssueSkeleton', () => {
       rows.length,
       marked('hairline'),
       marked('column-start'),
-      marked('wrap'),
+      rows.flatMap((row, at) => (row.querySelector('.term-words') ? [at] : [])),
+      rows[11]!.querySelector('.term-words')?.textContent?.trim(),
       marked('group'),
       declared(rows[5]!, 'margin-block-start'),
-      declared(rows[11]!, 'min-block-size'),
       summary.map((bar) => bar.style.getPropertyValue('--w')),
       declared(el.querySelector('.summary')!, 'flex-flow'),
     ]).toEqual([
@@ -633,9 +634,9 @@ describe('IssueSkeleton', () => {
       [5, 9, 13, 15],
       [9],
       [11],
+      'Customer segments',
       [],
       'var(--space-2) | var(--issue-skeleton-group)',
-      'var(--issue-skeleton-row) | calc(var(--issue-skeleton-row) + var(--lh-small))',
       ['98px', '65px'],
       'wrap',
     ]);
@@ -656,22 +657,22 @@ describe('IssueSkeleton', () => {
     const words = el.querySelector<HTMLElement>('.rows .term-words')!;
     expect([
       rows.map((row) => row.querySelector('.term-words')?.textContent?.trim() ?? null),
-      rows.map((row) => row.classList.contains('wrap')),
-      rows[2]!.querySelectorAll('.wl-skeleton').length,
+      [...rows[2]!.children].map((part) => part.classList.value),
       [
         declared(words, 'visibility'),
         declared(words, 'inline-size'),
+        declared(words, 'margin-inline-end'),
         declared(words, 'font-size'),
         declared(words, 'line-height'),
         declared(words, 'padding-block'),
       ],
     ]).toEqual([
       [null, 'Horizon', name, null],
-      [false, false, false, false],
-      2,
+      ['wl-skeleton term', 'term-words', 'wl-skeleton value'],
       [
         'hidden',
-        'var(--issue-skeleton-term-words)',
+        '104px',
+        'calc(-104px - var(--space-32))',
         'var(--fs-small)',
         'var(--lh-small)',
         'calc((var(--issue-skeleton-row) - var(--lh-small)) / 2)',
