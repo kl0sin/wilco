@@ -83,8 +83,9 @@ test('comments from the API and MCP read in the issue’s one stream, with the f
 
     // Anna makes Dispatch, private, with one issue; Piotr may comment, Jan reads.
     await page.locator('app-page-header').getByRole('link', { name: 'New project' }).click();
-    await page.getByLabel('Name', { exact: true }).fill('Dispatch');
+    // Key first, as in private-project.spec.ts: the name then suggests none (minors line 255).
     await page.getByLabel('Key', { exact: true }).fill(KEY);
+    await page.getByLabel('Name', { exact: true }).fill('Dispatch');
     await page.getByRole('radio', { name: 'Private' }).check();
     await page.getByRole('button', { name: 'Create project' }).click();
     await expectIssueList(page, 'Dispatch');
@@ -343,8 +344,9 @@ test('people write, edit and delete comments on the page, and nothing typed is l
     ).user.id;
 
     await page.locator('app-page-header').getByRole('link', { name: 'New project' }).click();
-    await page.getByLabel('Name', { exact: true }).fill('Depot floor');
+    // Key first, as in private-project.spec.ts: the name then suggests none (minors line 255).
     await page.getByLabel('Key', { exact: true }).fill(WRITE_KEY);
+    await page.getByLabel('Name', { exact: true }).fill('Depot floor');
     await page.getByRole('radio', { name: 'Private' }).check();
     await page.getByRole('button', { name: 'Create project' }).click();
     await expectIssueList(page, 'Depot floor');
