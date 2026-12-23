@@ -12,11 +12,11 @@ interface Row {
   look: AttachmentLook;
   size: number;
   progress: Signal<number> | null;
-  /** "×" stands: always while a file goes up or is kept; on a stored file only in a comment, which can still leave it out. */
+  /** "×" stands: on a file kept till Create, and on one going up while its bytes still go out (a comment's, being held, stops at any point); on a stored file only in a comment, which can still leave it out. */
   removable: boolean;
 }
 
-/** The files a draft carries as rows (attachments design, "A comment with files" and "Files outside the text"): under the text of a comment being written or of the New issue dialog's description, each with its glyph, its whole name (wrapped, never cut), its size ("Uploading" with its bar while it goes; a file kept till Create shows its size) and "×" ("Remove sizes.csv"), which stops an upload or leaves the file out. In the New issue dialog a file that has landed while others still go up is the new issue's already: its row shows its size with no "×", its column kept so nothing moves (the strip's rows trade "×" for their menu the same way). A picture is in the text instead. */
+/** The files a draft carries as rows (attachments design, "A comment with files" and "Files outside the text"): under the text of a comment being written or of the New issue dialog's description, each with its glyph, its whole name (wrapped, never cut), its size ("Uploading" with its bar while it goes; a file kept till Create shows its size) and "×" ("Remove sizes.csv"), which stops an upload or leaves the file out. In the New issue dialog a file whose bytes are all out is the new issue's already: its row loses "×" (and shows its size once it lands), its column kept so nothing moves (the strip's rows trade "×" for their menu the same way). A picture is in the text instead. */
 @Component({
   selector: 'app-composer-files',
   imports: [Enter, ButtonDirective, FileGlyph, Icon],
@@ -113,7 +113,8 @@ export class ComposerFiles {
             look: upload.look,
             size: upload.size,
             progress: upload.kept() ? null : upload.progress,
-            removable: true,
+            // In New issue a file whose bytes are all out is stored all the same, so it is left to finish, as Escape leaves it.
+            removable: !this.files.keepUnsent || upload.kept() || upload.progress() < 1,
           },
         ];
       const file = this.files.items().find((each) => each.id === id);

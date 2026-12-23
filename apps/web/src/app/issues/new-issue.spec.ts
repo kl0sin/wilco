@@ -1111,6 +1111,38 @@ describe('NewIssueButton and its dialog', () => {
       await dialogClosed();
     });
 
+    it('a row whose bytes are all out loses its “×”, as Escape leaves such a file alone: it is stored all the same, so nothing counts it as not added (review B1)', async () => {
+      const { host, open, type, fixture } = await render({}, { editor: true });
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      type(dialog, 'textarea.title', 'Pad off centre');
+      editor.commands.focus('end');
+      paste(editor, new File(['%PDF'], 'handover.pdf'));
+      paste(editor, new File(['x'], 'pad-sizes.csv'));
+      createNow(editor);
+      await vi.waitFor(() => expect(opened().length).toBe(2));
+      const [sheet, sizes] = opened();
+      sheet!.progress(1);
+      sizes!.progress(0.3);
+      await fixture.whenStable();
+      expect([
+        rowsIn(dialog),
+        [...dialog.querySelectorAll('app-composer-files li')].map((row) =>
+          row.querySelector('button')?.getAttribute('aria-label'),
+        ),
+      ]).toEqual([
+        [
+          ['handover.pdf', 'Uploading', true],
+          ['pad-sizes.csv', 'Uploading', true],
+        ],
+        [undefined, 'Remove pad-sizes.csv'],
+      ]);
+      sheet!.answer(201, stored(sheet!));
+      sizes!.answer(201, stored(sizes!));
+      await dialogClosed();
+      expect([sheet!.aborted, host.made.map((made) => made.notAdded)]).toEqual([false, [0]]);
+    });
+
     it('“×” on a row before Create leaves the file out: nothing is sent for it, nothing counts it, and focus goes to the text', async () => {
       const { host, open, type, fixture } = await render({}, { editor: true });
       const dialog = await open();
