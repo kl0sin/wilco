@@ -367,6 +367,65 @@ for (const width of [1440, 1920, 390])
     }
   });
 
+/* ===== The phone: a page opened from a scrolled list opens at its top, and Back puts the row back ===== */
+
+test('at 390 an issue opened from a scrolled list opens at its top from the skeleton on, and Back puts the row back where it stood', async ({
+  browser,
+}) => {
+  const run = stamp();
+  const key = `SP${run}`;
+  const { context, page } = await person(browser, 390);
+  try {
+    await api(page, 'post', '/projects', { key, name: 'Dispatch', template: 'software' });
+    const keys: string[] = [];
+    for (let at = 0; at < 24; at++)
+      keys.push(
+        (
+          await api<{ key: string }>(page, 'post', `/projects/${key}/issues`, {
+            title: `Gate scanner reads the wrong bay at night, bay ${at + 1}`,
+          })
+        ).key,
+      );
+    await page.goto(`/projects/${key}/issues`);
+    await expect(page.locator(`a[data-peek="${keys[0]}"]`)).toBeVisible();
+    // The list's last row in sight, the window scrolled down to its end.
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await frames(page);
+    const low = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('a[data-peek]')]
+        .filter((link) => link.getBoundingClientRect().bottom < innerHeight - 40)
+        .at(-1)!
+        .getAttribute('data-peek'),
+    );
+    const row = page.locator(`a[data-peek="${low}"]`);
+    const stood = await row.evaluate((link) => ({
+      top: Math.round(link.getBoundingClientRect().top),
+      scrolled: scrollY,
+    }));
+    expect(stood.scrolled).toBeGreaterThan(400);
+    const release = await hold(page, (url) => url.pathname === `/api/v1/issues/${low}`);
+    await row.tap();
+    await expect(page.locator('main app-issue-skeleton .body')).toBeAttached();
+    await frames(page);
+    const held = await page.evaluate(() => scrollY);
+    await release();
+    await expect(page.locator('main .layout > .body')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+    await settled(page);
+    await frames(page);
+    const drawn = await page.evaluate(() => scrollY);
+    // Back: the list's own place (list-spot.ts), the row where it stood in the window, focused.
+    await page.goBack();
+    await expect(row).toBeFocused();
+    await frames(page);
+    const back = await row.evaluate((link) => Math.round(link.getBoundingClientRect().top));
+    expect({ held, drawn, back }).toEqual({ held: 0, drawn: 0, back: stood.top });
+  } finally {
+    await archive(page, key);
+    await context.close();
+  }
+});
+
 /* ===== Details with custom fields: the body stays where it was ===== */
 
 for (const width of [1440, 768])

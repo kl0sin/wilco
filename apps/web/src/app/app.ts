@@ -7,7 +7,7 @@ import {
   computed,
   inject,
 } from '@angular/core';
-import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { NavigationEnd, NavigationStart, Router, RouterOutlet } from '@angular/router';
 import { Toasts } from './toasts/toasts';
 import { Sidebar } from './shell/sidebar';
 import { SessionStore } from './session/session.store';
@@ -120,15 +120,20 @@ export class App {
     const app = inject(ApplicationRef);
     let path: string | null = null;
     let navigations = 0;
+    let back = false;
     // Screen readers do not announce a new page in a single-page app: after each move to another page (not the first load, not a change of the query alone) focus goes to the page's heading once it has loaded, or to the main landmark when it has none.
     // A plain subscription ended with DestroyRef, not takeUntilDestroyed: the eager files import nothing of rxjs-interop, which would otherwise ride in the initial bundle.
     const navigated = inject(Router).events.subscribe(async (event) => {
+      if (event instanceof NavigationStart) back = event.navigationTrigger === 'popstate';
       if (!(event instanceof NavigationEnd)) return;
       const next = event.urlAfterRedirects.split(/[?#]/)[0] ?? '';
       const first = path === null;
       const same = next === path;
       path = next;
       if (first || same) return;
+      // A new page opens at its top from its first paint, its skeleton, not at the place the page before was scrolled to; its heading takes the focus without a scroll (minors round 3, review-skeletons minor 13). Back and Forward leave the place to the browser and to the page that gives its own back (list-spot.ts).
+      const fresh = !back;
+      if (fresh) window.scrollTo(0, 0);
       const n = ++navigations;
       const before = document.activeElement;
       await app.whenStable();
@@ -136,7 +141,7 @@ export class App {
       // A later navigation took over, or the person (or the page) put focus somewhere meanwhile.
       if (n !== navigations || (now !== before && now !== document.body && now !== null)) return;
       const main = host.querySelector('main');
-      if (main) focusHeading(main);
+      if (main) focusHeading(main, fresh ? { preventScroll: true } : undefined);
     });
     // The sheet's width tells the help whether its pane fits beside the page: the window and the sidebar (open, folded, the slide-over) both change it.
     let sheet: ResizeObserver | undefined;
