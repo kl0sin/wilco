@@ -103,14 +103,19 @@ const settled = (page: Page) =>
     ),
   );
 
-/** The first element's left, width and top in the page (scrolling left out), rounded; null when there is none. A dialog in the overlay stands still while the page under it scrolls, so its top is the window's. */
+/** The first element's left, width, top in the page (scrolling left out) and height, rounded; null when there is none. A dialog in the overlay stands still while the page under it scrolls, so its top is the window's. */
 const box = (page: Page, selector: string) =>
   page.evaluate((selector) => {
     const el = document.querySelector(selector);
     if (!el) return null;
     const r = el.getBoundingClientRect();
     const scrolled = el.closest('.cdk-overlay-container') ? 0 : scrollY;
-    return { x: Math.round(r.left), w: Math.round(r.width), y: Math.round(r.top + scrolled) };
+    return {
+      x: Math.round(r.left),
+      w: Math.round(r.width),
+      y: Math.round(r.top + scrolled),
+      h: Math.round(r.height),
+    };
   }, selector);
 
 /** Every element's left, width and top, those that start inside the window. */
@@ -249,6 +254,13 @@ async function underHead(
   };
   if (details) moved(`${name}: Details top`, after.rail!.y - before.rail!.y, checked);
   moved(`${name}: body top`, after.body!.y - before.body!.y, checked);
+  // Details beside the body (from 960 of sheet, and in a frame) holds as many rows as the drawn card: it does not grow when the issue lands (review-skeletons minor 16). Above the body, the body's top says it.
+  if (details)
+    moved(
+      `${name}: Details height`,
+      after.rail!.h - before.rail!.h,
+      checked && (page.viewportSize()?.width ?? 0) >= 1280,
+    );
 }
 
 for (const width of [1440, 1920, 390])

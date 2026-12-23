@@ -36,27 +36,29 @@ describe('IssueSkeleton', () => {
       el.classList.contains('body-only'),
     ]).toEqual([['rail', 'body'], true]);
   });
-  it('draws the header, the eight rail rows, the description and two activity rows on the page’s areas, with no text', async () => {
+  it('draws the header, the rail’s eleven rows, the description and two activity rows on the page’s areas, with no text', async () => {
     const el = await render();
     expect([
       [...el.children].map((part) => part.classList[0]),
-      el.querySelectorAll('.rail .row:not(.two-only)').length,
+      el.querySelectorAll('.rail .row').length,
       el.querySelectorAll('.description .line').length,
       el.querySelectorAll('.entry').length,
       el.textContent?.trim(),
-    ]).toEqual([['head', 'rail', 'body'], 8, 3, 2, '']);
+    ]).toEqual([['head', 'rail', 'body'], 11, 3, 2, '']);
   });
-  it('draws the rail as tall as the drawn one on a sheet 640 to 960 wide: three rows more, two groups of three on the left and the plan from Sprint on the right', async () => {
+  // Review-skeletons minor 16: the page's card held 8 rows against the drawn 11, and grew when the issue landed.
+  it('draws the rail as tall as the drawn one at every width Details is open: eleven rows, the group gap before Type and Created, on a sheet 640 to 960 wide the plan from Sprint on the right', async () => {
     const el = await render();
-    const rows = [...el.querySelectorAll('.rail .rows > .row')];
+    const rows = [...el.querySelectorAll<HTMLElement>('.rail .rows > .row')];
     const marked = (name: string) =>
       rows.flatMap((row, at) => (row.classList.contains(name) ? [at] : []));
-    expect([rows.length, marked('two-only'), marked('group'), marked('column-start')]).toEqual([
-      11,
-      [8, 9, 10],
-      [3, 10],
-      [6],
-    ]);
+    expect([
+      rows.length,
+      rows.filter((row) => declared(row, 'display').endsWith('none')).length,
+      marked('group'),
+      declared(rows[3]!, 'margin-block-start'),
+      marked('column-start'),
+    ]).toEqual([11, 0, [3, 10], 'var(--space-2) | var(--issue-skeleton-group)', [6]]);
   });
   it('draws a header as tall as the page’s: the crumbs, the key line, a title of two lines, the status row with Send to, the two copies and Assigned to, and the follow line; in a frame no crumbs and no help’s room', async () => {
     const parts = (el: HTMLElement) =>
@@ -378,7 +380,6 @@ describe('IssueSkeleton', () => {
     const narrow = 'width < 640px';
     expect([
       frame.classList.contains('framed'),
-      declared(frame.querySelector('.two-only')!, 'display'),
       declared(frame.querySelector('.row.group')!, 'margin-block-start'),
       declared(frame.querySelector('.rows')!, 'display', narrow),
       declared(frame.querySelector('.summary')!, 'display', narrow),
@@ -387,7 +388,6 @@ describe('IssueSkeleton', () => {
       declared(page.querySelector('.summary')!, 'display', narrow),
     ]).toEqual([
       true,
-      'flex | none | flex',
       'var(--space-2) | var(--issue-skeleton-group)',
       '',
       '',

@@ -13,7 +13,6 @@ interface SkeletonRow {
   w: string;
   group?: true;
   start?: true;
-  twoOnly?: true;
   hairline?: true;
   wrap?: true;
 }
@@ -27,9 +26,9 @@ const ISSUE_ROWS: readonly SkeletonRow[] = [
   { w: '17%' },
   { w: '50%', start: true },
   { w: '30%' },
-  { w: '34%', twoOnly: true },
-  { w: '28%', twoOnly: true },
-  { w: '42%', group: true, twoOnly: true },
+  { w: '34%' },
+  { w: '28%' },
+  { w: '42%', group: true },
 ];
 
 /** The issue page while it loads (issue-c-states frames 01 and 05): the header as tall as the drawn one (`app-issue-skeleton-head`), the Details rows, the description, Linked issues' heading and line, and two activity rows, as `.wl-skeleton` blocks that show only once the wait has lasted. Its parts take the page's grid areas (`head`, `rail`, `body`), so the page puts it inside its own layout and nothing jumps when the issue arrives. Under 640 it draws what the page shows there rather than frame 05's open rail: the closed Details with its summary's labels (frame 09, the owner's default; app-designed), and each entry's time under its sentence. Presentational; the page state around it hides it from screen readers and says "Loading the issue…". */
@@ -94,7 +93,6 @@ const ISSUE_ROWS: readonly SkeletonRow[] = [
             class="row"
             [class.group]="row.group"
             [class.column-start]="row.start"
-            [class.two-only]="row.twoOnly"
             [class.hairline]="row.hairline"
             [class.wrap]="row.wrap"
           >
@@ -262,8 +260,7 @@ const ISSUE_ROWS: readonly SkeletonRow[] = [
       block-size: var(--space-10);
       margin-inline-start: auto;
     }
-    .summary,
-    .two-only {
+    .summary {
       display: none;
     }
     /* The closed Details' labels under 640, wrapping as the rail's: each label's 18 line, the face's 20 (the second: the assignee, an idea's owner). */
@@ -279,11 +276,8 @@ const ISSUE_ROWS: readonly SkeletonRow[] = [
     .summary > span:nth-child(2) {
       margin-block: var(--space-4);
     }
-    /* In a frame, Details as a plain issue's: all eleven rows (who, what, Created) and the rail's 17 above a group. */
-    :host(.framed) .two-only {
-      display: flex;
-    }
-    :host(.framed) .row + .row.group {
+    /* Details as a plain issue's, on the page and in a frame: all eleven rows (who, what, the plan, Created) and the rail's 17 above a group, so the card does not grow when the issue lands (review-skeletons minor 16). */
+    .row + .row.group {
       margin-block-start: var(--issue-skeleton-group);
     }
     /* A sheet 640 to 960 wide, as the rail draws it there (\`details-rail.ts\`, option B): its rows in two columns from one top, who and what on the left (two groups of three), the plan and the date on the right from Sprint, so the card is as tall as the drawn one. Only a wide card: the rail's 480, less this card's own 16 a side (a container measures inside its padding). */
@@ -295,13 +289,6 @@ const ISSUE_ROWS: readonly SkeletonRow[] = [
         .rows {
           columns: 2;
           gap: var(--space-2);
-        }
-        .two-only {
-          display: flex;
-        }
-        /* The rail's 17 above a group: two 6s, its 1 px rule and the grid's two 2s. */
-        .row + .row.group {
-          margin-block-start: var(--issue-skeleton-group);
         }
         .row + .row.column-start {
           break-before: column;
@@ -388,7 +375,7 @@ export class IssueSkeleton {
   readonly idea = input<IdeaShape | null>(null);
   /** What a row the person saw says of the issue (\`IssueHints\`): the header's title and status row, the closed Details' labels and Details' field rows, and whether Linked issues stands (a person who may not link sees none). */
   readonly hint = input<IssueHint | null>(null);
-  /** The rail's rows, as frame 01 draws them: eight rows in one column; on a sheet 640 to 960 wide three more (`twoOnly`), a group's gap before Type and Created and the second column from Sprint (`start`). An idea's are its Details' (`IdeaShape.details`): its groups behind the rail's gap (`hairline`), at every width, the right column from the first group after who and what, a two-line term's row a line taller (`wrap`). */
+  /** The rail's rows, as the drawn card of a plain issue: eleven (who, what, the plan, Created), a group's gap before Type and Created (the rail's 17: two 6s, its 1 px rule and the grid's two 2s); on a sheet 640 to 960 wide in two columns, the second from Sprint (`start`). An idea's are its Details' (`IdeaShape.details`): its groups behind the rail's gap (`hairline`), at every width, the right column from the first group after who and what, a two-line term's row a line taller (`wrap`). */
   protected readonly rows = computed<readonly SkeletonRow[]>(() => {
     const idea = this.idea();
     if (!idea) {
