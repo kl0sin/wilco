@@ -2075,6 +2075,70 @@ describe('BacklogStore', () => {
         await live;
         expect(keys('epic:none')).toEqual(['FLT-6', 'FLT-7']);
       });
+
+      /** The lists that show `key`: a row stands in one. */
+      const holders = (store: BacklogStore, key: string) =>
+        [...store.lists()]
+          .filter(([, rows]) => rows.some((row) => row.key === key))
+          .map(([id]) => id);
+      /** The preview gives the row the Depot handover epic: patched in place, where it stands until the pane closes and the page reads again (issue preview design). */
+      const toHandover = (store: BacklogStore) =>
+        store.patch({
+          ...created,
+          parentId: '019aa0c0-0000-7000-8000-000000000212',
+          parent: HANDOVER,
+        });
+
+      it('shows it once, where it stands, when the pane gave it another epic during a failed group’s Try again (review B1)', async () => {
+        const read = gate();
+        let reached = false;
+        let reads = 0;
+        const held = {
+          get [G212]() {
+            if (++reads !== 2) return Promise.resolve();
+            reached = true;
+            return read.promise;
+          },
+        };
+        const { store, keys } = setup(
+          { ...GROUPED, ...ADD, [G212]: ['offline', page(inHandover('FLT-3'))] },
+          held,
+        );
+        await store.load('FLT', { view: 'grouped' });
+        expect(store.failedGroups().has('epic:FLT-212')).toBe(true);
+        const retried = store.retry('epic:FLT-212');
+        await vi.waitFor(() => expect(reached).toBe(true));
+        expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
+        expect(keys('epic:none')).toEqual(['FLT-6', 'FLT-7']);
+        toHandover(store);
+        read.open();
+        expect(await retried).toBe(true);
+        expect(holders(store, 'FLT-7')).toEqual(['epic:none']);
+        expect(keys('epic:FLT-212')).toEqual(['FLT-3']);
+      });
+
+      it('keeps it where it stands when the pane gave it the epic of a folded group during a read again (review m10)', async () => {
+        const read = gate();
+        let reached = false;
+        let reads = 0;
+        const held = {
+          get [NONE]() {
+            if (++reads !== 2) return Promise.resolve();
+            reached = true;
+            return read.promise;
+          },
+        };
+        const { store, keys } = setup({ ...GROUPED, ...ADD }, held);
+        await store.load('FLT', { view: 'grouped', closed: ['epic:FLT-212'] });
+        const live = store.reread(async (change) => change());
+        await vi.waitFor(() => expect(reached).toBe(true));
+        expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
+        expect(keys('epic:none')).toEqual(['FLT-6', 'FLT-7']);
+        toHandover(store);
+        read.open();
+        await live;
+        expect(holders(store, 'FLT-7')).toEqual(['epic:none']);
+      });
     });
 
     it('reads the groups again, not One list, after a refused move', async () => {

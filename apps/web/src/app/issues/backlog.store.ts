@@ -942,44 +942,55 @@ export class BacklogStore {
     }
   }
 
-  /** What changed here while `loaded` was on its way stays over it (a live read can begin just before): a row added (`keepAdds`), a fold opened meanwhile keeps the rows it read, which this read left out as closed; the epics moved here that this read cannot hold yet (on their way, or saved since it began) are put on top of its order, which the move's own nudge reads again. */
+  /** What changed here while `loaded` was on its way stays over it (a live read can begin just before): a fold opened meanwhile keeps the rows it read, which this read left out as closed; a row added (`keepAdds`, after those, whose rows stay on screen); the epics moved here that this read cannot hold yet (on their way, or saved since it began) are put on top of its order, which the move's own nudge reads again. */
   private kept(loaded: Loaded, epicMoves: number, adds: number): Loaded {
     const { epics } = loaded;
     if (filtersKey(loaded.filters) !== filtersKey(this.shownValue())) return loaded;
-    this.keepAdds(loaded.lists, loaded.cursors, this.adds.after(adds));
-    if (!epics) return loaded;
     const lists = new Map(loaded.lists);
     const cursors = new Map(loaded.cursors);
-    const groups = new Set<ListId>([...epics.items.map(groupOf), NO_EPIC]);
-    for (const [id, rows] of this.base)
-      if (
-        isGroup(id) &&
-        groups.has(id) &&
-        !lists.has(id) &&
-        !loaded.failed.has(id) &&
-        !this.closed.has(id)
-      ) {
-        lists.set(id, [...rows]);
-        cursors.set(id, this.cursorsValue().get(id) ?? null);
-      }
+    const groups = new Set<ListId>([...(epics?.items.map(groupOf) ?? []), NO_EPIC]);
+    if (epics)
+      for (const [id, rows] of this.base)
+        if (
+          isGroup(id) &&
+          groups.has(id) &&
+          !lists.has(id) &&
+          !loaded.failed.has(id) &&
+          !this.closed.has(id)
+        ) {
+          lists.set(id, [...rows]);
+          cursors.set(id, this.cursorsValue().get(id) ?? null);
+        }
+    this.keepAdds(lists, cursors, this.adds.after(adds));
+    if (!epics) return { ...loaded, lists, cursors };
     const items = this.epicMoves.since(epicMoves).reduce(epicMoved, epics.items);
     return { ...loaded, lists, cursors, epics: { ...epics, items } };
   }
 
-  /** The rows added here that `lists` (a read's answer) cannot hold yet (`adds`, from `this.adds.after`) and does not, put back at the bottom of their list, as `add` put them: only a list the answer reads to its end. Which list is known as the answer comes (minors 160): the one the screen shows the row in now (the person moved it there meanwhile), in the backlog's part the row's own list in the answer's view (a switch of view was read meanwhile); a row the screen does not show only when the screen holds no such list yet (a read of it was on its way), since a list shown without it took the server's word. A row moved into a group the page does not hold (`away`) stays out. */
+  /** The rows added here that `lists` (a read's answer) cannot hold yet (`adds`, from `this.adds.after`) and that neither it nor `elsewhere` (the rows of the lists it leaves on screen as they are) holds, put back at the bottom of their list, as `add` put them: only a list the answer reads to its end. Which list is known as the answer comes (minors 160): the one the screen shows the row in, when the answer holds that list (the person moved it there meanwhile; a pane that gave it another epic leaves it where it stands until the pane closes, issue preview design); in the backlog's part of a list the answer does not hold, the row's own list in the answer's view (a switch of view was read meanwhile); a row the screen does not show only when the screen holds no such list yet (a read of it was on its way), since a list shown without it took the server's word. A row moved into a group the page does not hold (`away`) stays out. */
   private keepAdds(
     lists: Map<ListId, IssueListItem[]>,
     cursors: ReadonlyMap<ListId, string | null>,
     adds: readonly IssueListItem[],
+    elsewhere: readonly IssueListItem[] = [],
   ): void {
-    const held = new Set([...lists.values()].flat().map((item) => item.id));
+    const held = new Set([...lists.values(), elsewhere].flat().map((item) => item.id));
     for (const added of adds) {
       if (held.has(added.id) || this.away.has(added.key)) continue;
       const shown = [...this.base].find(([, rows]) => rows.some((row) => row.id === added.id));
       const row = shown?.[1].find((each) => each.id === added.id) ?? added;
       const own: ListId = lists.has('backlog') ? 'backlog' : groupOf(row.parent);
+      const on = shown?.[0];
       const list =
-        shown && !inBacklog(shown[0]) ? shown[0] : shown || !this.base.has(own) ? own : null;
+        on === undefined
+          ? this.base.has(own)
+            ? null
+            : own
+          : lists.has(on)
+            ? on
+            : inBacklog(on)
+              ? own
+              : null;
       const rows = list === null ? undefined : lists.get(list);
       if (list !== null && rows && (cursors.get(list) ?? null) === null)
         lists.set(list, [...rows, row]);
@@ -1185,7 +1196,9 @@ export class BacklogStore {
     { lists, cursors, failed }: Pick<Backlog, 'lists' | 'cursors' | 'failed'>,
     adds: number,
   ): void {
-    this.keepAdds(lists, cursors, this.adds.after(adds));
+    // A row the lists not read hold (moved there meanwhile, or added there) is not put back here too.
+    const elsewhere = [...this.base].flatMap(([id, rows]) => (lists.has(id) ? [] : rows));
+    this.keepAdds(lists, cursors, this.adds.after(adds), elsewhere);
     this.failedValue.update((now) => {
       const next = new Set([...now].filter((id) => !lists.has(id)));
       failed.forEach((id) => next.add(id));
