@@ -38,6 +38,7 @@ import {
   removeHost,
   saveLogin,
   switchHost,
+  UNOPENABLE,
 } from './config.js';
 import { completion } from './completion.js';
 import { GROUP_COMMANDS } from './groups.js';
@@ -112,6 +113,11 @@ export const COMMANDS: Record<string, Command> = {
         ctx.values['with-token'] === true || (!ctx.stdinIsTTY && ctx.values['web'] !== true);
       const insecure = ctx.values['insecure'] === true || ctx.env['WILCO_ALLOW_HTTP'] === '1';
       const url = baseUrl(typed ?? (await ctx.ask("wilco's address: ")), insecure);
+      // A file that cannot be opened is refused before a token is asked for or a connection made in wilco; one that cannot be read is kept aside later (saveLogin).
+      const before = await readConfig(ctx.env).catch((error: unknown) => {
+        if (error instanceof CliError && error.code === UNOPENABLE) throw error;
+        return null;
+      });
       let login: Login;
       if (withToken) {
         const token = (
@@ -124,7 +130,7 @@ export const COMMANDS: Record<string, Command> = {
         login = { url, token, ...(insecure && url.startsWith('http:') ? { insecure: true } : {}) };
       } else {
         // The client id of the last sign-in to this address, so wilco replaces that connection instead of adding one.
-        const kept = (await readConfig(ctx.env).catch(() => null))?.hosts[url]?.clientId;
+        const kept = before?.hosts[url]?.clientId;
         // A wilco that no longer knows the kept client shows the person a page saying the link is not valid, and nothing comes back here: they stop the command (Ctrl-C), or the five minutes run out. So the id is dropped before the browser opens, and the next sign-in registers anew; any answer from wilco shows it knows the client, and puts the id back.
         if (kept) await keepClient(url, undefined, ctx.env);
         let answered = true;

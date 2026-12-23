@@ -77,7 +77,9 @@ function hostOf(value: unknown): Host | null {
   return host;
 }
 
-// The file, or no addresses when there is none. The first version's file (`{ url, token }`, one address) is read as one host and written back in the new shape, once. A file that cannot be read is an AUTH error.
+export const UNOPENABLE = 'config_unopenable';
+
+// The file, or no addresses when there is none. The first version's file (`{ url, token }`, one address) is read as one host and written back in the new shape, once. A file that cannot be read is an AUTH error; one that cannot be opened (no permission, a folder in its place) says so and how to fix it, and wilco login changes nothing then (forLogin).
 export async function readConfig(env: Env = process.env): Promise<Config> {
   const path = configPath(env);
   const broken = () => new CliError(`${path} cannot be read. Run wilco login again.`, AUTH);
@@ -85,8 +87,17 @@ export async function readConfig(env: Env = process.env): Promise<Config> {
   try {
     text = await readFile(path, 'utf8');
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { active: null, hosts: {} };
-    throw broken();
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT') return { active: null, hosts: {} };
+    throw new CliError(
+      code === 'EISDIR'
+        ? `${path} is a folder, not a file: move it away, then try again.`
+        : code === 'EACCES' || code === 'EPERM'
+          ? `${path} cannot be opened for lack of permission: run chmod 600 ${path}, then try again.`
+          : `${path} cannot be opened (${code ?? 'unknown error'}): fix or move it, then try again.`,
+      AUTH,
+      UNOPENABLE,
+    );
   }
   let parsed: Record<string, unknown>;
   try {
@@ -98,7 +109,13 @@ export async function readConfig(env: Env = process.env): Promise<Config> {
   if (typeof parsed['url'] === 'string') {
     const host = hostOf(parsed);
     if (host === null || host.token === undefined) throw broken();
-    const url = baseUrl(parsed['url'], true);
+    // The first version took an address with a name and password in it, which baseUrl now refuses.
+    let url: string;
+    try {
+      url = baseUrl(parsed['url'], true);
+    } catch {
+      throw broken();
+    }
     const config = { active: url, hosts: { [url]: host } };
     await writeConfig(config, env);
     return config;
@@ -208,15 +225,13 @@ export type Kept = {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-// The file for a sign-in. One that cannot be read is never written over: it is moved aside (config.json.broken, readable by its owner only, as it may hold tokens), and the addresses it holds that can be read are kept. Those that cannot be read are signed out, their tokens taken out of the keychain, so it keeps none that no file names; an address is found in a file that is no JSON by its quoted name before a colon.
-async function forLogin(
-  env: Env,
-  keychain: Keychain | null,
-): Promise<{ config: Config; aside?: string; unread: string[] }> {
+// The file for a sign-in. One that cannot be read is never written over: it is moved aside (config.json.broken, readable by its owner only, as it may hold tokens), and the addresses it holds that can be read are kept. Those that cannot be read (`unread`) are signed out: saveLogin takes their tokens out of the keychain once the new file is written, so it keeps none that no file names; an address is found in a file that is no JSON by its quoted name before a colon. A file that cannot be opened at all is refused, and nothing changes.
+async function forLogin(env: Env): Promise<{ config: Config; aside?: string; unread: string[] }> {
   try {
     return { config: await readConfig(env), unread: [] };
   } catch (error) {
-    if (!(error instanceof CliError) || error.exitCode !== AUTH) throw error;
+    if (!(error instanceof CliError) || error.exitCode !== AUTH || error.code === UNOPENABLE)
+      throw error;
   }
   const path = configPath(env);
   const text = await readFile(path, 'utf8').catch(() => '');
@@ -236,7 +251,6 @@ async function forLogin(
     ? Object.keys(kept)
     : [...text.matchAll(/"(https?:\/\/[^"\\\s]+)"\s*:/g)].map((found) => found[1] ?? '');
   const unread = named.filter((url) => !(url in hosts));
-  for (const url of unread) await keychain?.remove(url).catch(() => undefined);
   let aside = `${path}.broken`;
   for (
     let n = 2;
@@ -265,7 +279,7 @@ export async function saveLogin(
   keychain: Keychain | null = null,
   useKeychain = true,
 ): Promise<Kept> {
-  const { config, aside, unread } = await forLogin(env, keychain);
+  const { config, aside, unread } = await forLogin(env);
   const { url, token, ...rest } = login;
   const before = config.hosts[url];
   let refused: string | undefined;
@@ -285,6 +299,9 @@ export async function saveLogin(
   };
   config.active = url;
   const path = await writeConfig(config, env);
+  // Only now: had the move or the write failed, the old file would still name them.
+  for (const each of unread)
+    if (each !== url || !inKeychain) await keychain?.remove(each).catch(() => undefined);
   return {
     path,
     keychain: inKeychain ? (keychain?.name ?? null) : null,

@@ -365,6 +365,31 @@ describe('login over a file that cannot be read', () => {
   });
 });
 
+describe('login over a file that cannot be opened', () => {
+  it('refuses before the browser opens, so nothing is made in wilco', async () => {
+    const env = { XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), 'wilco-cli-')) };
+    mkdirSync(join(env.XDG_CONFIG_HOME, 'wilco'));
+    writeFileSync(configPath(env), '{}', { mode: 0o000 });
+    const opened: string[] = [];
+    await expect(
+      COMMANDS['login']!.run(
+        context(
+          { list_projects: () => ({ projects: [] }) },
+          {
+            env,
+            values: { url: 'http://127.0.0.1:9', web: true },
+            openBrowser: (address) => void opened.push(address),
+          },
+        ),
+      ),
+    ).rejects.toMatchObject({
+      message: `${configPath(env)} cannot be opened for lack of permission: run chmod 600 ${configPath(env)}, then try again.`,
+      exitCode: AUTH,
+    });
+    expect(opened).toEqual([]);
+  });
+});
+
 describe('login and WILCO_URL', () => {
   const env = () => ({
     XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), 'wilco-cli-')),
