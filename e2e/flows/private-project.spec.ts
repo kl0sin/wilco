@@ -41,8 +41,9 @@ test('a private project: hidden from a Member, read-only for a Viewer, hidden ag
 
     // Anna creates it as private, with one issue.
     await page.getByRole('radio', { name: /^Software team/ }).check();
-    await page.getByLabel('Name', { exact: true }).fill(SECRET);
+    // Key first: once it is typed, the name suggests none, so no suggestion lands between Key's select and its typing (minors line 255).
     await page.getByLabel('Key', { exact: true }).fill(KEY);
+    await page.getByLabel('Name', { exact: true }).fill(SECRET);
     await page.getByRole('radio', { name: 'Private' }).check();
     await page.getByRole('button', { name: 'Create project' }).click();
     await expectIssueList(page, SECRET);
