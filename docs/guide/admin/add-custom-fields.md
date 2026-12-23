@@ -37,7 +37,7 @@ A required field is asked for when someone clears it. Issues that have no value 
 
 The project's **Changes** says who showed or hid a field, who made it required or not required, and who changed which issue types show it.
 
-One call through the API can show a field and make it required at once. **Changes** then says only that the field was shown.
+One call through the API can change several parts of a field at once, such as show it and change which issue types show it. **Changes** then names only one part: shown or hidden first, then required or not required, then the issue types.
 
 Turning a field off hides it in this project. The values on its issues are kept, and come back if you turn it on again.
 
