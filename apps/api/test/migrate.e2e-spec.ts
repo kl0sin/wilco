@@ -13,8 +13,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it('ends with the told requests (0045)', () => {
-    expect(migrationNames().at(-1)).toBe('0045_request_told');
+  it('ends with the Ideas boards made on 0.1.0 (0046)', () => {
+    expect(migrationNames().at(-1)).toBe('0046_ideas_demo_options');
   });
 
   it('applies nothing the second time', async () => {
@@ -145,6 +145,7 @@ describe('the next release of projects made before 0029', () => {
       '0043_epic_branch',
       '0044_project_sprints',
       '0045_request_told',
+      '0046_ideas_demo_options',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -220,6 +221,7 @@ describe('last seen of people made before 0033', () => {
       '0043_epic_branch',
       '0044_project_sprints',
       '0045_request_told',
+      '0046_ideas_demo_options',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -316,6 +318,7 @@ describe('the code rules ledger of a database made before 0037', () => {
       '0043_epic_branch',
       '0044_project_sprints',
       '0045_request_told',
+      '0046_ideas_demo_options',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -397,6 +400,7 @@ describe('a request raised before 0041', () => {
       '0043_epic_branch',
       '0044_project_sprints',
       '0045_request_told',
+      '0046_ideas_demo_options',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -486,6 +490,7 @@ describe('requests raised before 0042', () => {
       '0043_epic_branch',
       '0044_project_sprints',
       '0045_request_told',
+      '0046_ideas_demo_options',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -549,6 +554,7 @@ describe('projects made before 0044', () => {
     expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual([
       '0044_project_sprints',
       '0045_request_told',
+      '0046_ideas_demo_options',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -558,6 +564,123 @@ describe('projects made before 0044', () => {
         { key: 'DPF', sprints: true },
         { key: 'DSP', sprints: true },
         { key: 'IDEA', sprints: false },
+      ]);
+    } finally {
+      await check.destroy();
+    }
+  });
+});
+
+// 0046 (minors list, "Ideas boards made on 0.1.0"): an Ideas board made on 0.1.0 got the template's demo options in Area and Customer segments. Those its fields still have that no issue holds or ever held, and that no person added, retired or restored, go; every other option stays. The fields are found by their role on an Ideas board, whatever they are called now.
+describe('Ideas boards made on 0.1.0', () => {
+  beforeEach(resetTestDatabase);
+
+  it('lose the demo options no issue holds or ever held, and keep the rest', async () => {
+    const db = connect(TEST_MIGRATION_URL);
+    const ids = new Map<string, string>();
+    const option = (label: string) => {
+      const id = crypto.randomUUID();
+      ids.set(label, id);
+      return { id, label, color: 'st-todo', retired: false };
+    };
+    try {
+      const before = migrations('wilco_app');
+      for (const name of migrationNames()) if (name >= '0046') delete before[name];
+      const { error } = await new Migrator({
+        db,
+        provider: { getMigrations: () => Promise.resolve(before) },
+      }).migrateToLatest();
+      if (error) throw error;
+      const id = async (statement: ReturnType<typeof sql<{ id: string }>>) =>
+        (await statement.execute(db)).rows[0]!.id;
+      const org = await id(sql`insert into organisation (name) values ('Dispatch') returning id`);
+      const anna = await id(
+        sql`insert into "user" (name, email) values ('Anna K.', 'anna@example.com') returning id`,
+      );
+      const project = (key: string, kind: string) =>
+        id(
+          sql`insert into project (org_id, key, name, kind, created_by) values (${org}, ${key}, ${key}, ${kind}, ${anna}) returning id`,
+        );
+      const ideas = await project('IDEA', 'ideas');
+      const dsp = await project('DSP', 'delivery');
+      const field = (name: string, type: string, options: unknown[], position: number) =>
+        id(
+          sql`insert into custom_field (org_id, name, type, options, position, created_by) values (${org}, ${name}, ${type}, ${JSON.stringify(options)}, ${position}, ${anna}) returning id`,
+        );
+      // Area renamed since; a person added Yard.
+      const area = await field(
+        'Product area',
+        'select',
+        ['Driver app', 'Customer portal', 'Planning', 'Billing', 'Depot', 'Yard'].map(option),
+        0,
+      );
+      const segments = await field(
+        'Customer segments',
+        'multi_select',
+        ['Parcel carriers', 'Grocery', 'Retail', 'Pharma'].map(option),
+        1,
+      );
+      // A field of the same name and a demo label, made by a person, with no role.
+      const plain = await field(
+        'Area',
+        'select',
+        [{ id: crypto.randomUUID(), label: 'Billing', color: 'st-todo', retired: false }],
+        2,
+      );
+      const type = await id(
+        sql`insert into issue_type (project_id, name, icon, level, position) values (${ideas}, 'Idea', 'idea', 'standard', 0) returning id`,
+      );
+      for (const [fieldId, role, projectId] of [
+        [area, 'area', ideas],
+        [segments, 'segments', ideas],
+        [plain, null, dsp],
+      ] as const)
+        await sql`insert into custom_field_project (project_id, field_id, enabled, required, type_ids, role) values (${projectId}, ${fieldId}, true, false, ${role === null ? null : [type]}, ${role})`.execute(
+          db,
+        );
+      const status = await id(
+        sql`insert into status (project_id, name, category, color, position) values (${ideas}, 'New, waiting to be looked at', 'todo', 'st-todo', 0) returning id`,
+      );
+      const idea = (number: number, values: Record<string, unknown>, deleted = false) =>
+        id(
+          sql`insert into issue (project_id, number, type_id, status_id, title, reporter_id, rank, custom_values, deleted_at, deleted_by) values (${ideas}, ${number}, ${type}, ${status}, ${`Idea ${number}`}, ${anna}, ${`a${number}`}, ${JSON.stringify(values)}, ${deleted ? new Date() : null}, ${deleted ? anna : null}) returning id`,
+        );
+      // Holds Planning and Grocery now, held Driver app and Retail before.
+      const first = await idea(1, {
+        [area]: ids.get('Planning'),
+        [segments]: [ids.get('Grocery')],
+      });
+      // A deleted idea holds Pharma.
+      await idea(2, { [segments]: [ids.get('Pharma')] }, true);
+      const changed = (fieldId: string, before: unknown, after: unknown) =>
+        sql`insert into issue_event (issue_id, project_id, actor_id, actor_kind, via, request_id, kind, field_key, old_value, new_value) values (${first}, ${ideas}, ${anna}, 'user', 'web', gen_random_uuid(), 'field_changed', ${fieldId}, ${JSON.stringify(before)}, ${JSON.stringify(after)})`.execute(
+          db,
+        );
+      await changed(area, ids.get('Driver app'), ids.get('Planning'));
+      await changed(segments, [ids.get('Retail'), ids.get('Grocery')], [ids.get('Grocery')]);
+      // A person retired Customer portal and brought it back.
+      await sql`insert into audit_log (org_id, actor_id, actor_kind, via, action, target_type, target_id, outcome, details) values (${org}, ${anna}, 'user', 'web', 'custom_field_changed', 'custom_field', ${area}, 'success', ${JSON.stringify({ fields: ['options'], optionIds: [ids.get('Customer portal')] })})`.execute(
+        db,
+      );
+    } finally {
+      await db.destroy();
+    }
+    expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual([
+      '0046_ideas_demo_options',
+    ]);
+    const check = connect(TEST_MIGRATION_URL);
+    try {
+      const { rows } = await sql<{ name: string; labels: string[]; version: number }>`
+        select name, array(select o->>'label' from jsonb_array_elements(options) o) as labels, version
+        from custom_field order by position`.execute(check);
+      expect(rows).toEqual([
+        {
+          name: 'Product area',
+          labels: ['Driver app', 'Customer portal', 'Planning', 'Yard'],
+          version: 2,
+        },
+        { name: 'Customer segments', labels: ['Grocery', 'Retail', 'Pharma'], version: 2 },
+        { name: 'Area', labels: ['Billing'], version: 1 },
       ]);
     } finally {
       await check.destroy();

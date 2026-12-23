@@ -42,6 +42,7 @@ import { requestKind } from './0042_request_kind.js';
 import { epicBranch } from './0043_epic_branch.js';
 import { projectSprints } from './0044_project_sprints.js';
 import { requestTold } from './0045_request_told.js';
+import { ideasDemoOptions } from './0046_ideas_demo_options.js';
 
 // A new migration is a new file plus one entry here. Names sort in the order they run.
 const factories: Record<string, (appRole: string) => Migration> = {
@@ -88,6 +89,7 @@ const factories: Record<string, (appRole: string) => Migration> = {
   '0043_epic_branch': epicBranch,
   '0044_project_sprints': projectSprints,
   '0045_request_told': requestTold,
+  '0046_ideas_demo_options': ideasDemoOptions,
 };
 
 export const MIGRATION_NAMES: readonly string[] = Object.keys(factories).sort();
