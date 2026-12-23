@@ -88,6 +88,7 @@ import { LiveUpdates } from '../live/live-updates';
 import { liveDraw, unlifted } from '../live/flip';
 import {
   NewIssueButton,
+  earlyNewIssue,
   newIssueVerb,
   createdSaid,
   type NewIssueCreated,
@@ -147,7 +148,7 @@ const PANE_UNDER = 'app-page-header, .summary';
   ],
   host: {
     '(animationstart)': 'sawWait($event)',
-    '(document:keydown)': 'previewKeys($event)',
+    '(document:keydown)': 'previewKeys($event); earlyKey($event)',
     '(window:resize)': 'resized()',
     '[style.--preview-at.px]': 'paneWidth()',
     '[style.--preview-top.px]': 'paneAt()',
@@ -351,6 +352,13 @@ export class IssueListPage {
 
   /** The header's New issue, shown while the person may add issues; the command menu opens it. */
   protected readonly newIssue = viewChild(NewIssueButton);
+  /** C pressed before New issue is drawn, while the project is read (files-d review minor 6). */
+  protected readonly earlyKey = earlyNewIssue(
+    this.newIssue,
+    () => !!this.store.project(),
+    this.mayAdd,
+    this.host,
+  );
 
   private readonly gesture = inject(PreviewGesture);
   private readonly dialogs = inject(Dialog);

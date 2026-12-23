@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { oneList } from '../backlog-view.js';
-import { createIssue } from '../issues.js';
+import { createIssue, heldAtMost } from '../issues.js';
 import { stampNow } from '../stamp.js';
 import { reduceMotion } from '../motion.js';
 
@@ -706,6 +706,44 @@ test('Undo after every drag on the backlog: a reorder, into a sprint, out of one
     ).toBeVisible();
     expect(await read(2)).toContain(`${key}-2`);
     await expect.poll(() => shown('2')).toContain(`${key}-2`);
+  } finally {
+    const project = await page.request.get(`/api/v1/projects/${key}`);
+    if (project.ok())
+      await page.request.post(`/api/v1/projects/${key}/archive`, {
+        data: { version: ((await project.json()) as { configVersion: number }).configVersion },
+        headers: origin(page),
+      });
+  }
+});
+
+// Files D review minor 6: C pressed as soon as the heading shows, while the project is still read (New issue is drawn only once the person's rights are known), was lost. The page keeps the press and opens New issue as soon as it may.
+test('C pressed before the project is read opens New issue once it is', async ({ page }) => {
+  await signIn(page);
+  const key = `BC${stampNow().toString(36).toUpperCase().slice(-6)}`;
+  const made = await page.request.post('/api/v1/projects', {
+    data: { key, name: 'Dispatch', template: 'software' },
+    headers: origin(page),
+  });
+  expect(made.ok()).toBe(true);
+  try {
+    let release = () => undefined as void;
+    const held = new Promise<void>((done) => (release = done));
+    await page.route(
+      (url) => url.pathname === `/api/v1/projects/${key}`,
+      async (route) => {
+        await heldAtMost(held);
+        await route.continue().catch(() => undefined);
+      },
+    );
+    await page.goto(`/projects/${key}/backlog`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Backlog' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'New issue' })).toHaveCount(0);
+    await page.keyboard.press('c');
+    release();
+    const dialog = page.getByRole('dialog', { name: 'New issue' });
+    await expect(dialog.getByRole('textbox', { name: 'Title' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
   } finally {
     const project = await page.request.get(`/api/v1/projects/${key}`);
     if (project.ok())

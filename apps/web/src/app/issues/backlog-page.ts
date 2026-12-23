@@ -59,6 +59,7 @@ import { keepPlace } from './list-spot';
 import { rowSeed } from './issue-row';
 import {
   NewIssueButton,
+  earlyNewIssue,
   newIssueVerb,
   createdSaid,
   type NewIssueCreated,
@@ -229,7 +230,7 @@ const PANE_UNDER = { header: 'app-page-header', showing: 'app-page-header, app-b
     { provide: FOOT_LINES, useFactory: () => inject(BacklogStore).lines },
   ],
   host: {
-    '(document:keydown)': 'previewKeys($event)',
+    '(document:keydown)': 'previewKeys($event); earlyKey($event)',
     '(window:resize)': 'resized()',
     '[style.--preview-at.px]': 'paneWidth()',
     '[style.--preview-top.px]': 'paneAt()',
@@ -485,6 +486,13 @@ export class BacklogPage {
 
   /** The header's New issue, shown while the person may add issues; the command menu opens it. */
   private readonly newIssue = viewChild(NewIssueButton);
+  /** C pressed before New issue is drawn, while the project is read (files-d review minor 6). */
+  protected readonly earlyKey = earlyNewIssue(
+    this.newIssue,
+    () => !!this.store.project(),
+    this.mayPlan,
+    this.host,
+  );
 
   private readonly gesture = inject(PreviewGesture);
   /** The issue the preview shows (`?peek`; issue preview design, "On the backlog"). */

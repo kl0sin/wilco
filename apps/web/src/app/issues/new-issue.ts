@@ -100,6 +100,30 @@ export function newIssueVerb(button: () => NewIssueButton | undefined): CommandV
   };
 }
 
+/** C pressed on Issues, Backlog or Board while the page still reads its project, before its New issue is drawn (files-d review minor 6): the page keeps the press and New issue opens as soon as its button is drawn. Dropped when the project's rights say the person may not create, or when focus went into a field meanwhile. Call it in the page's injection context with its button, whether its project is read, whether the person may create there and its host; hand the answer every key of the page's `document:keydown`. Once the button is drawn its own listener takes C. */
+export function earlyNewIssue(
+  button: () => NewIssueButton | undefined,
+  known: () => boolean,
+  may: () => boolean,
+  host: Element,
+): (event: KeyboardEvent) => void {
+  const dialog = inject(Dialog);
+  const pressed = signal(false);
+  effect(() => {
+    if (!pressed()) return;
+    const shown = button();
+    if (!shown && (!known() || may())) return;
+    pressed.set(false);
+    const typing = document.activeElement?.closest('input, textarea, select, [contenteditable]');
+    if (shown && !typing) untracked(() => void shown.open());
+  });
+  return (event) => {
+    if (button() || known() || !opensOnKey(event, dialog.openDialogs.length, 'c', host)) return;
+    event.preventDefault();
+    pressed.set(true);
+  };
+}
+
 export const LOAD_FAILED = $localize`The New issue form could not be loaded. Reload the page and try again.`;
 
 /** The page header's primary action on Issues, Backlog and Board (design 2026-11-23, "New issue"): the orange button with its key cap, and the C key anywhere on the page outside a field, menu or dialog. The dialog is loaded on first open (its own chunk); focus returns to this button when it closes. The page shows it only to people who may create issues in a project that is not archived. */

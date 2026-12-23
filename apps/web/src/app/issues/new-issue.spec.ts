@@ -1,7 +1,7 @@
 import { Dialog } from '@angular/cdk/dialog';
 import { ToastService } from '../toasts/toast.service';
 import { By } from '@angular/platform-browser';
-import { Component, signal } from '@angular/core';
+import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { Editor } from '@tiptap/core';
 import type { ProjectDetail } from '@wilco/contracts';
@@ -19,6 +19,7 @@ import { FakeXhr, provideFakeXhr, stored } from '../attachments/testing';
 import {
   NewIssueButton,
   createdSaid,
+  earlyNewIssue,
   opensOnKey,
   parseLabels,
   type NewIssueCreated,
@@ -125,6 +126,30 @@ class Host {
     );
   };
   readonly refused = (message: string) => this.refusals.push(message);
+}
+
+/** A page whose New issue waits for its project's read, as Issues, Backlog and Board draw it (`@if (project && may())`), with the page's early C (`earlyNewIssue`). */
+@Component({
+  imports: [NewIssueButton],
+  host: { '(document:keydown)': 'early($event)' },
+  template: `@if (known() && may()) {
+    <app-new-issue-button [project]="project" [submit]="submit" [refused]="refused" />
+  }`,
+})
+class EarlyHost {
+  readonly project = FLEET;
+  readonly known = signal(false);
+  readonly may = signal(true);
+  readonly submit: NewIssueSubmit = () =>
+    Promise.resolve({ ok: true, status: 201, data: { key: 'FLT-1' } });
+  readonly refused = () => undefined;
+  private readonly button = viewChild(NewIssueButton);
+  protected readonly early = earlyNewIssue(
+    this.button,
+    this.known,
+    this.may,
+    inject<ElementRef<HTMLElement>>(ElementRef).nativeElement,
+  );
 }
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
@@ -870,6 +895,52 @@ describe('NewIssueButton and its dialog', () => {
       false,
       null,
     ]);
+  });
+
+  // Files D review minor 6: C pressed as soon as the page's heading shows, while its project is still read, was lost until New issue was drawn.
+  it('keeps a C pressed before the page knows the project and opens New issue once it is drawn; drops it when the rights say no, or when a field took focus meanwhile', async () => {
+    const opened = async (then: (host: EarlyHost) => void) => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([]),
+          { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
+        ],
+      });
+      await TestBed.inject(SessionStore).load();
+      const open = vi.spyOn(NewIssueButton.prototype, 'open').mockResolvedValue();
+      const fixture = TestBed.createComponent(EarlyHost);
+      document.body.append(fixture.nativeElement as HTMLElement);
+      await fixture.whenStable();
+      const event = new KeyboardEvent('keydown', { key: 'c', bubbles: true, cancelable: true });
+      document.body.dispatchEvent(event);
+      await fixture.whenStable();
+      const kept = open.mock.calls.length;
+      then(fixture.componentInstance);
+      await fixture.whenStable();
+      const said = [event.defaultPrevented, kept, open.mock.calls.length];
+      fixture.destroy();
+      (fixture.nativeElement as HTMLElement).remove();
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+      return said;
+    };
+    const field = document.body.appendChild(document.createElement('input'));
+    expect([
+      await opened((host) => host.known.set(true)),
+      await opened((host) => {
+        host.may.set(false);
+        host.known.set(true);
+      }),
+      await opened((host) => {
+        field.focus();
+        host.known.set(true);
+      }),
+    ]).toEqual([
+      [true, 0, 1],
+      [true, 0, 0],
+      [true, 0, 0],
+    ]);
+    field.remove();
   });
 
   it('opens on C outside fields, and Ctrl+Enter anywhere creates', async () => {

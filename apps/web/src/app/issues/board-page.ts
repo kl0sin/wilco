@@ -123,6 +123,7 @@ import { BoardSkeleton } from './board-skeleton';
 import { CommandRegistry } from '../commands/command-registry';
 import {
   NewIssueButton,
+  earlyNewIssue,
   newIssueVerb,
   createdSaid,
   type NewIssueCreated,
@@ -277,7 +278,7 @@ const UNDO = $localize`Undo`;
     '[style.--board-top.px]': 'top()',
     '(animationstart)': 'sawWait($event)',
     '(keydown)': 'keydown($event)',
-    '(document:keydown)': 'previewKeys($event)',
+    '(document:keydown)': 'previewKeys($event); earlyKey($event)',
     '(window:resize)': 'previewResized()',
   },
   templateUrl: './board-page.html',
@@ -624,6 +625,13 @@ export class BoardPage {
 
   /** The header's New issue, shown while the person may add issues; the command menu opens it. */
   protected readonly newIssue = viewChild(NewIssueButton);
+  /** C pressed before New issue is drawn, while the project is read (files-d review minor 6). */
+  protected readonly earlyKey = earlyNewIssue(
+    this.newIssue,
+    () => !!this.store.project(),
+    this.canMove,
+    this.host,
+  );
   /** The empty board's lead (empty-states prototype, take A): for people who may add, and for a Viewer. */
   protected readonly emptyLead = {
     add: (name: string) =>
