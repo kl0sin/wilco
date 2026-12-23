@@ -511,6 +511,71 @@ describe("the epic's branch", () => {
       expect([...partsOf(answer).keys()]).toEqual([fit.key]);
     });
 
+    it("a fork's pull request from a branch named like the epic's, main or a child's is never the branch's own", async () => {
+      const fork: Repo = { id: 5500999, fullName: 'tom-r/dispatch-web' };
+      const shift = await makeEpic('Depot night shift');
+      const rota = await create({ title: 'Night rota', parentId: shift.id });
+      const lamps = await create({ title: 'Lamps on the dock', parentId: shift.id });
+      const radio = await create({ title: 'Radio check at dusk', parentId: shift.id });
+      const branch = branchOf(shift, 'night');
+      await push(DISPATCH_WEB, branch, [{ message: 'Start the night shift' }]);
+      // A fork's branch of the epic branch's name, into main: not the branch's way into main.
+      await pull(DISPATCH_WEB, {
+        number: 920,
+        title: 'Night shift, my take',
+        head: branch,
+        base: 'main',
+        headRepo: fork,
+      });
+      // A fork's main into the epic's branch names a child: the child's own, not a sync.
+      await pull(DISPATCH_WEB, {
+        number: 921,
+        title: `${rota.key} Night rota`,
+        head: 'main',
+        base: branch,
+        headRepo: fork,
+      });
+      // A fork's main merged into the epic's branch: its squash names a child, which it brought.
+      await pull(DISPATCH_WEB, {
+        number: 922,
+        title: 'Dock lamps',
+        head: 'main',
+        base: branch,
+        headRepo: fork,
+        merged: { at: '2026-12-19T09:00:00Z', by: 'tom-r', sha: sha('merge:922') },
+      });
+      await push(DISPATCH_WEB, branch, [
+        {
+          sha: sha('merge:922'),
+          message: `Dock lamps (#922)\n\n* ${lamps.key} Lamps on the dock`,
+        },
+      ]);
+      // A child's branch, and a fork's closed pull request from a branch of its name: the child's branch has no pull request.
+      const radioBranch = branchOf(radio, 'radio');
+      await push(DISPATCH_WEB, radioBranch, [{ message: 'Check the radios' }]);
+      await pull(DISPATCH_WEB, {
+        number: 923,
+        title: 'Radio check',
+        head: radioBranch,
+        base: branch,
+        headRepo: fork,
+        state: 'closed',
+        closedAt: '2026-12-19T10:00:00Z',
+      });
+      const answer = await read(shift.key);
+      const web = answer.repositories.find((r) => r.repository === DISPATCH_WEB.fullName)!;
+      expect([web.intoMain, web.merges]).toEqual([null, []]);
+      expect(answer.children.map((c) => [c.key, c.named])).toEqual([
+        [rota.key, true],
+        [lamps.key, true],
+        [radio.key, true],
+      ]);
+      expect(partsOf(answer).get(radio.key)).toMatchObject({
+        standing: 'branch',
+        branchName: radioBranch,
+      });
+    });
+
     it('a child whose own code goes elsewhere in the repository is outside the branch, and says where', async () => {
       const gates = await makeEpic('Depot gate barriers');
       const lift = await create({ title: 'Lift the barrier on a scan', parentId: gates.id });
