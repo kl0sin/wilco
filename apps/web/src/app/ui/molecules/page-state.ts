@@ -6,19 +6,17 @@ import { Enter } from '../atoms/enter-leave';
 export type PageStateKind = 'loading' | 'failed' | 'missing';
 export type PageStateLook = 'plain' | 'framed';
 
-/** What a page shows instead of its content (docs/design/design-system.md 5.2): `loading` says `message` in a status and shows the projected placeholder (skeleton rows and the cards around them, hidden from screen readers), which fades in only once the wait has lasted; `failed` says it in an alert with a "Try again" that emits `retry` (while `busy`, the button is busy and the alert stays; when the try ends the alert is rendered anew, so a repeated failure is said again); `missing` shows `heading` and `message` as the page's heading and lead, with the page's way back projected as `[action]` (this part imports nothing from the router). With `heading`, the state renders the page's one h1 (for screen readers only while loading or failed; an h2 at `level` 2); without it, the page keeps its own header. `look="framed"` (the issue page, issue-c-states frames 01 to 08): the loading sentence is for screen readers only, because the placeholder is the page's own shape; failed and missing stand centred in the quiet ring frame under the quiet mark, the missing heading in the section size. */
+/** What a page shows instead of its content (docs/design/design-system.md 5.2): `loading` says `message` in a status and shows the projected placeholder (skeleton rows and the cards around them, hidden from screen readers), which fades in only once the wait has lasted; `failed` says it in an alert with a "Try again" that emits `retry` (while `busy`, the button is busy and the alert stays; when the try ends the alert is rendered anew, so a repeated failure is said again); `missing` shows `heading` and `message` as the page's heading and lead, with the page's way back projected as `[action]` (this part imports nothing from the router). With `heading`, the state renders the page's one h1 (for screen readers only while loading or failed; an h2 at `level` 2); without it, the page keeps its own header. `look="framed"` (the issue page, issue-c-states frames 01 to 08): the loading sentence is for screen readers only, because the placeholder is the page's own shape; failed stands centred in the quiet ring frame under the quiet mark. `missing` has one look, the plain one, on every page: the issue page draws frames 04 and 08 plain (the one missing state of every page, design 2026-11-23). */
 @Component({
   selector: 'app-page-state',
   imports: [Enter, ButtonDirective, Mark],
   host: { '[class.framed]': 'framed()' },
   template: `
     @if (heading(); as heading) {
-      @if (!(framed() && kind() === 'missing')) {
-        @if (level() === 1) {
-          <h1 class="wl-page-title" [class.tw:sr-only]="kind() !== 'missing'">{{ heading }}</h1>
-        } @else {
-          <h2 class="wl-page-title" [class.tw:sr-only]="kind() !== 'missing'">{{ heading }}</h2>
-        }
+      @if (level() === 1) {
+        <h1 class="wl-page-title" [class.tw:sr-only]="kind() !== 'missing'">{{ heading }}</h1>
+      } @else {
+        <h2 class="wl-page-title" [class.tw:sr-only]="kind() !== 'missing'">{{ heading }}</h2>
       }
     }
     @switch (kind()) {
@@ -49,17 +47,7 @@ export type PageStateLook = 'plain' | 'framed';
         </div>
       }
       @case ('missing') {
-        <div [class.frame]="framed()" [appEnter]="'wl-enter'">
-          @if (framed()) {
-            <app-mark tone="quiet" [size]="40" />
-            @if (heading(); as heading) {
-              @if (level() === 1) {
-                <h1 class="wl-page-title">{{ heading }}</h1>
-              } @else {
-                <h2 class="wl-page-title">{{ heading }}</h2>
-              }
-            }
-          }
+        <div [appEnter]="'wl-enter'">
           <p class="wl-lead">{{ message() }}</p>
           <div class="action"><ng-content select="[action]" /></div>
         </div>
@@ -111,14 +99,6 @@ export type PageStateLook = 'plain' | 'framed';
     .frame app-mark {
       margin-block-end: var(--space-16);
     }
-    .frame .wl-page-title {
-      font-size: var(--fs-display-section);
-      line-height: var(--lh-display-section);
-    }
-    .frame .wl-lead {
-      max-inline-size: var(--measure);
-      text-wrap: balance;
-    }
     .frame.failed {
       gap: var(--space-20);
     }
@@ -128,9 +108,6 @@ export type PageStateLook = 'plain' | 'framed';
       line-height: var(--lh-lead);
       color: var(--text);
       text-wrap: balance;
-    }
-    .frame .action {
-      margin-block-start: var(--space-20);
     }
     @media (width < 640px) {
       .frame {

@@ -130,7 +130,7 @@ describe('PageState', () => {
     ]).toEqual(['There is no project with this key, or you cannot see it.', 'All projects', null]);
   });
 
-  it('in the framed look: failed and missing in the ring frame with the quiet mark, the loading sentence for screen readers only', async () => {
+  it('in the framed look: failed in the ring frame with the quiet mark, missing as plain as on every page, the loading sentence for screen readers only', async () => {
     const seen: unknown[] = [];
     for (const kind of ['loading', 'failed', 'missing'] as const) {
       TestBed.resetTestingModule();
@@ -153,7 +153,7 @@ describe('PageState', () => {
     expect(seen).toEqual([
       ['loading', 'none', true],
       ['failed', 'quiet mark', null],
-      ['missing', 'quiet mark', null],
+      ['missing', 'none', null],
     ]);
   });
 
@@ -183,7 +183,6 @@ describe('PageState, at level 2', () => {
       ['loading', 'plain'],
       ['failed', 'framed'],
       ['missing', 'plain'],
-      ['missing', 'framed'],
     ] as const) {
       TestBed.resetTestingModule();
       const { fixture, host, el } = await render(kind, 'Said.', 'DSP-221');
@@ -199,7 +198,6 @@ describe('PageState, at level 2', () => {
       'loading/plain: H1 → H2',
       'failed/framed: H1 → H2',
       'missing/plain: H1 → H2',
-      'missing/framed: H1 → H2',
     ]);
   });
 });

@@ -690,7 +690,6 @@ describe('Styleguide', () => {
       '/styleguide/pages/empty-filtered',
       '/styleguide/pages/stage',
       '/styleguide/pages/failed-framed',
-      '/styleguide/pages/missing-framed',
     ]);
     expect([
       // The page layout's sample list, not the issue parts', the link parts', the planning parts', the board parts', the deleted issues' or For you's rows.

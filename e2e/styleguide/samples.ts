@@ -10,7 +10,6 @@ export const SAMPLES = [
   'empty-filtered',
   'stage',
   'failed-framed',
-  'missing-framed',
 ] as const;
 
 // The styleguide's categories, each a page at /styleguide/<category>, with the headings of the sections it draws in their order (it mirrors CATEGORIES in apps/web/src/app/styleguide/styleguide.ts and the cases of styleguide.html). Together they are every section of the one long page the styleguide was until 2026-12-02, each on exactly one page.
