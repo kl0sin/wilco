@@ -787,7 +787,13 @@ test('the board’s whole-lane breakpoints follow --lane-min, --board-gap, --she
       /@container board-strip \(width >= (\d+)px\) \{\s*\.columns \{\s*--lane-fit: (\d+);/g,
     ),
   ];
+  // Every board-strip breakpoint, none skipped because its block reads another way.
   assert.ok(fits.length >= 2, `${fits.length} breakpoints`);
+  assert.equal(
+    fits.length,
+    lanes.match(/@container board-strip\b/g).length,
+    'a board-strip block not read',
+  );
   const [lane, gap] = [px('--lane-min'), px('--board-gap')];
   for (const [, width, k] of fits)
     assert.equal(
