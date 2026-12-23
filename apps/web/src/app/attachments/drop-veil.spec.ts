@@ -103,10 +103,10 @@ describe('DropVeil', () => {
     const el = fixture.nativeElement as HTMLElement;
     document.body.append(el);
     await fixture.whenStable();
-    // A dialog 800 px high, its description field from 100 to 400.
+    // A dialog 800 px high, its description field from 100 to 700: room under it for the dialog's first guess of the words (72), not the page's (96; minors round 5, review W12).
     Object.defineProperty(el.querySelector('form'), 'clientHeight', { value: 800 });
     el.querySelector('app-description-field')!.getBoundingClientRect = () =>
-      new DOMRect(0, 100, 600, 300);
+      new DOMRect(0, 100, 600, 600);
     const shot = new File(['x'], 'screenshot.png');
     const pill = el.querySelector('button')!;
     drag('dragenter', pill, [shot]);

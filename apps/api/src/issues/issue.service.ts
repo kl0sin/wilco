@@ -1114,18 +1114,18 @@ export class IssueService {
     };
   }
 
-  // The issue list's page (`GET /projects/:key/issues`): the search in the project's order, each epic's row with its children's counts, so the issue's loading picture draws the share its header will (minors round 5). One grouped count when the page holds an epic.
+  // The issue list's page (`GET /projects/:key/issues`): the search in the project's order, each epic's row with its children's counts, so the issue's loading picture draws the share its header will (minors round 5). One grouped count when the page holds an epic, in the project the search read.
   async list(
     access: Access,
     filter: IssueFilter & { projectKey: string },
     cursor: string | undefined,
     pageSize: number,
   ): Promise<IssueList> {
-    const page = await this.search(access, filter, 'rank', cursor, pageSize);
+    const seen: { projectId?: string | undefined } = {};
+    const page = await this.search(access, filter, 'rank', cursor, pageSize, this.db, seen);
     const epics = page.items.filter((item) => item.type.level === 'epic').map((item) => item.id);
-    if (epics.length === 0) return page;
-    const project = await readableProject(this.db, access, filter.projectKey);
-    const counts = await childCounts(this.db, project.id, epics);
+    if (epics.length === 0 || seen.projectId === undefined) return page;
+    const counts = await childCounts(this.db, seen.projectId, epics);
     return {
       ...page,
       items: page.items.map((item) =>
@@ -1144,6 +1144,8 @@ export class IssueService {
     cursor: string | undefined,
     pageSize: number,
     db: Kysely<DB> = this.db,
+    // Given the named project's id once read, so a caller needs no second read (the issue list's counts).
+    seen: { projectId?: string | undefined } = {},
   ): Promise<IssueList> {
     // Decoded first, as before: a cursor that is not ours is 400 whatever the project.
     const afterRank =
@@ -1159,6 +1161,7 @@ export class IssueService {
       throw new Error('A sprint is per project.');
     const project =
       projectKey === undefined ? undefined : await readableProject(db, access, projectKey);
+    seen.projectId = project?.id;
     // A sprint's list is a sprint read: sprints whose last day passed end first (decision 17).
     if (sprint !== undefined && project && !db.isTransaction)
       await settleSprints(db, this.audit, project.id);
