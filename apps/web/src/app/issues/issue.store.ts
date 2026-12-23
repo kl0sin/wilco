@@ -262,6 +262,8 @@ export class IssueStore {
   /** `quiet`: the page shown stays until the answers are in (a restore, and its Undo, turn a deleted page into the live one and back), instead of the skeleton. */
   load(key: string, quiet = false): Promise<void> {
     const run = ++this.run;
+    // Counted from the start: a link added during the issue's read may answer after the links' read left.
+    const { begun } = this;
     this.key = key;
     this.loadingMore.set(false);
     this.generation++;
@@ -300,7 +302,6 @@ export class IssueStore {
       this.deletion.set(null);
       const projectPath = `/projects/${encodeURIComponent(issue.data.projectKey)}`;
       const show = this.show();
-      const { begun } = this;
       const [project, activity, people, links, follow] = await Promise.all([
         this.api.get(projectPath, projectDetailSchema),
         this.api.get(this.activityPath(show), streamPage),

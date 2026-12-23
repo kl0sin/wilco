@@ -1835,6 +1835,49 @@ describe('IssueStore links', () => {
     },
   );
 
+  it('keeps a link whose add began while a quiet read again read the issue and answered after its links read left', async () => {
+    const { store, server } = await setup({
+      [LINKS]: ok({ items: [blocker] }),
+      [ADD]: { status: 201, body: issueLink('FLT-9', 'relates') },
+    });
+    const holds = new Map<string, { asked: boolean; open: () => void; gate: Promise<void> }>();
+    for (const what of ['GET /issues/FLT-449', 'GET /issues/FLT-449/links', 'POST /links']) {
+      let open = () => undefined as void;
+      const gate = new Promise<void>((resolve) => (open = resolve));
+      holds.set(what, { asked: false, open: () => open(), gate });
+    }
+    const hold = (what: string) => holds.get(what)!;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const method = init?.method ?? 'GET';
+      const url = String(input);
+      const what =
+        method === 'POST' && url.endsWith('/links')
+          ? 'POST /links'
+          : method === 'GET' && url.endsWith('/issues/FLT-449')
+            ? 'GET /issues/FLT-449'
+            : method === 'GET' && url.endsWith('/issues/FLT-449/links')
+              ? 'GET /issues/FLT-449/links'
+              : null;
+      if (what) {
+        hold(what).asked = true;
+        await hold(what).gate;
+      }
+      return server.fetch(input, init);
+    });
+    const reading = store.load('FLT-449', true);
+    await vi.waitFor(() => expect(hold('GET /issues/FLT-449').asked).toBe(true));
+    // The add begins while the issue is read, and answers only after the links read left.
+    const adding = store.addLink('relates', 'FLT-9');
+    await vi.waitFor(() => expect(hold('POST /links').asked).toBe(true));
+    hold('GET /issues/FLT-449').open();
+    await vi.waitFor(() => expect(hold('GET /issues/FLT-449/links').asked).toBe(true));
+    hold('POST /links').open();
+    expect((await adding).ok).toBe(true);
+    hold('GET /issues/FLT-449/links').open();
+    await reading;
+    expect(keys(store)).toEqual(['blocked_by FLT-1', 'relates FLT-9']);
+  });
+
   it('keeps one row, in its place, when the server answers that the link already exists', async () => {
     const { store } = await setup({
       [LINKS]: ok({ items: [blocker, issueLink('FLT-9', 'blocked_by'), blocks] }),
