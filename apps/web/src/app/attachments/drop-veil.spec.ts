@@ -100,7 +100,7 @@ describe('DropVeil', () => {
     expect([
       [...el.querySelectorAll('.words p')].map((p) => p.textContent?.trim()),
       field.classList.contains('wl-droplit'),
-    ]).toEqual([['Drop into the description'], true]);
+    ]).toEqual([['Drop to add to the description'], true]);
     const dropped = drag('drop', pill, [shot]);
     const paste = (target: Element) => {
       const event = new Event('paste', { bubbles: true, cancelable: true });

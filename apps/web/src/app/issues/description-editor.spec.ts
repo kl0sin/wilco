@@ -1208,6 +1208,45 @@ describe('files in the text (attachments design, "Adding a file")', () => {
     bare.destroy();
   });
 
+  it('on the issue, a file that is not a picture goes to the issue’s files as Attach a file sends it, never into the text; a picture still lands in it', async () => {
+    const { paste, files, editor, el, made, fixture } = await inCard('Sheets:');
+    paste([new File(['%PDF'], 'handover.pdf'), new File(['x'], 'walkthrough.mp4')]);
+    const drop = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, 'dataTransfer', {
+      value: { types: ['Files'], files: [new File(['x'], 'pad-sizes.csv')] },
+    });
+    el.querySelector('h2')!.dispatchEvent(drop);
+    paste([new File(['x'], 'bay-7-photo.jpg')]);
+    expect([
+      files.uploads().map((each) => [each.name, each.target]),
+      made().map((xhr) => xhr.query()['held']),
+      files.composerIds(),
+      editor.getText(),
+      editor.getHTML().match(/\/api\/v1\/attachments\//g)?.length,
+    ]).toEqual([
+      [
+        ['bay-7-photo.jpg', 'description'],
+        ['pad-sizes.csv', 'issue'],
+        ['walkthrough.mp4', 'issue'],
+        ['handover.pdf', 'issue'],
+      ],
+      [undefined, undefined, undefined, 'true'],
+      [],
+      'Sheets:',
+      1,
+    ]);
+    await fixture.whenStable();
+  });
+
+  it('says a refused file in the editor’s foot line, whatever its kind would be', async () => {
+    const { paste, files, made } = await inCard('Sheets:');
+    paste([new File(['MZ'], 'run.exe'), new File(['%PDF'], 'handover.pdf')]);
+    expect([files.footLine(), made().length]).toEqual([
+      { target: 'description', text: 'run.exe: This kind is not allowed.' },
+      1,
+    ]);
+  });
+
   it('in a comment being written, a file that is not a picture stands as a row, never a link in the text', async () => {
     const { paste, files, editor } = await inCard('Sizes:', 'comment');
     paste([new File(['x'], 'pad-sizes.csv')]);

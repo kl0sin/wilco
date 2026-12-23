@@ -348,11 +348,13 @@ export class AttachmentsStore implements ViewerFiles {
     );
   }
 
-  /** Sends a file to the issue `key`, or with no key keeps it unsent till `sendKept` (`keepUnsent`). */
-  private send(key: string | null, file: File, target: FileTarget): Upload {
+  /** Sends a file to the issue `key`, or with no key keeps it unsent till `sendKept` (`keepUnsent`). A description's file that is not a picture stands outside its text on the issue (attachments design, "Files outside the text"): it goes to the issue's files as Attach a file sends it. */
+  private send(key: string | null, file: File, put: FileTarget): Upload {
     const id = newId();
     const kind = kindByName(file.name);
     const look = kind ? lookOf(kind) : 'file';
+    const outside = put === 'description' && look !== 'image';
+    const target: FileTarget = outside && key ? 'issue' : put;
     const preview =
       look === 'image' || look === 'video' ? (URL.createObjectURL?.(file) ?? null) : null;
     const progress = signal(0);
