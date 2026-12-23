@@ -1,9 +1,10 @@
 import { Clipboard } from '@angular/cdk/clipboard';
-import { Location } from '@angular/common';
+import { DOCUMENT, Location } from '@angular/common';
 import {
   InjectionToken,
   Injectable,
   Injector,
+  afterNextRender,
   computed,
   inject,
   signal,
@@ -322,8 +323,25 @@ export class AttachmentsStore implements ViewerFiles {
       ]);
   }
 
-  /** A file pasted on the issue while the strip is out of sight: "Added **bay-7-photo.jpg**". */
-  added(names: readonly string[]): void {
+  /** Files sent to the issue's strip from elsewhere (a paste on the page, the open description editor): once drawn, those whose row or tile is out of sight are said, "Added **handover.pdf**", so nobody sends one twice for want of a sign. */
+  sayUnseen(uploads: readonly Upload[]): void {
+    if (!uploads.length) return;
+    const doc = this.injector.get(DOCUMENT);
+    afterNextRender(
+      () => {
+        const unseen = uploads.filter((upload) => {
+          const at = doc
+            .querySelector(`app-file-strip [data-file="${upload.id}"]`)
+            ?.getBoundingClientRect();
+          return !at || at.bottom <= 0 || at.top >= innerHeight;
+        });
+        if (unseen.length) this.added(unseen.map((each) => each.name));
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private added(names: readonly string[]): void {
     this.toasts.show(`${ADDED} ${names.join(', ')}`, 'done', undefined, undefined, undefined, [
       { text: `${ADDED} ` },
       ...names.flatMap((name, i) => [...(i ? [{ text: ', ' }] : []), { text: name, bold: true }]),

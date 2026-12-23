@@ -10,6 +10,8 @@ import { DESCRIPTION_EDITOR, DescriptionField } from './description-field';
 import { IssueStore } from './issue.store';
 import { FLEET, PEOPLE, fleetIssue } from './testing';
 import { fakeClock } from '../ui/atoms/testing';
+import { FileStrip } from '../attachments/file-strip';
+import { ToastService } from '../toasts/toast.service';
 
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
 Range.prototype.getBoundingClientRect = () => new DOMRect();
@@ -1063,10 +1065,10 @@ describe('files in the text (attachments design, "Adding a file")', () => {
   @Component({ selector: 'app-description-card', template: `<ng-content />` })
   class Card {}
   @Component({
-    imports: [Card, DescriptionField],
+    imports: [Card, DescriptionField, FileStrip],
     template: `<app-description-card
       ><h2 i18n>Description</h2>
-      <app-description-field [(value)]="value" [files]="target()"
+      <app-description-field [(value)]="value" [files]="target()" /><app-file-strip
     /></app-description-card>`,
   })
   class CardHost {
@@ -1236,6 +1238,24 @@ describe('files in the text (attachments design, "Adding a file")', () => {
       1,
     ]);
     await fixture.whenStable();
+  });
+
+  it('says “Added handover.pdf” when the file’s row in the strip is out of sight once drawn, and nothing when it is in view (review I1)', async () => {
+    const { paste, files, el, fixture } = await inCard('Sheets:');
+    const said = vi.spyOn(TestBed.inject(ToastService), 'show');
+    const strip = vi.spyOn(HTMLLIElement.prototype, 'getBoundingClientRect');
+    strip.mockReturnValue(new DOMRect(0, 1734, 600, 32));
+    paste([new File(['%PDF'], 'handover.pdf')]);
+    await fixture.whenStable();
+    expect([
+      el.querySelectorAll('app-file-strip li[data-file]').length,
+      said.mock.calls.map((call) => call[5]),
+    ]).toEqual([1, [[{ text: 'Added ' }, { text: 'handover.pdf', bold: true }]]]);
+    said.mockClear();
+    strip.mockReturnValue(new DOMRect(0, 400, 600, 32));
+    paste([new File(['x'], 'pad-sizes.csv')]);
+    await fixture.whenStable();
+    expect([files.issueUploads().length, said.mock.calls]).toEqual([2, []]);
   });
 
   it('says a refused file in the editor’s foot line, whatever its kind would be', async () => {

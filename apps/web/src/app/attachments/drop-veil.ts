@@ -35,7 +35,7 @@ const inField = (target: EventTarget | null) =>
   !!target.closest('input, textarea, select, [contenteditable="true"], .ProseMirror');
 
 /**
- * A file dragged over the issue (attachments design, "A drop on the issue"), or over the New issue dialog (`dialog`: the dialog dims instead of the sheet, its description field rises and the words say "Drop to add to the description"; a file dropped or pasted anywhere in the dialog but on the text (in Title too) is handed to `dropped`, for the text to take at its end): once a dragged file (only a file) enters the window, the issue's sheet dims to its canvas colour and says in its middle, beside the orange signal mark, "Drop to attach to DSP-221" and "25 MB at most". No dashed box, no ring. Enter and leave are counted, so it never flickers over the page's children. Over an open editor (the description's, the comment being written) that card rises above the dim and the words, centred on it, say "Drop to add to the description" or "Drop into the comment"; the editor takes the drop, a picture in its text at the pointer, any other file outside the text (`description-editor.ts`). A drop anywhere else attaches the file to the issue. A file pasted outside every field is attached to the issue too; when the strip is out of sight the toast says "Added **bay-7-photo.jpg**".
+ * A file dragged over the issue (attachments design, "A drop on the issue"), or over the New issue dialog (`dialog`: the dialog dims instead of the sheet, its description field rises and the words say "Drop to add to the description"; a file dropped or pasted anywhere in the dialog but on the text (in Title too) is handed to `dropped`, for the text to take at its end): once a dragged file (only a file) enters the window, the issue's sheet dims to its canvas colour and says in its middle, beside the orange signal mark, "Drop to attach to DSP-221" and "25 MB at most". No dashed box, no ring. Enter and leave are counted, so it never flickers over the page's children. Over an open editor (the description's, the comment being written) that card rises above the dim and the words, centred on it, say "Drop to add to the description" or "Drop into the comment"; the editor takes the drop, a picture in its text at the pointer, any other file outside the text (`description-editor.ts`). A drop anywhere else attaches the file to the issue. A file pasted outside every field is attached to the issue too; when its tile or row is out of sight the toast says "Added **bay-7-photo.jpg**".
  */
 @Component({
   selector: 'app-drop-veil',
@@ -232,10 +232,7 @@ export class DropVeil {
       if (!this.dialog() && inField(event.target)) return;
       event.preventDefault();
       if (this.dialog()) return this.dropped.emit(pasted);
-      const started = this.files.attach(pasted, 'issue');
-      const strip = doc.querySelector('app-file-strip')?.getBoundingClientRect();
-      const seen = !!strip && strip.bottom > 0 && strip.top < innerHeight;
-      if (started.length && !seen) this.files.added(started.map((each) => each.name));
+      this.files.sayUnseen(this.files.attach(pasted, 'issue'));
     };
     const scroll = () => this.sheet() && this.place();
     doc.addEventListener('dragenter', enter);

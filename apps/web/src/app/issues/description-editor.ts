@@ -605,13 +605,15 @@ export class DescriptionEditor {
     picker.value = '';
   }
 
-  /** Sends the files (checked first; a refusal goes in this editor's foot) and puts each picture in the text at `at`, else at the caret, under its final address from the first moment. Any other file stands outside the text: a row under a comment being written or the New issue dialog's description, the strip on the issue (`AttachmentsStore.send`); only a comment's edit takes it as a link with its name. A stopped or failed upload takes its picture or link out again. */
+  /** Sends the files (checked first; a refusal goes in this editor's foot) and puts each picture in the text at `at`, else at the caret, under its final address from the first moment. Any other file stands outside the text: a row under a comment being written or the New issue dialog's description, the strip on the issue (`AttachmentsStore.send`; "Added **name**" says it when its row is out of sight); only a comment's edit takes it as a link with its name. A stopped or failed upload takes its picture or link out again. */
   insertFiles(list: readonly File[], at: number | null): void {
     const editor = this.editor();
     const target = this.filesTarget();
     if (!editor || !this.store || !target) return;
     const content: JSONContent[] = [];
-    for (const upload of this.store.attach(list, target)) {
+    const uploads = this.store.attach(list, target);
+    this.store.sayUnseen(uploads.filter((upload) => upload.target === 'issue'));
+    for (const upload of uploads) {
       const src = attachmentPath(upload.id);
       if (upload.look === 'image')
         content.push({ type: 'image', attrs: { src, alt: upload.name } });

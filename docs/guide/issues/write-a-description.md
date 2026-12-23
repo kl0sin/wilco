@@ -57,7 +57,7 @@ A part the editor cannot show as you would see it, such as raw HTML or a footnot
 - Paste a picture into the text, or drag it there. It lands where the caret or the pointer is.
 - Click **Attach a file** in the toolbar to pick one. A picture shows in the text.
 
-A picture in the text is also one of the issue's files. Any other file, dropped, pasted or picked, does not go into the text: it joins the issue's files under the description, and stays there if you cancel the edit. See [Attach files](attach-files.md).
+A picture in the text is also one of the issue's files. Any other file, dropped, pasted or picked, does not go into the text: it joins the issue's files under the description, and stays there if you cancel the edit. When the files are out of sight, wilco says "Added" with the file's name. See [Attach files](attach-files.md).
 
 ## Mention someone
 
