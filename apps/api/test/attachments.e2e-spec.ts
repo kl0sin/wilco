@@ -584,6 +584,28 @@ describe('attachments over /api/v1', () => {
     expect([mine.id, mine.held, mine.inDescription]).toEqual([id, false, true]);
   });
 
+  it('takes an upload under an id only a project the uploader cannot read links, as before', async () => {
+    // A private Depot floor Piotr is not in: its text is none of his business, so it refuses him nothing.
+    await as(f.anna)
+      .post('/projects', {
+        key: 'DPF',
+        name: 'Depot floor',
+        template: 'simple',
+        visibility: 'private',
+      })
+      .expect(201);
+    const id = await uuidv7();
+    await as(f.anna)
+      .post('/projects/DPF/issues', {
+        title: 'Scanner drops reads',
+        description: `See ![scanner.png](/api/v1/attachments/${id})`,
+      })
+      .expect(201);
+    const his = (await createIssue(f, { title: 'Piotr’s scanner notes' }, f.piotr)).key;
+    const file = await added(his, 'scanner.png', files.png, { id, held: true }, f.piotr);
+    expect([file.id, file.held]).toEqual([id, true]);
+  });
+
   it('leaves an upload held when only another issue’s description links its id', async () => {
     const id = await uuidv7();
     await createIssue(f, {
