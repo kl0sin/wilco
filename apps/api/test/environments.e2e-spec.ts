@@ -609,6 +609,55 @@ describe('environments', () => {
       ]);
     });
 
+    it("never names a fork's pull request from a branch of the same name as the one that brought a commit", async () => {
+      const fork = { id: 5500999, fullName: 'tom-r/dispatch-web' };
+      const merged = (number: number, head: string, at: string) =>
+        send(
+          'pull_request',
+          pullRequestEvent(
+            DISPATCH_WEB,
+            {
+              number,
+              title: 'Gate timer, my take',
+              head,
+              headRepo: fork,
+              merged: { at: T(16), by: 'tom-r', sha: sha(at) },
+            },
+            'closed',
+          ),
+        ).expect(200);
+      // A branch named with the key, fast-forwarded into main; a fork's branch of its name was merged before.
+      const named = await seedIssue('DSP', 'Yard gate opens late', f.anna.userId);
+      const branch = `feature/${named.key.toLowerCase()}-gate`;
+      await push(branch, [{ sha: sha('fork-ff-1'), message: 'Open on time' }]);
+      await merged(310, branch, 'fork-ff-merge');
+      // A key-less branch whose commit names the key; a fork's branch of its name merged in the same push.
+      const keyless = await seedIssue('DSP', 'Yard gate log is empty', f.anna.userId);
+      const fix = sha('fork-kl-fix');
+      await push('keyless-gate', [{ sha: fix, message: `Fix ${keyless.key}` }]);
+      await merged(311, 'keyless-gate', 'fork-kl-merge');
+      await push(
+        'main',
+        [
+          { sha: sha('fork-ff-1'), message: 'Open on time' },
+          { sha: fix, message: `Fix ${keyless.key}` },
+          { sha: sha('fork-kl-merge'), message: 'Merge pull request #311 from tom-r/keyless-gate' },
+        ],
+        { pushedAt: T(16, 5) },
+      );
+      expect((await reached(named.key)).dev).toMatchObject({
+        how: 'branch_commit',
+        pullRequest: null,
+        by: { login: 'jan-s' },
+      });
+      expect((await reached(keyless.key)).dev).toMatchObject({
+        sha: fix,
+        how: 'key_in_message',
+        pullRequest: null,
+        by: { login: 'jan-s' },
+      });
+    });
+
     it('lists a commit pushed straight to a branch an environment reads as a direct commit', async () => {
       const item = await seedIssue('DSP', 'Hotfix the route sheet', f.anna.userId);
       // staging reads release/*: release/2.4 is not the repository's default branch, but a main branch all the same.
