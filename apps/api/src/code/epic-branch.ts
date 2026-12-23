@@ -41,6 +41,8 @@ export type PullRow = {
   closed_at: Date | null;
   merged_by_login: string | null;
   requested_reviewers: string[];
+  /** A fork's (0047): its head is never the epic's branch or the default branch, whatever it is called; null when not known. */
+  from_fork: boolean | null;
 };
 /** A commit naming a child, with the branch it was first seen on and that row's `first_push`; `merge_commit`: a pull request's merge commit; `copy`: a copy of a commit seen earlier on another branch (same author, first line and author time: a rebase merge). */
 export type CommitRow = {
@@ -80,14 +82,14 @@ const newest = <T>(items: readonly T[], time: (item: T) => Date): T | undefined 
 export const firstPushedTo = (c: CommitRow, branch: string): boolean =>
   c.first_branch === branch && c.first_push !== false && !c.merge_commit && !c.copy;
 
-/** A child's standing in one repository (design, "A child's standing", the first that holds), or null: it has no part there. A pull request whose head is the epic's branch (its way into main) or the default branch (a sync) is never a child's, whatever it names. `commits`: every commit naming the child in the repository, with the branch it was first seen on. */
+/** A child's standing in one repository (design, "A child's standing", the first that holds), or null: it has no part there. A pull request whose head is the epic's branch (its way into main) or the default branch (a sync) is never a child's, whatever it names; a fork's of the same name is (0047). `commits`: every commit naming the child in the repository, with the branch it was first seen on. */
 export function standingOf(
   rows: ChildRows,
   branch: string,
   defaultBranch: string,
 ): Standing | null {
   const own = rows.pullRequests.filter(
-    (p) => p.head_branch !== branch && p.head_branch !== defaultBranch,
+    (p) => p.from_fork === true || (p.head_branch !== branch && p.head_branch !== defaultBranch),
   );
   const into = own.filter((p) => p.base_branch === branch);
   const part = (
@@ -270,11 +272,11 @@ async function namedChildren(
       left join code_commit c on c.id = l.commit_id
       where l.issue_id = any(${childIds}::uuid[])
         and coalesce(p.repository_id, b.repository_id, c.repository_id) = ${repositoryId}::uuid
-        and (p.id is null or p.head_branch <> all(${notChildren}::text[]))
+        and (p.id is null or p.from_fork is true or p.head_branch <> all(${notChildren}::text[]))
         and (c.id is null or not exists (
           select 1 from code_pull_request mp
           where mp.repository_id = c.repository_id and mp.merge_commit_sha = c.sha
-            and mp.head_branch = any(${notChildren}::text[])
+            and mp.head_branch = any(${notChildren}::text[]) and mp.from_fork is not true
         ))`.execute(db);
     for (const row of rows) named.add(row.issue_id);
   }
@@ -610,6 +612,7 @@ const asPull = (p: {
   closed_at: Date | null;
   merged_by_login: string | null;
   requested_reviewers: unknown;
+  from_fork: boolean | null;
 }): PullRow => ({
   number: p.number,
   state: p.state,
@@ -622,6 +625,7 @@ const asPull = (p: {
   closed_at: p.closed_at,
   merged_by_login: p.merged_by_login,
   requested_reviewers: p.requested_reviewers as string[],
+  from_fork: p.from_fork,
 });
 
 // A commit GitHub made from a pull request: its SHA is a pull request's merge commit in the same repository (matched at read time, so a push heard first is covered).

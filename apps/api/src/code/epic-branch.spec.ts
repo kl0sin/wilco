@@ -25,6 +25,7 @@ const pull = (over: Partial<PullRow>): PullRow => ({
   closed_at: null,
   merged_by_login: null,
   requested_reviewers: [],
+  from_fork: null,
   ...over,
 });
 const merged = (over: Partial<PullRow>) =>
@@ -114,6 +115,13 @@ describe('standingOf', () => {
     expect(
       standing(rows({ pullRequests: [pull({ number: 160, head_branch: 'main' })] })),
     ).toBeNull();
+    // A fork's from its own main, or from a branch named as the epic's, is a child's like any other (0047).
+    for (const head of ['main', EPIC])
+      expect(
+        standing(
+          rows({ pullRequests: [pull({ number: 161, head_branch: head, from_fork: true })] }),
+        ),
+      ).toBe('way');
   });
 
   it('never counts a merge commit, a copy, or a commit first seen elsewhere as pushed', () => {
