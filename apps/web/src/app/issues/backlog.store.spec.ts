@@ -2534,6 +2534,35 @@ describe('BacklogStore', () => {
       expect(keys('backlog')).toEqual(['FLT-2']);
     });
 
+    it('keeps one-list reads on a change back to the filter shown: a page of Show more stays, and the read waits for it (filters design, decision 5; minors line 185)', async () => {
+      const bugs = gate();
+      const next = gate();
+      const NEXT = `${BACKLOG}&cursor=c1`;
+      const { store, keys } = setup(
+        {
+          ...FILTERED,
+          [BACKLOG]: page(list('FLT-1'), 'c1'),
+          [NEXT]: page(list('FLT-3')),
+        },
+        { [F_BACKLOG]: bugs.promise, [NEXT]: next.promise },
+      );
+      await store.load('FLT');
+      const away = store.filter(BUGS);
+      await vi.waitFor(() => expect(asked(F_BACKLOG.slice(4))).toBe(1));
+      const more = store.more('backlog');
+      // Back to the filter shown before the change away was painted.
+      const back = store.filter(NO_FILTERS);
+      bugs.open();
+      await vi.waitFor(() => expect(asked(NEXT.slice(4))).toBe(1));
+      // The read back waits for the page on its way: the backlog is not read again from its top yet.
+      expect(asked(BACKLOG.slice(4))).toBe(1);
+      next.open();
+      expect(await more).toBe(true);
+      await Promise.all([away, back]);
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-3']);
+      expect(store.updateFailed()).toBe(false);
+    });
+
     it('keeps a page of Show more on its way when Try again of a filter fails again (live-races review)', async () => {
       const next = gate();
       const NEXT = `${BACKLOG}&cursor=c1`;
