@@ -46,10 +46,10 @@ describe('parseLabels', () => {
 });
 
 describe('createdSaid', () => {
-  it('says after what was made how many files were not added, and nothing more when all were', () => {
+  it('says after what was made how many files were not added, one in a word (no “DSP-12. 1 file”), and nothing more when all were', () => {
     expect([0, 1, 2].map((notAdded) => createdSaid('Created DSP-12.', notAdded))).toEqual([
       'Created DSP-12.',
-      'Created DSP-12. 1 file was not added.',
+      'Created DSP-12. One file was not added.',
       'Created DSP-12. 2 files were not added.',
     ]);
   });

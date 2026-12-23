@@ -43,7 +43,7 @@ export interface NewIssueCreated {
 export function createdSaid(made: string, notAdded: number | undefined): string {
   if (!notAdded) return made;
   return notAdded === 1
-    ? $localize`${made}:made: 1 file was not added.`
+    ? $localize`${made}:made: One file was not added.`
     : $localize`${made}:made: ${notAdded}:count: files were not added.`;
 }
 
