@@ -551,6 +551,20 @@ describe('IssueListPage', () => {
     expect(posts()).toEqual([]);
   });
 
+  // Minors round 5 m2: Issues hands its keys to the early C (`earlyNewIssue`), as Backlog and Board do.
+  it('opens New issue for a C pressed while the project is still read, once its button is drawn', async () => {
+    const project = gate();
+    const { title } = await render(
+      { 'GET /projects/FLT/issues': page([loop]) },
+      { held: { 'GET /projects/FLT': project.promise }, settle: false },
+    );
+    const c = new KeyboardEvent('keydown', { key: 'c', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(c);
+    project.open();
+    await vi.waitFor(() => expect(title()).not.toBeNull());
+    expect(c.defaultPrevented).toBe(true);
+  });
+
   it("leaves another project's request alone, and drops its own with no dialog for a Viewer", async () => {
     const { fixture } = await render({ 'GET /projects/FLT/issues': page([loop]) });
     const other = { projectKey: 'TWO', title: null };

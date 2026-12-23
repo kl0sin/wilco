@@ -503,6 +503,17 @@ describe('BoardPage', () => {
     }
   });
 
+  // Minors round 5 m2: the board hands its keys to the early C (`earlyNewIssue`), as Issues and Backlog do.
+  it('opens New issue for a C pressed while the project is still read, once its button is drawn', async () => {
+    const project = gate();
+    await render({}, { held: { 'GET /projects/FLT': project.promise }, settle: false });
+    const c = new KeyboardEvent('keydown', { key: 'c', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(c);
+    project.open();
+    await vi.waitFor(() => expect(document.querySelector('app-new-issue-dialog')).not.toBeNull());
+    expect(c.defaultPrevented).toBe(true);
+  });
+
   it('gives a Member the Move to handle on cards and panel rows, with the keyboard sentence', async () => {
     const { el } = await render();
     expect(el.querySelectorAll('app-board-card app-board-handle')).toHaveLength(BOARD.cards.length);

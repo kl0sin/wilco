@@ -628,7 +628,8 @@ export class BoardPage {
   /** C pressed before New issue is drawn, while the project is read (files-d review minor 6). */
   protected readonly earlyKey = earlyNewIssue(
     this.newIssue,
-    () => !!this.store.project(),
+    this.store,
+    this.key,
     this.canMove,
     this.host,
   );

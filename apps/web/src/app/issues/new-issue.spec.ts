@@ -139,6 +139,10 @@ class Host {
 class EarlyHost {
   readonly project = FLEET;
   readonly known = signal(false);
+  /** The project read's state, as the pages' stores say it. */
+  readonly state = signal<'loading' | 'ready' | 'missing' | 'failed'>('loading');
+  /** The page's key, from its address. */
+  readonly key = signal('FLT');
   readonly may = signal(true);
   readonly submit: NewIssueSubmit = () =>
     Promise.resolve({ ok: true, status: 201, data: { key: 'FLT-1' } });
@@ -146,7 +150,8 @@ class EarlyHost {
   private readonly button = viewChild(NewIssueButton);
   protected readonly early = earlyNewIssue(
     this.button,
-    this.known,
+    { project: () => (this.known() ? this.project : null), state: this.state },
+    this.key,
     this.may,
     inject<ElementRef<HTMLElement>>(ElementRef).nativeElement,
   );
@@ -898,8 +903,9 @@ describe('NewIssueButton and its dialog', () => {
   });
 
   // Files D review minor 6: C pressed as soon as the page's heading shows, while its project is still read, was lost until New issue was drawn.
-  it('keeps a C pressed before the page knows the project and opens New issue once it is drawn; drops it when the rights say no, or when a field took focus meanwhile', async () => {
-    const opened = async (then: (host: EarlyHost) => void) => {
+  // Minors round 5 m1: a kept press never expired, so a project changed on the same page, a menu open when the button came, or Try again after a failed read opened New issue long after the press. M10: the rights' drop was unpinned (a press kept waiting looked the same as one dropped).
+  it('keeps a C pressed before the page knows the project and opens New issue once it is drawn; drops it when the rights say no, when a field took focus, on the next key or pointer press, when the page moves to another project, or when the read ends without one', async () => {
+    const opened = async (then: (host: EarlyHost, settled: () => Promise<void>) => unknown) => {
       TestBed.configureTestingModule({
         providers: [
           provideRouter([]),
@@ -915,9 +921,10 @@ describe('NewIssueButton and its dialog', () => {
       document.body.dispatchEvent(event);
       await fixture.whenStable();
       const kept = open.mock.calls.length;
-      then(fixture.componentInstance);
+      await then(fixture.componentInstance, () => fixture.whenStable());
       await fixture.whenStable();
       const said = [event.defaultPrevented, kept, open.mock.calls.length];
+      (document.activeElement as HTMLElement | null)?.blur();
       fixture.destroy();
       (fixture.nativeElement as HTMLElement).remove();
       TestBed.resetTestingModule();
@@ -925,18 +932,55 @@ describe('NewIssueButton and its dialog', () => {
       return said;
     };
     const field = document.body.appendChild(document.createElement('input'));
+    const key = (init: KeyboardEventInit) =>
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init }));
     expect([
       await opened((host) => host.known.set(true)),
-      await opened((host) => {
+      // The rights said no, then yes (a role given back): the press was dropped, not kept waiting.
+      await opened(async (host, settled) => {
         host.may.set(false);
         host.known.set(true);
+        await settled();
+        host.may.set(true);
       }),
       await opened((host) => {
         field.focus();
         host.known.set(true);
       }),
+      await opened((host) => {
+        key({ key: 'Escape' });
+        host.known.set(true);
+      }),
+      // A held C's repeats are the same press.
+      await opened((host) => {
+        key({ key: 'c', repeat: true });
+        host.known.set(true);
+      }),
+      await opened((host) => {
+        document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        host.known.set(true);
+      }),
+      await opened(async (host, settled) => {
+        host.key.set('DPF');
+        await settled();
+        host.known.set(true);
+      }),
+      // The read failed; Try again read the project.
+      await opened(async (host, settled) => {
+        host.state.set('failed');
+        await settled();
+        host.state.set('loading');
+        await settled();
+        host.state.set('ready');
+        host.known.set(true);
+      }),
     ]).toEqual([
       [true, 0, 1],
+      [true, 0, 0],
+      [true, 0, 0],
+      [true, 0, 0],
+      [true, 0, 1],
+      [true, 0, 0],
       [true, 0, 0],
       [true, 0, 0],
     ]);
