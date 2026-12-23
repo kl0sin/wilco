@@ -141,21 +141,25 @@ const dependsOn = (block) =>
     ),
   ].map(([, name, version, pinned]) => [name.replace(/^'(.*)'$/, '$1'), pinned ?? version]);
 
-/** The importers of pnpm-lock.yaml whose packages differ between two versions of it: what each resolves, through what those depend on and the workspaces it links, entry by entry. An importer only one side has is left out (its package.json is in the change itself). The root ('.') when anything else differs or nothing is read: pnpm's own document, the settings or the overrides. */
+/** The importers of pnpm-lock.yaml whose packages differ between two versions of it: what each resolves, through what those depend on and the workspaces it links, entry by entry. The root ('.') when anything else differs or nothing is read: an importer added or taken away (the image builds every workspace), pnpm's own document, and every section but the importers, packages and snapshots (the settings, the overrides, a patch, a catalog, one not known yet). */
 export function lockImporters(before, after) {
   const read = (text) => {
     const docs = text.split(/^---$/m).filter((doc) => doc.trim());
     const doc = docs.at(-1) ?? '';
+    const traced = ['importers', 'packages', 'snapshots'];
     return {
-      rest: [...docs.slice(0, -1), section(doc, 'settings'), section(doc, 'overrides')].join('\n'),
+      rest: [
+        ...docs.slice(0, -1),
+        traced.reduce((left, name) => left.replace(section(left, name) ?? '', ''), doc),
+      ].join('---'),
       importers: entries(doc, 'importers'),
       packages: entries(doc, 'packages'),
       snapshots: entries(doc, 'snapshots'),
     };
   };
   const [a, b] = [read(before), read(after)];
-  if (!Object.keys(a.importers).length || !Object.keys(b.importers).length || a.rest !== b.rest)
-    return ['.'];
+  const [names, others] = [Object.keys(a.importers).sort(), Object.keys(b.importers).sort()];
+  if (!names.length || a.rest !== b.rest || names.join('\n') !== others.join('\n')) return ['.'];
   /** Every entry an importer reaches, each with its block. */
   const reach = (lock, importer) => {
     const seen = new Map();
@@ -177,9 +181,7 @@ export function lockImporters(before, after) {
     }
     return [...seen].sort().join('\n');
   };
-  return Object.keys(a.importers)
-    .filter((importer) => importer in b.importers && reach(a, importer) !== reach(b, importer))
-    .sort();
+  return names.filter((importer) => reach(a, importer) !== reach(b, importer));
 }
 
 /** The docs (repository paths) docs/guide/covers.json names for the changed files, less the ones the change itself touches. A unit test shows nothing. */
@@ -191,6 +193,16 @@ export function docsOf(files, map = json('docs/guide/covers.json')) {
   );
   return [...docs].filter((doc) => !files.includes(doc)).sort();
 }
+
+/** The workspace's folders that hold a package, as pnpm-workspace.yaml lists them (a folder, or each folder of one: `apps/*`). */
+const workspaces = () =>
+  [...(section(read('pnpm-workspace.yaml'), 'packages') ?? '').matchAll(/^ {2}- (\S+)$/gm)]
+    .flatMap(([, glob]) =>
+      glob.endsWith('/*')
+        ? readdirSync(join(root, glob.slice(0, -2))).map((dir) => `${glob.slice(0, -2)}/${dir}`)
+        : [glob],
+    )
+    .filter((dir) => existsSync(join(root, dir, 'package.json')));
 
 /** pnpm-lock.yaml at a commit, or '' where it cannot be read. */
 const lockAt = (rev) => {
@@ -205,7 +217,7 @@ const lockAt = (rev) => {
   }
 };
 
-/** What the changed files need, and a line of why per file. A changed pnpm-lock.yaml counts as the package.json of each importer whose packages it changes (`lockImporters`, or `lock` given). */
+/** What the changed files need, and a line of why per file. A changed pnpm-lock.yaml counts as the package.json of each importer whose packages it changes (`lockImporters`, or `lock` given), the root's as every workspace package's. */
 export function choose(files, { all = false, base = 'main', lock } = {}) {
   const looks = json('apps/web/src/app/styleguide/covers.json');
   const flowMap = json('e2e/flows/covers.json');
@@ -237,8 +249,11 @@ export function choose(files, { all = false, base = 'main', lock } = {}) {
         ),
         lockAt('HEAD'),
       );
-    const manifests = importers.map((each) =>
-      each === '.' ? 'package.json' : `${each}/package.json`,
+    // The root is every workspace package.
+    const manifests = importers.flatMap((each) =>
+      each === '.'
+        ? ['package.json', ...workspaces().map((dir) => `${dir}/package.json`)]
+        : [`${each}/package.json`],
     );
     why.push(
       `pnpm-lock.yaml\n    changes the packages of ${importers.join(' ') || 'no importer'}: ${manifests.join(' ') || 'nothing'}`,
