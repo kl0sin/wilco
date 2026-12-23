@@ -193,6 +193,16 @@ test('a new issue takes a pasted picture into its description and a PDF and a CS
   await expect(dialog.getByText('Drop to add to the description')).toHaveCount(0);
   await expect(rows).toHaveText([/^handover-sheet-riverside\.pdf/, /^pad-sizes\.csv/]);
   await expect(text.getByText('pad-sizes.csv')).toHaveCount(0);
+  // A long name wraps whole, never cut (a comment's rows are the same part); "×" leaves it out again.
+  const long = `pad-sizes-${'riverside-depot-floor-bay-7-'.repeat(4)}night-shift.csv`;
+  await dialog
+    .locator('app-description-editor input[type=file]')
+    .setInputFiles({ name: long, mimeType: 'text/csv', buffer: bytes('pad-sizes.csv') });
+  const longName = rows.nth(2).locator('.name');
+  await expect(longName).toHaveText(long);
+  expect(await longName.evaluate((name) => name.scrollWidth <= name.clientWidth)).toBe(true);
+  await dialog.getByRole('button', { name: `Remove ${long}` }).click();
+  await expect(rows).toHaveCount(2);
   // A screenshot pasted with the caret in Title goes into the description too.
   await dialog.getByRole('textbox', { name: 'Title' }).focus();
   await paste(page, 'app-new-issue-dialog textarea.title', 'tablet-8in-depot.png', 'image/png');
