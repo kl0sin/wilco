@@ -112,8 +112,8 @@ const REQUESTS = [
   },
 ];
 
-/** Signs a customer in through the development sign-in; answers a fetch that carries their session. */
-async function customer(BASE, { name, email }) {
+/** Signs a customer (or a seeded team member, for the README's shots) in through the development sign-in; answers a fetch that carries their session. */
+export async function customer(BASE, { name, email }) {
   const signed = await fetch(`${BASE}/api/auth/dev/sign-in`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin: BASE },

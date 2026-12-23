@@ -1,7 +1,7 @@
 // Views: the issue list's filters, saving a view, a saved view in the sidebar with its menu, and the board. It saves two views of Dispatch once (Bugs on Issues, Map work on the Board) and changes nothing else but Dispatch's Customer Service (requests.mjs, only if missing), so the board holds a request.
 import { requests } from './requests.mjs';
 
-const VIEWS = [
+export const VIEWS = [
   { page: 'issues', name: 'Bugs', query: 'type=Bug' },
   { page: 'board', name: 'Map work', query: 'label=map&scope=sprint' },
 ];

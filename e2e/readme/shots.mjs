@@ -1,12 +1,14 @@
 // The README's pictures in docs/readme/, each in light and dark, at 2x, without numbered marks. Run against a test stack filled by scripts/demo-seed.mjs after e2e/demo-people.mjs gave its people their fixed ids (so each has the same face in every picture), never port 3000:
 //   WILCO_URL=http://localhost:3270 node e2e/readme/shots.mjs [board consent assistant]
-// `board` marks the cards changed since Anna's last visit only on her first look after the seed, and the guide's board picture (views.mjs) needs that same first look, so the README takes a fresh seed of its own, apart from the guide's: run the guide's `start issues` (they add Dispatch's request, DSP-42), save Dispatch's two views through the API as views.mjs's VIEWS do (by hand: no script here does only that), then `board`, then `consent assistant`. `assistant` signs in as Claude Code through the consent page, then drives /mcp with the MCP SDK client named "Claude Code": it starts DSP-16 and comments on it, so the issue's activity says "over MCP · Claude Code", and draws the calls that ran, with their real answers, as a plain terminal beside the issue page. It changes DSP-16, so it runs once per seed.
+// Give it a fresh seed of its own, never the guide's: `board` is Anna's first look at Dispatch's board after the seed, the one look that marks the cards changed since the last visit, and the guide's board picture (views.mjs) needs that look too. `board` makes the rest of its state through the API without opening the board (Dispatch's requests, so DSP-42 is among the cards; DSP-12 blocked by DSP-13; the two saved views), and writes nothing in docs/guide. `assistant` signs in as Claude Code through the consent page, then drives /mcp with the MCP SDK client named "Claude Code": it starts DSP-16 and comments on it, so the issue's activity says "over MCP · Claude Code", and draws the calls that ran, with their real answers, as a plain terminal beside the issue page. It changes DSP-16, so it runs once per seed.
 import { createHash, randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { checkId } from '../demo-people.mjs';
+import { customer, requests } from '../guide/shots/requests.mjs';
+import { VIEWS } from '../guide/shots/views.mjs';
 
 const BASE = process.env.WILCO_URL ?? '';
 if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(BASE) || BASE.endsWith(':3000'))
@@ -78,8 +80,21 @@ const shot = async (page, name, options) => {
   console.log(`  ${name}.png`);
 };
 
-/** The board of Dispatch's running sprint, as Anna sees it on her first look after the seed. */
+const NAMES = { anna: 'Anna K.', piotr: 'Piotr', tom: 'Tom R.' };
+/** A seeded person's session for the API, as the guide's shots sign people in. */
+const as = (who) => customer(BASE, { name: NAMES[who], email: `${who}@example.com` });
+
+/** The board of Dispatch's running sprint, on Anna's first look after the seed, with the state the guide's start, issues and views categories make for it. */
 async function board() {
+  await requests({ BASE, as });
+  const piotr = await as('piotr');
+  const { items } = await piotr('GET', '/api/v1/issues/DSP-12/links');
+  if (!items.some((link) => link.issue.key === 'DSP-13'))
+    await piotr('POST', '/api/v1/issues/DSP-12/links', { as: 'blocked_by', other: 'DSP-13' });
+  const saved = await piotr('GET', '/api/v1/projects/DSP/views');
+  for (const view of VIEWS)
+    if (!saved.some((each) => each.name === view.name))
+      await piotr('POST', '/api/v1/projects/DSP/views', view);
   const page = await open('anna', 'Anna K.', { width: 1440, height: 820 });
   await page.goto('/projects/DSP/board');
   await settle(page);
