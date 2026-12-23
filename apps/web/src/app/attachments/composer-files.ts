@@ -1,4 +1,4 @@
-import { Component, ElementRef, computed, inject, type Signal } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, type Signal } from '@angular/core';
 import { sizeWords, type AttachmentLook } from '@wilco/contracts';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
@@ -24,7 +24,7 @@ interface Row {
     @if (rows().length) {
       <ul>
         @for (row of rows(); track row.id) {
-          <li [appEnter]="'wl-enter'" [class.up]="!!row.progress">
+          <li [appEnter]="'wl-enter'" [class.up]="!!row.progress" [attr.data-id]="row.id">
             <app-file-glyph class="look" [name]="row.look" />
             <span class="name">{{ row.name }}</span>
             <span class="size">
@@ -40,7 +40,7 @@ interface Row {
                 appButton="ghost"
                 size="sm"
                 [attr.aria-label]="removeLabel(row.name)"
-                (click)="remove(row.id, $any($event.currentTarget))"
+                (click)="remove(row.id)"
               >
                 <app-icon name="close" [size]="10" />
               </button>
@@ -141,17 +141,32 @@ export class ComposerFiles {
     return $localize`Remove ${name}:name:`;
   }
 
-  /** "×": an upload stops, a file kept till Create is left out; a stored file is left out of the comment (held, it is swept a day later). Focus first goes to the next (or last) row's "×", else the draft's text, so it never falls to the body. */
-  protected remove(id: string, button: HTMLElement): void {
-    const item = button.closest('li');
-    const near = item?.nextElementSibling ?? item?.previousElementSibling;
-    const draft = this.host.closest('app-comment-form, app-new-issue-dialog');
-    (
-      near?.querySelector<HTMLElement>('button') ??
-      draft?.querySelector<HTMLElement>('.ProseMirror') ??
-      draft?.querySelector<HTMLElement>('textarea')
-    )?.focus();
+  constructor() {
+    // A "×" that goes while it holds focus (in New issue, once its file's bytes are all out) hands focus on first. A component's effect runs before its rows are drawn again, while that button still stands.
+    effect(() => {
+      const rows = this.rows();
+      const focused = this.host.ownerDocument.activeElement;
+      const id = this.host.contains(focused) ? focused?.closest('li')?.dataset['id'] : undefined;
+      if (id && !rows.some((row) => row.id === id && row.removable)) this.handOn(id);
+    });
+  }
+
+  /** "×": an upload stops, a file kept till Create is left out; a stored file is left out of the comment (held, it is swept a day later). */
+  protected remove(id: string): void {
+    this.handOn(id);
     this.files.stop(id);
     this.files.composerIds.update((ids) => ids.filter((each) => each !== id));
+  }
+
+  /** Focus goes on before the "×" of `id` goes: to the next row's "×" still standing (else the one before), else the draft's text in view (the editor, or its Markdown source; never Title), so it never falls to the page. A row already being removed is out of `rows()` at once, so two quick "×" never hand focus to a dying one. */
+  private handOn(id: string): void {
+    const rows = this.rows().filter((row) => row.removable || row.id === id);
+    const at = rows.findIndex((row) => row.id === id);
+    const next = rows[at + 1] ?? rows[at - 1];
+    const draft = this.host.closest('app-comment-form, app-new-issue-dialog');
+    (
+      (next && this.host.querySelector<HTMLElement>(`li[data-id="${next.id}"] button`)) ||
+      draft?.querySelector<HTMLElement>(':not([hidden]) > .ProseMirror, textarea:not(.title)')
+    )?.focus();
   }
 }

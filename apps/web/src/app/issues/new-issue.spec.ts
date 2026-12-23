@@ -1143,6 +1143,75 @@ describe('NewIssueButton and its dialog', () => {
       expect([sheet!.aborted, host.made.map((made) => made.notAdded)]).toEqual([false, [0]]);
     });
 
+    describe('focus after “×” (review minor 3): it never falls to the page', () => {
+      const removeIn = (dialog: HTMLElement, name: string) =>
+        dialog.querySelector<HTMLButtonElement>(
+          `app-composer-files button[aria-label="Remove ${name}"]`,
+        )!;
+
+      it('a “×” that goes while it holds focus (its bytes all out) hands it to the next row’s “×” first', async () => {
+        const { open, type, fixture } = await render({}, { editor: true });
+        const dialog = await open();
+        const editor = await editorIn(dialog, fixture);
+        type(dialog, 'textarea.title', 'Pad off centre');
+        editor.commands.focus('end');
+        paste(editor, new File(['%PDF'], 'handover.pdf'));
+        paste(editor, new File(['x'], 'pad-sizes.csv'));
+        createNow(editor);
+        await vi.waitFor(() => expect(opened().length).toBe(2));
+        const [sheet, sizes] = opened();
+        await fixture.whenStable();
+        removeIn(dialog, 'handover.pdf').focus();
+        sheet!.progress(1);
+        await fixture.whenStable();
+        expect(document.activeElement?.getAttribute('aria-label')).toBe('Remove pad-sizes.csv');
+        sheet!.answer(201, stored(sheet!));
+        sizes!.answer(201, stored(sizes!));
+        await dialogClosed();
+      });
+
+      it('with the Markdown source shown, the last row’s “×” hands focus to the source, never the hidden editor or Title', async () => {
+        const { open, type, fixture } = await render({}, { editor: true });
+        const dialog = await open();
+        const editor = await editorIn(dialog, fixture);
+        type(dialog, 'textarea.title', 'Pad off centre');
+        editor.commands.focus('end');
+        paste(editor, new File(['%PDF'], 'handover.pdf'));
+        dialog
+          .querySelector<HTMLButtonElement>(
+            '[role="toolbar"] button[aria-label="Markdown source"]',
+          )!
+          .click();
+        await fixture.whenStable();
+        removeIn(dialog, 'handover.pdf').focus();
+        removeIn(dialog, 'handover.pdf').click();
+        await fixture.whenStable();
+        expect([rowsIn(dialog), document.activeElement?.getAttribute('aria-label')]).toEqual([
+          [],
+          'Description, Markdown source',
+        ]);
+      });
+
+      it('two quick “×” on two rows: the second skips the row already going and hands focus to the text', async () => {
+        const { open, type, fixture } = await render({}, { editor: true });
+        const dialog = await open();
+        const editor = await editorIn(dialog, fixture);
+        type(dialog, 'textarea.title', 'Pad off centre');
+        editor.commands.focus('end');
+        paste(editor, new File(['%PDF'], 'handover.pdf'));
+        paste(editor, new File(['x'], 'pad-sizes.csv'));
+        await fixture.whenStable();
+        removeIn(dialog, 'handover.pdf').focus();
+        removeIn(dialog, 'handover.pdf').click();
+        (document.activeElement as HTMLButtonElement).click();
+        await fixture.whenStable();
+        expect([rowsIn(dialog), document.activeElement]).toEqual([
+          [],
+          dialog.querySelector('.ProseMirror'),
+        ]);
+      });
+    });
+
     it('“×” on a row before Create leaves the file out: nothing is sent for it, nothing counts it, and focus goes to the text', async () => {
       const { host, open, type, fixture } = await render({}, { editor: true });
       const dialog = await open();
