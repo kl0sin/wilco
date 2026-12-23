@@ -2,18 +2,23 @@ import { Component, computed, input } from '@angular/core';
 import type { IssueHint } from '../commands/issue-hints';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { IdeaSkeletonHead, type IdeaShape } from './idea-skeleton-head';
+import { IssueCrumbsSkeleton, type SkeletonCrumbs } from './issue-crumbs-skeleton';
 import { SkeletonWords } from './skeleton-words';
 
-/** The issue skeleton's header, as tall as the drawn header so nothing under it jumps when the issue arrives: on the page the crumbs' line and the help's room beside the heading (a frame has neither); for an idea's key the idea's header (`idea`); otherwise the key line, a title of two lines, the status row wrapping as the page's does (the pill, Send to, the two copies, Assigned to), and the follow line. Its own part only to keep each part's style under its budget; drawn by `app-issue-skeleton` alone. */
+/** The issue skeleton's header, as tall as the drawn header so nothing under it jumps when the issue arrives: on the page the crumbs as the page will draw them (`app-issue-crumbs-skeleton`, over the help's room as the page's strip is) and the help's room beside the heading (a frame has neither); for an idea's key the idea's header (`idea`); otherwise the key line, a title of two lines, the status row wrapping as the page's does (the pill, Send to, the two copies, Assigned to), and the follow line. Its own part only to keep each part's style under its budget; drawn by `app-issue-skeleton` alone. */
 @Component({
   selector: 'app-issue-skeleton-head',
-  imports: [IdeaSkeletonHead, PersonLabel, SkeletonWords],
+  imports: [IdeaSkeletonHead, IssueCrumbsSkeleton, PersonLabel, SkeletonWords],
   host: { '[class.framed]': 'framed()' },
   template: `
     @if (!framed()) {
-      <div class="crumbs">
-        <span class="wl-skeleton icon"></span><span class="wl-skeleton crumb-text"></span>
-      </div>
+      @if (crumbs(); as said) {
+        <app-issue-crumbs-skeleton class="crumbs" [crumbs]="said" />
+      } @else {
+        <div class="crumbs line">
+          <span class="wl-skeleton icon"></span><span class="wl-skeleton crumb-text"></span>
+        </div>
+      }
     }
     @if (idea(); as shape) {
       <app-idea-skeleton-head
@@ -98,23 +103,27 @@ import { SkeletonWords } from './skeleton-words';
       display: block;
       block-size: var(--space-12);
     }
-    .crumbs,
+    .line,
     .key,
     .status,
     .copy {
       display: flex;
       align-items: center;
     }
-    .crumbs,
+    .line,
     .key {
       gap: var(--space-8);
     }
     .key {
       min-block-size: var(--space-20);
     }
-    .crumbs {
+    .line {
       min-block-size: var(--control-sm);
+    }
+    /* The page header's crumb slot: 16 above the heading, as wide as the header (the help stands beside the heading only). */
+    .crumbs {
       margin-block-end: var(--space-16);
+      margin-inline-end: calc(-1 * var(--issue-skeleton-help));
     }
     .crumb-text {
       inline-size: var(--issue-skeleton-crumbs);
@@ -269,6 +278,8 @@ import { SkeletonWords } from './skeleton-words';
 export class IssueSkeletonHead {
   /** In a preview's frame: no crumbs' line and no help beside the heading, as the frame's header has neither. */
   readonly framed = input(false);
+  /** What the page's crumbs will say (`SkeletonCrumbs`): they are laid out as the page will draw them; without them, one line of a crumb's bars. */
+  readonly crumbs = input<SkeletonCrumbs | null>(null);
   /** A key known to be an idea's: the idea's header under the crumbs (`app-idea-skeleton-head`) instead of an issue's. */
   readonly idea = input<IdeaShape | null>(null);
   /** What a row the person saw says of the issue (`IssueHints`): the title takes its lines and the status row its words; a done issue's row, or one the person may not work on, has neither Send to nor the line to copy. Without one, a title of two lines and an open issue's row. */

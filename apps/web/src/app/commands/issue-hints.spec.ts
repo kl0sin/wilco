@@ -19,7 +19,7 @@ function setup() {
 }
 
 describe('IssueHints', () => {
-  it('keeps what each row says and what its view knows beyond it (minors round 2)', () => {
+  it('keeps what each row says and what its view knows beyond it, the epic’s title among it (minors round 2; review-phone I-2)', () => {
     const { hints } = setup();
     const [task, bug] = FLEET.types;
     const count = countFields([...FLEET_FIELDS, SEVERITY]);
@@ -33,6 +33,7 @@ describe('IssueHints', () => {
           assignee: ANNA,
           priority: 'high',
           size: null,
+          parent: { key: 'FLT-9', title: 'Winter fleet', color: 'olive' as const },
         },
         {
           key: 'FLT-2',
@@ -42,6 +43,7 @@ describe('IssueHints', () => {
           assignee: null,
           priority: 'low',
           size: 'M',
+          parent: null,
         },
       ],
       (row) => ({ fields: count(row), may: true, next: row.status === TODO ? DONE : null }),
@@ -54,6 +56,7 @@ describe('IssueHints', () => {
         assignee: ANNA,
         priority: 'high',
         size: null,
+        epic: 'Winter fleet',
         fields: FLEET_FIELDS.length,
         may: true,
         next: DONE,
@@ -65,6 +68,7 @@ describe('IssueHints', () => {
         assignee: null,
         priority: 'low',
         size: 'M',
+        epic: null,
         fields: FLEET_FIELDS.length + 1,
         may: true,
         next: null,

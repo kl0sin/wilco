@@ -10,6 +10,7 @@ import {
 } from './idea-skeleton-head';
 import type { IssueHint } from '../commands/issue-hints';
 import { IssueSkeleton } from './issue-skeleton';
+import type { SkeletonCrumbs } from './issue-crumbs-skeleton';
 
 const FULL: IdeaShape = { share: 'line', last: 'sentence' };
 
@@ -81,6 +82,63 @@ describe('IssueSkeleton', () => {
       'var(--issue-skeleton-help)',
       ['key', 'title', 'status', 'wl-skeleton'],
       true,
+    ]);
+  });
+  // Review-phone I-2: one line of bars stood for the crumbs, and a long project name or epic moved the page down when the issue arrived.
+  it('lays out the page’s crumbs as they will be drawn, over the help’s room: an idea’s project, Ideas and its title’s least room; an issue’s tile and project, Issues, its epic and its key; a project not read yet as a bar', async () => {
+    const drawn = async (crumbs: SkeletonCrumbs) => {
+      const fixture = TestBed.createComponent(IssueSkeleton);
+      fixture.componentRef.setInput('crumbs', crumbs);
+      await fixture.whenStable();
+      const strip = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+        '.head > app-issue-crumbs-skeleton',
+      )!;
+      return [
+        strip.className,
+        [...strip.children].map((part) =>
+          [
+            part.localName.startsWith('app-') ? part.localName : part.className,
+            part.querySelector('.tile') ? 'tile' : '',
+            part.querySelector('.name') ? 'bar' : '',
+            part.textContent?.trim(),
+          ]
+            .filter(Boolean)
+            .join(' '),
+        ),
+        declared(strip, 'margin-inline-end'),
+      ];
+    };
+    expect([
+      await drawn({ idea: true, project: 'Dispatch north yard crews' }),
+      await drawn({ idea: true, project: null }),
+      await drawn({
+        idea: false,
+        project: 'Dispatch',
+        epic: 'Night shift handover for the whole yard',
+        key: 'DSP-12',
+      }),
+      (await drawn({ idea: false, project: null, epic: null, key: 'DSP-12' }))[1],
+    ]).toEqual([
+      [
+        'wl-crumbs crumbs',
+        ['crumb Dispatch north yard crews', 'sep', 'crumb Ideas', 'sep', 'wl-crumb-title title'],
+        'calc(-1 * var(--issue-skeleton-help))',
+      ],
+      ['wl-crumbs crumbs', ['crumb Ideas', 'sep', 'wl-crumb-title title'], expect.anything()],
+      [
+        'wl-crumbs crumbs',
+        [
+          'crumb tile Dispatch',
+          'sep',
+          'crumb Issues',
+          'sep',
+          'crumb epic Night shift handover for the whole yard',
+          'sep',
+          'app-skeleton-words DSP-12',
+        ],
+        expect.anything(),
+      ],
+      ['crumb tile bar', 'sep', 'crumb Issues', 'sep', 'app-skeleton-words DSP-12'],
     ]);
   });
   it('draws an idea’s header for a key known to be an idea’s: the crumbs, then the stage’s key line, a display title of two lines, the follow line, the pitch of two lines, Raised by, the share with its line, and the latest update with its sentence, no status row; under 640 a line more for the title and the pitch (not in a frame) and a second for the sentence; in a frame no crumbs', async () => {

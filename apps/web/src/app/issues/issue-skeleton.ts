@@ -1,6 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 import { TEMPLATE_DETAILS, type IdeaShape } from './idea-skeleton-head';
 import type { IssueHint } from '../commands/issue-hints';
+import type { SkeletonCrumbs } from './issue-crumbs-skeleton';
 import { IssueSkeletonHead } from './issue-skeleton-head';
 import { SkeletonWords } from './skeleton-words';
 import { PersonLabel } from '../ui/atoms/person-label';
@@ -50,7 +51,13 @@ const ISSUE_ROWS: readonly SkeletonRow[] = [
   },
   template: `
     @if (part() === 'all') {
-      <app-issue-skeleton-head class="head" [framed]="framed()" [idea]="idea()" [hint]="hint()" />
+      <app-issue-skeleton-head
+        class="head"
+        [framed]="framed()"
+        [crumbs]="crumbs()"
+        [idea]="idea()"
+        [hint]="hint()"
+      />
     }
     <div class="rail wl-card">
       <span class="wl-skeleton rail-heading"></span>
@@ -375,6 +382,8 @@ export class IssueSkeleton {
   readonly idea = input<IdeaShape | null>(null);
   /** What a row the person saw says of the issue (\`IssueHints\`): the header's title and status row, the closed Details' labels and Details' field rows, and whether Linked issues stands (a person who may not link sees none). */
   readonly hint = input<IssueHint | null>(null);
+  /** What the page's crumbs will say, for the header's crumbs (`app-issue-skeleton-head`). */
+  readonly crumbs = input<SkeletonCrumbs | null>(null);
   /** The rail's rows, as the drawn card of a plain issue: eleven (who, what, the plan, Created), a group's gap before Type and Created (the rail's 17: two 6s, its 1 px rule and the grid's two 2s); on a sheet 640 to 960 wide in two columns, the second from Sprint (`start`). An idea's are its Details' (`IdeaShape.details`): its groups behind the rail's gap (`hairline`), at every width, the right column from the first group after who and what, a two-line term's row a line taller (`wrap`). */
   protected readonly rows = computed<readonly SkeletonRow[]>(() => {
     const idea = this.idea();

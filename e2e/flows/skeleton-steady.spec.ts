@@ -367,6 +367,103 @@ for (const width of [1440, 1920, 390])
     }
   });
 
+/* ===== The crumbs: the skeleton lays them out from the project's known name, so the strip and the heading under it stand still ===== */
+
+/** Project names of 25, 41 and 91 characters: one line at 1440 and 390, two at 390, and longer than the strip at 390 (review-phone I-2). */
+const NAMES = [
+  'Dispatch north yard crews',
+  'Dispatch north yard crews and the drivers',
+  'Dispatch central operations planning for the northern depots and the night shift yard crews',
+] as const;
+const EPIC =
+  'Night shift handover for the whole yard, the cold room and the gate scanners at the depot';
+
+/** The crumbs' strip (its width and height), the heading's top under it and the body's, as the skeleton draws them and as the page does, `open` opening the page with the issue's read held. */
+async function crumbsStill(page: Page, name: string, open: () => Promise<void>): Promise<void> {
+  const issueRead = (url: URL) => /^\/api\/v1\/issues\/[A-Z0-9]+-\d+$/.test(url.pathname);
+  const release = await hold(page, issueRead);
+  await open();
+  await expect(page.locator('main app-issue-skeleton .body')).toBeAttached();
+  await settled(page);
+  await frames(page);
+  const before = {
+    strip: await box(page, 'main app-issue-skeleton-head .crumbs'),
+    heading: await box(page, 'main app-issue-skeleton-head .crumbs + *'),
+    body: await box(page, 'main app-issue-skeleton .body'),
+  };
+  await release();
+  await expect(page.locator('main nav.wl-crumbs')).toBeVisible();
+  await expect(page.locator('main .layout > .body')).toBeVisible();
+  await settled(page);
+  await frames(page);
+  const after = {
+    strip: await box(page, 'main nav.wl-crumbs'),
+    heading: await box(page, 'main app-page-header .row'),
+    body: await box(page, 'main .layout > .body'),
+  };
+  console.log(
+    `[crumbs] ${name}: strip ${before.strip!.w}×${before.strip!.h} → ${after.strip!.w}×${after.strip!.h}`,
+  );
+  moved(`${name}: strip width`, after.strip!.w - before.strip!.w);
+  moved(`${name}: strip height`, after.strip!.h - before.strip!.h);
+  moved(`${name}: heading top`, after.heading!.y - before.heading!.y);
+  moved(`${name}: body top`, after.body!.y - before.body!.y);
+}
+
+for (const width of [1440, 390])
+  test(`the crumbs' strip and the heading do not move when an idea or an issue under a long epic arrives, at ${width}`, async ({
+    browser,
+  }) => {
+    const keys: string[] = [];
+    const { context, page } = await person(browser, width);
+    try {
+      for (const name of NAMES) {
+        const key = `SC${stamp()}`;
+        keys.push(key);
+        await api(page, 'post', '/projects', { key, name, template: 'software' });
+        const own = await api<{ key: string }>(page, 'post', `/projects/${key}/ideas`, {});
+        const idea = await api<{ key: string }>(page, 'post', `/projects/${own.key}/issues`, {
+          title: 'Drivers see the whole day’s route on the tablet before they leave the depot',
+        });
+        const project = await api<{ types: { id: string; level: string }[] }>(
+          page,
+          'get',
+          `/projects/${key}`,
+        );
+        const epic = await api<{ id: string }>(page, 'post', `/projects/${key}/issues`, {
+          title: EPIC,
+          typeId: project.types.find((type) => type.level === 'epic')!.id,
+        });
+        const issue = await api<{ key: string }>(page, 'post', `/projects/${key}/issues`, {
+          title: 'Gate scanner reads the wrong bay at night',
+          parentId: epic.id,
+        });
+        // The idea from its project's Ideas list, by Enter on its title.
+        await page.goto(`/projects/${key}/ideas`);
+        const title = page.locator(`li[data-key="${idea.key}"] a.title`);
+        await expect(title).toBeVisible();
+        await crumbsStill(page, `idea ${width} name ${name.length}`, async () => {
+          await title.focus();
+          await page.keyboard.press('Enter');
+        });
+        // The issue under its epic from the issue list: below 900 px a tap goes to the page; above it Enter on the row does.
+        await page.goto(`/projects/${key}/issues`);
+        const row = page.locator(`a[data-peek="${issue.key}"]`);
+        await expect(row).toBeVisible();
+        await crumbsStill(page, `issue under an epic ${width} name ${name.length}`, async () => {
+          if (width < 900) await row.tap();
+          else {
+            await row.focus();
+            await page.keyboard.press('Enter');
+          }
+        });
+      }
+    } finally {
+      for (const key of keys) await archive(page, key);
+      await context.close();
+    }
+  });
+
 /* ===== The phone: a page opened from a scrolled list opens at its top, and Back puts the row back ===== */
 
 test('at 390 an issue opened from a scrolled list opens at its top from the skeleton on, and Back puts the row back where it stood', async ({

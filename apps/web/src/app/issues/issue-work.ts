@@ -66,6 +66,8 @@ import { RequestsStore } from './requests.store';
 import { RequestLine, holdsAtDone, moveHearWords, namesWords } from './request-line';
 import type { IssueSeed } from '../commands/issue-seed';
 import { IssueSkeleton } from './issue-skeleton';
+import type { SkeletonCrumbs } from './issue-crumbs-skeleton';
+import { ProjectsStore } from '../projects/projects.store';
 import {
   IssueStore,
   type CommentOutcome,
@@ -730,6 +732,22 @@ export class IssueWork {
   });
   /** What the rows the person saw say of issues (\`IssueHints\`): the loading skeleton's title and status row. */
   protected readonly hints = inject(IssueHints);
+  private readonly projectList = inject(ProjectsStore);
+  /** What the page's crumbs will say, known before the read: the loading skeleton lays them out as the page will, so nothing under them jumps when the issue arrives (review-phone I-2). An idea's project as the session's Ideas name it; an issue's as the person's project list does, and its epic as a row said it. */
+  protected readonly skeletonCrumbs = computed<SkeletonCrumbs>(() => {
+    const key = this.key();
+    const project = projectOf(key);
+    if (this.ideaShape()) {
+      const place = ideasPlaces(this.session).find((each) => each.key === project);
+      return { idea: true, project: place?.parentKey ? place.name : null };
+    }
+    return {
+      idea: false,
+      project: this.projectList.projects()?.find((each) => each.key === project)?.name ?? null,
+      epic: this.hints.of(key)?.epic ?? null,
+      key,
+    };
+  });
   protected readonly code = inject(CodeStore);
   private readonly releaseMoves = inject(ReleaseMoves);
   /** The issue whose code the page reads (code-and-releases design, "The issue page"): a delivery project's live issue once it is read; null for an idea or a deleted issue. */

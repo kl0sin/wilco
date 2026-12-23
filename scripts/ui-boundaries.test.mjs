@@ -243,6 +243,8 @@ const FEATURE_DOORS = [
   { from: 'code/epic-branch-page.ts', to: 'projects/projects.store.ts' },
   // For you's all-clear stage offers the person's projects as the way on, read from the shell's list (empty-states prototype, take A).
   { from: 'for-you/for-you-page.ts', to: 'projects/projects.store.ts' },
+  // The issue's loading skeleton lays out its crumbs with the project's name from the shell's list, so they wrap where the page's will (review-phone I-2).
+  { from: 'issues/issue-work.ts', to: 'projects/projects.store.ts' },
 ];
 /** Why `from` may not import `to` (both areas), or null when it may. `toPath` tells a feature's store from its pages; `fromPath` finds a feature door. */
 function refusal(from, to, toPath, fromPath) {

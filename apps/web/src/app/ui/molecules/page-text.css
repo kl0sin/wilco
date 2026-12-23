@@ -73,4 +73,18 @@
   .wl-crumbs .crumb-sep {
     color: var(--text3);
   }
+  /* The last crumb cut where its line ends (an idea's title, and the issue skeleton's stand-in for it): it takes what is left of that line, never less than --crumb-title-least (160 px; on a phone about six letters, review-phone I-1), else a line of its own. */
+  .wl-crumbs .wl-crumb-title {
+    --crumb-title-least: calc(var(--space-40) * 4);
+    flex: 1 1 0;
+    min-inline-size: min(var(--crumb-title-least), 100%);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  @container sheet (width < 640px) {
+    .wl-crumbs .wl-crumb-title {
+      --crumb-title-least: 6em;
+    }
+  }
 }

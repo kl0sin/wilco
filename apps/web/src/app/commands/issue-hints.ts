@@ -8,7 +8,7 @@ interface Said {
   category: string;
 }
 
-/** What a row the person saw says of an issue before its read: its title, status and type, and where the view knows them its assignee, priority, size and epic colour, whether the person may work on it (Send to and the copy line), Send to's status (null for none) and how many of its project's fields Details shows for its type. What a view does not know is left out, and a row seen again keeps what an earlier view said of it. */
+/** What a row the person saw says of an issue before its read: its title, status and type, and where the view knows them its assignee, priority, size, epic colour and the title of the epic it is under (null: none; the page's crumbs), whether the person may work on it (Send to and the copy line), Send to's status (null for none) and how many of its project's fields Details shows for its type. What a view does not know is left out, and a row seen again keeps what an earlier view said of it. */
 export interface IssueHint {
   title: string;
   status: Said;
@@ -17,6 +17,7 @@ export interface IssueHint {
   priority?: Priority;
   size?: Size | null;
   epicColor?: EpicColor | null;
+  epic?: string | null;
   may?: boolean;
   next?: { name: string; color: string } | null;
   fields?: number;
@@ -25,7 +26,10 @@ export interface IssueHint {
 /** What a view knows of a row beyond the row itself, from its project: the role, the workflow and the fields. */
 export type HintMore = Pick<IssueHint, 'may' | 'next' | 'fields'>;
 
-type Row = Omit<IssueHint, keyof HintMore> & { key: string };
+type Row = Omit<IssueHint, keyof HintMore | 'epic'> & {
+  key: string;
+  parent?: { title: string } | null;
+};
 
 /** About as many issues as a person opens in a long day; the oldest seen go first. */
 const KEPT = 500;
@@ -50,7 +54,7 @@ export class IssueHints {
   note<T extends Row>(rows: Iterable<T>, more?: (row: T) => HintMore): void {
     this.own();
     for (const row of rows) {
-      const { key, title, status, type, assignee, priority, size, epicColor } = row;
+      const { key, title, status, type, assignee, priority, size, epicColor, parent } = row;
       const before = this.hints.get(key);
       const said = known({
         title,
@@ -60,6 +64,7 @@ export class IssueHints {
         priority,
         size,
         epicColor,
+        epic: parent === undefined ? undefined : (parent?.title ?? null),
         ...more?.(row),
       });
       const hint = { ...before, ...said } as IssueHint;
