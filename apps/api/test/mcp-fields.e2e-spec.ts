@@ -353,7 +353,7 @@ describe('custom values and delete over MCP', () => {
       expect(issueOf(made).customValues).toEqual({ Customer: 'Old depot' });
     });
 
-    it('keeps the retired option the issue holds when two retired ones share its label', async () => {
+    it('keeps the retired option the issue holds when two retired ones share its label, and says when every option is retired', async () => {
       // North gate retired, then a second North gate: the issue takes it, and it is retired too.
       let yard = await define({
         name: 'Yard gate',
@@ -393,6 +393,14 @@ describe('custom values and delete over MCP', () => {
         `Updated ${made.key} to version ${made.version + 1}: title, Yard gate.`,
       ]);
       expect(issueOf(kept).customValues['Yard gate']).toBe('North gate (retired)');
+      const none = await callTool(anna, 'create_issue', {
+        project: 'FLT',
+        title: 'Gate light',
+        fields: { 'Yard gate': 'South gate' },
+      });
+      expect(none.text).toBe(
+        'Every option of Yard gate is retired. An Owner or Admin can restore one or add one in the app.',
+      );
     });
 
     it("sets an idea's Horizon, Impact, Effort and Area, and get_project_schema lists them with their options", async () => {

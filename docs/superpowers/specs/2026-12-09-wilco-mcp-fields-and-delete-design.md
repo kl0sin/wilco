@@ -29,7 +29,7 @@ Each is a tool error in the existing style, saying what to send instead:
 
 - A name the project does not show for the type: `Dispatch has no field "Cost" for the type Task. Its fields there: Platforms, Due.` (`unknown_field`).
 - A name sent twice (two spellings of one field): `Horizon is named twice.` (`unknown_field`).
-- A label that is no option: `"Soon" is not an option of Horizon. Horizon takes one of: Now, Next, Later.` (`invalid_field_value`). A field with no options yet says so: `Area has no options yet. Add them in the app first.`
+- A label that is no option: `"Soon" is not an option of Horizon. Horizon takes one of: Now, Next, Later.` (`invalid_field_value`). A field with no options yet says so: `Area has no options yet. Add them in the app first.` One whose options are all retired says that instead: `Every option of Area is retired. An Owner or Admin can restore one or add one in the app.` (minors round 5).
 - A value the service refuses: one sentence per field naming what it takes, for example `Horizon takes one of: Now, Next, Later.`, `Start takes a date as YYYY-MM-DD.`, `Horizon is required on this issue and cannot be cleared.` (`validation_failed`, the field names as keys). A built-in field refused beside them follows in one sentence (`Also not valid: assignee.`), and each field is named once: no "Check these fields" list repeats them; the service's own `Some fields are not valid.` keeps that list, which names them. The CLI prints only the message, so it names the fields after that bare sentence itself (`Some fields are not valid: assignee, parent.`) (minors round 3).
 - A person who cannot be found: `assignee`'s own `unknown_person` or `ambiguous_person` answer.
 
