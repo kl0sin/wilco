@@ -13,6 +13,7 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import type { CodeDelivery, CodeGithubHealth } from '@wilco/contracts';
 import { ButtonDirective } from '../ui/atoms/button';
+import { Dial } from '../ui/atoms/dial';
 import { Icon } from '../ui/atoms/icon';
 import { LinkDirective } from '../ui/atoms/link';
 import { formatDate } from '../ui/format/date';
@@ -46,29 +47,10 @@ function when(iso: string, now: Date, locale: string): string {
     : formatDate(at, 'EEE d MMM, HH:mm', locale);
 }
 
-/** The health part's dials (`ui/atoms/health.ts`): `off` a failure, in --danger-text; `risk` a doubt, in --st-progress. Hidden from screen readers: the words say it. */
-const DIALS = `
-  [data-dial] {
-    flex-shrink: 0;
-  }
-  [data-dial] .ring {
-    fill: none;
-    stroke: var(--st-progress);
-  }
-  [data-dial='risk'] .fill {
-    fill: var(--st-progress);
-  }
-  [data-dial='off'] .fill {
-    fill: var(--danger-text);
-  }
-  [data-dial='off'] .mark {
-    stroke: var(--card);
-  }
-`;
-
 /** Organisation › GitHub's two facts under the connection (next-020 prototype, set 1, option B, the owner's pick of 2026-12-12): Last heard, wilco's own record ("2 minutes ago", "Never"), and Last failed, from GitHub's deliveries: the newest that failed and was not redelivered since, in --danger-text with the failure dial ("Today, 10:42 · Invalid HTTP Response: 502"), "None recently", or "Not known now" when GitHub could not be read. While the health is read, Last failed waits empty, so nothing moves when it comes. */
 @Component({
   selector: 'app-github-facts',
+  imports: [Dial],
   template: `
     <dl>
       <div>
@@ -91,16 +73,7 @@ const DIALS = `
             <span class="nil" i18n>Not known now</span>
           } @else if (read?.lastFailed; as failed) {
             <span class="bad">
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 14 14"
-                aria-hidden="true"
-                [attr.data-dial]="'off'"
-              >
-                <circle class="fill" cx="7" cy="7" r="6.2"></circle>
-                <path class="mark" d="M4.2 7h5.6" stroke-width="1.8" stroke-linecap="round"></path>
-              </svg>
+              <app-dial look="off" />
               <span
                 ><time [attr.datetime]="failed.deliveredAt">{{ when(failed.deliveredAt) }}</time> ·
                 {{ said(failed) }}</span
@@ -148,14 +121,13 @@ const DIALS = `
       color: var(--danger-text);
       font-weight: var(--fw-semibold);
     }
-    .bad svg {
+    .bad app-dial {
       margin-block-start: calc((var(--lh-body) - var(--dial)) / 2);
     }
     .nil {
       color: var(--text3);
       font-weight: var(--fw-regular);
     }
-    ${DIALS}
   `,
 })
 export class GithubFacts {
@@ -178,7 +150,7 @@ export class GithubFacts {
 /** Organisation › GitHub's Recent deliveries (next-020 prototype, set 1, option B, the owner's pick of 2026-12-12): what GitHub sent and what it got back, newest first, as a real table: When, Event (the event in mono and its action, "redelivery" quiet after it), GitHub got (a failure in --danger-text with the failure dial, never orange or a tint), and the delivery's id as a link to the App's deliveries on GitHub. The newest 10, then "Show older deliveries" for the rest (focus goes to the first of them). Redeliver is GitHub's own button: a hint and a link, never an action here. Narrower than 600 px each row takes two lines: when and what GitHub got, then the event and the delivery. When GitHub did not answer or refused, or the read failed, one sentence and Try again; `ok` with nothing sent, one quiet line. */
 @Component({
   selector: 'app-github-deliveries',
-  imports: [ButtonDirective, Icon, LinkDirective, NgTemplateOutlet],
+  imports: [ButtonDirective, Dial, Icon, LinkDirective, NgTemplateOutlet],
   template: `
     <h3 id="github-deliveries-heading" tabindex="-1" i18n>Recent deliveries</h3>
     <p class="lead" i18n>
@@ -214,21 +186,7 @@ export class GithubFacts {
                 <td class="got">
                   <span class="said">
                     @if (!d.ok) {
-                      <svg
-                        width="14"
-                        height="14"
-                        viewBox="0 0 14 14"
-                        aria-hidden="true"
-                        [attr.data-dial]="'off'"
-                      >
-                        <circle class="fill" cx="7" cy="7" r="6.2"></circle>
-                        <path
-                          class="mark"
-                          d="M4.2 7h5.6"
-                          stroke-width="1.8"
-                          stroke-linecap="round"
-                        ></path>
-                      </svg>
+                      <app-dial look="off" />
                     }
                     {{ said(d) }}
                   </span>
@@ -281,16 +239,7 @@ export class GithubFacts {
         } @else {
           <p class="sentence" [class.bad]="read.state === 'refused'">
             @if (read.state === 'refused') {
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 14 14"
-                aria-hidden="true"
-                [attr.data-dial]="'off'"
-              >
-                <circle class="fill" cx="7" cy="7" r="6.2"></circle>
-                <path class="mark" d="M4.2 7h5.6" stroke-width="1.8" stroke-linecap="round"></path>
-              </svg>
+              <app-dial look="off" />
               <span
                 ><ng-container i18n
                   ><b>GitHub refused wilco’s app,</b> so its deliveries cannot be shown. The app may
@@ -301,16 +250,7 @@ export class GithubFacts {
                 }
               </span>
             } @else {
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 14 14"
-                aria-hidden="true"
-                [attr.data-dial]="'risk'"
-              >
-                <circle class="ring" cx="7" cy="7" r="5.4" stroke-width="1.5"></circle>
-                <path class="fill" d="M3.4 7a3.6 3.6 0 0 0 7.2 0Z"></path>
-              </svg>
+              <app-dial look="risk" />
               <span
                 ><ng-container i18n
                   ><b>GitHub did not answer,</b> so its deliveries cannot be shown
@@ -392,7 +332,7 @@ export class GithubFacts {
       gap: var(--space-8);
       color: var(--text2);
     }
-    .sentence svg {
+    .sentence app-dial {
       margin-block-start: calc((var(--lh-body) - var(--dial)) / 2);
     }
     .sentence b {
@@ -474,7 +414,6 @@ export class GithubFacts {
       line-height: var(--lh-small);
       color: var(--text2);
     }
-    ${DIALS}
     /* Narrow, a row is two lines: when and what GitHub got, then the event and the delivery. The header row is kept for screen readers only. */
     @container deliveries (width < 600px) {
       thead {

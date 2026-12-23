@@ -1,5 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import type { IdeaHealth } from '@wilco/contracts';
+import { Dial } from './dial';
 import { StatusGlyph } from './status-glyph';
 
 /** What the health part draws: an idea's newest health, a done idea's end, or nothing posted yet (null). */
@@ -13,36 +14,21 @@ const WORDS: Record<IdeaHealth | 'shipped' | 'not_doing', () => string> = {
   not_doing: () => $localize`Not doing`,
 };
 
-/** An idea's health, the one part the list, the idea's page, Details and Briefing draw it with (ideas design, "The web: the list"): the dial and the word on one line that never wraps. On track is quiet (`--text2`, 500); At risk (`--chip-warn`) and Off track (`--danger-text`) stand out by the dial, the word and the weight alone (600), never by a tint. A shipped idea shows the done status's dial, a declined one the closed status's, as their stage shows elsewhere; with no update, "No update yet" in `--text3` and no dial, starting where the dial would. Its size is the text around it. The dial is hidden from screen readers: the word says the health. */
+/** An idea's health, the one part the list, the idea's page, Details and Briefing draw it with (ideas design, "The web: the list"): the dial (`app-dial`) and the word on one line that never wraps. On track is quiet (`--text2`, 500); At risk (`--chip-warn`) and Off track (`--danger-text`) stand out by the dial, the word and the weight alone (600), never by a tint. A shipped idea shows the done status's dial, a declined one the closed status's, as their stage shows elsewhere; with no update, "No update yet" in `--text3` and no dial, starting where the dial would. Its size is the text around it. The dial is hidden from screen readers: the word says the health. */
 @Component({
   selector: 'app-health',
-  imports: [StatusGlyph],
+  imports: [Dial, StatusGlyph],
   host: { '[attr.data-health]': 'health() ?? "none"' },
   template: `
     @switch (health()) {
       @case ('on_track') {
-        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" [attr.data-dial]="'on'">
-          <circle class="ring" cx="7" cy="7" r="5.4" stroke-width="1.5"></circle>
-          <circle class="fill" cx="7" cy="7" r="2.6"></circle>
-        </svg>
+        <app-dial look="on" />
       }
       @case ('at_risk') {
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 14 14"
-          aria-hidden="true"
-          [attr.data-dial]="'risk'"
-        >
-          <circle class="ring" cx="7" cy="7" r="5.4" stroke-width="1.5"></circle>
-          <path class="fill" d="M3.4 7a3.6 3.6 0 0 0 7.2 0Z"></path>
-        </svg>
+        <app-dial look="risk" />
       }
       @case ('off_track') {
-        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" [attr.data-dial]="'off'">
-          <circle class="fill" cx="7" cy="7" r="6.2"></circle>
-          <path class="mark" d="M4.2 7h5.6" stroke-width="1.8" stroke-linecap="round"></path>
-        </svg>
+        <app-dial look="off" />
       }
       @case ('shipped') {
         <app-status-glyph color="st-done" />
@@ -82,7 +68,6 @@ const WORDS: Record<IdeaHealth | 'shipped' | 'not_doing', () => string> = {
     :host([data-health='not_doing']) {
       color: var(--text3);
     }
-    svg,
     app-status-glyph {
       flex-shrink: 0;
     }
@@ -90,27 +75,6 @@ const WORDS: Record<IdeaHealth | 'shipped' | 'not_doing', () => string> = {
       min-inline-size: 0;
       overflow: hidden;
       text-overflow: ellipsis;
-    }
-    [data-dial] .ring {
-      fill: none;
-    }
-    [data-dial='on'] .ring {
-      stroke: var(--st-done);
-    }
-    [data-dial='on'] .fill {
-      fill: var(--st-done);
-    }
-    [data-dial='risk'] .ring {
-      stroke: var(--st-progress);
-    }
-    [data-dial='risk'] .fill {
-      fill: var(--st-progress);
-    }
-    [data-dial='off'] .fill {
-      fill: var(--danger-text);
-    }
-    [data-dial='off'] .mark {
-      stroke: var(--card);
     }
   `,
 })
