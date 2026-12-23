@@ -533,7 +533,7 @@ for (const width of [1440, 1920])
         await page.goto(`/projects/${key}/issues`);
         const row = page.locator(`a[data-peek="${issue}"]`);
         await expect(row).toBeVisible();
-        // An epic's header draws its share ("No issues yet"), which the skeleton's head does not, so its copies take a second row and the body moves 10 at 1440: a miss of the header's, older than this pin, reported here and not checked.
+        // An epic's header draws its share ("No issues yet"), which the skeleton's head does not, so at 1440 its copies take a second row and the body moves 10: a miss of the header's, older than this pin, reported there and not checked until the share is in the skeleton. At 1920 the row has room: checked.
         await underHead(
           page,
           'main',
@@ -542,7 +542,7 @@ for (const width of [1440, 1920])
             await row.focus();
             await page.keyboard.press('Enter');
           },
-          { body: shape !== 'an epic' },
+          { body: shape !== 'an epic' || width === 1920 },
         );
       }
     } finally {
