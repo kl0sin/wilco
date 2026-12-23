@@ -173,7 +173,7 @@ class SampleHelp implements PageHelp {
               look="framed"
               heading="Issue not found"
               i18n-heading
-              message="There is no issue with this key, or you cannot see it."
+              message="There is no issue with this key, or you cannot see it. If someone sent you this link, ask them to add you to its project."
               i18n-message
             >
               <a action appLink routerLink="/styleguide" i18n>All projects</a>
