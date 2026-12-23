@@ -92,7 +92,7 @@ The owner's question on the New issue prototype: "what about ordinary attachment
 - **The issue page's open description editor** (ideas included): the file goes to the issue as **Attach a file** in the card's head sends it, into the strip with its row or tile and its bar, not held; Cancel on the edit leaves it there. Once drawn, a file whose row or tile is out of sight is said by the toast "Added **handover-sheet-riverside.pdf**", as a paste on the page is (`AttachmentsStore.sayUnseen`, one check for both): on a phone the strip is nearly always below the fold, and a file sent with no sign gets sent twice.
 - **A comment's edit** keeps today's link with the file's name: it has no rows of its own.
 
-Text that already links a file keeps its link and draws it as before ("The link in stored text"). The kind check and the refusal words are the editor's, in its foot line (the dialog's foot line in New issue). The drop veil says "Drop to add to the description" over the description's editor and in the dialog: "into" would promise the text to a file that goes under it.
+Text that already links a file keeps its link and draws it as before ("The link in stored text"). The kind and size check before sending is the editor's, its words in its foot line (the dialog's foot line in New issue). On the issue page a file the server refuses after that (a "PDF" that is not one, 415) is said by the strip's toast, "**scan-bay-7.pdf** This kind is not allowed.", as for **Attach a file**: the file went to the strip, not the text. The drop veil says "Drop to add to the description" over the description's editor and in the dialog: "into" would promise the text to a file that goes under it.
 
 ## Files in the New issue dialog (2026-12-10)
 

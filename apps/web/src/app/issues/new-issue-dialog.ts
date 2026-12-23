@@ -261,14 +261,15 @@ export class NewIssueDialog {
     $localize`Nobody matches “${query}:query:”. Check the spelling.`;
   /** The properties a draft starts with: the defaults, then after a create with Create another the ones it kept. */
   private readonly start = signal(this.properties());
-  /** Something would be lost on close: text in Title or Description, a file in its rows, or Labels or a property changed from what the draft started with (Create another keeps the last issue's, which are not lost). */
-  protected readonly typed = computed(
+  /** Something typed would be lost on close: text in Title or Description, or Labels or a property changed from what the draft started with (Create another keeps the last issue's, which are not lost). */
+  private readonly wrote = computed(
     () =>
       this.title().trim() !== '' ||
       this.description() !== '' ||
-      this.rows() ||
       JSON.stringify(this.properties()) !== JSON.stringify(this.start()),
   );
+  /** Something would be lost on close: what was typed, or a file in the rows. */
+  protected readonly typed = computed(() => this.wrote() || this.rows());
 
   private properties() {
     return {
@@ -517,7 +518,9 @@ export class NewIssueDialog {
       this.typed() &&
       !(await this.confirm.confirm({
         heading: $localize`Discard this issue?`,
-        body: $localize`What you typed is not saved.`,
+        body: this.wrote()
+          ? $localize`What you typed is not saved.`
+          : $localize`What you added is not saved.`,
         action: $localize`Discard`,
         tone: 'danger',
         cancel: $localize`Keep writing`,

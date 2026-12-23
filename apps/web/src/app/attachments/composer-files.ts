@@ -22,7 +22,7 @@ interface Row {
   imports: [Enter, ButtonDirective, FileGlyph, Icon],
   template: `
     @if (rows().length) {
-      <ul>
+      <ul aria-label="Files" i18n-aria-label>
         @for (row of rows(); track row.id) {
           <li [appEnter]="'wl-enter'" [class.up]="!!row.progress" [attr.data-id]="row.id">
             <app-file-glyph class="look" [name]="row.look" />

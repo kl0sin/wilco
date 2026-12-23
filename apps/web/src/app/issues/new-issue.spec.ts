@@ -1276,15 +1276,36 @@ describe('NewIssueButton and its dialog', () => {
       expect(opened().length).toBe(1);
     });
 
-    it('asks before discarding a draft that holds only a row', async () => {
-      const { open, fixture } = await render({}, { editor: true });
+    it('asks before discarding a draft that holds only a row, saying what was added is lost; typed text keeps its words (review minor 5)', async () => {
+      const { open, type, fixture } = await render({}, { editor: true });
       const dialog = await open();
       const editor = await editorIn(dialog, fixture);
       editor.commands.focus('end');
       paste(editor, new File(['%PDF'], 'handover.pdf'));
       await fixture.whenStable();
-      escape(dialog);
-      await vi.waitFor(() => expect(document.body.textContent).toContain('Discard this issue?'));
+      const asked = async () => {
+        escape(dialog);
+        await vi.waitFor(() =>
+          expect(document.querySelector('app-confirm-dialog')?.textContent).toContain(
+            'Discard this issue?',
+          ),
+        );
+        const confirm = document.querySelector('app-confirm-dialog')!;
+        const words = confirm.textContent;
+        [...confirm.querySelectorAll('button')]
+          .find((b) => b.textContent?.trim() === 'Keep writing')!
+          .click();
+        await fixture.whenStable();
+        await vi.waitFor(() => expect(document.querySelector('app-confirm-dialog')).toBeNull());
+        return [
+          words?.includes('Discard this issue?'),
+          words?.includes('What you added is not saved.'),
+          words?.includes('What you typed is not saved.'),
+        ];
+      };
+      expect(await asked()).toEqual([true, true, false]);
+      type(dialog, 'textarea.title', 'Pad off centre');
+      expect(await asked()).toEqual([true, false, true]);
     });
 
     it('says a refused file in its foot line, as an open editor does, and sends nothing', async () => {
