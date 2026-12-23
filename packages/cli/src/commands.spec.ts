@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterEach, describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { COMMANDS, type Context, helpText, parse } from './commands.js';
-import { configPath, readLogin, saveLogin } from './config.js';
+import { configPath, readConfig, readLogin, saveLogin } from './config.js';
 import { AUTH, CliError, REFUSED, USAGE } from './errors.js';
 import { PLAIN } from './format.js';
 import type { Wilco } from './wilco.js';
@@ -268,6 +270,73 @@ describe('login', () => {
       auth: 'token',
       scope: 'issues:write',
     });
+  });
+});
+
+describe('login through the browser with a kept client', () => {
+  // A stand-in for wilco's sign-in: its metadata and token endpoint, and the client id each exchange named.
+  let server: Server | undefined;
+  afterEach(() => server?.close());
+  const wilco = async () => {
+    const exchanged: string[] = [];
+    server = createServer((req, res) => {
+      let body = '';
+      req.on('data', (chunk: Buffer) => (body += chunk.toString()));
+      req.on('end', () => {
+        const send = (value: object) =>
+          res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(value));
+        if (req.url === '/.well-known/oauth-authorization-server/mcp/oauth')
+          return send({
+            issuer: `${url}/mcp/oauth`,
+            authorization_endpoint: `${url}/connect/authorize`,
+            token_endpoint: `${url}/api/v1/oauth/token`,
+            registration_endpoint: `${url}/api/v1/oauth/register`,
+            code_challenge_methods_supported: ['S256'],
+          });
+        exchanged.push(new URLSearchParams(body).get('client_id') ?? '');
+        return send({ access_token: 'wilco_new', token_type: 'Bearer', expires_in: 3600 });
+      });
+    });
+    await new Promise<void>((done) => server?.listen(0, '127.0.0.1', done));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    return { url, exchanged };
+  };
+
+  it('drops the client id before the browser opens, so a sign-in stopped there registers anew; an answer puts it back', async () => {
+    const { url, exchanged } = await wilco();
+    const env = { XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), 'wilco-cli-')) };
+    await saveLogin({ url, token: 'wilco_old', auth: 'browser', clientId: 'kept-1' }, env);
+    const clientId = async () => (await readConfig(env)).hosts[url]?.clientId;
+    const seen: (string | undefined)[] = [];
+    // The browser: what the file keeps when it opens (all a Ctrl-C on a page saying the link is not valid leaves), then the person's answer.
+    const signIn = (answer: 'deny' | 'allow') =>
+      COMMANDS['login']!.run(
+        context(
+          { list_projects: () => ({ projects: [] }) },
+          {
+            env,
+            values: { url, web: true },
+            openBrowser: (address) =>
+              void clientId().then((id) => {
+                seen.push(id);
+                const asked = new URL(address).searchParams;
+                const back = new URLSearchParams({ state: asked.get('state') ?? '' });
+                back.set(
+                  answer === 'deny' ? 'error' : 'code',
+                  answer === 'deny' ? 'access_denied' : 'c1',
+                );
+                void fetch(`${asked.get('redirect_uri')}?${back}`);
+              }),
+          },
+        ),
+      );
+    await expect(signIn('deny')).rejects.toMatchObject({ exitCode: AUTH });
+    expect(seen).toEqual([undefined]);
+    expect(await clientId()).toBe('kept-1');
+    await signIn('allow');
+    expect(seen).toEqual([undefined, undefined]);
+    expect(exchanged).toEqual(['kept-1']);
+    expect(await clientId()).toBe('kept-1');
   });
 });
 

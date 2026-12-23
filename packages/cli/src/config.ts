@@ -321,11 +321,16 @@ export async function switchHost(picked: string, env: Env = process.env): Promis
   return [url, host];
 }
 
-// Drops the client id kept for an address, so its next sign-in registers anew.
-export async function forgetClient(url: string, env: Env = process.env): Promise<void> {
+// Keeps `clientId` as the browser client of a kept address, or drops it (undefined), so its next sign-in registers anew.
+export async function keepClient(
+  url: string,
+  clientId: string | undefined,
+  env: Env = process.env,
+): Promise<void> {
   const config = await readConfig(env);
   const host = config.hosts[url];
-  if (host?.clientId === undefined) return;
-  delete host.clientId;
+  if (host === undefined || host.clientId === clientId) return;
+  if (clientId === undefined) delete host.clientId;
+  else host.clientId = clientId;
   await writeConfig(config, env);
 }

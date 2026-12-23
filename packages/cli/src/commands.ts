@@ -33,7 +33,7 @@ import {
   type Login,
   baseUrl,
   configPath,
-  forgetClient,
+  keepClient,
   readConfig,
   removeHost,
   saveLogin,
@@ -125,17 +125,23 @@ export const COMMANDS: Record<string, Command> = {
       } else {
         // The client id of the last sign-in to this address, so wilco replaces that connection instead of adding one.
         const kept = (await readConfig(ctx.env).catch(() => null))?.hosts[url]?.clientId;
-        const granted = await browserSignIn({
-          url,
-          ...(kept ? { clientId: kept } : {}),
-          ...(ctx.values['no-browser'] === true ? {} : { open: ctx.openBrowser }),
-          say: ctx.say,
-        }).catch(async (error: unknown) => {
-          // No answer at all may mean wilco no longer knows the kept client (its page then says the link is not valid): the next sign-in registers anew.
-          if (kept && error instanceof CliError && error.code === 'timeout')
-            await forgetClient(url, ctx.env);
+        // A wilco that no longer knows the kept client shows the person a page saying the link is not valid, and nothing comes back here: they stop the command (Ctrl-C), or the five minutes run out. So the id is dropped before the browser opens, and the next sign-in registers anew; any answer from wilco shows it knows the client, and puts the id back.
+        if (kept) await keepClient(url, undefined, ctx.env);
+        let answered = true;
+        let granted: Awaited<ReturnType<typeof browserSignIn>>;
+        try {
+          granted = await browserSignIn({
+            url,
+            ...(kept ? { clientId: kept } : {}),
+            ...(ctx.values['no-browser'] === true ? {} : { open: ctx.openBrowser }),
+            say: ctx.say,
+          });
+        } catch (error) {
+          answered = !(error instanceof CliError && error.code === 'timeout');
           throw error;
-        });
+        } finally {
+          if (kept && answered) await keepClient(url, kept, ctx.env);
+        }
         login = {
           url,
           token: granted.token,
