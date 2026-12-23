@@ -235,6 +235,32 @@ describe('list-spot', () => {
     expect(more).not.toHaveBeenCalled();
   });
 
+  it('on Back puts the opened row where it stood in the window by where it is laid out, not where a slide on its way shows it', async () => {
+    // The row is laid out 1000 px down the page; on Back the groups under a Show more page that came back still slide from where they stood.
+    let sliding = 0;
+    const down = (element: HTMLElement) => (element.dataset['peek'] === 'DSP-2' ? 1000 : 0);
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return down(this);
+    });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return { top: down(this) - window.scrollY + sliding } as DOMRect;
+    });
+    const url = '/projects/DSP/backlog';
+    const fixture = await open(url, new Map([['backlog', ['DSP-1', 'DSP-2']]]));
+    await leave(fixture, 'DSP-2', 640);
+    sliding = -98;
+    const scrolled = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    const by = vi.spyOn(window, 'scrollBy').mockImplementation(() => undefined);
+    await back(url, new Map([['backlog', ['DSP-1', 'DSP-2']]]));
+    expect(document.activeElement).toBe(link('DSP-2'));
+    expect(scrolled).toHaveBeenLastCalledWith(0, 640);
+    expect(by).not.toHaveBeenCalled();
+  });
+
   it('on Back focuses the row now at the opened row’s place when that issue left its list', async () => {
     const url = '/projects/DSP/backlog';
     const fixture = await open(url, new Map([['backlog', ['DSP-1', 'DSP-2', 'DSP-3']]]));

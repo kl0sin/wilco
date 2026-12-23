@@ -57,6 +57,14 @@ function placeAt(url: string): ListSpot | null {
 const row = (page: ListPage, key: string) =>
   page.host.querySelector<HTMLElement>(`a[data-peek="${CSS.escape(key)}"]`);
 
+/** How far down the page `element` is laid out: where it stands, not where a slide on its way shows it (the groups under a page of Show more slide from where they stood). */
+function depth(element: HTMLElement): number {
+  let y = 0;
+  for (let at: Element | null = element; at instanceof HTMLElement; at = at.offsetParent)
+    y += at.offsetTop;
+  return y;
+}
+
 /** A list page's place (flow fixes 2026-12-18): left for another page, it is kept; Back to the same address draws what stood above the opened row again (Show more, never more pages than each list had), puts focus on the row that was opened where it stood in the window, and the scroll, before the app's move to the heading. Call it in the page's injection context. */
 export function keepPlace(page: ListPage): void {
   const router = inject(Router);
@@ -86,6 +94,7 @@ export function keepPlace(page: ListPage): void {
         reads.push({ list, pages: page.pages(list), until });
         if (list === holder) break;
       }
+    const link = key === null ? null : row(page, key);
     left = {
       ...address(router.url),
       key,
@@ -94,7 +103,7 @@ export function keepPlace(page: ListPage): void {
           ? {
               list: holder,
               index: lists.get(holder)?.indexOf(key) ?? 0,
-              top: row(page, key)?.getBoundingClientRect().top ?? 0,
+              top: link ? depth(link) - window.scrollY : 0,
             }
           : null,
       scrollY: window.scrollY,
@@ -140,11 +149,8 @@ function putBack(page: ListPage, spot: ListSpot): void {
           const found = key ? row(page, key) : null;
           if (found) found.focus({ preventScroll: true });
           else focusHeading(page.host);
-          window.scrollTo(0, spot.scrollY);
-          // The opened row where it stood in the window, when what is above it is drawn otherwise now (the preview's pane was open as it was left).
-          const shift =
-            found && key === opened && at ? found.getBoundingClientRect().top - at.top : 0;
-          if (shift) window.scrollBy(0, shift);
+          // The opened row where it stood in the window, also when what is above it is drawn otherwise now (the preview's pane was open as it was left); else the scroll as it was.
+          window.scrollTo(0, found && key === opened && at ? depth(found) - at.top : spot.scrollY);
         } finally {
           done();
         }
