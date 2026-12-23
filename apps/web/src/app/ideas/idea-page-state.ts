@@ -62,8 +62,10 @@ export class IdeaPageState {
             ),
         same && this.ideas.state() !== 'ready' ? this.ideas.load(at) : null,
       ]);
-      if (run !== this.run) return;
+      if (key !== this.opened) return;
+      // A read again begun meanwhile (a live read's catch-up on the first load) answers the idea's state, not its board: the board read here stands (minors round 5).
       this.other.set(other ? { board: other.ok ? other.data : null } : null);
+      if (run !== this.run) return;
       this.answer.set({ key, state: result.ok ? result.data : null, stage });
     });
   }

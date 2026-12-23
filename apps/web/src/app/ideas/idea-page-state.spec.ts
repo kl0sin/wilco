@@ -77,4 +77,20 @@ describe('IdeaPageState, an idea of another place than the list’s (review of d
     expect(page.board()).toBe(list.board());
     expect(server.calls.map((call) => call.path)).toEqual(['/ideas/DSPI-1']);
   });
+
+  // Minors round 5: a live read's catch-up on the page's first load read the idea again while its board was on its way, and the board's answer was dropped with the first read's, so a pasted link's Details kept the built-in rows and Key (221 px at 1440, the skeleton's 614) until the page was opened again.
+  it('keeps the board it read when the idea is read again before the board answers', async () => {
+    const { page, server } = await setUp(null);
+    let release!: () => void;
+    const held = new Promise<void>((done) => (release = done));
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/projects/DSPI/ideas')) await held;
+      return server.fetch(input, init);
+    });
+    const opened = page.open('DSPI-1');
+    await page.refresh('DSPI-1');
+    release();
+    await opened;
+    expect([page.board()?.project.key, !!page.stateOf('DSPI-1')]).toEqual(['DSPI', true]);
+  });
 });
