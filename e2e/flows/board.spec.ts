@@ -1796,6 +1796,10 @@ test('the strip shows whole lanes: none is cut at its edges at 1280, 1440 and 19
     await seed(page, KEY, ['Driver app keeps the route when the depot Wi-Fi drops']);
     await openBoard(page, KEY, '?scope=open', false);
     await expect(page.locator('app-board-column')).toHaveCount(6);
+    // A scroll bar that takes room is always there, so no lane passes under it. The flows' Chrome hides scroll bars, where `auto` passes every cut below as well: the style itself is read (minors line 350).
+    expect(
+      await page.locator('.strip').evaluate((strip) => getComputedStyle(strip).overflowY),
+    ).toBe('scroll');
     // The lanes a sideways scroll of the strip leaves partly in its box, and on which edge.
     const cut = () =>
       page.locator('.strip').evaluate((strip) => {
