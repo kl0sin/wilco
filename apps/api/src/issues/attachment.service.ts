@@ -234,13 +234,6 @@ export class AttachmentService {
         const linked = query.id !== undefined && attachmentIdsIn(description).includes(query.id);
         if (linked && (await descriptionWriter(trx, now.issueId)) !== access.caller.userId)
           throw attachmentNotFound();
-        // By the same rule on any other issue (minors line 27): an id read from someone else's text, before its writer sent the file, is not taken first on an issue of the reader's own.
-        if (
-          query.id !== undefined &&
-          !linked &&
-          (await linkedByOthers(trx, access.caller.userId, now.issueId, query.id))
-        )
-          throw attachmentNotFound();
         const held = query.held === 'true' && !linked;
         const inserted = await trx
           .insertInto('attachment')
@@ -699,29 +692,6 @@ async function descriptionWriter(trx: Kysely<DB>, issueId: string): Promise<stri
     .limit(1)
     .executeTakeFirst();
   return last?.actor_id ?? null;
-}
-
-// Whether a live issue other than `issueId` links the file `id` in a description someone other than `caller` wrote. The trigram index of live issues' descriptions finds the candidates; the link is then read as everywhere else.
-async function linkedByOthers(
-  trx: Kysely<DB>,
-  caller: string,
-  issueId: string,
-  id: string,
-): Promise<boolean> {
-  const texts = await trx
-    .selectFrom('issue')
-    .select(['id', 'description'])
-    .where('deleted_at', 'is', null)
-    .where('id', '!=', issueId)
-    .where('description', 'ilike', `%${id}%`)
-    .execute();
-  for (const text of texts)
-    if (
-      attachmentIdsIn(text.description).includes(id) &&
-      (await descriptionWriter(trx, text.id)) !== caller
-    )
-      return true;
-  return false;
 }
 
 // The caller's held files of an issue among `ids`, locked; the rest are someone else's, taken, deleted or of another issue.

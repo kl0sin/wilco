@@ -568,26 +568,6 @@ describe('attachments over /api/v1', () => {
     expect([his.held, his.inDescription]).toEqual([false, true]);
   });
 
-  it('refuses an upload under an id that another person’s description links, on any issue, so its writer’s file still lands (minors line 27)', async () => {
-    const id = await uuidv7();
-    const made = await createIssue(f, {
-      title: 'Anna’s handover',
-      description: `See ![pad-after-fix.png](/api/v1/attachments/${id})`,
-    });
-    // Piotr read the id in Anna's text before her file was sent.
-    const his = await createIssue(f, { title: 'Piotr’s own' });
-    await upload(f.app, f.piotr, his.key, 'other.png', files.png, { id, held: true }).expect(404);
-    // His copy of her text does not stop her own file either.
-    await as(f.piotr)
-      .patch(`/issues/${his.key}`, {
-        version: his.version,
-        description: `Copied: ![pad-after-fix.png](/api/v1/attachments/${id})`,
-      })
-      .expect(200);
-    const mine = await added(made.key, 'pad-after-fix.png', files.png, { id, held: true });
-    expect([mine.id, mine.held, mine.inDescription]).toEqual([id, false, true]);
-  });
-
   it('leaves an upload held when only another issue’s description links its id', async () => {
     const id = await uuidv7();
     await createIssue(f, {
