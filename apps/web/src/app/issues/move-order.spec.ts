@@ -228,6 +228,17 @@ describe('orderTargets', () => {
       });
       expect(preselected(ideas, idea)).toBe('Being worked out');
     });
+
+    it('keeps an idea’s stages one by one even where a to-do stage is drawn with the red ring: the rule is a delivery project’s', () => {
+      const { project, at } = workflow([
+        ['New, waiting to be looked at', 'todo', 'st-todo'],
+        ['Being worked out', 'todo', 'st-reopened'],
+        ['Being built', 'in_progress', 'st-progress'],
+        ['Shipped', 'done', 'st-done'],
+      ]);
+      const ideas: ProjectDetail = { ...project, key: 'IDEA', kind: 'ideas' };
+      expect(preselected(ideas, at('New, waiting to be looked at'))).toBe('Being worked out');
+    });
   });
 
   it('leaves out a target the project no longer has', () => {

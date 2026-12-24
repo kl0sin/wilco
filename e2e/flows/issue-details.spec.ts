@@ -40,7 +40,7 @@ test('the Details rail works with the keyboard alone, keeps its values after a r
   // The header comes first; Details is drawn once the project's code settings and where the issue's code is are read. A Tab before that has no rail to go to.
   await expect(page.getByRole('button', { name: 'Assignee: Unassigned' })).toBeVisible();
 
-  // From the status pill, Tab goes to "Send to" beside it (the first forward status), then to the copy line for an assistant (an open issue, P2B decision 22), then to "Copy branch name", then to the follow line's toggle, then the page's help, then into the rail: its first control is the assignee. The order the row reads in. A fresh To do issue is sent to In progress, not to Reopened beside it in the software template's lanes (To do, Reopened, In progress): from a to-do status the next step is the first that is not to-do (flow scan 2026-12-18).
+  // From the status pill, Tab goes to "Send to" beside it (the next status on, passing over one drawn with the red ring), then to the copy line for an assistant (an open issue, P2B decision 22), then to "Copy branch name", then to the follow line's toggle, then the page's help, then into the rail: its first control is the assignee. The order the row reads in. A fresh To do issue is sent to In progress, not to Reopened beside it in the software template's lanes (To do, Reopened, In progress): the next step passes over a status drawn with the red ring (flow scan 2026-12-18; the owner, 2026-12-24).
   const pill = page.getByRole('button', { name: 'To do', exact: true });
   const sendTo = page.getByRole('button', { name: 'Send to In progress', exact: true });
   const copy = page.getByRole('button', { name: 'Copy line for assistant' });
