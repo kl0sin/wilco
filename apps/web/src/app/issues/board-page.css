@@ -28,19 +28,30 @@
   margin-block-end: var(--space-24);
 }
 
-/* The context on the title's line: the sprint's name, its meter and days left, its goal cut to the room left (the whole goal in its title and its text). */
+/* The context: the sprint's name, its meter and days left, then its goal in the room the line has left (the whole goal in its title and its text). Its width is the name's, the meter's and the days' (the goal starts from nothing), and it takes the rest of its line (--page-header-context-grow), so where those three do not fit beside the title the context goes under it, as below 640 px, and they are never cut (the owner, 2026-12-24); the goal gives way first. Under the title on a narrow sheet, they go on two lines, whole. */
+app-page-header {
+  --page-header-context-grow: 1;
+}
+
+/* The actions stay centred on the title's line when the context goes under it. */
+@media not (width < 640px) {
+  app-page-header {
+    --page-header-actions-align: flex-start;
+    --page-header-actions-offset: calc((var(--page-title-line) - var(--control-md)) / 2);
+  }
+}
+
 .lead {
-  /* What the title, the switch, New issue and the gaps leave of the sheet's width: the context shrinks into it (the goal first, then the name) instead of wrapping under the title, so the header keeps one line. */
-  --lead-room: 600px;
   display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-12);
+  gap: var(--space-4) var(--space-12);
   min-inline-size: 0;
-  max-inline-size: calc(100cqi - var(--lead-room));
   white-space: nowrap;
 }
 
-/* A long name (60 characters) ends in an ellipsis, after the goal has given way. */
+/* A long name (60 characters) ends in an ellipsis at 28 characters (the whole name in its title). */
 .sprint {
   flex: 0 1 auto;
   min-inline-size: 0;
@@ -63,7 +74,8 @@
 }
 
 .goal {
-  flex: 0 100 auto;
+  flex: 1 1 auto;
+  inline-size: 0;
   min-inline-size: 0;
   max-inline-size: 40ch;
   margin: 0;
@@ -199,8 +211,6 @@ app-board-done-panel {
     --board-gutter: var(--gutter-narrow);
   }
   .lead {
-    flex-wrap: wrap;
-    max-inline-size: none;
     white-space: normal;
   }
   /* The goal on two lines at most; the scope links full width. */

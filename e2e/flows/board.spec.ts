@@ -2082,3 +2082,57 @@ test('a strip of one lane: the lane switcher names the lanes above it at 700 px 
     await archive(page, KEY);
   }
 });
+
+test('the board’s header: the sprint’s name and its working days left are never cut, beside the title or under it, from 600 to 1920 px with the sidebar open and folded, the actions centred on the title’s line (the owner, 2026-12-24)', async ({
+  page,
+}) => {
+  const KEY = keyFor('H');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, 'anna@example.com', 'Anna K.');
+  try {
+    await seed(page, KEY, ['Driver app keeps the route when the depot Wi-Fi drops'], {
+      sprint: [1],
+    });
+    await openBoard(page, KEY, '', false);
+    const whole = () =>
+      page.evaluate(() => {
+        const text = document.querySelector('app-page-header .text')!.getBoundingClientRect();
+        return [
+          ...document.querySelectorAll<HTMLElement>('app-page-header :is(.sprint, .days)'),
+        ].map((part) => {
+          const at = part.getBoundingClientRect();
+          return at.width > 0 &&
+            at.right <= text.right + 0.5 &&
+            part.scrollWidth <= part.clientWidth + 1
+            ? 'whole'
+            : `${part.textContent?.trim()} cut at ${Math.round(at.right)} of ${Math.round(text.right)}`;
+        });
+      });
+    for (const folded of [false, true])
+      for (const width of [600, 640, 700, 751, 800, 899, 900, 960, 991, 1024, 1280, 1440, 1920]) {
+        await page.setViewportSize({ width, height: 900 });
+        if (width >= 900) {
+          const fold = page.getByRole('button', { name: 'Fold the sidebar to icons' });
+          const unfold = page.getByRole('button', { name: 'Unfold the sidebar' });
+          if (folded && (await fold.isVisible())) await fold.click();
+          if (!folded && (await unfold.isVisible())) await unfold.click();
+        } else if (folded) continue;
+        await expect
+          .poll(whole, { message: `${width}, the sidebar ${folded ? 'folded' : 'open'}` })
+          .toEqual(['whole', 'whole']);
+      }
+    // The switch and New issue stay centred on the title's line, with the context beside the title (1440) or under it (700).
+    for (const width of [1440, 700]) {
+      await page.setViewportSize({ width, height: 900 });
+      const centre = async (selector: string) => {
+        const box = (await page.locator(selector).boundingBox())!;
+        return Math.round(box.y + box.height / 2);
+      };
+      await expect
+        .poll(() => centre('app-page-header .actions'), { message: `${width}` })
+        .toBe(await centre('h1'));
+    }
+  } finally {
+    await archive(page, KEY);
+  }
+});
