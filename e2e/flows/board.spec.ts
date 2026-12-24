@@ -1903,7 +1903,7 @@ test('the open Done column: a row’s text starts at its section’s edge, and t
   }
 });
 
-test('the strip shows whole lanes: none is cut at its edges at 1280, 1440 and 1920, with the Done column folded and open, nor at the right edge scrolled to its end; fewer lanes than fit fill the strip (the owner, 2026-12-20)', async ({
+test('the strip shows whole lanes: none is cut at its edges at 1280, 1440 and 1920, with the Done column folded and open, nor scrolled to its end, where nothing shows in the gutter and the first lane starts on the header’s line (the owner, 2026-12-20 and 24); fewer lanes than fit fill the strip', async ({
   page,
 }) => {
   const KEY = keyFor('C');
@@ -1932,6 +1932,16 @@ test('the strip shows whole lanes: none is cut at its edges at 1280, 1440 and 19
           return [];
         });
       });
+    // The left of the first lane in the strip's box, and of the page's title: the header's line.
+    const firstInSight = () =>
+      page.locator('.strip').evaluate((strip) => {
+        const left = strip.getBoundingClientRect().left;
+        const lane = [...strip.querySelectorAll('app-board-column')]
+          .map((each) => each.getBoundingClientRect())
+          .find((at) => at.right > left + 0.5);
+        return Math.round(lane!.left);
+      });
+    const headerLine = async () => Math.round((await page.locator('h1').boundingBox())!.x);
     const rail = page.getByRole('button', { name: 'Show the Done column' });
     const fold = page.getByRole('button', { name: 'Fold the Done column' });
     for (const width of [1280, 1440, 1920]) {
@@ -1944,11 +1954,11 @@ test('the strip shows whole lanes: none is cut at its edges at 1280, 1440 and 19
         await expect
           .poll(cut, { message: `${width}, Done ${open ? 'open' : 'folded'}` })
           .toEqual([]);
+        // Scrolled to the end, nothing of the lane before shows in the gutter (the strip starts at the gutter, the owner 2026-12-24): no lane is cut at either edge, and the first one in sight starts on the header's line.
         await page.locator('.strip').evaluate((strip) => (strip.scrollLeft = strip.scrollWidth));
-        expect(
-          (await cut()).filter((each) => each.endsWith('right')),
-          `${width}, Done ${open ? 'open' : 'folded'}, scrolled to the end`,
-        ).toEqual([]);
+        const said = `${width}, Done ${open ? 'open' : 'folded'}, scrolled to the end`;
+        expect(await cut(), said).toEqual([]);
+        expect(await firstInSight(), said).toBe(await headerLine());
       }
     }
 

@@ -253,7 +253,7 @@ import { Component, computed, input } from '@angular/core';
         inline-size: 100%;
       }
     }
-    /* The board's own strip (board-page.css, board-lanes.css): from the sheet's edge to its edge, the lanes from the gutter in whole lanes as the board will lay them (\`--lanes\`, the open lanes when known), the Done column beside it open or folded as the board will draw it, so no lane moves when the board arrives. */
+    /* The board's own strip (board-page.css, board-lanes.css): from the sheet's edge to its edge, the strip from the gutter (its start and the lanes' 4 px from board-lanes.css, as the board's), the lanes in whole lanes as the board will lay them (\`--lanes\`, the open lanes when known), the Done column beside it open or folded as the board will draw it, so no lane moves when the board arrives. */
     .body {
       display: flex;
       gap: var(--board-gap);
@@ -269,7 +269,6 @@ import { Component, computed, input } from '@angular/core';
       gap: var(--board-gap);
       inline-size: max-content;
       box-sizing: border-box;
-      padding: 0 var(--space-4) 0 var(--board-gutter);
     }
     .column {
       flex: 0 0 var(--column-width);
@@ -280,6 +279,7 @@ import { Component, computed, input } from '@angular/core';
       margin-inline: 0;
     }
     :host(.single) .strip {
+      margin: 0;
       overflow: visible;
     }
     :host(.single) .columns {
