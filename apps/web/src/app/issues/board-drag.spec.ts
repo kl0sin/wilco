@@ -810,6 +810,23 @@ describe('the board drag', () => {
       }
     });
 
+    it('keeps the rail quiet a pixel and a half short of the strip’s end: less than a pixel is the end, no more', () => {
+      const { strip, rail, lift, button } = reaching(298.5, 300);
+      expect(strip.scrollWidth - strip.clientWidth - strip.scrollLeft).toBe(1.5);
+      lift(926, 300, button);
+      expect(rail.classList.contains('wl-lit')).toBe(false);
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+
+    it('lights a lane left of the strip at once, the strip scrolled: only the strip’s right end holds one (the folded Done rail)', () => {
+      const { root, rail, lift, button, seen, progress } = reaching(200);
+      root.getBoundingClientRect = () => box(0, 100, 700, 924);
+      lift(150, 300, button);
+      expect(rail.classList.contains('wl-lit')).toBe(true);
+      window.dispatchEvent(pointer('pointerup', 150, 300));
+      expect(seen.dropped).toEqual([expect.objectContaining({ to: progress, outside: false })]);
+    });
+
     it('lights a lane over a scroller of its own (the open Done column) at once, the strip still able to move', () => {
       const { root, lift, seen, progress } = reaching();
       const panel = document.createElement('section');
@@ -1055,6 +1072,24 @@ describe('the board drag', () => {
         await vi.advanceTimersByTimeAsync(100);
         expect(top).toBeGreaterThan(0);
         expect(list.classList.contains('wl-lit')).toBe(true);
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      } finally {
+        delete (document as { elementsFromPoint?: unknown }).elementsFromPoint;
+      }
+    });
+
+    it('asks nothing of the page about a push past the strip on a drag with no strip that reaches (`data-reach`): the backlog pays nothing for the board’s rail', () => {
+      const { item, lanes, under, drag } = backlog();
+      current = drag;
+      const asked = vi.fn(() => [] as Element[]);
+      Object.assign(document, { elementsFromPoint: asked });
+      try {
+        item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60));
+        window.dispatchEvent(pointer('pointermove', 400, 50));
+        under.el = lanes.progress.querySelector('ol');
+        window.dispatchEvent(pointer('pointermove', 400, 60));
+        expect(lanes.progress.classList.contains('wl-lit')).toBe(true);
+        expect(asked).not.toHaveBeenCalled();
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
       } finally {
         delete (document as { elementsFromPoint?: unknown }).elementsFromPoint;

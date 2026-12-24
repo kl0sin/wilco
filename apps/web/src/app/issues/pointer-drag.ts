@@ -221,6 +221,8 @@ interface Drag<T> {
   /** The narrow copy (`narrow`), stacked with the copy and faded in over the part that narrows it, and whether it shows. */
   thin: HTMLElement | null;
   narrowed: boolean;
+  /** Whether the root holds a scroller that reaches past itself (`data-reach`, the board's strip), read once at pick-up: without one (the backlog) no lane is part of a push (`pushes`). */
+  reach: boolean;
 }
 
 /** Strips what makes a copy findable as a card or a duplicate: ids, keys, focus stops; it is hidden from assistive technology and takes no input. */
@@ -509,6 +511,7 @@ export class PointerDrag<T extends Draggable, Z> {
       height: r.height,
       thin,
       narrowed: false,
+      reach: !!this.root.querySelector('[data-reach]'),
     };
     this.phase = 'lifted';
     document.documentElement.classList.add('wl-dragging');
@@ -841,11 +844,11 @@ export class PointerDrag<T extends Draggable, Z> {
     }
   }
 
-  /** Whether the pointer pushes a scroller past its end (`scrollers`' `reach`) that can still move its way: a lane there, the folded Done rail, takes nothing until the strip stands at its end (the owner's choice C, 2026-12-24), so a card carried onto the rail from a board at its start goes home (the flow scan's overshoot, 2026-12-18). Less than a pixel left is the end: a scroll may stop half a pixel short of the rounded widths. */
+  /** Whether the pointer pushes a scroller past its right end (`scrollers`' `reach`) that can still move that way: a lane there, the folded Done rail, takes nothing until the strip stands at its end (the owner's choice C, 2026-12-24), so a card carried onto the rail from a board at its start goes home (the flow scan's overshoot, 2026-12-18). Only the right end: no lane stands left of the strip inside the root. Less than a pixel left is the end: a scroll may stop half a pixel short of the rounded widths. A drag with no such scroller (the backlog) asks nothing. */
   private pushes(x: number, y: number): boolean {
+    if (!this.drag?.reach) return false;
     const box = this.scrollers(x, y).find((each) => each.reach)?.box;
-    if (!box) return false;
-    return x >= box.right ? box.maxLeft - box.scrollLeft >= 1 : box.scrollLeft >= 1;
+    return !!box && x >= box.right && box.maxLeft - box.scrollLeft >= 1;
   }
 
   /** The scrollers around the point under the pointer, innermost first and the page last: those inside the page's root (the board's strip, the Done column), found through anything that stands over them (a toast), the strip the pointer pushes past its end (`reach`), and the document; never one beside the root (the sidebar). Each with its box clipped to the window, so a list taller than the window scrolls at the window's edge. */
