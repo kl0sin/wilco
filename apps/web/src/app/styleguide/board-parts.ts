@@ -386,6 +386,10 @@ const [ONE, CHANGED, STUCK] = [
       flex: 1 1 var(--done-rail);
       justify-content: flex-end;
     }
+    /* The lit rail's "Lands in Done" stands to its left: on a line of its own (390 px) the rail goes to the line's end, so the tag has room; beside the column the row's end takes the room. */
+    .lanes > app-board-done-rail {
+      margin-inline-start: auto;
+    }
     .block {
       margin-block-start: var(--space-12);
       min-inline-size: 0;
