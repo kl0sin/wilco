@@ -1115,6 +1115,80 @@ test("drops on the folded Done column: lit as a lane, written as the same drop o
     await expect.poll(() => keysIn(todo)).toEqual([`${KEY}-3`]);
     await expect(rail).toHaveAttribute('aria-expanded', 'false');
     expect(sent).toEqual([]);
+
+    // 4. Long names (a status's name takes up to 50 characters), a card in the last column: the tag stands on the rail's top edge, whole, inside the window, clear of the last column's name and its card.
+    const named = await project(page, KEY);
+    const inQa = named.statuses.find((status) => status.name === 'In QA')!;
+    const toDo = named.statuses.find((status) => status.name === 'To do')!;
+    for (const data of [
+      { key: `${KEY}-1`, fromStatusId: done.id, toStatusId: inQa.id },
+      { key: `${KEY}-3`, fromStatusId: toDo.id, toStatusId: progress.id },
+    ])
+      await ok(
+        page.request.post(`/api/v1/projects/${KEY}/board/move`, { data, headers: origin(page) }),
+      );
+    for (const [id, name] of [
+      [inQa.id, 'Waiting for the depot to confirm the fix'],
+      [closed.id, 'Released to the depot floor and signed by the lead'],
+    ] as const) {
+      const { configVersion } = await project(page, KEY);
+      await ok(
+        page.request.patch(`/api/v1/projects/${KEY}/statuses/${id}`, {
+          data: { version: configVersion, name },
+          headers: origin(page),
+        }),
+      );
+    }
+    await openBoard(page, KEY, '', false);
+    sent.length = 0;
+    await drag(
+      page,
+      `${KEY}-3`,
+      () => middle(rail),
+      async () => {
+        await expect(lane).toHaveClass(/wl-lit/);
+        await expect(
+          lane.getByText('Lands in Released to the depot floor and signed by the lead'),
+        ).toBeVisible();
+      },
+      { release: false },
+    );
+    const clear = await lane.locator('.lands').evaluate((tag) => {
+      const at = tag.getBoundingClientRect();
+      const last = [...document.querySelectorAll('app-board-column')].at(-1)!;
+      const covered: string[] = [];
+      const walk = document.createTreeWalker(last, NodeFilter.SHOW_TEXT);
+      for (let each = walk.nextNode(); each; each = walk.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(each);
+        for (const box of range.getClientRects())
+          if (
+            box.width > 1 &&
+            box.height > 1 &&
+            box.left < at.right &&
+            box.right > at.left &&
+            box.top < at.bottom &&
+            box.bottom > at.top
+          )
+            covered.push(each.textContent!.trim());
+      }
+      return {
+        last: last.querySelector('h2 .name')?.textContent?.trim(),
+        covered,
+        inside: at.left >= 0 && at.right <= innerWidth && at.top >= 0,
+        whole: tag.scrollWidth <= tag.clientWidth,
+      };
+    });
+    expect(clear).toEqual({
+      last: 'Waiting for the depot to confirm the fix',
+      covered: [],
+      inside: true,
+      whole: true,
+    });
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect(page.locator('.wl-lifted')).toHaveCount(0);
+    expect(sent).toEqual([]);
   } finally {
     await archive(page, KEY);
   }

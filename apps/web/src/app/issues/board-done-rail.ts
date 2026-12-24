@@ -88,7 +88,7 @@ export function storeDoneFolded(folded: boolean): void {
   }
 }
 
-/** The board's Done column, open (`app-board-done-panel` inside it, 320 wide, with a button that folds it) or folded to a 52 px rail that opens it again (design 2026-11-23, d-beacon-signal board). The page keeps the state and remembers it per browser. Folded, the rail shows the glyph and name of the first done status (`statuses`; Done without any) and is a lane of the board's drag for it: once the strip stands at its end (while it can still move, the rail is part of the push and takes nothing: the drag's `pushes`), it lights in that status's colour while a card is over it, says "Lands in Done" beside its head, and takes the drop, which the page writes as a drop on that section of the open column; a card the workflow keeps out dims it from pick-up, and the pointer over it shows the lanes' sentence beside it. Its zone stays empty and unseen (the drop's preview is laid out there, at the rail's head, where the card shrinks and fades on release), and it stays folded. */
+/** The board's Done column, open (`app-board-done-panel` inside it, 320 wide, with a button that folds it) or folded to a 52 px rail that opens it again (design 2026-11-23, d-beacon-signal board). The page keeps the state and remembers it per browser. Folded, the rail shows the glyph and name of the first done status (`statuses`; Done without any) and is a lane of the board's drag for it: once the strip stands at its end (while it can still move, the rail is part of the push and takes nothing: the drag's `pushes`), it lights in that status's colour while a card is over it, says "Lands in Done" on its top edge, and takes the drop, which the page writes as a drop on that section of the open column; a card the workflow keeps out dims it from pick-up, and the pointer over it shows the lanes' sentence beside it. Its zone stays empty and unseen (the drop's preview is laid out there, at the rail's head, where the card shrinks and fades on release), and it stays folded. */
 @Component({
   selector: 'app-board-done-rail',
   imports: [Icon, StatusGlyph, WidthGrip],
@@ -233,12 +233,12 @@ export function storeDoneFolded(folded: boolean): void {
         opacity: 0;
       }
     }
-    /* Where the card lands, the drop's orange tag (board-drag-copy.css's .wl-lands) where the refusal stands, only while the drag lights the rail: once the strip stands at its end (the owner, 2026-12-24). */
+    /* Where the card lands, the drop's orange tag on the rail's top edge, as board-drag-copy.css's .wl-lands stands on a preview's, only while the drag lights the rail: once the strip stands at its end (the owner, 2026-12-24). A long name runs left over the gap above the lanes, never over a column's name or its cards (review M6). */
     .lands {
       --wl-tag-h: 18px;
       position: absolute;
-      inset-block-start: var(--space-10);
-      inset-inline-end: calc(100% + var(--space-6));
+      inset-block-start: calc(var(--wl-tag-h) / -2);
+      inset-inline-end: calc(100% - var(--done-rail) + var(--space-10));
       z-index: var(--z-sticky);
       display: none;
       block-size: var(--wl-tag-h);

@@ -120,7 +120,7 @@ const [ONE, CHANGED, STUCK] = [
 
     <h3 i18n>
       A card dragged over the folded Done column once the board stands at its end: lit as a lane is,
-      in Done's colour, saying "Lands in Done" beside its head, next to a lit column; and refusing
+      in Done's colour, saying "Lands in Done" on its top edge, next to a lit column; and refusing
       the card, with the lanes' sentence beside it while the pointer is over it
     </h3>
     <div class="lanes">
@@ -386,7 +386,7 @@ const [ONE, CHANGED, STUCK] = [
       flex: 1 1 var(--done-rail);
       justify-content: flex-end;
     }
-    /* The lit rail's "Lands in Done" stands to its left: on a line of its own (390 px) the rail goes to the line's end, so the tag has room; beside the column the row's end takes the room. */
+    /* The lit rail's "Lands in Done" runs left from its top edge: on a line of its own (390 px) the rail goes to the line's end, so the tag has room; beside the column the row's end takes the room. */
     .lanes > app-board-done-rail {
       margin-inline-start: auto;
     }
