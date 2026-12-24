@@ -237,7 +237,7 @@ export function storeDoneFolded(folded: boolean): void {
     .lands {
       --wl-tag-h: 18px;
       position: absolute;
-      inset-block-start: var(--space-14);
+      inset-block-start: var(--space-10);
       inset-inline-end: calc(100% + var(--space-6));
       z-index: var(--z-sticky);
       display: none;
