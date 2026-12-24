@@ -42,6 +42,8 @@ When you upgrade, first change the tag in `WILCO_IMAGE` in `.env` to the new min
 - Back to the issue list or the backlog keeps its place: the rows, the scroll and the opened issue's row in focus, or the row now in its place when that issue left the list. The crumb back to the list keeps its filters.
 - A board's columns fill its width in whole columns, each at least 296 px: none is cut at the edge, those that do not fit wait whole to the right, and a board with fewer columns than fit shares the width among them.
 - A board without sprints, such as a Kanban project's, shows no **Sprint** / **All open** switch.
+- A board's columns start at the page's margin: scrolled sideways, nothing of the column before shows at the left, and the first column in sight stays in line with the header.
+- Where a board has room for one column only, such as a window of 700 px, or of 960 beside the open sidebar, the columns' names stand above it: a click brings that column into view, and a sideways scroll comes to rest on a whole column ([Work on the board](docs/guide/views/work-on-the-board.md#limits)).
 - The time zone picker writes the time on the 24-hour clock.
 - `get_for_you` and `wilco for-you` also say your work across projects (in progress, next, waiting on someone else, blocked, done lately), where each of your issues stands (its blocker, the review its pull request waits for, the customer's turn, the work that builds your idea), its plan, and what is coming: your running sprints, the releases holding your work and your requests' reply and solve times. "On what you follow" is "Moved on what you follow" there, and an empty **Needs you** says "Nothing new since your last look.", or "Nothing needs you." on a first look ([Tools and prompts](docs/guide/assistants/tools-and-prompts.md), [Everyday commands](docs/guide/assistants/terminal-everyday-commands.md)).
 - An issue that was given on to someone else leaves **Needs you**; you hear once, under what you follow, that it was taken off you.
@@ -70,6 +72,7 @@ When you upgrade, first change the tag in `WILCO_IMAGE` in `.env` to the new min
 - A change saved on an issue while it is read again, after an Undo or a change in the preview, is sent, where it could be dropped without a word; a link just added is no longer painted over by that read.
 - On the backlog, an issue you just added to a list stays where it stands while the backlog is read again, and never shows in two groups.
 - C pressed while Issues, the backlog or the board is still loading opens **New issue** once it shows.
+- The board's header no longer cuts the sprint's name or its working days left on a narrow window, such as "8 working d" at 700 px: where they do not fit beside the title, they go under it.
 - An Undo of a move into Done is refused with "Sprint 1 has ended." only when that sprint ended after the move; one that ended before puts the issue back in the backlog.
 - If you go Back while **New issue** is still creating the issue, wilco still says "Created DSP-42." with its link.
 - A link in the guide to a heading on another page puts the focus on that heading.
