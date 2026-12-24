@@ -59,6 +59,7 @@ const STYLEGUIDE_SHOWS = [
   'issues/board-column.ts',
   'issues/board-done-panel.ts',
   'issues/board-done-rail.ts',
+  'issues/board-lane-switch.ts',
   'issues/board-since.ts',
   'issues/blocked-chip.ts',
   'issues/label-chips.ts',

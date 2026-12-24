@@ -2004,3 +2004,81 @@ test('the strip shows whole lanes: none is cut at its edges at 1280, 1440 and 19
     await archive(page, FEW);
   }
 });
+
+test('a strip of one lane: the lane switcher names the lanes above it at 700 px and at 960 with the sidebar open, before the strip in the focus order; a press brings a lane to the header’s line and marks it, at once under reduced motion; the strip rests on whole lanes; none from two lanes or below 600 (the owner, 2026-12-24)', async ({
+  page,
+}) => {
+  const KEY = keyFor('L');
+  await page.setViewportSize({ width: 700, height: 900 });
+  await signIn(page, 'anna@example.com', 'Anna K.');
+  try {
+    await seed(page, KEY, ['Driver app keeps the route when the depot Wi-Fi drops'], {
+      sprint: [1],
+    });
+    await openBoard(page, KEY, '', false);
+    const strip = page.getByRole('region', { name: 'Board columns' });
+    const lanes = page.getByRole('navigation', { name: 'Lanes' });
+    const names = ['To do', 'Reopened', 'In progress', 'Code review', 'Ready for QA', 'In QA'];
+    /** The lanes in the strip's box, by name, and the left of the first: one lane shows, on the header's line. */
+    const shown = () =>
+      strip.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const right = box.left + element.clientWidth;
+        const seen = [...element.querySelectorAll('app-board-column')]
+          .map((lane) => ({
+            at: lane.getBoundingClientRect(),
+            name: lane.querySelector('h2 .name')?.textContent?.trim(),
+          }))
+          .filter(({ at }) => at.right > box.left + 0.5 && at.left < right - 0.5);
+        return { names: seen.map(({ name }) => name), left: Math.round(seen[0]?.at.left ?? -1) };
+      });
+    const line = Math.round((await page.locator('h1').boundingBox())!.x);
+
+    await expect(lanes.getByRole('button')).toHaveText(names);
+    await expect(lanes.locator('[aria-current="true"]')).toHaveText('To do');
+    expect(await shown()).toEqual({ names: ['To do'], left: line });
+    // Before the strip in the focus order: Tab from the last lane's button reaches the strip's first card.
+    await lanes.getByRole('button', { name: 'In QA' }).focus();
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => !!document.activeElement?.closest('.strip'))).toBe(true);
+    // A press brings its lane to the strip's start, on the header's line, and marks it.
+    await lanes.getByRole('button', { name: 'Code review' }).click();
+    await expect.poll(shown).toEqual({ names: ['Code review'], left: line });
+    await expect(lanes.locator('[aria-current="true"]')).toHaveText('Code review');
+    // A scroll left between two lanes comes to rest on a whole one.
+    await strip.evaluate((element) => element.scrollBy({ left: -150, behavior: 'instant' }));
+    await expect.poll(async () => (await shown()).names.length).toBe(1);
+    expect((await shown()).left).toBe(line);
+    // Under reduced motion a press brings the lane at once.
+    await reduceMotion(page);
+    await lanes.getByRole('button', { name: 'To do' }).click();
+    expect(await shown()).toEqual({ names: ['To do'], left: line });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await checkAccessibility(page, 'the board at 700 with its lane switcher');
+
+    // Two lanes from 752 (the strip 616 wide), and none below 600, where the Column select picks the column.
+    for (const [width, count] of [
+      [751, 1],
+      [752, 0],
+      [599, 0],
+      [600, 1],
+    ] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(lanes, `${width}`).toHaveCount(count);
+    }
+    // With the sidebar open from 900 the strip holds one lane up to 991.
+    for (const [width, count] of [
+      [960, 1],
+      [991, 1],
+      [992, 0],
+    ] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(page.getByRole('button', { name: 'Fold the sidebar to icons' })).toBeVisible();
+      await expect(lanes, `${width}, the sidebar open`).toHaveCount(count);
+    }
+  } finally {
+    await archive(page, KEY);
+  }
+});

@@ -55,3 +55,18 @@
     --lane-fit: 8;
   }
 }
+
+/* While the strip holds one lane (board-page.ts `oneLane`), the lane switcher stands above it on the header's line, and the strip rests on whole lanes, each on the header's line too (the owner, 2026-12-24, board-edges item 4 C). Not while a card is held: a snapping strip does not move under the drag's push (board-edges notes, item 3). */
+app-board-lane-switch {
+  margin: 0 var(--board-gutter) var(--space-12);
+}
+.one-lane {
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline-start: var(--space-4);
+}
+.one-lane app-board-column {
+  scroll-snap-align: start;
+}
+:host-context(.wl-dragging) .one-lane {
+  scroll-snap-type: none;
+}

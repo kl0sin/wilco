@@ -371,9 +371,26 @@
           }
         </div>
       } @else {
+        @if (oneLane()) {
+          <!-- While the strip holds one lane, the lanes by name above it, before it in the focus order (the owner, 2026-12-24). -->
+          <app-board-lane-switch
+            [class.wl-fade-in]="waited()"
+            [lanes]="lanes().open"
+            [current]="laneShown()"
+            (picked)="bringLane($event)"
+          />
+        }
         <div class="body board" [class.wl-fade-in]="waited()" [class.wl-arrive]="arriving()">
-          <!-- The strip is the board's one scroller: the drag scrolls it near its edges, and past its end over the folded Done rail (data-reach). -->
-          <div class="strip" data-reach role="region" aria-label="Board columns" i18n-aria-label>
+          <!-- The strip is the board's one scroller: the drag scrolls it near its edges, and past its end over the folded Done rail (data-reach). While it holds one lane it rests on whole lanes (one-lane, board-lanes.css). -->
+          <div
+            #strip
+            class="strip"
+            [class.one-lane]="oneLane()"
+            data-reach
+            role="region"
+            aria-label="Board columns"
+            i18n-aria-label
+          >
             <div class="columns" [style.--lanes]="columns().length">
               @for (column of columns(); track column.status.id) {
                 <app-board-column

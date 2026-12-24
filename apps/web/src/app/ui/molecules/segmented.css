@@ -13,7 +13,7 @@
     color: var(--text2);
   }
 
-  /* A group of choices on the card itself, without the ring (links plan decision 24: the link picker's wordings): radios drawn as the segments, each a `label.wl-btn` holding its visually hidden radio, the chosen one in the chosen segment's look. Arrows move the choice and the group is one tab stop, as radios are; the radio's focus shows on its label. */
+  /* A group of choices on the card itself, without the ring (links plan decision 24: the link picker's wordings): radios drawn as the segments, each a `label.wl-btn` holding its visually hidden radio, the chosen one in the chosen segment's look. Arrows move the choice and the group is one tab stop, as radios are; the radio's focus shows on its label. The board's lane switcher (board-lane-switch.ts) draws its buttons in it, the lane in view with `aria-current="true"`. */
   .wl-choice {
     display: flex;
     flex-wrap: wrap;
@@ -39,6 +39,7 @@
   /* A link of the group shows the page it is on, and a toggle of the group its pressed state, as the chosen segment, as a selected tab (button.css), not as a nav pill's or a pressed button's ink. */
   .wl-segmented .wl-btn[aria-current='page'],
   .wl-segmented .wl-btn[aria-pressed='true'],
+  .wl-choice .wl-btn[aria-current='true'],
   .wl-choice .wl-btn:has(input:checked) {
     --button-fg: var(--card);
     background-color: var(--select-dot);
@@ -51,6 +52,7 @@
     .wl-segmented .wl-btn[aria-pressed='true'],
     .wl-segmented .wl-btn[aria-selected='true'],
     .wl-segmented .wl-btn[aria-current='page'],
+    .wl-choice .wl-btn[aria-current='true'],
     .wl-choice .wl-btn:has(input:checked) {
       --button-fg: HighlightText;
       background-color: Highlight;

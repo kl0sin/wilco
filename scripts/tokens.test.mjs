@@ -803,6 +803,13 @@ test('the board’s whole-lane breakpoints follow --lane-min, --board-gap and th
   const [lane, gap] = [px('--lane-min'), px('--board-gap')];
   for (const [, width, k] of fits)
     assert.equal(Number(width), Number(k) * (lane + gap) - gap + 2 * px('--space-4'), `${k} lanes`);
+  // The page shows the lane switcher below the two-lane breakpoint, read in px from the strip's width (jsdom runs no container queries).
+  const page = readFileSync('apps/web/src/app/issues/board-page.ts', 'utf8');
+  assert.equal(
+    Number(/const TWO_LANES = (\d+);/.exec(page)?.[1]),
+    Number(fits.find(([, , k]) => k === '2')?.[1]),
+    'TWO_LANES in board-page.ts is the strip width that holds two lanes',
+  );
 });
 
 // Minors round 5 m5: an idea's Details skeleton lays a field's name out unseen in the rail's term column with fields, less the 8 before the rail's words. The two widths are typed in two parts, so a change to either fails here rather than letting the skeleton's rows drift from the drawn ones.

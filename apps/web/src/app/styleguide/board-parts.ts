@@ -5,6 +5,7 @@ import { BoardCardView } from '../issues/board-card';
 import { BoardColumn } from '../issues/board-column';
 import { BoardDonePanel } from '../issues/board-done-panel';
 import { BoardDoneRail } from '../issues/board-done-rail';
+import { BoardLaneSwitch } from '../issues/board-lane-switch';
 import { BoardSince } from '../issues/board-since';
 import { LABEL_FILTER, type LabelFilter } from '../issues/label-chips';
 import { EPIC_FILTER, type EpicFilter } from '../issues/epic-filter';
@@ -48,6 +49,7 @@ const [ONE, CHANGED, STUCK] = [
     BoardColumn,
     BoardDonePanel,
     BoardDoneRail,
+    BoardLaneSwitch,
     BoardSince,
     ChangedMark,
     CodeBlock,
@@ -184,6 +186,16 @@ const [ONE, CHANGED, STUCK] = [
         /></app-filter-pill>
       </li>
     </ul>
+
+    <h3 i18n>
+      The lane switcher, while the strip holds one lane: the open lanes by name, the one in view
+      chosen, on a second line where they do not fit on one; a press chooses it here
+    </h3>
+    <app-board-lane-switch
+      [lanes]="lanes.open"
+      [current]="laneShown()"
+      (picked)="laneShown.set($event)"
+    />
 
     <h3 i18n>Since your last visit</h3>
     <app-board-since [since]="since" (next)="said.set('next changed')" />
@@ -404,6 +416,8 @@ const [ONE, CHANGED, STUCK] = [
 export class BoardParts {
   /** The last fold of the sample Done rail. */
   protected readonly doneRail = signal(true);
+  /** The lane the sample switcher shows as in view. */
+  protected readonly laneShown = signal(0);
   protected readonly since = BOARD.lastVisit ?? '';
   protected readonly today = BOARD.today;
   protected readonly days = windowDays(BOARD);

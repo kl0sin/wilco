@@ -218,6 +218,86 @@ describe('BoardPage', () => {
     );
   });
 
+  describe('the lane switcher while the strip holds one lane (the owner, 2026-12-24)', () => {
+    /** The strip `width` px wide inside its scroll bar, the page 1000 (jsdom lays nothing out). */
+    let width = 0;
+    beforeEach(() =>
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.classList.contains('strip') ? width : 1000;
+        },
+      }),
+    );
+    afterEach(() => delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth);
+    const OPEN = ['To do', 'Reopened', 'In progress', 'Code review', 'Ready for QA', 'In QA'];
+    const lanes = (el: HTMLElement) => [
+      ...el.querySelectorAll<HTMLButtonElement>('app-board-lane-switch nav button'),
+    ];
+    const current = (el: HTMLElement) =>
+      lanes(el).flatMap((lane) =>
+        lane.getAttribute('aria-current') === 'true' ? [words(lane)] : [],
+      );
+
+    it('names the open lanes above the strip, before it in the focus order, the first in view, while the strip is narrower than two lanes (616 px), and the strip rests on whole lanes; from 616 neither', async () => {
+      width = 615;
+      const { el } = await render();
+      const nav = el.querySelector('app-board-lane-switch nav');
+      const strip = el.querySelector('.strip')!;
+      const one = {
+        label: nav?.getAttribute('aria-label'),
+        lanes: lanes(el).map(words),
+        glyphs: lanes(el).filter((lane) => lane.querySelector('app-status-glyph')).length,
+        current: current(el),
+        before: !!(nav!.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING),
+        snaps: strip.classList.contains('one-lane'),
+      };
+      TestBed.resetTestingModule();
+      width = 616;
+      const two = await render();
+      expect([
+        one,
+        two.el.querySelector('app-board-lane-switch'),
+        two.el.querySelector('.one-lane'),
+      ]).toEqual([
+        { label: 'Lanes', lanes: OPEN, glyphs: 6, current: ['To do'], before: true, snaps: true },
+        null,
+        null,
+      ]);
+    });
+
+    it('brings the pressed lane to the strip’s start, smoothly, at once under reduced motion, and marks the lane the strip shows as it scrolls', async () => {
+      width = 480;
+      const { el, fixture } = await render();
+      const strip = el.querySelector<HTMLElement>('.strip')!;
+      el.querySelectorAll<HTMLElement>('app-board-column').forEach((lane, i) =>
+        Object.defineProperty(lane, 'offsetLeft', { value: 4 + i * 488 }),
+      );
+      const scrollTo = vi.fn();
+      strip.scrollTo = scrollTo;
+      lanes(el)[2]!.click();
+      media({ reduce: true });
+      lanes(el)[5]!.click();
+      Object.defineProperty(strip, 'scrollLeft', { value: 976, configurable: true });
+      strip.dispatchEvent(new Event('scroll'));
+      await fixture.whenStable();
+      expect([scrollTo.mock.calls, current(el)]).toEqual([
+        [[{ left: 976, behavior: 'smooth' }], [{ left: 2440, behavior: 'instant' }]],
+        ['In progress'],
+      ]);
+    });
+
+    it('shows nothing below 600 px, where the Column select picks the column', async () => {
+      width = 480;
+      media({ narrow: true });
+      const { el } = await render();
+      expect([
+        el.querySelector('app-form-field'),
+        el.querySelector('app-board-lane-switch'),
+      ]).toEqual([expect.anything(), null]);
+    });
+  });
+
   it('says in the created toast how many of the dialog’s files were not added', async () => {
     const { fixture } = await render();
     await (
