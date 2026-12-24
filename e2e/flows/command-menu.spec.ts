@@ -429,7 +429,7 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   const route = 'Route sheet prints the stops twice';
   const routeKey = await addIssue(route);
   await showIssue(routeKey, route);
-  // ⌘K ↵ opens Move with the forward status selected (from To do the nearest that is not to-do: In progress, not Reopened beside it), and ↵ moves the issue there: the pill and the history show it.
+  // ⌘K ↵ opens Move with the forward status selected (from To do the nearest not drawn with the red ring: In progress, not Reopened beside it), and ↵ moves the issue there: the pill and the history show it.
   await openMenu();
   await expect(selected(page)).toContainText(`Move ${routeKey} to`);
   await page.keyboard.press('Enter');

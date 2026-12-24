@@ -1,4 +1,4 @@
-import type { ProjectDetail, Transition } from '@wilco/contracts';
+import type { ProjectDetail, Status, Transition } from '@wilco/contracts';
 import { orderTargets } from './move-order';
 import { FLEET, fleetIssue, status } from './testing';
 
@@ -92,22 +92,75 @@ describe('orderTargets', () => {
     expect(reversed.allowed[0]?.transition.name).toBe('Send to QA');
   });
 
-  describe('the next step from a to-do status (flow scan 2026-12-18: Send to Reopened)', () => {
+  describe('the next step passes over a status drawn with the red ring (flow scan 2026-12-18: Send to Reopened; the owner, 2026-12-24)', () => {
     const anyMove = (current: string) => issueIn(current, FLEET.transitions.slice());
     const preselected = (project: ProjectDetail, issue: ReturnType<typeof issueIn>) =>
       project.statuses.find((each) => each.id === orderTargets(project, issue).preselect)?.name ??
       null;
+    /** A delivery project of `names` in this order, each status with its category and colour, every move allowed. */
+    const workflow = (names: readonly (readonly [string, Status['category'], string])[]) => {
+      const statuses = names.map(([name, category, color], at) => ({
+        id: `step-${at}`,
+        name,
+        category,
+        color,
+        resolutions: [],
+      }));
+      const project: ProjectDetail = {
+        ...FLEET,
+        statuses,
+        transitions: statuses.map((each) => ({
+          id: `to ${each.id}`,
+          name: each.name,
+          fromStatusId: null,
+          toStatusId: each.id,
+        })),
+      };
+      const at = (name: string) => {
+        const here = statuses.find((each) => each.name === name)!;
+        return fleetIssue({
+          status: here,
+          transitions: project.transitions.filter((each) => each.toStatusId !== here.id),
+        });
+      };
+      return { project, at };
+    };
 
-    it('skips a sibling to-do status: To do and Reopened go to In progress', () => {
+    it('passes over Reopened: To do and Reopened go to In progress', () => {
       expect(preselected(FLEET, anyMove('To do'))).toBe('In progress');
       expect(preselected(FLEET, anyMove('Reopened'))).toBe('In progress');
     });
 
-    it('keeps the nearest step from any other category: In progress goes to Code review', () => {
+    it('keeps the nearest step otherwise: In progress goes to Code review', () => {
       expect(preselected(FLEET, anyMove('In progress'))).toBe('Code review');
     });
 
-    it('takes the first forward target when every one is a to-do status', () => {
+    it('sends a Backlog / Selected for development workflow one step at a time', () => {
+      const { project, at } = workflow([
+        ['Backlog', 'todo', 'st-todo'],
+        ['Selected for development', 'todo', 'st-todo'],
+        ['In progress', 'in_progress', 'st-progress'],
+        ['In review', 'in_progress', 'st-review'],
+        ['Done', 'done', 'st-done'],
+      ]);
+      expect(preselected(project, at('Backlog'))).toBe('Selected for development');
+      expect(preselected(project, at('Selected for development'))).toBe('In progress');
+    });
+
+    it('passes over a red-ring step after In progress too, which the list still offers', () => {
+      const { project, at } = workflow([
+        ['To do', 'todo', 'st-todo'],
+        ['In progress', 'in_progress', 'st-progress'],
+        ['Sent back', 'todo', 'st-reopened'],
+        ['In review', 'in_progress', 'st-review'],
+        ['Done', 'done', 'st-done'],
+      ]);
+      const targets = orderTargets(project, at('In progress'));
+      expect(preselected(project, at('In progress'))).toBe('In review');
+      expect(targets.allowed.map((target) => target.status.name)).toContain('Sent back');
+    });
+
+    it('takes the first forward target when every one is drawn with the red ring', () => {
       const issue = issueIn('To do', [from(null, 'Reopened'), from(null, 'Done')]);
       expect(preselected(FLEET, issue)).toBe('Reopened');
     });
