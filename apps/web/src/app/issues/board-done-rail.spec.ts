@@ -219,6 +219,38 @@ describe('BoardDoneRail', () => {
     expect(rail.classList.contains('refused')).toBe(false);
   });
 
+  it('says where a card lands while the drag lights the rail: "Lands in Done", the drop’s orange tag fading in, never while it is refused', async () => {
+    const fixture = TestBed.createComponent(Host);
+    const host = fixture.componentInstance;
+    host.folded.set(true);
+    await fixture.whenStable();
+    const rail = (fixture.nativeElement as HTMLElement).querySelector(
+      'app-board-done-rail',
+    ) as HTMLElement;
+    document.body.append(fixture.nativeElement);
+    try {
+      expect(rail.querySelector('.lands')).toBeNull();
+      const card = boardCard('DSP-236', { status: status('In progress') });
+      host.dragged.set(card);
+      await fixture.whenStable();
+      const tag = rail.querySelector('.lands') as HTMLElement;
+      expect(tag.textContent?.trim()).toBe('Lands in Done');
+      // Lit only while the strip stands at its end (the drag's), and then it shows.
+      expect(getComputedStyle(tag).display).toBe('none');
+      rail.classList.add('wl-lit');
+      expect(getComputedStyle(tag).display).not.toBe('none');
+      expect(declared(tag, 'background')).toContain('var(--accent)');
+      expect(declared(tag, 'animation')).toMatch(/wl-fade\S* var\(--dur-base\) var\(--curve-out\)/);
+      rail.classList.remove('wl-lit');
+      host.refuse.add(host.statuses[0]?.id as string);
+      host.dragged.set({ ...card });
+      await fixture.whenStable();
+      expect(rail.querySelector('.lands')).toBeNull();
+    } finally {
+      (fixture.nativeElement as HTMLElement).remove();
+    }
+  });
+
   it('opens by itself only where every lane fits beside it, and keeps the person’s choice while the board has room for it', () => {
     expect(readDoneChoice()).toBeNull();
     // 1440 with the sidebar open, a board 1184 px wide: six lanes do not fit beside the open column, two do.

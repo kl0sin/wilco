@@ -81,7 +81,7 @@ Click a card to see the issue over the board, without leaving it. In it, J and K
 
 ## The Done column
 
-Done issues sit in the column at the right, under their done status, such as **Done** and **Closed**. Drop a card on a section to move it there. Click the arrow at the column's top to fold it into a narrow rail, and click the rail to show it again. A card dropped on the rail goes to the first done status. Where not every column fits beside the open Done column, as on Dispatch's board above, the board starts with the rail, so the columns keep their room; wilco remembers in this browser whether you opened or folded it.
+Done issues sit in the column at the right, under their done status, such as **Done** and **Closed**. Drop a card on a section to move it there. Click the arrow at the column's top to fold it into a narrow rail, and click the rail to show it again. On the rail, a card scrolls the columns to their end; then the rail says "Lands in Done". Where not every column fits beside the open Done column, as on Dispatch's board above, the board starts with the rail, so the columns keep their room; wilco remembers in this browser whether you opened or folded it.
 
 To widen the open column, drag its left edge, or focus the edge and press ← or → (Home and End for the narrowest and the widest). It is 320 to 560 pixels wide, and wilco keeps your width in this browser. Where the board has no room for a wider column, it keeps its width.
 

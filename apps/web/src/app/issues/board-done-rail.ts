@@ -88,7 +88,7 @@ export function storeDoneFolded(folded: boolean): void {
   }
 }
 
-/** The board's Done column, open (`app-board-done-panel` inside it, 320 wide, with a button that folds it) or folded to a 52 px rail that opens it again (design 2026-11-23, d-beacon-signal board). The page keeps the state and remembers it per browser. Folded, the rail shows the glyph and name of the first done status (`statuses`; Done without any) and is a lane of the board's drag for it: it lights in that status's colour while a card is over it and takes the drop, which the page writes as a drop on that section of the open column; a card the workflow keeps out dims it from pick-up, and the pointer over it shows the lanes' sentence beside it. Its zone stays empty and unseen (the drop's preview is laid out there, at the rail's head, where the card shrinks and fades on release), and it stays folded. */
+/** The board's Done column, open (`app-board-done-panel` inside it, 320 wide, with a button that folds it) or folded to a 52 px rail that opens it again (design 2026-11-23, d-beacon-signal board). The page keeps the state and remembers it per browser. Folded, the rail shows the glyph and name of the first done status (`statuses`; Done without any) and is a lane of the board's drag for it: once the strip stands at its end (while it can still move, the rail is part of the push and takes nothing: the drag's `pushes`), it lights in that status's colour while a card is over it, says "Lands in Done" beside its head, and takes the drop, which the page writes as a drop on that section of the open column; a card the workflow keeps out dims it from pick-up, and the pointer over it shows the lanes' sentence beside it. Its zone stays empty and unseen (the drop's preview is laid out there, at the rail's head, where the card shrinks and fades on release), and it stays folded. */
 @Component({
   selector: 'app-board-done-rail',
   imports: [Icon, StatusGlyph, WidthGrip],
@@ -109,6 +109,9 @@ export function storeDoneFolded(folded: boolean): void {
             >The workflow does not go here from {{ dragged()?.status?.name }}.</ng-container
           ></span
         >
+      }
+      @if (dragged() && !refused() && target(); as to) {
+        <span class="lands" i18n>Lands in {{ to.name }}</span>
       }
       <ul
         class="zone"
@@ -229,6 +232,28 @@ export function storeDoneFolded(folded: boolean): void {
       from {
         opacity: 0;
       }
+    }
+    /* Where the card lands, the drop's orange tag (board-drag-copy.css's .wl-lands) where the refusal stands, only while the drag lights the rail: once the strip stands at its end (the owner, 2026-12-24). */
+    .lands {
+      --wl-tag-h: 18px;
+      position: absolute;
+      inset-block-start: var(--space-14);
+      inset-inline-end: calc(100% + var(--space-6));
+      z-index: var(--z-sticky);
+      display: none;
+      block-size: var(--wl-tag-h);
+      padding: 0 var(--space-6);
+      border-radius: var(--radius-key);
+      background: var(--accent);
+      color: var(--on-accent);
+      font-size: var(--fs-caption);
+      font-weight: var(--fw-strong);
+      line-height: var(--wl-tag-h);
+      white-space: nowrap;
+    }
+    :host(.wl-lit) .lands {
+      display: block;
+      animation: wl-fade var(--dur-base) var(--curve-out);
     }
     /* Open and fold (the owner, 2026-12-13): after a press (only then: the class goes when its motion ends), what arrives comes a small step from where the column went and fades in, the open column from the right, the rail from the left; the lanes beside it take their new width at once. Never as the board first draws it. */
     :host(.wl-opens) {

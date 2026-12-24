@@ -119,8 +119,9 @@ const [ONE, CHANGED, STUCK] = [
     }
 
     <h3 i18n>
-      A card dragged over the folded Done column: lit as a lane is, in Done's colour, beside a lit
-      column; and refusing the card, with the lanes' sentence beside it while the pointer is over it
+      A card dragged over the folded Done column once the board stands at its end: lit as a lane is,
+      in Done's colour, saying "Lands in Done" beside its head, next to a lit column; and refusing
+      the card, with the lanes' sentence beside it while the pointer is over it
     </h3>
     <div class="lanes">
       <app-board-column
@@ -130,7 +131,12 @@ const [ONE, CHANGED, STUCK] = [
         [days]="days"
         [today]="today"
       />
-      <app-board-done-rail class="wl-lit" [folded]="true" [statuses]="lanes.done" />
+      <app-board-done-rail
+        class="wl-lit"
+        [folded]="true"
+        [statuses]="lanes.done"
+        [dragged]="dragged"
+      />
       <app-board-column [status]="todo" [cards]="[]" [days]="days" [today]="today" />
       <!-- At the row's end, so the sentence it shows to its left has room at 390 px too. -->
       <div class="end">
