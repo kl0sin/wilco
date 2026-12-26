@@ -84,7 +84,7 @@ An edit or a status move is refused if someone changed the issue after the assis
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme/board-dark.png">
-    <img src="docs/readme/board-light.png" alt="The board of Dispatch's Sprint 2, one column per status, a customer's request among the cards, the cards changed since Anna's last visit marked.">
+    <img src="docs/readme/board-light.png" alt="The board of Dispatch's Sprint 2 with its days left and goal, one column per status, a customer's request among the cards, the cards changed since Anna's last visit marked, and the Done column folded to a rail on the right.">
   </picture>
 </p>
 
