@@ -1,17 +1,34 @@
-import { Component, computed, input } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  afterRenderEffect,
+  computed,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
+import type { Status } from '@wilco/contracts';
+import { BoardLaneSwitch, TWO_LANES } from './board-lane-switch';
 
 /** The board while it loads (board-c-states frame 01): the shapes of the heading, the scope and the row under it, a column for each of the board's open lanes (three while they are not known) with its head and three skeleton cards, laid out in the strip as the board's lanes will be, and the Done column as the board will draw it: the panel's skeleton rows, or folded, its rail. Drawn inside the page state, which hides it from screen readers and says "Loading the board…"; the blocks appear once the wait has lasted (`.wl-skeleton`), and stand still under reduced motion. */
 @Component({
   selector: 'app-board-skeleton',
-  styleUrls: ['./board-lanes.css'],
+  styleUrls: ['./board-lanes.css', './board-head.css'],
+  imports: [BoardLaneSwitch],
   host: { '[class.single]': 'single()' },
   template: `
     <div class="head">
       <span class="text"
-        ><span class="wl-skeleton title"></span><span class="wl-skeleton line"></span
+        ><span class="wl-skeleton title"></span
+        ><span class="ctx-beside"><span class="wl-skeleton line"></span></span
       ></span>
+      @if (scope()) {
+        <span class="wl-skeleton scope"></span>
+      }
       <span class="wl-skeleton action"></span>
       <span class="tools">
+        <!-- The sprint's line on a line of its own, where the board puts it under the title (board-head.css). -->
+        <span class="ctx-below"><span class="wl-skeleton line"></span></span>
         <span class="wl-skeleton search"></span>
         @for (chip of chips; track $index) {
           <span class="wl-skeleton chip" [style.inline-size.px]="chip"></span>
@@ -24,13 +41,21 @@ import { Component, computed, input } from '@angular/core';
         }
       </span>
     </div>
+    @if (summary()) {
+      <!-- The line that says what the cards show, with a view open or filters asked for (board-page.html .summary). -->
+      <div class="summary"><span class="wl-skeleton said"></span></div>
+    }
     @if (single()) {
       <div class="pick">
         <span class="wl-skeleton short"></span><span class="wl-skeleton select"></span>
       </div>
     }
+    @if (oneLane()) {
+      <!-- The board's lane switcher, its lanes named as the board will name them, so its row stands as the board's will; inert, as the rest of the outline is out of reach. -->
+      <app-board-lane-switch inert [lanes]="statuses()" />
+    }
     <div class="body">
-      <div class="strip">
+      <div class="strip" #strip>
         <div class="columns" [style.--lanes]="lanes() || null">
           @for (column of columns(); track column) {
             <div class="column">
@@ -173,7 +198,8 @@ import { Component, computed, input } from '@angular/core';
       inline-size: var(--sk-bar);
       block-size: var(--sk-short);
     }
-    .action {
+    .action,
+    .scope {
       display: none;
     }
     .search,
@@ -209,6 +235,22 @@ import { Component, computed, input } from '@angular/core';
       inline-size: var(--sk-next);
       block-size: var(--control-sm);
     }
+    /* The sprint's line under the title: the board's own line (board-page.css .below), its bar in the middle. */
+    .ctx-below {
+      flex: 1 0 100%;
+      align-items: center;
+      min-block-size: var(--lh-body);
+    }
+    .summary {
+      display: flex;
+      align-items: center;
+      min-block-size: var(--space-24);
+      margin-block-end: var(--space-16);
+    }
+    /* In the page's gutters already: the switcher's own margin (board-lanes.css) keeps only its foot. */
+    :host app-board-lane-switch {
+      margin-inline: 0;
+    }
     .pick {
       display: flex;
       flex-direction: column;
@@ -239,12 +281,20 @@ import { Component, computed, input } from '@angular/core';
       .text .line {
         margin-block: calc((var(--lh-body) - var(--sk-bar)) / 2);
       }
-      .action {
+      .action,
+      .scope {
         display: block;
         inline-size: var(--sk-action);
         block-size: var(--control-md);
         margin-block-start: var(--space-16);
         border-radius: var(--radius-pill);
+      }
+      /* The scope switch's line, the whole width, New issue under it (board-page.css .scope). */
+      .scope {
+        inline-size: 100%;
+      }
+      .scope + .action {
+        margin-block-start: var(--space-8);
       }
       .tools {
         margin-block-start: var(--space-12);
@@ -310,4 +360,28 @@ export class BoardSkeleton {
   readonly returning = input(false);
   /** The filter chips' widths (Epic, Type, Assignee with Me, Priority, Label), so they wrap into as many lines as the chips will. */
   protected readonly chips = [67, 70, 163, 85, 73];
+  /** The open lanes' statuses when the project has answered (`BoardStore.openStatuses`): the lane switcher names them where the strip will hold one lane. Empty while only their count is known: then no switcher row is drawn. */
+  readonly statuses = input<readonly Status[]>([]);
+  /** The board will draw its scope switch (`BoardStore.runsSprints`), on a line of its own below 640 px. */
+  readonly scope = input(false);
+  /** The board will draw its summary line (a view open, or filters asked for). */
+  readonly summary = input(false);
+  private readonly strip = viewChild<ElementRef<HTMLElement>>('strip');
+  /** The strip's own width, as the board measures its own (board-page.ts `stripWidth`). */
+  private readonly stripWidth = signal(0);
+  protected readonly oneLane = computed(() => {
+    const width = this.stripWidth();
+    return !this.single() && width > 0 && width < TWO_LANES && this.statuses().length > 1;
+  });
+
+  constructor() {
+    afterRenderEffect((cleanup) => {
+      const strip = this.strip()?.nativeElement;
+      this.stripWidth.set(strip?.clientWidth ?? 0);
+      if (!strip || typeof ResizeObserver !== 'function') return;
+      const observer = new ResizeObserver(() => this.stripWidth.set(strip.clientWidth));
+      observer.observe(strip);
+      cleanup(() => observer.disconnect());
+    });
+  }
 }

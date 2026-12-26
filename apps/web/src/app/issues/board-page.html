@@ -43,6 +43,9 @@
           [single]="single()"
           [folded]="doneFolded()"
           [lanes]="store.openLanes()"
+          [statuses]="store.openStatuses()"
+          [scope]="store.runsSprints()"
+          [summary]="summaryAsked()"
           [returning]="store.returning()"
           [style.--board-done-panel.px]="doneWidth()"
         />
@@ -73,7 +76,8 @@
             />
           }
           <h1 heading class="wl-page-title">{{ title() }}</h1>
-          <div lead class="lead">
+          <!-- The sprint's line: beside the title on a wide sheet, else on its own line under it (.ctx-below in the filter line), by the sheet's width (board-head.css). -->
+          <ng-template #context>
             @if (sprint(); as sprint) {
               <b class="sprint" [attr.title]="sprint.name">{{ sprint.name }}</b>
               <app-sprint-meter
@@ -95,6 +99,9 @@
             } @else if (board.scope === 'open') {
               <span i18n>Every open issue</span>
             }
+          </ng-template>
+          <div lead class="lead ctx-beside" [class.in-view]="viewOpen()">
+            <ng-container [ngTemplateOutlet]="context" />
           </div>
           <!-- The scope switch only where the project runs sprints: a kanban project has nothing to switch to (flow scan 2026-12-18). -->
           @if (board.runsSprints) {
@@ -133,6 +140,7 @@
           }
           @if (showBar()) {
             <div filters class="tools">
+              <div class="below ctx-below"><ng-container [ngTemplateOutlet]="context" /></div>
               @if (project) {
                 <app-filter-bar
                   [filters]="filters()"

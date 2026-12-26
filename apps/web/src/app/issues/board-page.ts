@@ -163,12 +163,10 @@ import { StartWays } from './start-ways';
 import { type LiveRead, LiveUpdates } from '../live/live-updates';
 import { LIVE_TAGS, LiveTags, othersChanged } from '../live/live-tags';
 import { measure, slide, tokenMs, type Stood } from '../live/flip';
-import { BoardLaneSwitch } from './board-lane-switch';
+import { BoardLaneSwitch, TWO_LANES } from './board-lane-switch';
 
 /** Below this the board shows one column at a time (plan decision 31). Not a CSS breakpoint (the design system allows 640 and 900 only): the page reads it and sets a class. */
 const SINGLE = '(width < 600px)';
-/** The narrowest strip that holds two lanes, in px of its own width (board-lanes.css: 2 × (--lane-min 296 + --board-gap 16) − 16, and the 4 before the first lane and after the last; scripts/tokens.test.mjs holds the two together). Narrower, it holds one, and the lane switcher shows above it. */
-const TWO_LANES = 616;
 /** The index of the lane whose start is nearest the strip's scrolled start: the lane it shows while it holds one. */
 function laneInView(strip: HTMLElement): number {
   const lanes = [...strip.querySelectorAll<HTMLElement>('app-board-column')];
@@ -294,7 +292,7 @@ const UNDO = $localize`Undo`;
     '(window:resize)': 'previewResized()',
   },
   templateUrl: './board-page.html',
-  styleUrls: ['./board-page.css', './board-lanes.css'],
+  styleUrls: ['./board-page.css', './board-lanes.css', './board-head.css'],
 })
 export class BoardPage {
   readonly key = toSignal(
@@ -576,6 +574,10 @@ export class BoardPage {
   /** A new answer, or the changed filter turned on or off: the summary is said again even when its sentence stays ("matching your filters"). */
   protected readonly summaryRevision = computed(() => [this.store.shown(), this.changedOnly()]);
   /** The summary line: while filters are asked for or shown, and after a change that failed (a scope change too, and from the no-sprint state, which have no other place to say it). An empty result has its own frame, except while a view is open: its line (changed, Save for everyone, Reset) stays, whatever the result. */
+  /** The summary line is asked for (a view in the address, or filters): the skeleton keeps its row while the board is on its way. */
+  protected readonly summaryAsked = computed(
+    () => this.params().get('view') !== null || this.filtered(),
+  );
   protected readonly summaryLine = computed(() => {
     const view = this.params().get('view') !== null;
     return (
@@ -602,7 +604,7 @@ export class BoardPage {
   private readonly strip = viewChild<ElementRef<HTMLElement>>('strip');
   /** The strip's own width inside its scroll bar (its 100cqi), measured as it changes: a resize, and the Done column opened, folded or widened, which leave the page's width as it is. 0 while there is no strip. */
   private readonly stripWidth = signal(0);
-  /** The strip holds one lane of several (from 600 to 751 px with the sidebar folded, 900 to 991 with it open, wider beside an open Done column): the lane switcher shows above it and the strip rests on whole lanes (the owner, 2026-12-24, board-edges item 4 C). */
+  /** The strip holds one lane of several (from 600 to 751 px, from 900 to 991 beside the open sidebar, wider beside an open Done column): the lane switcher shows above it and the strip rests on whole lanes (the owner, 2026-12-24, board-edges item 4 C). */
   protected readonly oneLane = computed(() => {
     const width = this.stripWidth();
     return width > 0 && width < TWO_LANES && this.columns().length > 1;

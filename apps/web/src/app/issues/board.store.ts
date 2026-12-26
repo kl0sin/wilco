@@ -5,6 +5,7 @@ import {
   boardSchema,
   placedIssuesSchema,
   projectDetailSchema,
+  sprintListSchema,
   type Board,
   type BoardCard,
   type BoardScope,
@@ -141,6 +142,7 @@ export class BoardStore {
   private readonly shownValue = signal<BoardLoad | null>(null);
   private readonly refreshingValue = signal(false);
   private readonly lanesValue = signal(0);
+  private readonly openStatusesValue = signal<readonly Status[]>([]);
   private readonly returningValue = signal(false);
   readonly project = this.projectValue.asReadonly();
   /** `cards` grows with `more()`; `done` comes with the first page. */
@@ -154,6 +156,11 @@ export class BoardStore {
   readonly refreshing = this.refreshingValue.asReadonly();
   /** How many open lanes the board will draw, known before the board's answer so the skeleton stands as the board will (its Done column folded or open): the project's answer, which usually lands first, else the count this project last drew in this browser; 0 while neither is known. */
   readonly openLanes = this.lanesValue.asReadonly();
+  /** The open lanes' statuses, known before the board's answer from the project's (the lane switcher the skeleton draws names them, so its row stands as the board's will); empty while only the count this browser kept is known. */
+  readonly openStatuses = this.openStatusesValue.asReadonly();
+  private readonly runsSprintsValue = signal(false);
+  /** The project runs sprints (the board's `runsSprints`: one open or ended), read beside the project below 640 px only, where the board's scope switch takes a line of its own: the skeleton draws that line before the board comes. False while not known. */
+  readonly runsSprints = this.runsSprintsValue.asReadonly();
   /** The board will draw the since-line (a visit to compare with), known before its answer so the skeleton holds its room: the visit this app session holds, else whether this browser drew this project's board before (its visit is on the server since then). */
   readonly returning = this.returningValue.asReadonly();
   private readonly linesValue = signal<ReadonlyMap<string, ForYouItem>>(new Map());
@@ -221,6 +228,15 @@ export class BoardStore {
     this.readAt = null;
     this.choices.use(key);
     this.lanesValue.set(lanesSeen(this.lanesKey()));
+    this.openStatusesValue.set([]);
+    this.runsSprintsValue.set(false);
+    if (typeof matchMedia === 'function' && matchMedia('(width < 640px)').matches)
+      void this.api
+        .get(`/projects/${encodeURIComponent(key)}/sprints`, sprintListSchema)
+        .then((answer) => {
+          if (this.run === run && answer.ok)
+            this.runsSprintsValue.set(answer.data.sprints.length > 0 || !!answer.data.lastEnded);
+        });
     const held = this.visits.since(key);
     this.sinceValue.set(held ?? null);
     this.returningValue.set(held === undefined ? this.lanesValue() > 0 : held !== null);
@@ -578,7 +594,10 @@ export class BoardStore {
     );
     // The project usually answers before the board: its lanes tell the skeleton how the board will stand.
     void projectRead.then((answer) => {
-      if (this.run === run && answer.ok) this.lanesValue.set(lanesOf(answer.data).open.length);
+      if (this.run !== run || !answer.ok) return;
+      const { open } = lanesOf(answer.data);
+      this.lanesValue.set(open.length);
+      this.openStatusesValue.set(open);
     });
     const [project, first, lines] = await Promise.all([
       projectRead,
@@ -614,8 +633,10 @@ export class BoardStore {
 
   private show({ project, board, query, pages, since, lines }: Shown): void {
     this.projectValue.set(project);
-    const lanes = lanesOf(project).open.length;
+    const { open } = lanesOf(project);
+    const lanes = open.length;
     this.lanesValue.set(lanes);
+    this.openStatusesValue.set(open);
     try {
       localStorage.setItem(this.lanesKey(), String(lanes));
     } catch {

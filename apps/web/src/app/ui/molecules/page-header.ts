@@ -59,7 +59,7 @@ export class TitleCrumb {}
     <div class="filters"><ng-content select="[filters]" /></div>
   `,
   styles: `
-    /* --page-header-space is public: a header inside a card that spaces its own children sets it to 0. --page-header-heading-min is public too: the narrowest the title and its context may get beside the actions before they go under it; by default 0. --page-header-text-overflow is public: a heading of controls next to the edge (the issue page's title and status) sets it to visible so their focus ring is not clipped; it has no context to clip. --page-header-actions-align is public: a heading of several lines (the issue page's key line, title and status row) sets it to flex-start, so the actions (its help) stand at its top, not centred on the block. --page-header-actions-offset is public: the block offset of the actions from there (the issue page centres its help on the 20 px key line). --page-header-context-grow is public: 1 lets the context take the rest of its line, so a context whose width is only what must show (the board's sprint, its goal taking what is left) goes under the title when that does not fit beside it; by default 0. */
+    /* --page-header-space is public: a header inside a card that spaces its own children sets it to 0. --page-header-heading-min is public too: the narrowest the title and its context may get beside the actions before they go under it; by default 0. --page-header-text-overflow is public: a heading of controls next to the edge (the issue page's title and status) sets it to visible so their focus ring is not clipped; it has no context to clip. --page-header-actions-align is public: a heading of several lines (the issue page's key line, title and status row) sets it to flex-start, so the actions (its help) stand at its top, not centred on the block. --page-header-actions-offset is public: the block offset of the actions from there (the issue page centres its help on the 20 px key line). */
     :host {
       --context-rule: 1px;
       display: block;
@@ -92,7 +92,7 @@ export class TitleCrumb {}
       flex-wrap: wrap;
       align-items: center;
       gap: var(--space-12);
-      flex: var(--page-header-context-grow, 0) 1 auto;
+      flex: 0 1 auto;
       min-inline-size: 0;
       margin: 0;
       position: relative;

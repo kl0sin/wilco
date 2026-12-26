@@ -287,6 +287,20 @@ describe('BoardPage', () => {
       ]);
     });
 
+    it('shows nothing on a board of one open lane, which has none to switch to (minors round 6, review minor 1)', async () => {
+      width = 480;
+      const one = {
+        ...FLEET,
+        statuses: FLEET.statuses.filter((s) => s.category === 'done' || s.name === 'To do'),
+      } satisfies ProjectDetail;
+      const { el } = await render({ 'GET /projects/FLT': ok(one) });
+      expect([
+        el.querySelectorAll('app-board-column').length,
+        el.querySelector('app-board-lane-switch'),
+        el.querySelector('.one-lane'),
+      ]).toEqual([1, null, null]);
+    });
+
     it('shows nothing below 600 px, where the Column select picks the column', async () => {
       width = 480;
       media({ narrow: true });
@@ -1268,11 +1282,18 @@ describe('BoardPage', () => {
     ]);
   });
 
-  it('shows the sprint meter once, on the header’s line after the sprint’s name', async () => {
+  it('draws the sprint meter once in each place of the sprint’s line, after the sprint’s name: beside the title and under it, of which the sheet’s width shows one (board-head.css; flows/board.spec.ts looks at which)', async () => {
     const { el } = await render();
     const meters = [...el.querySelectorAll('app-sprint-meter')];
-    expect(meters).toHaveLength(1);
-    expect(meters[0]?.previousElementSibling?.classList.contains('sprint')).toBe(true);
+    expect(
+      meters.map((meter) => [
+        meter.parentElement?.classList.contains('ctx-beside') ? 'beside' : 'below',
+        meter.previousElementSibling?.classList.contains('sprint'),
+      ]),
+    ).toEqual([
+      ['beside', true],
+      ['below', true],
+    ]);
   });
 
   describe('labels on cards', () => {

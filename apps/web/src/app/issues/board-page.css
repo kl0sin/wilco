@@ -1,6 +1,6 @@
 /* The board page (board-c frame 01; plan decisions 30, 31). From 600 px a ready board is bounded to the window below the top bar (`--board-top`, measured): the header takes its own height and the body the rest, where the strip of columns is the one scroll container in both directions, its column heads sticky at its top, and the Done column beside it scrolls on its own; the page itself does not scroll. On a short window (a phone held sideways, a laptop at 200 % zoom) the body keeps at least `--board-body-min`, and the page scrolls to it instead of squeezing the strip to its heads. The strip starts at the gutter, 4 px before its first lane, and runs to the Done column (board-lanes.css; the owner, 2026-12-24, in place of decision 30's strip from the sheet's edge), so nothing scrolled past shows in the gutter. Below 600 px the page scrolls as a whole, one column at a time. */
 :host {
-  /* The workspace page's title, as app-page sets it (38/40): the board keeps its own strip, which runs to the sheet's edges, but not its own header size. */
+  /* The workspace page's title, as app-page sets it (38/40): the board keeps its own strip, which starts at the gutter, but not its own header size. */
   --page-title-size: var(--fs-display-workspace);
   --page-title-line: var(--lh-display-workspace);
   --board-top: 0px;
@@ -26,64 +26,6 @@
 
 .archived {
   margin-block-end: var(--space-24);
-}
-
-/* The context: the sprint's name, its meter and days left, then its goal in the room the line has left (the whole goal in its title and its text). Its width is the name's, the meter's and the days' (the goal starts from nothing), and it takes the rest of its line (--page-header-context-grow), so where those three do not fit beside the title the context goes under it, as below 640 px, and they are never cut (the owner, 2026-12-24); the goal gives way first. Under the title on a narrow sheet, they go on two lines, whole. */
-app-page-header {
-  --page-header-context-grow: 1;
-}
-
-/* The actions stay centred on the title's line when the context goes under it. */
-@media not (width < 640px) {
-  app-page-header {
-    --page-header-actions-align: flex-start;
-    --page-header-actions-offset: calc((var(--page-title-line) - var(--control-md)) / 2);
-  }
-}
-
-.lead {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-4) var(--space-12);
-  min-inline-size: 0;
-  white-space: nowrap;
-}
-
-/* A long name (60 characters) ends in an ellipsis at 28 characters (the whole name in its title). */
-.sprint {
-  flex: 0 1 auto;
-  min-inline-size: 0;
-  max-inline-size: 28ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: var(--fw-strong);
-  color: var(--text);
-}
-
-.lead app-sprint-meter,
-.days {
-  flex-shrink: 0;
-}
-
-.days {
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-  color: var(--text3);
-}
-
-.goal {
-  flex: 1 1 auto;
-  inline-size: 0;
-  min-inline-size: 0;
-  max-inline-size: 40ch;
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-  color: var(--text3);
 }
 
 /* The second line: the since-line, then the filters, which take the rest. */
@@ -209,17 +151,6 @@ app-board-done-panel {
 @media (width < 640px) {
   :host {
     --board-gutter: var(--gutter-narrow);
-  }
-  .lead {
-    white-space: normal;
-  }
-  /* The goal on two lines at most; the scope links full width. */
-  .goal {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    flex-basis: 100%;
-    max-inline-size: none;
   }
   .scope {
     display: flex;

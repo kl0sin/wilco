@@ -243,8 +243,13 @@ test('the Scrum and Kanban scopes, a card moved with Alt and the four arrows, Mo
     expect((await read).ok()).toBe(true);
     await expect(page).toHaveURL(new RegExp(`/projects/${KEY}/board$`));
     await expect(page.getByRole('heading', { level: 1, name: 'Board' })).toBeVisible();
-    await expect(page.locator('app-page-header .sprint')).toHaveText('Sprint 1');
-    await expect(page.getByText('Crew app works offline on the depot Wi-Fi')).toBeVisible();
+    // The sprint's line is drawn beside the title and under it; the sheet's width shows one (board-head.css).
+    await expect(page.locator('app-page-header .sprint').filter({ visible: true })).toHaveText(
+      'Sprint 1',
+    );
+    await expect(
+      page.getByText('Crew app works offline on the depot Wi-Fi').filter({ visible: true }),
+    ).toBeVisible();
     await expect(
       page
         .getByText(/^(\d+ working days left|Last day|No working days left)$/)
@@ -2083,7 +2088,7 @@ test('a strip of one lane: the lane switcher names the lanes above it at 700 px 
   }
 });
 
-test('the board’s header: the sprint’s name and its working days left are never cut, beside the title or under it, from 600 to 1920 px with the sidebar open and folded, the actions centred on the title’s line (the owner, 2026-12-24)', async ({
+test('the board’s header: the sprint’s name and its working days left are never cut, beside the title or under it, from 600 to 1920 px with the sidebar open and folded; the goal shows whole words or not at all, and shows at 1440 and 1920; the actions centred on the title’s line (the owner, 2026-12-24; minors round 6, fix round)', async ({
   page,
 }) => {
   const KEY = keyFor('H');
@@ -2094,20 +2099,31 @@ test('the board’s header: the sprint’s name and its working days left are ne
       sprint: [1],
     });
     await openBoard(page, KEY, '', false);
+    /** The sprint's name and days left in sight, each whole inside its line (beside the title, or on its own line under it). */
     const whole = () =>
-      page.evaluate(() => {
-        const text = document.querySelector('app-page-header .text')!.getBoundingClientRect();
-        return [
-          ...document.querySelectorAll<HTMLElement>('app-page-header :is(.sprint, .days)'),
-        ].map((part) => {
-          const at = part.getBoundingClientRect();
-          return at.width > 0 &&
-            at.right <= text.right + 0.5 &&
-            part.scrollWidth <= part.clientWidth + 1
-            ? 'whole'
-            : `${part.textContent?.trim()} cut at ${Math.round(at.right)} of ${Math.round(text.right)}`;
-        });
-      });
+      page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('app-page-header :is(.sprint, .days)')]
+          .filter((part) => part.getBoundingClientRect().width > 0)
+          .map((part) => {
+            const at = part.getBoundingClientRect();
+            const line = part.closest('.text, .tools')!.getBoundingClientRect();
+            return at.right <= line.right + 0.5 && part.scrollWidth <= part.clientWidth + 1
+              ? 'whole'
+              : `${part.textContent?.trim()} cut at ${Math.round(at.right)} of ${Math.round(line.right)}`;
+          }),
+      );
+    /** The goal in sight: its width, 0 where it is not shown (wrapped out of its one-line box, or not drawn); a sliver (a letter or a word and an ellipsis) is under 140 px, about 20 characters (review I1, I3). */
+    const goal = () =>
+      page.evaluate(() =>
+        Math.max(
+          0,
+          ...[...document.querySelectorAll<HTMLElement>('app-page-header .goal')].map((part) => {
+            const at = part.getBoundingClientRect();
+            const line = part.parentElement!.getBoundingClientRect();
+            return at.top < line.bottom ? at.width : 0;
+          }),
+        ),
+      );
     for (const folded of [false, true])
       for (const width of [600, 640, 700, 751, 800, 899, 900, 960, 991, 1024, 1280, 1440, 1920]) {
         await page.setViewportSize({ width, height: 900 });
@@ -2117,9 +2133,13 @@ test('the board’s header: the sprint’s name and its working days left are ne
           if (folded && (await fold.isVisible())) await fold.click();
           if (!folded && (await unfold.isVisible())) await unfold.click();
         } else if (folded) continue;
-        await expect
-          .poll(whole, { message: `${width}, the sidebar ${folded ? 'folded' : 'open'}` })
-          .toEqual(['whole', 'whole']);
+        const at = `${width}, the sidebar ${folded ? 'folded' : 'open'}`;
+        await expect.poll(whole, { message: at }).toEqual(['whole', 'whole']);
+        const shown = await goal();
+        expect(shown === 0 || shown >= 140, `${at}: the goal ${Math.round(shown)} px wide`).toBe(
+          true,
+        );
+        if (width >= 1440) expect(shown, `${at}: the goal`).toBeGreaterThanOrEqual(140);
       }
     // The switch and New issue stay centred on the title's line, with the context beside the title (1440) or under it (700).
     for (const width of [1440, 700]) {

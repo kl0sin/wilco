@@ -803,12 +803,12 @@ test('the board’s whole-lane breakpoints follow --lane-min, --board-gap and th
   const [lane, gap] = [px('--lane-min'), px('--board-gap')];
   for (const [, width, k] of fits)
     assert.equal(Number(width), Number(k) * (lane + gap) - gap + 2 * px('--space-4'), `${k} lanes`);
-  // The page shows the lane switcher below the two-lane breakpoint, read in px from the strip's width (jsdom runs no container queries).
-  const page = readFileSync('apps/web/src/app/issues/board-page.ts', 'utf8');
+  // The board and its skeleton show the lane switcher below the two-lane breakpoint, read in px from the strip's width (jsdom runs no container queries).
+  const page = readFileSync('apps/web/src/app/issues/board-lane-switch.ts', 'utf8');
   assert.equal(
-    Number(/const TWO_LANES = (\d+);/.exec(page)?.[1]),
+    Number(/export const TWO_LANES = (\d+);/.exec(page)?.[1]),
     Number(fits.find(([, , k]) => k === '2')?.[1]),
-    'TWO_LANES in board-page.ts is the strip width that holds two lanes',
+    'TWO_LANES in board-lane-switch.ts is the strip width that holds two lanes',
   );
 });
 
