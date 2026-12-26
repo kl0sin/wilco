@@ -124,8 +124,7 @@ export function storeDoneFolded(folded: boolean): void {
         class="rail"
         data-lane-focus
         aria-expanded="false"
-        aria-label="Show the Done column"
-        i18n-aria-label
+        [attr.aria-label]="railLabel()"
         (click)="toggle(false)"
       >
         @if (target(); as to) {
@@ -326,6 +325,10 @@ export class BoardDoneRail {
   readonly dragged = input<BoardCard | null>(null);
   readonly accepts = input<(card: BoardCard, to: Status) => boolean>(() => true);
   protected readonly target = computed(() => this.statuses()[0] ?? null);
+  /** The button's name holds the word the folded rail shows, so speech input finds it by what it says. */
+  protected readonly railLabel = computed(
+    () => $localize`Show the ${this.target()?.name ?? $localize`Done`}:status: column`,
+  );
   protected readonly refused = computed(() => {
     const card = this.dragged();
     const to = this.target();

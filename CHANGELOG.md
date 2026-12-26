@@ -56,6 +56,8 @@ When you upgrade, first change the tag in `WILCO_IMAGE` in `.env` to the new min
 - **Needs you** leaves out assignments of issues that are done.
 - A disabled person who still holds issues stays in the **Assignee** filter of the issue list, the board and the backlog, and in ⌘K's **Issues assigned to…**, as "Ewa N. (disabled)", so their issues can be found.
 - A card let go beside the folded Done column no longer lands in Done, and a card pushed at the board's side scrolls it, never over the sidebar. A card held on the folded Done column scrolls the board on to its end first; only then does the column light and say "Lands in Done" and take the card, so a card carried past the last column goes back instead of into Done.
+- The folded Done column's button is named after the status it shows ("Show the Shipped column"), so voice control finds it by the word on screen.
+- The image's MCP server runs on hono 4.13.27, which has a security fix for adapters wilco does not use; the web build's CSS step takes domutils 4.1.2.
 - Key caps are not shown on a phone or a touch screen, and a sentence built around one is hidden whole.
 - In **New issue**, Tab from the title goes into the description's text, not the toolbar.
 - A click on an issue's title puts the caret where you clicked, instead of selecting the whole title.

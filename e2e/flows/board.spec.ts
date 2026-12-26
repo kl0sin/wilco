@@ -1028,8 +1028,10 @@ test("drops on the folded Done column: lit as a lane, written as the same drop o
     });
 
     await page.getByRole('button', { name: 'Fold the Done column' }).click();
-    const rail = page.getByRole('button', { name: 'Show the Done column' });
     const lane = page.locator('app-board-done-rail');
+    // The rail's name holds the status it shows: Done here, Closed once Closed comes first.
+    const rail = lane.getByRole('button', { name: /^Show the .+ column$/ });
+    await expect(rail).toHaveAccessibleName('Show the Done column');
     await expect(rail).toBeFocused();
 
     // 1. A card over the rail lights it as a lane, in Done's colour, and says where it lands (once the push has brought a board that scrolls to its end); the release writes what the open column wrote, and the column stays folded with focus on its rail.
@@ -1067,6 +1069,7 @@ test("drops on the folded Done column: lit as a lane, written as the same drop o
     );
     await openBoard(page, KEY, '', false);
     await expect(rail).toHaveAttribute('aria-expanded', 'false');
+    await expect(rail).toHaveAccessibleName('Show the Closed column');
     const sent = writes(page);
     await drag(
       page,
