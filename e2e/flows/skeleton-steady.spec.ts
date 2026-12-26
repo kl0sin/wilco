@@ -218,7 +218,7 @@ for (const width of [1440, 1920, 390])
 
 /* ===== The board's header lines and its lane switcher stand where the outline drew them, at the bands' edges (minors round 6, fix round) ===== */
 
-/** Where the strip holds one lane (600 to 751 px, 900 to 991 beside the open sidebar, 1180 with Done open), where the sprint's line goes under the title (to 1261 beside the open sidebar, 1077 folded, every width under 900 from 640) and on both sides of each edge. */
+/** Where the strip holds one lane (600 to 751 px, 900 to 991 beside the open sidebar, 1180 with Done open), where the sprint's line goes under the title (to 1271 beside the open sidebar, 1087 folded, every width under 900 from 640) and on both sides of each edge. */
 const BANDS: { width: number; folded?: boolean; done?: boolean }[] = [
   { width: 600 },
   { width: 700 },
@@ -230,10 +230,10 @@ const BANDS: { width: number; folded?: boolean; done?: boolean }[] = [
   { width: 992 },
   { width: 1020 },
   { width: 1180, done: true },
-  { width: 1077, folded: true },
-  { width: 1078, folded: true },
-  { width: 1261 },
-  { width: 1262 },
+  { width: 1087, folded: true },
+  { width: 1088, folded: true },
+  { width: 1271 },
+  { width: 1272 },
 ];
 
 for (const { width, folded = false, done = false } of BANDS)

@@ -2099,18 +2099,28 @@ test('the board’s header: the sprint’s name and its working days left are ne
       sprint: [1],
     });
     await openBoard(page, KEY, '', false);
-    /** The sprint's name and days left in sight, each whole inside its line (beside the title, or on its own line under it). */
-    const whole = () =>
-      page.evaluate(() =>
-        [...document.querySelectorAll<HTMLElement>('app-page-header :is(.sprint, .days)')]
-          .filter((part) => part.getBoundingClientRect().width > 0)
-          .map((part) => {
-            const at = part.getBoundingClientRect();
-            const line = part.closest('.text, .tools')!.getBoundingClientRect();
-            return at.right <= line.right + 0.5 && part.scrollWidth <= part.clientWidth + 1
-              ? 'whole'
-              : `${part.textContent?.trim()} cut at ${Math.round(at.right)} of ${Math.round(line.right)}`;
-          }),
+    /** The sprint's name and days left, each in sight and whole inside its one-line box (beside the title, or on its own line under it), not wrapped out of it; a name over 28 characters ends in its ellipsis at 28 by design (`capped`). */
+    const whole = (capped: boolean) =>
+      page.evaluate(
+        (capped) =>
+          [...document.querySelectorAll<HTMLElement>('app-page-header :is(.sprint, .days)')]
+            .filter((part) => part.getBoundingClientRect().width > 0)
+            .map((part) => {
+              const at = part.getBoundingClientRect();
+              const line = part.parentElement!.getBoundingClientRect();
+              const inside =
+                at.left >= line.left - 0.5 &&
+                at.right <= line.right + 0.5 &&
+                at.top >= line.top - 0.5 &&
+                at.bottom <= line.bottom + 0.5;
+              const uncut =
+                part.scrollWidth <= part.clientWidth + 1 ||
+                (capped && part.classList.contains('sprint'));
+              return inside && uncut
+                ? 'whole'
+                : `${part.textContent?.trim()} at ${Math.round(at.left)},${Math.round(at.top)}-${Math.round(at.right)} of ${Math.round(line.right)},${Math.round(line.bottom)}`;
+            }),
+        capped,
       );
     /** The goal in sight: its width, 0 where it is not shown (wrapped out of its one-line box, or not drawn); a sliver (a letter or a word and an ellipsis) is under 140 px, about 20 characters (review I1, I3). */
     const goal = () =>
@@ -2124,23 +2134,46 @@ test('the board’s header: the sprint’s name and its working days left are ne
           }),
         ),
       );
-    for (const folded of [false, true])
-      for (const width of [600, 640, 700, 751, 800, 899, 900, 960, 991, 1024, 1280, 1440, 1920]) {
-        await page.setViewportSize({ width, height: 900 });
-        if (width >= 900) {
-          const fold = page.getByRole('button', { name: 'Fold the sidebar to icons' });
-          const unfold = page.getByRole('button', { name: 'Unfold the sidebar' });
-          if (folded && (await fold.isVisible())) await fold.click();
-          if (!folded && (await unfold.isVisible())) await unfold.click();
-        } else if (folded) continue;
-        const at = `${width}, the sidebar ${folded ? 'folded' : 'open'}`;
-        await expect.poll(whole, { message: at }).toEqual(['whole', 'whole']);
-        const shown = await goal();
-        expect(shown === 0 || shown >= 140, `${at}: the goal ${Math.round(shown)} px wide`).toBe(
-          true,
-        );
-        if (width >= 1440) expect(shown, `${at}: the goal`).toBeGreaterThanOrEqual(140);
-      }
+    const sweep = async (capped: boolean, widths: readonly number[]) => {
+      for (const folded of [false, true])
+        for (const width of widths) {
+          await page.setViewportSize({ width, height: 900 });
+          if (width >= 900) {
+            const fold = page.getByRole('button', { name: 'Fold the sidebar to icons' });
+            const unfold = page.getByRole('button', { name: 'Unfold the sidebar' });
+            if (folded && (await fold.isVisible())) await fold.click();
+            if (!folded && (await unfold.isVisible())) await unfold.click();
+          } else if (folded) continue;
+          const at = `${width}, the sidebar ${folded ? 'folded' : 'open'}${capped ? ', the longest name' : ''}`;
+          await expect.poll(() => whole(capped), { message: at }).toEqual(['whole', 'whole']);
+          const shown = await goal();
+          expect(shown === 0 || shown >= 140, `${at}: the goal ${Math.round(shown)} px wide`).toBe(
+            true,
+          );
+          if (width >= 1440 && !capped)
+            expect(shown, `${at}: the goal`).toBeGreaterThanOrEqual(140);
+        }
+    };
+    await sweep(
+      false,
+      [600, 640, 700, 751, 800, 899, 900, 960, 991, 1024, 1087, 1088, 1271, 1272, 1280, 1440, 1920],
+    );
+    // The longest line the header keeps whole: a name at its 28-character cap (a longer one, cut there), its meter and days left, on both sides of the edges where it goes under the title (1016 px of sheet).
+    const { sprints } = (await (
+      await ok(page.request.get(`/api/v1/projects/${KEY}/sprints`))
+    ).json()) as { sprints: { version: number }[] };
+    await ok(
+      page.request.patch(`/api/v1/projects/${KEY}/sprints/1`, {
+        data: {
+          version: sprints[0]!.version,
+          name: 'Morning handover for every depot manager on the WMS',
+        },
+        headers: origin(page),
+      }),
+    );
+    await page.reload();
+    await expect(page.locator('app-board-column').first()).toBeVisible();
+    await sweep(true, [640, 700, 1087, 1088, 1271, 1272]);
     // The switch and New issue stay centred on the title's line, with the context beside the title (1440) or under it (700).
     for (const width of [1440, 700]) {
       await page.setViewportSize({ width, height: 900 });

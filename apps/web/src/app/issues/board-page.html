@@ -100,9 +100,12 @@
               <span i18n>Every open issue</span>
             }
           </ng-template>
-          <div lead class="lead ctx-beside" [class.in-view]="viewOpen()">
-            <ng-container [ngTemplateOutlet]="context" />
-          </div>
+          <!-- Only with something to say: an empty lead draws no line and no hairline (the Sprint scope with no sprint running). -->
+          @if (sprint() || board.scope === 'open') {
+            <div lead class="lead ctx-beside" [class.in-view]="viewOpen()">
+              <ng-container [ngTemplateOutlet]="context" />
+            </div>
+          }
           <!-- The scope switch only where the project runs sprints: a kanban project has nothing to switch to (flow scan 2026-12-18). -->
           @if (board.runsSprints) {
             <nav actions class="wl-segmented scope" aria-label="Board scope" i18n-aria-label>
@@ -180,6 +183,10 @@
             </div>
           }
         </app-page-header>
+        @if (!showBar() && (sprint() || board.scope === 'open')) {
+          <!-- No filter line on an empty board: the sprint's line under the title stands here instead (board-head.css). -->
+          <div class="below ctx-below alone"><ng-container [ngTemplateOutlet]="context" /></div>
+        }
         @if (canMove()) {
           <p class="tw:sr-only" [id]="hintId" i18n>
             Move a card with Alt (Option on a Mac) and the arrow keys, or with its Move button.

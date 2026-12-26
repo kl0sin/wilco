@@ -24,6 +24,11 @@
   max-inline-size: calc(100cqi - var(--lead-room));
 }
 
+/* On an empty board, which has no filter line, the line stands under the header, 12 px under the title's line as on the filter line. */
+.below.alone {
+  margin-block: calc(var(--space-12) - var(--space-24)) var(--space-24);
+}
+
 .below {
   flex: 1 0 100%;
   font-size: var(--fs-body);
@@ -102,12 +107,12 @@
   max-inline-size: none;
 }
 
-/* Where the line stands, by the sheet's width alone. Under 1006 px of sheet the longest line that must stay whole (a name of 28 characters, its meter and "No working days left", 482 px) does not fit beside the title, the switch, New issue and the help: from 640 px it stands on its own line above the filters, the switch and New issue on the title's line; below 640 the page header lays the head out on its own lines (page-header.ts). Last in the file, so .ctx-beside hides the lead whatever display it has above. */
+/* Where the line stands, by the sheet's width alone. Under 1016 px of sheet the longest line that must stay whole (a name of 28 characters, its meter and "No working days left", 482 px, and 10 px to spare) does not fit beside the title, the switch, New issue and the help: from 640 px it stands on its own line above the filters, the switch and New issue on the title's line; below 640 the page header lays the head out on its own lines (page-header.ts). Last in the file, so .ctx-beside hides the lead whatever display it has above. */
 .ctx-below {
   display: none;
 }
 @media not (width < 640px) {
-  @container sheet (width < 1006px) {
+  @container sheet (width < 1016px) {
     .ctx-beside {
       display: none;
     }
