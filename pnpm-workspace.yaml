@@ -25,3 +25,7 @@ overrides:
   minimatch@>=11 <11.0.8: ^11.0.8
   # Security fixes for css-what, in the web build's critical-CSS step (@angular/build > beasties); not in the image. Drop when beasties requires 8.1.0 itself.
   css-what@<8.1.0: ^8.1.0
+  # Security fixes for domutils, in the same critical-CSS step (beasties > css-select, htmlparser2); not in the image. Drop when beasties requires 4.1.0 itself.
+  domutils@<4.1.0: ^4.1.0
+  # Security fix for hono, under the API's MCP server (@modelcontextprotocol/node > @hono/node-server); the AWS Lambda adapters it fixes are not used. Drop when the parents require 4.13.26 themselves.
+  hono@<4.13.26: ^4.13.26
