@@ -770,18 +770,24 @@ const px = (name) => {
   return named ? px(named[1]) : parseFloat(value);
 };
 
-// The board's lanes fill its strip in whole lanes (board-lanes.css, the owner 2026-12-20): k lanes fit from k × (--lane-min + --board-gap), less the last gap, with the gutter (--board-gutter, which is --sheet-pad) before the first lane and --space-4 after the last, written as a number in each container query. A token changed without them would clamp the lanes at --lane-min and cut the last one at the strip's edge.
-test('the board’s whole-lane breakpoints follow --lane-min, --board-gap, --sheet-pad and the 4 px end', () => {
+// The board's lanes fill its strip in whole lanes (board-lanes.css, the owner 2026-12-20): k lanes fit from k × (--lane-min + --board-gap), less the last gap, with --space-4 before the first lane and after the last, written as a number in each container query. A token changed without them would clamp the lanes at --lane-min and cut the last one at the strip's edge. The strip starts at the gutter less those 4 px (the owner 2026-12-24), in that file alone, which the board and its skeleton both take, so the skeleton's lanes start where the board's do.
+test('the board’s whole-lane breakpoints follow --lane-min, --board-gap and the 4 px at each end of a strip that starts at the gutter', () => {
   const lanes = readFileSync('apps/web/src/app/issues/board-lanes.css', 'utf8');
   assert.match(lanes, /max\(\s*var\(--lane-min\),/);
   assert.match(
     lanes,
-    /100cqi - var\(--board-gutter\) - var\(--space-4\) - \(var\(--lane-share\) - 1\) \* var\(--board-gap\)/,
+    /100cqi - 2 \* var\(--space-4\) - \(var\(--lane-share\) - 1\) \* var\(--board-gap\)/,
   );
   assert.match(
-    readFileSync('apps/web/src/app/issues/board-page.css', 'utf8'),
-    /--board-gutter: var\(--sheet-pad\);/,
+    lanes,
+    /\.strip \{[^}]*margin-inline-start: calc\(var\(--board-gutter\) - var\(--space-4\)\);/,
   );
+  assert.match(lanes, /\.columns \{[^}]*padding-inline: var\(--space-4\);/);
+  for (const file of ['board-page.css', 'board-skeleton.ts']) {
+    const own = readFileSync(`apps/web/src/app/issues/${file}`, 'utf8');
+    assert.doesNotMatch(own, /\.(strip|columns) \{[^}]*(margin|padding)[^}]*--board-gutter/, file);
+    assert.match(own, /board-lanes\.css/, `${file} takes board-lanes.css`);
+  }
   const fits = [
     ...lanes.matchAll(
       /@container board-strip \(width >= (\d+)px\) \{\s*\.columns \{\s*--lane-fit: (\d+);/g,
@@ -796,11 +802,14 @@ test('the board’s whole-lane breakpoints follow --lane-min, --board-gap, --she
   );
   const [lane, gap] = [px('--lane-min'), px('--board-gap')];
   for (const [, width, k] of fits)
-    assert.equal(
-      Number(width),
-      Number(k) * (lane + gap) - gap + px('--sheet-pad') + px('--space-4'),
-      `${k} lanes`,
-    );
+    assert.equal(Number(width), Number(k) * (lane + gap) - gap + 2 * px('--space-4'), `${k} lanes`);
+  // The board and its skeleton show the lane switcher below the two-lane breakpoint, read in px from the strip's width (jsdom runs no container queries).
+  const page = readFileSync('apps/web/src/app/issues/board-lane-switch.ts', 'utf8');
+  assert.equal(
+    Number(/export const TWO_LANES = (\d+);/.exec(page)?.[1]),
+    Number(fits.find(([, , k]) => k === '2')?.[1]),
+    'TWO_LANES in board-lane-switch.ts is the strip width that holds two lanes',
+  );
 });
 
 // Minors round 5 m5: an idea's Details skeleton lays a field's name out unseen in the rail's term column with fields, less the 8 before the rail's words. The two widths are typed in two parts, so a change to either fails here rather than letting the skeleton's rows drift from the drawn ones.

@@ -76,7 +76,7 @@ describe('migration 0045_request_told', () => {
         );
       }
     }
-    expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual(['0045_request_told']);
+    expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toContain('0045_request_told');
   });
 
   const told = (title: string) =>

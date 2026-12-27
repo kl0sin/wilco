@@ -11,7 +11,7 @@ An issue's status says where the work is, such as **To do**, **In progress** or 
 
 ## Send it one step on
 
-On the issue page, beside the status, **Send to In progress** (or whatever the next status is) moves the issue there at once. The button then names the step after that.
+On the issue page, beside the status, **Send to In progress** (or whatever the next status is) moves the issue there at once. It passes over a status drawn with the red ring, such as **Reopened**, so **To do** goes to **In progress**. The button then names the step after that.
 
 If the next status asks how the work ended, the move panel opens first, as below.
 

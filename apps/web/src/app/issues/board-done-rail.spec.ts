@@ -175,7 +175,7 @@ describe('BoardDoneRail', () => {
     expect(rail.querySelector('[data-lane-focus]')).toBe(rail.querySelector('button.rail'));
   });
 
-  it('names and draws the status a drop on the folded rail goes to, the first done one, and Done without any', async () => {
+  it('names and draws the status a drop on the folded rail goes to, the first done one, and Done without any; its name for a screen reader holds the word it shows', async () => {
     const fixture = TestBed.createComponent(Host);
     const host = fixture.componentInstance;
     host.statuses.reverse();
@@ -186,13 +186,18 @@ describe('BoardDoneRail', () => {
       rail.querySelector('.word')?.textContent,
       rail.querySelector('svg')?.getAttribute('data-glyph'),
       rail.getAttribute('aria-label'),
-    ]).toEqual(['Closed', 'st-closed', 'Show the Done column']);
+    ]).toEqual(['Closed', 'st-closed', 'Show the Closed column']);
     const bare = TestBed.createComponent(BoardDoneRail);
     bare.componentRef.setInput('folded', true);
     await bare.whenStable();
     const word = (bare.nativeElement as HTMLElement).querySelector('.word');
     const glyph = (bare.nativeElement as HTMLElement).querySelector('svg');
-    expect([word?.textContent, glyph?.getAttribute('data-glyph')]).toEqual(['Done', 'st-done']);
+    const bareRail = (bare.nativeElement as HTMLElement).querySelector('button.rail');
+    expect([
+      word?.textContent,
+      glyph?.getAttribute('data-glyph'),
+      bareRail?.getAttribute('aria-label'),
+    ]).toEqual(['Done', 'st-done', 'Show the Done column']);
   });
 
   it("dims from pick-up for a card the workflow keeps out of Done and has the lanes' sentence for it, never for a card it takes", async () => {
@@ -217,6 +222,38 @@ describe('BoardDoneRail', () => {
     host.dragged.set(null);
     await fixture.whenStable();
     expect(rail.classList.contains('refused')).toBe(false);
+  });
+
+  it('says where a card lands while the drag lights the rail: "Lands in Done", the drop’s orange tag fading in, never while it is refused', async () => {
+    const fixture = TestBed.createComponent(Host);
+    const host = fixture.componentInstance;
+    host.folded.set(true);
+    await fixture.whenStable();
+    const rail = (fixture.nativeElement as HTMLElement).querySelector(
+      'app-board-done-rail',
+    ) as HTMLElement;
+    document.body.append(fixture.nativeElement);
+    try {
+      expect(rail.querySelector('.lands')).toBeNull();
+      const card = boardCard('DSP-236', { status: status('In progress') });
+      host.dragged.set(card);
+      await fixture.whenStable();
+      const tag = rail.querySelector('.lands') as HTMLElement;
+      expect(tag.textContent?.trim()).toBe('Lands in Done');
+      // Lit only while the strip stands at its end (the drag's), and then it shows.
+      expect(getComputedStyle(tag).display).toBe('none');
+      rail.classList.add('wl-lit');
+      expect(getComputedStyle(tag).display).not.toBe('none');
+      expect(declared(tag, 'background')).toContain('var(--accent)');
+      expect(declared(tag, 'animation')).toMatch(/wl-fade\S* var\(--dur-base\) var\(--curve-out\)/);
+      rail.classList.remove('wl-lit');
+      host.refuse.add(host.statuses[0]?.id as string);
+      host.dragged.set({ ...card });
+      await fixture.whenStable();
+      expect(rail.querySelector('.lands')).toBeNull();
+    } finally {
+      (fixture.nativeElement as HTMLElement).remove();
+    }
   });
 
   it('opens by itself only where every lane fits beside it, and keeps the person’s choice while the board has room for it', () => {

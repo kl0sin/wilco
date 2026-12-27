@@ -13,7 +13,7 @@ The desk is one table of everything that is mine or asks for me, each issue once
 ## Who uses it
 
 - **Developers** (Piotr, Jan S., Tom R.): what to do next across projects, what waits on a reviewer, what is blocked, reviews asked of them on GitHub.
-- **Product** (Anna K.): her issues and ideas in their states, the releases and sprints her work is held to, what needs her answer.
+- **Product** (Anna K.): their issues and ideas in their states, the releases and sprints their work is held to, what needs their answer.
 - **Testers** (Maja W.): the issues given to them, with their status in words. "What is ready to test" across the team is not answered here (non-goals).
 - **Support** (Maja W., Olek B.): the requests given to them, whose turn it is, and their reply and solve times.
 - **The business side reading Ideas** (Olek B.): the ideas they own, placed by where they stand, and nothing of a project they cannot read.

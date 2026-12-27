@@ -734,6 +734,127 @@ describe('the board drag', () => {
     expect(document.documentElement.classList.contains('wl-dragging')).toBe(false);
   });
 
+  describe('a card held past the board’s side: push first, then land (the owner’s choice C, 2026-12-24)', () => {
+    /** The board's two lanes beside a strip that reaches past itself (`data-reach`, x 240 to 880, level with y 0 to 600) inside a page root that starts at 240 (a sidebar left of it), `room` px of the strip out of sight, and the folded Done rail (a lane for In progress here) past its end at 900. jsdom scrolls nothing, so the strip's scroll is kept here, within its room. */
+    function reaching(scrolled = 0, room = 300) {
+      if (!vi.isFakeTimers()) vi.useFakeTimers({ shouldClearNativeTimers: true });
+      made = board();
+      const { root, progress, under } = made;
+      root.getBoundingClientRect = () => box(0, 240, 700, 784);
+      const strip = document.createElement('div');
+      strip.setAttribute('data-reach', '');
+      strip.getBoundingClientRect = () => box(0, 240, 600, 640);
+      let left = scrolled;
+      Object.defineProperties(strip, {
+        scrollLeft: {
+          get: () => left,
+          set: (to: number) => (left = Math.max(0, Math.min(room, to))),
+        },
+        scrollWidth: { get: () => 640 + Math.ceil(room) },
+        clientWidth: { get: () => 640 },
+      });
+      const rail = document.createElement('div');
+      rail.setAttribute('data-lane', '');
+      rail.innerHTML = `<ul data-zone="${progress.id}" data-sorting="off"></ul><button type="button" data-lane-focus>Show the Done column</button>`;
+      root.prepend(strip);
+      root.append(rail);
+      const lift = (x: number, y: number, on: Element | null) => {
+        made.item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60));
+        window.dispatchEvent(pointer('pointermove', 400, 50));
+        under.el = on;
+        window.dispatchEvent(pointer('pointermove', x, y));
+      };
+      return { ...made, strip, rail, lift, button: rail.querySelector('button') as HTMLElement };
+    }
+
+    it('keeps the rail quiet while the strip can still move towards it: no light, no slot, and a release there puts the card back', async () => {
+      const { strip, rail, lift, button, seen } = reaching();
+      lift(926, 300, button);
+      expect(rail.classList.contains('wl-lit')).toBe(false);
+      expect(rail.querySelector('.wl-preview')).toBeNull();
+      // The overshoot of the flow scan (2026-12-18): carried onto the rail's middle from the board's start, held 0.6 s, let go.
+      await vi.advanceTimersByTimeAsync(600);
+      expect(strip.scrollLeft).toBeGreaterThan(0);
+      expect(strip.scrollLeft).toBeLessThan(300);
+      expect(rail.classList.contains('wl-lit')).toBe(false);
+      window.dispatchEvent(pointer('pointerup', 926, 300));
+      expect(seen.dropped).toEqual([expect.objectContaining({ outside: true })]);
+    });
+
+    it('lights the rail once the push has brought the strip to its end, and takes the card there', async () => {
+      const { strip, rail, lift, button, seen, progress } = reaching();
+      lift(926, 300, button);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(strip.scrollLeft).toBe(300);
+      expect(rail.classList.contains('wl-lit')).toBe(true);
+      expect(rail.querySelector('.wl-preview')).not.toBeNull();
+      window.dispatchEvent(pointer('pointerup', 926, 300));
+      expect(seen.dropped).toEqual([
+        expect.objectContaining({ to: progress, outside: false, within: false }),
+      ]);
+    });
+
+    it('lights the rail at once on a board that does not scroll, and on one that stopped half a pixel short of its end', () => {
+      for (const [scrolled, room] of [
+        [0, 0],
+        // The strip stopped half a pixel short of its rounded widths.
+        [299.5, 299.5],
+      ]) {
+        const { rail, lift, button, seen } = reaching(scrolled, room);
+        lift(926, 300, button);
+        expect(rail.classList.contains('wl-lit')).toBe(true);
+        window.dispatchEvent(pointer('pointerup', 926, 300));
+        expect(seen.dropped).toEqual([expect.objectContaining({ outside: false })]);
+        made.drag.destroy();
+        made.root.remove();
+      }
+    });
+
+    it('keeps the rail quiet a pixel and a half short of the strip’s end: less than a pixel is the end, no more', () => {
+      const { strip, rail, lift, button } = reaching(298.5, 300);
+      expect(strip.scrollWidth - strip.clientWidth - strip.scrollLeft).toBe(1.5);
+      lift(926, 300, button);
+      expect(rail.classList.contains('wl-lit')).toBe(false);
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+
+    it('lights a lane left of the strip at once, the strip scrolled: only the strip’s right end holds one (the folded Done rail)', () => {
+      const { root, rail, lift, button, seen, progress } = reaching(200);
+      root.getBoundingClientRect = () => box(0, 100, 700, 924);
+      lift(150, 300, button);
+      expect(rail.classList.contains('wl-lit')).toBe(true);
+      window.dispatchEvent(pointer('pointerup', 150, 300));
+      expect(seen.dropped).toEqual([expect.objectContaining({ to: progress, outside: false })]);
+    });
+
+    it('lights a lane over a scroller of its own (the open Done column) at once, the strip still able to move', () => {
+      const { root, lift, seen, progress } = reaching();
+      const panel = document.createElement('section');
+      panel.style.overflowY = 'auto';
+      panel.innerHTML = `<div data-lane><ol data-zone="${progress.id}" data-sorting="off"></ol></div>`;
+      root.append(panel);
+      const zone = panel.querySelector('ol') as HTMLElement;
+      Object.assign(document, { elementsFromPoint: () => [zone] });
+      try {
+        lift(1000, 300, zone);
+        expect(zone.parentElement?.classList.contains('wl-lit')).toBe(true);
+        window.dispatchEvent(pointer('pointerup', 1000, 300));
+        expect(seen.dropped).toEqual([expect.objectContaining({ to: progress, outside: false })]);
+      } finally {
+        delete (document as { elementsFromPoint?: unknown }).elementsFromPoint;
+      }
+    });
+
+    it('scrolls nothing left of the page’s root (the sidebar), however long the pointer stays there', async () => {
+      const { strip, lift, seen } = reaching(200);
+      lift(100, 300, null);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(strip.scrollLeft).toBe(200);
+      window.dispatchEvent(pointer('pointerup', 100, 300));
+      expect(seen.dropped).toEqual([expect.objectContaining({ outside: true })]);
+    });
+  });
+
   describe('the backlog’s lifted row (its options: the line, the narrow copy; kept in the window)', () => {
     /** The board's two lanes with the backlog's options: the line, the words, narrowing over In progress's column. The line takes no room, so the items' boxes leave it out. */
     function backlog(extra: Partial<BoardDragHooks> = {}) {
@@ -924,6 +1045,54 @@ describe('the board drag', () => {
       } finally {
         if (was) Object.defineProperty(Element.prototype, 'animate', was);
         else delete (Element.prototype as { animate?: unknown }).animate;
+      }
+    });
+
+    it('scrolls a list at once in its edge band and lights the lane under the pointer, as before the board’s push past its strip (no `data-reach`)', async () => {
+      vi.useFakeTimers({ shouldClearNativeTimers: true });
+      const { item, lanes, under, drag } = backlog();
+      current = drag;
+      const list = lanes.progress;
+      list.style.overflowY = 'auto';
+      let top = 0;
+      Object.defineProperties(list, {
+        scrollTop: { get: () => top, set: (to: number) => (top = Math.max(0, Math.min(600, to))) },
+        scrollHeight: { get: () => 1200 },
+        clientHeight: { get: () => 600 },
+      });
+      const zone = list.querySelector('ol') as HTMLElement;
+      Object.assign(document, { elementsFromPoint: () => [zone] });
+      try {
+        item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60));
+        window.dispatchEvent(pointer('pointermove', 400, 50));
+        under.el = zone;
+        // 4 px from the list's foot (600): its band, the window's middle.
+        window.dispatchEvent(pointer('pointermove', 400, 596));
+        expect(list.classList.contains('wl-lit')).toBe(true);
+        await vi.advanceTimersByTimeAsync(100);
+        expect(top).toBeGreaterThan(0);
+        expect(list.classList.contains('wl-lit')).toBe(true);
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      } finally {
+        delete (document as { elementsFromPoint?: unknown }).elementsFromPoint;
+      }
+    });
+
+    it('asks nothing of the page about a push past the strip on a drag with no strip that reaches (`data-reach`): the backlog pays nothing for the board’s rail', () => {
+      const { item, lanes, under, drag } = backlog();
+      current = drag;
+      const asked = vi.fn(() => [] as Element[]);
+      Object.assign(document, { elementsFromPoint: asked });
+      try {
+        item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60));
+        window.dispatchEvent(pointer('pointermove', 400, 50));
+        under.el = lanes.progress.querySelector('ol');
+        window.dispatchEvent(pointer('pointermove', 400, 60));
+        expect(lanes.progress.classList.contains('wl-lit')).toBe(true);
+        expect(asked).not.toHaveBeenCalled();
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      } finally {
+        delete (document as { elementsFromPoint?: unknown }).elementsFromPoint;
       }
     });
 

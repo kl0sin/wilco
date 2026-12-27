@@ -628,6 +628,111 @@ describe('code linked to issues', () => {
       }
     });
 
+    it("does not take a fork's pull request from a branch of the same name for the branch's", async () => {
+      const item = await issue('Dock door log drops the night shift');
+      const branch = `fix/${item.key.toLowerCase()}-night-shift`;
+      const fork = { id: 5500999, fullName: 'tom-r/dispatch-web' };
+      await send(
+        'push',
+        pushEvent(
+          DISPATCH_WEB,
+          branch,
+          [{ message: `Keep the night shift, ${item.key}`, at: '2026-12-21T09:00:00Z' }],
+          { pushedAt: '2026-12-21T09:05:00Z' },
+        ),
+      ).expect(200);
+      await send(
+        'pull_request',
+        pullRequestEvent(
+          DISPATCH_WEB,
+          {
+            number: 280,
+            title: 'Night shift log',
+            head: branch,
+            headRepo: DISPATCH_WEB,
+            openedAt: '2026-12-21T09:10:00Z',
+            merged: { at: '2026-12-21T10:00:00Z', by: 'piotr', sha: sha('merge:280') },
+          },
+          'closed',
+        ),
+      ).expect(200);
+      await send(
+        'push',
+        pushEvent(
+          DISPATCH_WEB,
+          branch,
+          [{ message: `Count the late scans, ${item.key}`, at: '2026-12-21T11:00:00Z' }],
+          { pushedAt: '2026-12-21T11:05:00Z' },
+        ),
+      ).expect(200);
+      // A fork's branch of the same name, opened and merged later: neither the branch's pull request nor its merge.
+      await send(
+        'pull_request',
+        pullRequestEvent(
+          DISPATCH_WEB,
+          {
+            number: 281,
+            title: 'Night shift log, my take',
+            head: branch,
+            headRepo: fork,
+            openedAt: '2026-12-21T12:00:00Z',
+            merged: { at: '2026-12-21T13:00:00Z', by: 'piotr', sha: sha('merge:281') },
+          },
+          'closed',
+        ),
+      ).expect(200);
+      expect((await code(item.key)).branches).toEqual([
+        expect.objectContaining({
+          name: branch,
+          pullRequest: { number: 280, state: 'merged', base: 'main' },
+          pushedSinceMerge: true,
+        }),
+      ]);
+    });
+
+    it("takes a deleted fork's pull request as a fork's, and keeps one whose head repository it cannot read", async () => {
+      const item = await issue('Gate log drops the early shift');
+      const branch = `fix/${item.key.toLowerCase()}-early-shift`;
+      await send(
+        'push',
+        pushEvent(DISPATCH_WEB, branch, [{ message: `Keep the early shift, ${item.key}` }], {
+          pushedAt: '2026-12-22T09:05:00Z',
+        }),
+      ).expect(200);
+      const opened = (number: number, head: string, headRepo: Repo | null, openedAt: string) =>
+        pullRequestEvent(DISPATCH_WEB, {
+          number,
+          title: 'Early shift log',
+          head,
+          headRepo,
+          openedAt,
+        }) as { pull_request: { head: Record<string, unknown> } };
+      await send('pull_request', opened(290, branch, DISPATCH_WEB, '2026-12-22T09:10:00Z')).expect(
+        200,
+      );
+      // GitHub sends `head.repo: null` once the fork is deleted: still not this repository.
+      await send('pull_request', opened(291, branch, null, '2026-12-22T10:00:00Z')).expect(200);
+      // A head repository without an id says nothing; the pull request is kept all the same.
+      const partial = opened(292, 'tom-r-notes', DISPATCH_WEB, '2026-12-22T11:00:00Z');
+      partial.pull_request.head.repo = { full_name: 'tom-r/dispatch-web' };
+      await send('pull_request', partial).expect(200);
+      expect(
+        await rows(
+          sql`select number, from_fork from code_pull_request where number in (290, 291, 292) order by number`,
+        ),
+      ).toEqual([
+        { number: 290, from_fork: false },
+        { number: 291, from_fork: true },
+        { number: 292, from_fork: null },
+      ]);
+      expect((await code(item.key)).branches).toEqual([
+        expect.objectContaining({
+          name: branch,
+          pullRequest: { number: 290, state: 'open', base: 'main' },
+        }),
+      ]);
+    });
+
     it('does not call a branch that took main after its merge "not in main yet", and reads the merges into its own base', async () => {
       // Merged, then main brought in: main's commit (pushed before elsewhere) and the merge of main.
       const synced = await issue('Sort the depot list by name');

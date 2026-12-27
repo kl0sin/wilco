@@ -1,6 +1,6 @@
-/* The board page (board-c frame 01; plan decisions 30, 31). From 600 px a ready board is bounded to the window below the top bar (`--board-top`, measured): the header takes its own height and the body the rest, where the strip of columns is the one scroll container in both directions, its column heads sticky at its top, and the Done column beside it scrolls on its own; the page itself does not scroll. On a short window (a phone held sideways, a laptop at 200 % zoom) the body keeps at least `--board-body-min`, and the page scrolls to it instead of squeezing the strip to its heads. The strip runs to the window's left edge, its first column on the gutter. Below 600 px the page scrolls as a whole, one column at a time. */
+/* The board page (board-c frame 01; plan decisions 30, 31). From 600 px a ready board is bounded to the window below the top bar (`--board-top`, measured): the header takes its own height and the body the rest, where the strip of columns is the one scroll container in both directions, its column heads sticky at its top, and the Done column beside it scrolls on its own; the page itself does not scroll. On a short window (a phone held sideways, a laptop at 200 % zoom) the body keeps at least `--board-body-min`, and the page scrolls to it instead of squeezing the strip to its heads. The strip starts at the gutter, 4 px before its first lane, and runs to the Done column (board-lanes.css; the owner, 2026-12-24, in place of decision 30's strip from the sheet's edge), so nothing scrolled past shows in the gutter. Below 600 px the page scrolls as a whole, one column at a time. */
 :host {
-  /* The workspace page's title, as app-page sets it (38/40): the board keeps its own strip, which runs to the sheet's edges, but not its own header size. */
+  /* The workspace page's title, as app-page sets it (38/40): the board keeps its own strip, which starts at the gutter, but not its own header size. */
   --page-title-size: var(--fs-display-workspace);
   --page-title-line: var(--lh-display-workspace);
   --board-top: 0px;
@@ -26,52 +26,6 @@
 
 .archived {
   margin-block-end: var(--space-24);
-}
-
-/* The context on the title's line: the sprint's name, its meter and days left, its goal cut to the room left (the whole goal in its title and its text). */
-.lead {
-  /* What the title, the switch, New issue and the gaps leave of the sheet's width: the context shrinks into it (the goal first, then the name) instead of wrapping under the title, so the header keeps one line. */
-  --lead-room: 600px;
-  display: flex;
-  align-items: center;
-  gap: var(--space-12);
-  min-inline-size: 0;
-  max-inline-size: calc(100cqi - var(--lead-room));
-  white-space: nowrap;
-}
-
-/* A long name (60 characters) ends in an ellipsis, after the goal has given way. */
-.sprint {
-  flex: 0 1 auto;
-  min-inline-size: 0;
-  max-inline-size: 28ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: var(--fw-strong);
-  color: var(--text);
-}
-
-.lead app-sprint-meter,
-.days {
-  flex-shrink: 0;
-}
-
-.days {
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-  color: var(--text3);
-}
-
-.goal {
-  flex: 0 100 auto;
-  min-inline-size: 0;
-  max-inline-size: 40ch;
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-  color: var(--text3);
 }
 
 /* The second line: the since-line, then the filters, which take the rest. */
@@ -154,7 +108,7 @@ app-board-since {
   inline-size: max-content;
   min-block-size: 100%;
   box-sizing: border-box;
-  padding: 0 var(--space-4) var(--board-foot) var(--board-gutter);
+  padding-block-end: var(--board-foot);
 }
 
 app-board-done-panel {
@@ -197,19 +151,6 @@ app-board-done-panel {
 @media (width < 640px) {
   :host {
     --board-gutter: var(--gutter-narrow);
-  }
-  .lead {
-    flex-wrap: wrap;
-    max-inline-size: none;
-    white-space: normal;
-  }
-  /* The goal on two lines at most; the scope links full width. */
-  .goal {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    flex-basis: 100%;
-    max-inline-size: none;
   }
   .scope {
     display: flex;

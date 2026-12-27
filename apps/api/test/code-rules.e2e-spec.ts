@@ -927,14 +927,30 @@ describe('code rules', () => {
     await send('push', deletion(given));
     expect(await statusOf(given.key)).toBe('In progress');
 
-    // A pull request from the branch open, or merged: not given up.
+    // A pull request from the branch open, or merged: not given up. Open's names its head repository, this one; merged's names none, as a row made before 0047.
     const open = await issue('Gate camera misses plates');
     const merged = await issue('Forklift log skips a shift');
     const closed = await issue('Bay labels fade');
-    for (const item of [open, merged, closed]) await pushed(item);
+    const forked = await issue('Yard lights stay on');
+    for (const item of [open, merged, closed, forked]) await pushed(item);
     await send(
       'pull_request',
-      pullRequestEvent(DISPATCH_WEB, pr({ title: 'Camera timing', head: branch(open) })),
+      pullRequestEvent(
+        DISPATCH_WEB,
+        pr({ title: 'Camera timing', head: branch(open), headRepo: DISPATCH_WEB }),
+      ),
+    );
+    // A fork's pull request from a branch of the same name is not this branch's own: it names the issue by its head branch, so the issue stays for another pull request open, not for one from this branch.
+    await send(
+      'pull_request',
+      pullRequestEvent(
+        DISPATCH_WEB,
+        pr({
+          title: 'Lights timer',
+          head: branch(forked),
+          headRepo: { id: 5500999, fullName: 'tom-r/dispatch-web' },
+        }),
+      ),
     );
     await send(
       'pull_request',
@@ -957,12 +973,13 @@ describe('code rules', () => {
         'closed',
       ),
     );
-    for (const item of [open, merged, closed]) await send('push', deletion(item));
+    for (const item of [forked, open, merged, closed]) await send('push', deletion(item));
     expect([
       await statusOf(open.key),
       await statusOf(merged.key),
       await statusOf(closed.key),
-    ]).toEqual(['In progress', 'In progress', 'To do']);
+      await statusOf(forked.key),
+    ]).toEqual(['In progress', 'In progress', 'To do', 'In progress']);
 
     // A person's move before the deletion loses, also when the push names an older time (`repository.pushed_at` may be the last real push): the deletion's time is when wilco hears it.
     const earlier = await issue('Pallet scanner drops a beep');
@@ -1060,9 +1077,10 @@ describe('code rules', () => {
     ).toEqual([]);
 
     const deleted = (await runs()).filter((r) =>
-      [given, open, merged, closed, person].some((i) => i.key === r.key),
+      [given, open, merged, closed, forked, person].some((i) => i.key === r.key),
     );
     expect(deleted.filter((r) => r.state === 'skipped')).toEqual([
+      { key: forked.key, state: 'skipped', reason: 'other_pr_open' },
       { key: open.key, state: 'skipped', reason: 'has_pull_request' },
       { key: merged.key, state: 'skipped', reason: 'has_pull_request' },
       { key: person.key, state: 'skipped', reason: 'person_moved' },
@@ -1183,6 +1201,29 @@ describe('code rules', () => {
     await close(pushFirst);
     expect(await statusOf(pushFirst.key)).toBe('Code review');
     expect([await moves(pushFirst), await moves(closeFirst)]).toEqual([1, 1]);
+
+    // A pull request heard before 0047 (its head repository unknown) kept the deletion; its close, which names a fork, judges the deletion again as any close does.
+    const known = await issue('Yard gate stays shut');
+    await put(known.key, 'Code review');
+    await pushed(known, 'gate');
+    const old = pr({ title: 'Gate timer', head: branchOf(known, 'gate') });
+    await send('pull_request', pullRequestEvent(DISPATCH_WEB, old));
+    await deleted(known, 'gate');
+    expect(await statusOf(known.key)).toBe('Code review');
+    await send(
+      'pull_request',
+      pullRequestEvent(
+        DISPATCH_WEB,
+        {
+          ...old,
+          state: 'closed',
+          closedAt: later(2),
+          headRepo: { id: 5500999, fullName: 'tom-r/dispatch-web' },
+        },
+        'closed',
+      ),
+    );
+    expect(await statusOf(known.key)).toBe('To do');
 
     const keys = [open, merged, pushFirst, closeFirst].map((i) => i.key);
     expect((await runs()).filter((r) => keys.includes(r.key))).toEqual([

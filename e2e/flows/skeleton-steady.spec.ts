@@ -216,6 +216,89 @@ for (const width of [1440, 1920, 390])
     }
   });
 
+/* ===== The board's header lines and its lane switcher stand where the outline drew them, at the bands' edges (minors round 6, fix round) ===== */
+
+/** Where the strip holds one lane (600 to 751 px, 900 to 991 beside the open sidebar, 1180 with Done open), where the sprint's line goes under the title (to 1271 beside the open sidebar, 1087 folded, every width under 900 from 640) and on both sides of each edge. */
+const BANDS: { width: number; folded?: boolean; done?: boolean }[] = [
+  { width: 600 },
+  { width: 700 },
+  { width: 751 },
+  { width: 752 },
+  { width: 780 },
+  { width: 960 },
+  { width: 991 },
+  { width: 992 },
+  { width: 1020 },
+  { width: 1180, done: true },
+  { width: 1087, folded: true },
+  { width: 1088, folded: true },
+  { width: 1271 },
+  { width: 1272 },
+];
+
+for (const { width, folded = false, done = false } of BANDS)
+  test(`the board's lanes do not move when it arrives at ${width}${folded ? ', the sidebar folded' : ''}${done ? ', Done open' : ''}: the outline draws the header's lines and the lane switcher as the board will, with a sprint and without`, async ({
+    browser,
+  }) => {
+    const keys: string[] = [];
+    const { context, page } = await person(browser, width);
+    try {
+      await page.evaluate(
+        ({ folded, done }) => {
+          if (folded) localStorage.setItem('wilco.sidebar', 'collapsed');
+          if (done) localStorage.setItem('wilco.board-done', 'open');
+        },
+        { folded, done },
+      );
+      for (const sprint of [true, false]) {
+        const key = `SK${stamp()}`;
+        keys.push(key);
+        await api(page, 'post', '/projects', { key, name: 'Dispatch', template: 'software' });
+        for (const title of ['Driver app drops the route after a phone call', 'Retry queue stalls'])
+          await api(page, 'post', `/projects/${key}/issues`, { title });
+        if (sprint) {
+          // A name of 28 characters and a goal: the longest sprint line the header lays out whole.
+          const { today } = await api<{ today: string }>(page, 'get', `/projects/${key}/sprints`);
+          await api(page, 'post', `/projects/${key}/sprints`, {
+            name: 'Route changes for the depots',
+            startDate: today,
+            goal: 'Crews see every route change within a minute of it',
+          });
+          const ordered = await page.request.post(`/api/v1/projects/${key}/order`, {
+            data: { keys: [`${key}-1`, `${key}-2`], sprint: 1 },
+            headers: origin(page),
+          });
+          expect(ordered.ok()).toBe(true);
+        }
+        // A first visit, the board's answer held (the project's lands first, as it usually does, and names the lanes).
+        const release = await hold(page, (url) => url.pathname === `/api/v1/projects/${key}/board`);
+        await page.goto(`/projects/${key}/board`);
+        await expect(page.locator('app-board-skeleton .column').first()).toBeAttached();
+        await frames(page);
+        await frames(page);
+        const before = await boxes(page, 'app-board-skeleton .column');
+        const switcherBefore = await page
+          .locator('app-board-skeleton app-board-lane-switch')
+          .count();
+        await release();
+        await expect(page.locator('app-board-column').first()).toBeVisible();
+        await frames(page);
+        const after = await boxes(page, 'app-board-column');
+        const name = `board ${width}${folded ? ' folded' : ''}${done ? ' Done open' : ''} ${sprint ? 'sprint' : 'no sprint'}`;
+        moved(`${name}: lane 1 left`, after[0]!.x - before[0]!.x);
+        moved(`${name}: lane 1 top`, after[0]!.y - before[0]!.y);
+        moved(`${name}: lanes in sight`, after.length - before.length);
+        moved(
+          `${name}: the switcher drawn before and after`,
+          (await page.locator('app-board-lane-switch').count()) - switcherBefore,
+        );
+      }
+    } finally {
+      for (const key of keys) await archive(page, key);
+      await context.close();
+    }
+  });
+
 /* ===== The issue page and the frames: the blocks under the head stand where the skeleton drew them ===== */
 
 const TITLES = {

@@ -5,6 +5,7 @@ import { BoardCardView } from '../issues/board-card';
 import { BoardColumn } from '../issues/board-column';
 import { BoardDonePanel } from '../issues/board-done-panel';
 import { BoardDoneRail } from '../issues/board-done-rail';
+import { BoardLaneSwitch } from '../issues/board-lane-switch';
 import { BoardSince } from '../issues/board-since';
 import { LABEL_FILTER, type LabelFilter } from '../issues/label-chips';
 import { EPIC_FILTER, type EpicFilter } from '../issues/epic-filter';
@@ -48,6 +49,7 @@ const [ONE, CHANGED, STUCK] = [
     BoardColumn,
     BoardDonePanel,
     BoardDoneRail,
+    BoardLaneSwitch,
     BoardSince,
     ChangedMark,
     CodeBlock,
@@ -119,8 +121,9 @@ const [ONE, CHANGED, STUCK] = [
     }
 
     <h3 i18n>
-      A card dragged over the folded Done column: lit as a lane is, in Done's colour, beside a lit
-      column; and refusing the card, with the lanes' sentence beside it while the pointer is over it
+      A card dragged over the folded Done column once the board stands at its end: lit as a lane is,
+      in Done's colour, saying "Lands in Done" on its top edge, next to a lit column; and refusing
+      the card, with the lanes' sentence beside it while the pointer is over it
     </h3>
     <div class="lanes">
       <app-board-column
@@ -130,7 +133,12 @@ const [ONE, CHANGED, STUCK] = [
         [days]="days"
         [today]="today"
       />
-      <app-board-done-rail class="wl-lit" [folded]="true" [statuses]="lanes.done" />
+      <app-board-done-rail
+        class="wl-lit"
+        [folded]="true"
+        [statuses]="lanes.done"
+        [dragged]="dragged"
+      />
       <app-board-column [status]="todo" [cards]="[]" [days]="days" [today]="today" />
       <!-- At the row's end, so the sentence it shows to its left has room at 390 px too. -->
       <div class="end">
@@ -178,6 +186,16 @@ const [ONE, CHANGED, STUCK] = [
         /></app-filter-pill>
       </li>
     </ul>
+
+    <h3 i18n>
+      The lane switcher, while the strip holds one lane: the open lanes by name, the one in view
+      chosen, on a second line where they do not fit on one; a press chooses it here
+    </h3>
+    <app-board-lane-switch
+      [lanes]="lanes.open"
+      [current]="laneShown()"
+      (picked)="laneShown.set($event)"
+    />
 
     <h3 i18n>Since your last visit</h3>
     <app-board-since [since]="since" (next)="said.set('next changed')" />
@@ -380,6 +398,10 @@ const [ONE, CHANGED, STUCK] = [
       flex: 1 1 var(--done-rail);
       justify-content: flex-end;
     }
+    /* The lit rail's "Lands in Done" runs left from its top edge: on a line of its own (390 px) the rail goes to the line's end, so the tag has room; beside the column the row's end takes the room. */
+    .lanes > app-board-done-rail {
+      margin-inline-start: auto;
+    }
     .block {
       margin-block-start: var(--space-12);
       min-inline-size: 0;
@@ -394,6 +416,8 @@ const [ONE, CHANGED, STUCK] = [
 export class BoardParts {
   /** The last fold of the sample Done rail. */
   protected readonly doneRail = signal(true);
+  /** The lane the sample switcher shows as in view. */
+  protected readonly laneShown = signal(0);
   protected readonly since = BOARD.lastVisit ?? '';
   protected readonly today = BOARD.today;
   protected readonly days = windowDays(BOARD);

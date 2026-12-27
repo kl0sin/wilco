@@ -165,3 +165,74 @@ test('the labelled board cards: one line of chips inside each card, "+N" equal t
     await checkAccessibility(page, `the labelled cards in ${scheme}`);
   }
 });
+
+test('the lane switcher names the open lanes in whole words, the chosen one marked, and a press chooses another; its targets are 24 px or more and it wraps at 390 px without scrolling sideways', async ({
+  page,
+}) => {
+  await page.goto('/styleguide/board');
+  const lanes = page.locator('app-board-parts app-board-lane-switch').getByRole('navigation', {
+    name: 'Lanes',
+  });
+  await expect(lanes.getByRole('button')).toHaveText([
+    'To do',
+    'Reopened',
+    'In progress',
+    'Code review',
+    'Ready for QA',
+    'In QA',
+  ]);
+  await expect(lanes.locator('[aria-current="true"]')).toHaveText('To do');
+  await lanes.getByRole('button', { name: 'In progress' }).click();
+  await expect(lanes.locator('[aria-current="true"]')).toHaveText('In progress');
+  // The lane in view is drawn as the chosen segment (segmented.css, `.wl-choice`), in both themes: the chosen fill, which the others do not take (minors round 6, fix round, review I2).
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    const fills = () =>
+      lanes.getByRole('button').evaluateAll((buttons) => {
+        const probe = document.createElement('span');
+        probe.style.backgroundColor = 'var(--select-dot)';
+        document.body.append(probe);
+        const chosen = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return {
+          chosen,
+          current: buttons
+            .filter((button) => button.getAttribute('aria-current') === 'true')
+            .map((button) => getComputedStyle(button).backgroundColor),
+          others: buttons
+            .filter((button) => button.getAttribute('aria-current') !== 'true')
+            .map((button) => getComputedStyle(button).backgroundColor === chosen),
+        };
+      });
+    // The theme's fill fades in (--dur-base): read it once the lane in view has taken it.
+    await expect
+      .poll(
+        async () => {
+          const { chosen, current } = await fills();
+          return chosen !== 'rgba(0, 0, 0, 0)' && current.length === 1 && current[0] === chosen;
+        },
+        { message: `the lane in view in ${colorScheme}` },
+      )
+      .toBe(true);
+    expect((await fills()).others, `the other lanes in ${colorScheme}`).not.toContain(true);
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const boxes = await lanes
+      .getByRole('button')
+      .evaluateAll((buttons) =>
+        buttons.map((button) => [
+          button.getBoundingClientRect(),
+          button.scrollWidth > button.clientWidth,
+        ]),
+      );
+    for (const [box, cut] of boxes as [DOMRect, boolean][]) {
+      expect(box.height, `${width}`).toBeGreaterThanOrEqual(24);
+      expect(cut, `${width}: a name cut`).toBe(false);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  }
+});

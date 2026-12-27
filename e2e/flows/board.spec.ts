@@ -243,8 +243,13 @@ test('the Scrum and Kanban scopes, a card moved with Alt and the four arrows, Mo
     expect((await read).ok()).toBe(true);
     await expect(page).toHaveURL(new RegExp(`/projects/${KEY}/board$`));
     await expect(page.getByRole('heading', { level: 1, name: 'Board' })).toBeVisible();
-    await expect(page.locator('app-page-header .sprint')).toHaveText('Sprint 1');
-    await expect(page.getByText('Crew app works offline on the depot Wi-Fi')).toBeVisible();
+    // The sprint's line is drawn beside the title and under it; the sheet's width shows one (board-head.css).
+    await expect(page.locator('app-page-header .sprint').filter({ visible: true })).toHaveText(
+      'Sprint 1',
+    );
+    await expect(
+      page.getByText('Crew app works offline on the depot Wi-Fi').filter({ visible: true }),
+    ).toBeVisible();
     await expect(
       page
         .getByText(/^(\d+ working days left|Last day|No working days left)$/)
@@ -1023,17 +1028,22 @@ test("drops on the folded Done column: lit as a lane, written as the same drop o
     });
 
     await page.getByRole('button', { name: 'Fold the Done column' }).click();
-    const rail = page.getByRole('button', { name: 'Show the Done column' });
     const lane = page.locator('app-board-done-rail');
+    // The rail's name holds the status it shows: Done here, Closed once Closed comes first.
+    const rail = lane.getByRole('button', { name: /^Show the .+ column$/ });
+    await expect(rail).toHaveAccessibleName('Show the Done column');
     await expect(rail).toBeFocused();
 
-    // 1. A card over the rail lights it as a lane, in Done's colour; the release writes what the open column wrote, and the column stays folded with focus on its rail.
+    // 1. A card over the rail lights it as a lane, in Done's colour, and says where it lands (once the push has brought a board that scrolls to its end); the release writes what the open column wrote, and the column stays folded with focus on its rail.
     move = moved(page, KEY);
     await drag(
       page,
       `${KEY}-1`,
       () => middle(rail),
-      () => expect(lane).toHaveClass(/wl-lit/),
+      async () => {
+        await expect(lane).toHaveClass(/wl-lit/);
+        await expect(lane.getByText('Lands in Done')).toBeVisible();
+      },
     );
     const folded = (await move).request().postDataJSON() as Record<string, unknown>;
     expect(folded).toEqual({ ...open, key: `${KEY}-1` });
@@ -1059,12 +1069,16 @@ test("drops on the folded Done column: lit as a lane, written as the same drop o
     );
     await openBoard(page, KEY, '', false);
     await expect(rail).toHaveAttribute('aria-expanded', 'false');
+    await expect(rail).toHaveAccessibleName('Show the Closed column');
     const sent = writes(page);
     await drag(
       page,
       `${KEY}-2`,
       () => middle(rail),
-      () => expect(lane).toHaveClass(/wl-lit/),
+      async () => {
+        await expect(lane).toHaveClass(/wl-lit/);
+        await expect(lane.getByText('Lands in Closed')).toBeVisible();
+      },
     );
     const panel = page.getByRole('dialog', { name: new RegExp(`^Move ${KEY}-2 to\\s*Closed$`) });
     await expect(panel).toBeVisible();
@@ -1108,6 +1122,80 @@ test("drops on the folded Done column: lit as a lane, written as the same drop o
     );
     await expect.poll(() => keysIn(todo)).toEqual([`${KEY}-3`]);
     await expect(rail).toHaveAttribute('aria-expanded', 'false');
+    expect(sent).toEqual([]);
+
+    // 4. Long names (a status's name takes up to 50 characters), a card in the last column: the tag stands on the rail's top edge, whole, inside the window, clear of the last column's name and its card.
+    const named = await project(page, KEY);
+    const inQa = named.statuses.find((status) => status.name === 'In QA')!;
+    const toDo = named.statuses.find((status) => status.name === 'To do')!;
+    for (const data of [
+      { key: `${KEY}-1`, fromStatusId: done.id, toStatusId: inQa.id },
+      { key: `${KEY}-3`, fromStatusId: toDo.id, toStatusId: progress.id },
+    ])
+      await ok(
+        page.request.post(`/api/v1/projects/${KEY}/board/move`, { data, headers: origin(page) }),
+      );
+    for (const [id, name] of [
+      [inQa.id, 'Waiting for the depot to confirm the fix'],
+      [closed.id, 'Released to the depot floor and signed by the lead'],
+    ] as const) {
+      const { configVersion } = await project(page, KEY);
+      await ok(
+        page.request.patch(`/api/v1/projects/${KEY}/statuses/${id}`, {
+          data: { version: configVersion, name },
+          headers: origin(page),
+        }),
+      );
+    }
+    await openBoard(page, KEY, '', false);
+    sent.length = 0;
+    await drag(
+      page,
+      `${KEY}-3`,
+      () => middle(rail),
+      async () => {
+        await expect(lane).toHaveClass(/wl-lit/);
+        await expect(
+          lane.getByText('Lands in Released to the depot floor and signed by the lead'),
+        ).toBeVisible();
+      },
+      { release: false },
+    );
+    const clear = await lane.locator('.lands').evaluate((tag) => {
+      const at = tag.getBoundingClientRect();
+      const last = [...document.querySelectorAll('app-board-column')].at(-1)!;
+      const covered: string[] = [];
+      const walk = document.createTreeWalker(last, NodeFilter.SHOW_TEXT);
+      for (let each = walk.nextNode(); each; each = walk.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(each);
+        for (const box of range.getClientRects())
+          if (
+            box.width > 1 &&
+            box.height > 1 &&
+            box.left < at.right &&
+            box.right > at.left &&
+            box.top < at.bottom &&
+            box.bottom > at.top
+          )
+            covered.push(each.textContent!.trim());
+      }
+      return {
+        last: last.querySelector('h2 .name')?.textContent?.trim(),
+        covered,
+        inside: at.left >= 0 && at.right <= innerWidth && at.top >= 0,
+        whole: tag.scrollWidth <= tag.clientWidth,
+      };
+    });
+    expect(clear).toEqual({
+      last: 'Waiting for the depot to confirm the fix',
+      covered: [],
+      inside: true,
+      whole: true,
+    });
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect(page.locator('.wl-lifted')).toHaveCount(0);
     expect(sent).toEqual([]);
   } finally {
     await archive(page, KEY);
@@ -1478,43 +1566,82 @@ test('scrolls the strip down and sideways while a card is dragged near its edges
     await page.mouse.up();
     expect(sentBody).toBeNull();
 
-    // Pushed past the strip's edge, onto the folded Done rail, into the gap before it, the gutter after it or to the window's edge: the strip scrolls on (flow scan 2026-12-18). Only the rail itself lights and takes the card; let go anywhere else past the strip, the card goes home and nothing is written.
+    // Held over the sidebar, level with the strip: nothing scrolls, as nothing left of the page's root does (the owner's choice C, 2026-12-24).
+    const sidebar = (await page.locator('#wl-sidebar').boundingBox())!;
+    expect(sidebar.width).toBeGreaterThan(40);
+    await strip.evaluate((element) => element.scrollTo(0, 0));
+    await lift(`${KEY}-2`);
+    await strip.evaluate((element) => element.scrollTo(80, 0));
+    await page.mouse.move(sidebar.x + sidebar.width / 2, box.y + box.height / 2, { steps: 15 });
+    const arrived = await scrolled();
+    expect(arrived.left).toBeGreaterThan(0);
+    await page.waitForTimeout(800);
+    expect(await scrolled()).toEqual(arrived);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.wl-lifted')).toHaveCount(0);
+    await page.mouse.up();
+    expect(sentBody).toBeNull();
+
+    // Pushed past the strip's edge, onto the folded Done rail, into the gap before it, the gutter after it or to the window's edge: the strip scrolls on (flow scan 2026-12-18). While it can still move, the rail is part of the push (the owner's choice C, 2026-12-24): it lights nothing, and a card let go on it, as anywhere else past the strip, goes home and nothing is written. The flow scan's overshoot: from the board's start onto the rail's middle, held 0.6 s, let go.
     await page.getByRole('button', { name: 'Fold the Done column' }).click();
     const railButton = page.getByRole('button', { name: 'Show the Done column' });
     await expect(railButton).toBeVisible();
-    expect(
-      await strip.evaluate((element) => element.scrollWidth - element.clientWidth),
-    ).toBeGreaterThan(100);
+    const end = await strip.evaluate((element) => element.scrollWidth - element.clientWidth);
+    expect(end).toBeGreaterThan(600);
     const lanes = (await strip.boundingBox())!;
     const rail = (await railButton.boundingBox())!;
     expect(rail.width).toBeLessThan(80);
     const host = page.locator('app-board-done-rail');
     const y = lanes.y + lanes.height / 2;
-    for (const [x, onRail] of [
-      [rail.x + rail.width / 2, true],
-      [(lanes.x + lanes.width + rail.x) / 2, false],
-      [rail.x + rail.width + 14, false],
-      [page.viewportSize()!.width - 2, false],
-    ] as const) {
+    for (const x of [
+      rail.x + rail.width / 2,
+      (lanes.x + lanes.width + rail.x) / 2,
+      rail.x + rail.width + 14,
+      page.viewportSize()!.width - 2,
+    ]) {
       sentBody = null;
       await strip.evaluate((element) => element.scrollTo(0, 0));
       await lift(`${KEY}-3`);
       await page.mouse.move(x, y, { steps: 15 });
-      await expect.poll(async () => (await scrolled()).left).toBeGreaterThan(50);
-      if (onRail) {
-        await expect(host).toHaveClass(/wl-lit/);
-        await page.keyboard.press('Escape');
-        await expect(page.locator('.wl-lifted')).toHaveCount(0);
-        await page.mouse.up();
-      } else {
-        await expect(host).not.toHaveClass(/wl-lit/);
-        await page.mouse.up();
-        await expect(page.locator('.wl-lifted')).toHaveCount(0);
-        await expect(card(page, `${KEY}-3`)).toBeVisible();
-      }
+      await page.waitForTimeout(600);
+      expect((await scrolled()).left).toBeGreaterThan(50);
+      expect((await scrolled()).left).toBeLessThan(end - 1);
+      await expect(host).not.toHaveClass(/wl-lit/);
+      await page.mouse.up();
+      await expect(page.locator('.wl-lifted')).toHaveCount(0);
+      await expect(card(page, `${KEY}-3`)).toBeVisible();
       await page.waitForTimeout(300);
       expect(sentBody).toBeNull();
     }
+
+    // Held on the rail, the strip goes on to its end, quiet all the way (every scroll short of the end left the rail unlit); there the rail lights, says "Lands in Done", and a release puts the card in Done.
+    await strip.evaluate((element) => {
+      element.scrollTo(0, 0);
+      const seen: { left: number; lit: boolean }[] = [];
+      Object.assign(window, { pushSeen: seen });
+      element.addEventListener('scroll', () =>
+        seen.push({
+          left: element.scrollLeft,
+          lit: !!document.querySelector('app-board-done-rail.wl-lit'),
+        }),
+      );
+    });
+    await lift(`${KEY}-3`);
+    await page.mouse.move(rail.x + rail.width / 2, y, { steps: 15 });
+    await expect.poll(async () => (await scrolled()).left).toBeGreaterThanOrEqual(end - 1);
+    await expect(host).toHaveClass(/wl-lit/);
+    await expect(host.getByText('Lands in Done')).toBeVisible();
+    const pushed = await page.evaluate(
+      () => (window as unknown as { pushSeen: { left: number; lit: boolean }[] }).pushSeen,
+    );
+    const short = pushed.filter((each) => each.left < end - 1);
+    expect(short.length).toBeGreaterThan(3);
+    expect(short.filter((each) => each.lit)).toEqual([]);
+    const done = await statusOf(page, KEY, 'Done');
+    const landed = moved(page, KEY);
+    await page.mouse.up();
+    expect((await landed).ok()).toBe(true);
+    expect(sentBody).toMatchObject({ key: `${KEY}-3`, toStatusId: done.id });
   } finally {
     await archive(page, KEY);
   }
@@ -1784,7 +1911,7 @@ test('the open Done column: a row’s text starts at its section’s edge, and t
   }
 });
 
-test('the strip shows whole lanes: none is cut at its edges at 1280, 1440 and 1920, with the Done column folded and open, nor at the right edge scrolled to its end; fewer lanes than fit fill the strip (the owner, 2026-12-20)', async ({
+test('the strip shows whole lanes: none is cut at its edges at 1280, 1440 and 1920, with the Done column folded and open, nor scrolled to its end, where nothing shows in the gutter and the first lane starts on the header’s line (the owner, 2026-12-20 and 24); fewer lanes than fit fill the strip', async ({
   page,
 }) => {
   const KEY = keyFor('C');
@@ -1813,6 +1940,16 @@ test('the strip shows whole lanes: none is cut at its edges at 1280, 1440 and 19
           return [];
         });
       });
+    // The left of the first lane in the strip's box, and of the page's title: the header's line.
+    const firstInSight = () =>
+      page.locator('.strip').evaluate((strip) => {
+        const left = strip.getBoundingClientRect().left;
+        const lane = [...strip.querySelectorAll('app-board-column')]
+          .map((each) => each.getBoundingClientRect())
+          .find((at) => at.right > left + 0.5);
+        return Math.round(lane!.left);
+      });
+    const headerLine = async () => Math.round((await page.locator('h1').boundingBox())!.x);
     const rail = page.getByRole('button', { name: 'Show the Done column' });
     const fold = page.getByRole('button', { name: 'Fold the Done column' });
     for (const width of [1280, 1440, 1920]) {
@@ -1825,11 +1962,11 @@ test('the strip shows whole lanes: none is cut at its edges at 1280, 1440 and 19
         await expect
           .poll(cut, { message: `${width}, Done ${open ? 'open' : 'folded'}` })
           .toEqual([]);
+        // Scrolled to the end, nothing of the lane before shows in the gutter (the strip starts at the gutter, the owner 2026-12-24): no lane is cut at either edge, and the first one in sight starts on the header's line.
         await page.locator('.strip').evaluate((strip) => (strip.scrollLeft = strip.scrollWidth));
-        expect(
-          (await cut()).filter((each) => each.endsWith('right')),
-          `${width}, Done ${open ? 'open' : 'folded'}, scrolled to the end`,
-        ).toEqual([]);
+        const said = `${width}, Done ${open ? 'open' : 'folded'}, scrolled to the end`;
+        expect(await cut(), said).toEqual([]);
+        expect(await firstInSight(), said).toBe(await headerLine());
       }
     }
 
@@ -1873,5 +2010,185 @@ test('the strip shows whole lanes: none is cut at its edges at 1280, 1440 and 19
   } finally {
     await archive(page, KEY);
     await archive(page, FEW);
+  }
+});
+
+test('a strip of one lane: the lane switcher names the lanes above it at 700 px and at 960 with the sidebar open, before the strip in the focus order; a press brings a lane to the header’s line and marks it, at once under reduced motion; the strip rests on whole lanes; none from two lanes or below 600 (the owner, 2026-12-24)', async ({
+  page,
+}) => {
+  const KEY = keyFor('L');
+  await page.setViewportSize({ width: 700, height: 900 });
+  await signIn(page, 'anna@example.com', 'Anna K.');
+  try {
+    await seed(page, KEY, ['Driver app keeps the route when the depot Wi-Fi drops'], {
+      sprint: [1],
+    });
+    await openBoard(page, KEY, '', false);
+    const strip = page.getByRole('region', { name: 'Board columns' });
+    const lanes = page.getByRole('navigation', { name: 'Lanes' });
+    const names = ['To do', 'Reopened', 'In progress', 'Code review', 'Ready for QA', 'In QA'];
+    /** The lanes in the strip's box, by name, and the left of the first: one lane shows, on the header's line. */
+    const shown = () =>
+      strip.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const right = box.left + element.clientWidth;
+        const seen = [...element.querySelectorAll('app-board-column')]
+          .map((lane) => ({
+            at: lane.getBoundingClientRect(),
+            name: lane.querySelector('h2 .name')?.textContent?.trim(),
+          }))
+          .filter(({ at }) => at.right > box.left + 0.5 && at.left < right - 0.5);
+        return { names: seen.map(({ name }) => name), left: Math.round(seen[0]?.at.left ?? -1) };
+      });
+    const line = Math.round((await page.locator('h1').boundingBox())!.x);
+
+    await expect(lanes.getByRole('button')).toHaveText(names);
+    await expect(lanes.locator('[aria-current="true"]')).toHaveText('To do');
+    expect(await shown()).toEqual({ names: ['To do'], left: line });
+    // Before the strip in the focus order: Tab from the last lane's button reaches the strip's first card.
+    await lanes.getByRole('button', { name: 'In QA' }).focus();
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => !!document.activeElement?.closest('.strip'))).toBe(true);
+    // A press brings its lane to the strip's start, on the header's line, and marks it.
+    await lanes.getByRole('button', { name: 'Code review' }).click();
+    await expect.poll(shown).toEqual({ names: ['Code review'], left: line });
+    await expect(lanes.locator('[aria-current="true"]')).toHaveText('Code review');
+    // A scroll left between two lanes comes to rest on a whole one.
+    await strip.evaluate((element) => element.scrollBy({ left: -150, behavior: 'instant' }));
+    await expect.poll(async () => (await shown()).names.length).toBe(1);
+    expect((await shown()).left).toBe(line);
+    // Under reduced motion a press brings the lane at once.
+    await reduceMotion(page);
+    await lanes.getByRole('button', { name: 'To do' }).click();
+    expect(await shown()).toEqual({ names: ['To do'], left: line });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await checkAccessibility(page, 'the board at 700 with its lane switcher');
+
+    // Two lanes from 752 (the strip 616 wide), and none below 600, where the Column select picks the column.
+    for (const [width, count] of [
+      [751, 1],
+      [752, 0],
+      [599, 0],
+      [600, 1],
+    ] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(lanes, `${width}`).toHaveCount(count);
+    }
+    // With the sidebar open from 900 the strip holds one lane up to 991.
+    for (const [width, count] of [
+      [960, 1],
+      [991, 1],
+      [992, 0],
+    ] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(page.getByRole('button', { name: 'Fold the sidebar to icons' })).toBeVisible();
+      await expect(lanes, `${width}, the sidebar open`).toHaveCount(count);
+    }
+  } finally {
+    await archive(page, KEY);
+  }
+});
+
+test('the board’s header: the sprint’s name and its working days left are never cut, beside the title or under it, from 600 to 1920 px with the sidebar open and folded; the goal shows whole words or not at all, and shows at 1440 and 1920; the actions centred on the title’s line (the owner, 2026-12-24; minors round 6, fix round)', async ({
+  page,
+}) => {
+  const KEY = keyFor('H');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, 'anna@example.com', 'Anna K.');
+  try {
+    await seed(page, KEY, ['Driver app keeps the route when the depot Wi-Fi drops'], {
+      sprint: [1],
+    });
+    await openBoard(page, KEY, '', false);
+    /** The sprint's name and days left, each in sight and whole inside its one-line box (beside the title, or on its own line under it), not wrapped out of it; a name over 28 characters ends in its ellipsis at 28 by design (`capped`). */
+    const whole = (capped: boolean) =>
+      page.evaluate(
+        (capped) =>
+          [...document.querySelectorAll<HTMLElement>('app-page-header :is(.sprint, .days)')]
+            .filter((part) => part.getBoundingClientRect().width > 0)
+            .map((part) => {
+              const at = part.getBoundingClientRect();
+              const line = part.parentElement!.getBoundingClientRect();
+              const inside =
+                at.left >= line.left - 0.5 &&
+                at.right <= line.right + 0.5 &&
+                at.top >= line.top - 0.5 &&
+                at.bottom <= line.bottom + 0.5;
+              const uncut =
+                part.scrollWidth <= part.clientWidth + 1 ||
+                (capped && part.classList.contains('sprint'));
+              return inside && uncut
+                ? 'whole'
+                : `${part.textContent?.trim()} at ${Math.round(at.left)},${Math.round(at.top)}-${Math.round(at.right)} of ${Math.round(line.right)},${Math.round(line.bottom)}`;
+            }),
+        capped,
+      );
+    /** The goal in sight: its width, 0 where it is not shown (wrapped out of its one-line box, or not drawn); a sliver (a letter or a word and an ellipsis) is under 140 px, about 20 characters (review I1, I3). */
+    const goal = () =>
+      page.evaluate(() =>
+        Math.max(
+          0,
+          ...[...document.querySelectorAll<HTMLElement>('app-page-header .goal')].map((part) => {
+            const at = part.getBoundingClientRect();
+            const line = part.parentElement!.getBoundingClientRect();
+            return at.top < line.bottom ? at.width : 0;
+          }),
+        ),
+      );
+    const sweep = async (capped: boolean, widths: readonly number[]) => {
+      for (const folded of [false, true])
+        for (const width of widths) {
+          await page.setViewportSize({ width, height: 900 });
+          if (width >= 900) {
+            const fold = page.getByRole('button', { name: 'Fold the sidebar to icons' });
+            const unfold = page.getByRole('button', { name: 'Unfold the sidebar' });
+            if (folded && (await fold.isVisible())) await fold.click();
+            if (!folded && (await unfold.isVisible())) await unfold.click();
+          } else if (folded) continue;
+          const at = `${width}, the sidebar ${folded ? 'folded' : 'open'}${capped ? ', the longest name' : ''}`;
+          await expect.poll(() => whole(capped), { message: at }).toEqual(['whole', 'whole']);
+          const shown = await goal();
+          expect(shown === 0 || shown >= 140, `${at}: the goal ${Math.round(shown)} px wide`).toBe(
+            true,
+          );
+          if (width >= 1440 && !capped)
+            expect(shown, `${at}: the goal`).toBeGreaterThanOrEqual(140);
+        }
+    };
+    await sweep(
+      false,
+      [600, 640, 700, 751, 800, 899, 900, 960, 991, 1024, 1087, 1088, 1271, 1272, 1280, 1440, 1920],
+    );
+    // The longest line the header keeps whole: a name at its 28-character cap (a longer one, cut there), its meter and days left, on both sides of the edges where it goes under the title (1016 px of sheet).
+    const { sprints } = (await (
+      await ok(page.request.get(`/api/v1/projects/${KEY}/sprints`))
+    ).json()) as { sprints: { version: number }[] };
+    await ok(
+      page.request.patch(`/api/v1/projects/${KEY}/sprints/1`, {
+        data: {
+          version: sprints[0]!.version,
+          name: 'Morning handover for every depot manager on the WMS',
+        },
+        headers: origin(page),
+      }),
+    );
+    await page.reload();
+    await expect(page.locator('app-board-column').first()).toBeVisible();
+    await sweep(true, [640, 700, 1087, 1088, 1271, 1272]);
+    // The switch and New issue stay centred on the title's line, with the context beside the title (1440) or under it (700).
+    for (const width of [1440, 700]) {
+      await page.setViewportSize({ width, height: 900 });
+      const centre = async (selector: string) => {
+        const box = (await page.locator(selector).boundingBox())!;
+        return Math.round(box.y + box.height / 2);
+      };
+      await expect
+        .poll(() => centre('app-page-header .actions'), { message: `${width}` })
+        .toBe(await centre('h1'));
+    }
+  } finally {
+    await archive(page, KEY);
   }
 });

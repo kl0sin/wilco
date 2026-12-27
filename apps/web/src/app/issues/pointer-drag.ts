@@ -221,6 +221,8 @@ interface Drag<T> {
   /** The narrow copy (`narrow`), stacked with the copy and faded in over the part that narrows it, and whether it shows. */
   thin: HTMLElement | null;
   narrowed: boolean;
+  /** Whether the root holds a scroller that reaches past itself (`data-reach`, the board's strip), read once at pick-up: without one (the backlog) no lane is part of a push (`pushes`). */
+  reach: boolean;
 }
 
 /** Strips what makes a copy findable as a card or a duplicate: ids, keys, focus stops; it is hidden from assistive technology and takes no input. */
@@ -234,7 +236,7 @@ function quiet(copy: HTMLElement): HTMLElement {
   return copy;
 }
 
-/** The drag of the board and the backlog (design 2026-11-23, d-beacon-signal `board.html` and `backlog-new-issue.html`), on lanes (`[data-lane]`) that hold a zone (`[data-zone]`) of items (`li[data-key]`): written by hand on pointer events, because CDK's drag cannot keep the origin's ghost while the card previews in another lane, has no Escape that flies the card home, and moves its one placeholder instead of drawing a live preview. A card is picked up anywhere on it (a mouse past `threshold`, a touch after `hold` without moving); it lifts as a copy on the body that follows the pointer and leans with its speed; its place stays as a dashed ghost; the lane under the pointer lights in its status colour, and its live preview stands at the slot under the pointer with "Lands here" while the other cards slide out of the way (FLIP); a lane the workflow refuses (dimmed by the page from pick-up) lights nothing and takes nothing. On release the copy flies into the slot and settles with a small spring, and only then is the drop told to the page, which writes it through the store. Escape, a release outside every lane or on a refused one, a pointer cancel and the window losing focus fly the copy back to its ghost and tell the page nothing moved. A press during a reorder's slide, which reaches no card (its rows are pictures then), waits for the slide to end and, with the button still down, becomes the press of the card under the pointer then. The DOM the drag adds (the copy, the preview) is taken away before the page renders again; the page holds its reloads while a drag runs. */
+/** The drag of the board and the backlog (design 2026-11-23, d-beacon-signal `board.html` and `backlog-new-issue.html`), on lanes (`[data-lane]`) that hold a zone (`[data-zone]`) of items (`li[data-key]`): written by hand on pointer events, because CDK's drag cannot keep the origin's ghost while the card previews in another lane, has no Escape that flies the card home, and moves its one placeholder instead of drawing a live preview. A card is picked up anywhere on it (a mouse past `threshold`, a touch after `hold` without moving); it lifts as a copy on the body that follows the pointer and leans with its speed; its place stays as a dashed ghost; the lane under the pointer lights in its status colour, and its live preview stands at the slot under the pointer with "Lands here" while the other cards slide out of the way (FLIP); a lane the workflow refuses (dimmed by the page from pick-up) lights nothing and takes nothing, nor does a lane the pointer pushes the strip over (the folded Done rail) until the strip stands at its end. On release the copy flies into the slot and settles with a small spring, and only then is the drop told to the page, which writes it through the store. Escape, a release outside every lane or on a refused one, a pointer cancel and the window losing focus fly the copy back to its ghost and tell the page nothing moved. A press during a reorder's slide, which reaches no card (its rows are pictures then), waits for the slide to end and, with the button still down, becomes the press of the card under the pointer then. The DOM the drag adds (the copy, the preview) is taken away before the page renders again; the page holds its reloads while a drag runs. */
 export class PointerDrag<T extends Draggable, Z> {
   private phase: Phase = 'idle';
   private press: {
@@ -509,6 +511,7 @@ export class PointerDrag<T extends Draggable, Z> {
       height: r.height,
       thin,
       narrowed: false,
+      reach: !!this.root.querySelector('[data-reach]'),
     };
     this.phase = 'lifted';
     document.documentElement.classList.add('wl-dragging');
@@ -619,7 +622,9 @@ export class PointerDrag<T extends Draggable, Z> {
     const s = this.drag;
     if (!s) return;
     const under = document.elementFromPoint?.(x, y) ?? null;
-    const lane = under?.closest<HTMLElement>('[data-lane]') ?? this.nearestLane(under, y);
+    const near = under?.closest<HTMLElement>('[data-lane]') ?? this.nearestLane(under, y);
+    // A lane the pointer pushes the strip over (the folded Done rail) is part of the push until the strip stands at its end.
+    const lane = near && this.pushes(x, y) ? null : near;
     const zone =
       lane && this.root.contains(lane) ? lane.querySelector<HTMLElement>('[data-zone]') : null;
     const status = zone ? this.hooks.status(zone.dataset['zone'] ?? '') : undefined;
@@ -839,10 +844,17 @@ export class PointerDrag<T extends Draggable, Z> {
     }
   }
 
-  /** The scrollers around the point under the pointer, innermost first and the page last: those inside the page's root (the board's strip, the Done column), found through anything that stands over them (a toast), and the document; never one beside the root (the sidebar). Each with its box clipped to the window, so a list taller than the window scrolls at the window's edge. */
-  private scrollers(x: number, y: number): { el: HTMLElement; box: ScrollBox }[] {
+  /** Whether the pointer pushes a scroller past its right end (`scrollers`' `reach`) that can still move that way: a lane there, the folded Done rail, takes nothing until the strip stands at its end (the owner's choice C, 2026-12-24), so a card carried onto the rail from a board at its start goes home (the flow scan's overshoot, 2026-12-18). Only the right end: no lane stands left of the strip inside the root. Less than a pixel left is the end: a scroll may stop half a pixel short of the rounded widths. A drag with no such scroller (the backlog) asks nothing. */
+  private pushes(x: number, y: number): boolean {
+    if (!this.drag?.reach) return false;
+    const box = this.scrollers(x, y).find((each) => each.reach)?.box;
+    return !!box && x >= box.right && box.maxLeft - box.scrollLeft >= 1;
+  }
+
+  /** The scrollers around the point under the pointer, innermost first and the page last: those inside the page's root (the board's strip, the Done column), found through anything that stands over them (a toast), the strip the pointer pushes past its end (`reach`), and the document; never one beside the root (the sidebar). Each with its box clipped to the window, so a list taller than the window scrolls at the window's edge. */
+  private scrollers(x: number, y: number): { el: HTMLElement; box: ScrollBox; reach?: true }[] {
     const page = document.scrollingElement as HTMLElement | null;
-    const found: { el: HTMLElement; box: ScrollBox }[] = [];
+    const found: { el: HTMLElement; box: ScrollBox; reach?: true }[] = [];
     const add = (
       el: HTMLElement,
       r: { left: number; top: number; right: number; bottom: number },
@@ -871,13 +883,14 @@ export class PointerDrag<T extends Draggable, Z> {
       if (scrolls(style.overflowX) || scrolls(style.overflowY))
         add(el, el.getBoundingClientRect(), scrolls(style.overflowX), scrolls(style.overflowY));
     }
-    // Past either end of a scroller that reaches beyond itself (`data-reach`, the board's strip), level with it and over nothing of the page that scrolls (the folded Done rail, the gutter, the window's edge), the pointer pushes it sideways as from its very edge: a push at the board's side scrolls the strip (flow scan 2026-12-18). Over the open Done column, a scroller of its own, it does not.
-    if (found.length === 0)
+    // Past either end of a scroller that reaches beyond itself (`data-reach`, the board's strip), level with it and over nothing of the page that scrolls (the folded Done rail, the gutter, the window's edge), the pointer pushes it sideways as from its very edge: a push at the board's side scrolls the strip (flow scan 2026-12-18). Over the open Done column, a scroller of its own, it does not, nor left of the page's root, over the sidebar (the owner's choice C, 2026-12-24).
+    if (found.length === 0 && x >= this.root.getBoundingClientRect().left)
       for (const el of this.root.querySelectorAll<HTMLElement>('[data-reach]')) {
         const r = el.getBoundingClientRect();
         if (y < r.top || y > r.bottom || (x >= r.left && x <= r.right)) continue;
         found.push({
           el,
+          reach: true,
           box: {
             left: Math.min(x, r.left),
             top: r.top,

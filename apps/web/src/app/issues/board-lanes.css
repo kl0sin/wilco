@@ -1,56 +1,72 @@
-/* The board's lanes fill the strip in whole lanes (the owner, 2026-12-20, in place of plan P2B decision 30's fixed 314; board-page.css lays the strip out): as many lanes as fit at --lane-min share its width (all of it, where the board has fewer), so at rest no lane is cut at its edge and the rest wait whole to the right. Its own file for the component style budget. */
+/* The board's lanes fill the strip in whole lanes (the owner, 2026-12-20, in place of plan P2B decision 30's fixed 314; board-page.css lays the strip out): as many lanes as fit at --lane-min share its width (all of it, where the board has fewer), so at rest no lane is cut at its edge and the rest wait whole to the right. The strip starts at the gutter (the owner, 2026-12-24, in place of decision 30's strip from the sheet's edge): 4 px before the first lane, as it ends 4 px after the last, so a lit lane's ring and glow stay whole at either end and nothing scrolled past shows in the gutter, at the far end or on the way. The board and its skeleton both take this file, so the lanes start in the same place. Its own file for the component style budget. */
 .strip {
   container: board-strip / inline-size;
+  margin-inline-start: calc(var(--board-gutter) - var(--space-4));
   /* A scroll bar that takes room (not an overlay one) is always there, so 100cqi leaves it out and no lane passes under it, at rest or scrolled to the end (a stable gutter shortens the scroll by its width in Chrome). */
   overflow-y: scroll;
 }
 
 .columns {
   --lane-fit: 1;
+  padding-inline: var(--space-4);
   /* As many lanes as fit, or as the board has where it has fewer (--lanes, from the page): those take the whole width, with no empty slot after them (review I1). */
   --lane-share: min(var(--lane-fit), var(--lanes, var(--lane-fit)));
   --column-width: max(
     var(--lane-min),
     calc(
-      (100cqi - var(--board-gutter) - var(--space-4) - (var(--lane-share) - 1) * var(--board-gap)) /
-        var(--lane-share)
+      (100cqi - 2 * var(--space-4) - (var(--lane-share) - 1) * var(--board-gap)) / var(--lane-share)
     )
   );
 }
 
-/* k lanes fit from 312k + 16 px: k × (--lane-min 296 + --board-gap 16), less the last gap, with the gutter 28 and the 4 after the last lane. */
-@container board-strip (width >= 640px) {
+/* k lanes fit from 312k − 8 px: k × (--lane-min 296 + --board-gap 16), less the last gap, with the 4 before the first lane and the 4 after the last. */
+@container board-strip (width >= 616px) {
   .columns {
     --lane-fit: 2;
   }
 }
-@container board-strip (width >= 952px) {
+@container board-strip (width >= 928px) {
   .columns {
     --lane-fit: 3;
   }
 }
-@container board-strip (width >= 1264px) {
+@container board-strip (width >= 1240px) {
   .columns {
     --lane-fit: 4;
   }
 }
-@container board-strip (width >= 1576px) {
+@container board-strip (width >= 1552px) {
   .columns {
     --lane-fit: 5;
   }
 }
-@container board-strip (width >= 1888px) {
+@container board-strip (width >= 1864px) {
   .columns {
     --lane-fit: 6;
   }
 }
-@container board-strip (width >= 2200px) {
+@container board-strip (width >= 2176px) {
   .columns {
     --lane-fit: 7;
   }
 }
-@container board-strip (width >= 2512px) {
+@container board-strip (width >= 2488px) {
   .columns {
     --lane-fit: 8;
   }
+}
+
+/* While the strip holds one lane (board-page.ts `oneLane`), the lane switcher stands above it on the header's line, and the strip rests on whole lanes, each on the header's line too (the owner, 2026-12-24, board-edges item 4 C). Not while a card is held: a snapping strip does not move under the drag's push (board-edges notes, item 3). */
+app-board-lane-switch {
+  margin: 0 var(--board-gutter) var(--space-12);
+}
+.one-lane {
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline-start: var(--space-4);
+}
+.one-lane app-board-column {
+  scroll-snap-align: start;
+}
+:host-context(.wl-dragging) .one-lane {
+  scroll-snap-type: none;
 }

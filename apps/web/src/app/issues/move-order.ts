@@ -11,7 +11,7 @@ export interface MoveTargets {
   allowed: readonly MoveTarget[];
   /** The project's other statuses, in its order, the current one left out. */
   locked: readonly Status[];
-  /** A status id: the first forward target (from a to-do status of a delivery project, the first that is not to-do), else the first done one for an open issue, else none. */
+  /** A status id: the first forward target (in a delivery project, the first not drawn with the red ring, `st-reopened`), else the first done one for an open issue, else none. */
   preselect: string | null;
 }
 
@@ -30,13 +30,13 @@ export function transitionsFrom(project: ProjectDetail, status: Status): Transit
     );
 }
 
-/** "Send to"'s status for an issue in `status` (the issue page's, `orderTargets`' preselect), for a person who may move it; null for none. */
+/** "Send to"'s status for an issue in `status` (the issue page's, `orderTargets`' preselect: the next column, passing over a red ring in a delivery project), for a person who may move it; null for none. */
 export function sendTo(project: ProjectDetail, status: Status): Status | null {
   const targets = orderTargets(project, { status, transitions: transitionsFrom(project, status) });
   return targets.allowed.find((target) => target.status.id === targets.preselect)?.status ?? null;
 }
 
-/** The command menu's Move step (design 2026-11-24, the actions table): the issue's allowed targets ordered by their place in the project's lanes (`lanesOf`, open then done), one per target status, the transition from the current status winning over one from any status. From a done status every open target is backward, so a done issue preselects nothing and a backward move is never preselected. From a to-do status of a delivery project the next step is the first forward target that is not to-do (To do goes to In progress, not to Reopened beside it; flow scan 2026-12-18), else the first forward one; an idea's stages go one by one, as "Being worked out" is a to-do stage too. */
+/** The command menu's Move step (design 2026-11-24, the actions table): the issue's allowed targets ordered by their place in the project's lanes (`lanesOf`, open then done), one per target status, the transition from the current status winning over one from any status. From a done status every open target is backward, so a done issue preselects nothing and a backward move is never preselected. In a delivery project the next step is the first forward target not drawn with the red ring (`st-reopened`, the colour a reopen status carries: To do goes to In progress, not to Reopened beside it, flow scan 2026-12-18; Backlog goes to Selected for development, the owner's choice of 2026-12-24), else the first forward one; an idea's stages go one by one. */
 export function orderTargets(
   project: ProjectDetail,
   issue: Pick<Issue, 'status' | 'transitions'>,
@@ -66,8 +66,8 @@ export function orderTargets(
   );
   const forward = of('forward');
   const started =
-    project.kind === 'delivery' && issue.status.category === 'todo'
-      ? forward.find((target) => target.status.category !== 'todo')
+    project.kind === 'delivery'
+      ? forward.find((target) => target.status.color !== 'st-reopened')
       : undefined;
   const first = started ?? forward[0] ?? (isDone ? undefined : of('done')[0]);
   return {

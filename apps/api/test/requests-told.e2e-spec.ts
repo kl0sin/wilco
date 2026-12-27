@@ -686,7 +686,7 @@ describe('requests told when their fix ships', () => {
 
   // Task 2.4: every read says fixed, held and who waits after Done.
   it('answers the portal with no release name, target, environment or key of its fix', async () => {
-    await nameNext('DSP', 'rc-east', '2026-12-24');
+    await nameNext('DSP', 'rc-east', '2031-03-14');
     const { request, fix } = await held('Van WX 4411 misses its last stop');
     const before = await portalOf(d.lena, request);
     expect(before.request).toMatchObject({
@@ -697,7 +697,7 @@ describe('requests told when their fix ships', () => {
     });
     expect(before.row?.state).toBe('fixed');
     const text = JSON.stringify(before);
-    for (const leak of ['rc-east', '2026-12-24', fix.key]) expect(text).not.toContain(leak);
+    for (const leak of ['rc-east', '2031-03-14', fix.key]) expect(text).not.toContain(leak);
 
     await move(fix.key, 'Done');
     await ship('DSP');

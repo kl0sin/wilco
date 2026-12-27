@@ -40,6 +40,7 @@ import { AuditLogService, byCaller, Denied } from '../audit/audit-log.service.js
 import { CONFIG, type Config } from '../config/config.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
+import { containsPattern } from '../db/like.js';
 import { UUID } from '../fields/custom-values.js';
 import { apiError, forbidden, validationFailed } from '../http/api-error.js';
 import { httpsImage } from '../people/https-image.js';
@@ -54,6 +55,12 @@ export const tooLarge = (maxBytes: number) =>
 const storageFull = () => apiError(507, 'storage_full', 'The server has no room for more files.');
 export const kindNotAllowed = () => apiError(415, 'kind_not_allowed', 'This kind is not allowed.');
 const undoExpired = () => apiError(409, 'undo_expired', 'The time to undo this has passed.');
+const idLinkedElsewhere = () =>
+  apiError(
+    409,
+    'id_conflict',
+    "Another issue's text links this file id. Send the file without an id, or with a new one.",
+  );
 
 /** How long a held file waits for a save to take it. */
 const HELD_FOR = sql<Date>`now() + interval '1 day'`;
@@ -212,6 +219,7 @@ export class AttachmentService {
     if (query.id !== undefined) {
       const again = await this.repeat(access, at, query.id);
       if (again) return { attachment: again, created: false };
+      if (await linkedElsewhere(this.db, access, at, query.id)) throw idLinkedElsewhere();
     }
     const { tmp, kind, image, pixels, size, sha256 } = await receiveUpload(
       this.config.attachments,
@@ -692,6 +700,39 @@ async function descriptionWriter(trx: Kysely<DB>, issueId: string): Promise<stri
     .limit(1)
     .executeTakeFirst();
   return last?.actor_id ?? null;
+}
+
+// Whether another live issue of the organisation that the caller can read links `id` in a description someone else wrote (minors list, "A file id can be taken first on another issue"): that writer sends the file right after the text, so anyone else's upload under the id is refused before a byte is read and the writer's still lands. The text is stored before anyone else can read the id, so no lock is needed. Only texts the caller can read count, so the answer tells nothing of a project they cannot open (nobody reads an id from a text they cannot open). Found through the trigram index on live descriptions, then read as links. Never for the writer of the issue's own text that links it, wherever else that text was copied; the writer's own upload elsewhere is left as before. Left: a person who copies the text into an issue they write and sends a file there under its id first still takes it.
+async function linkedElsewhere(
+  db: Kysely<DB>,
+  access: Access,
+  at: Place,
+  id: string,
+): Promise<boolean> {
+  const { userId } = access.caller;
+  const linking = (
+    await db
+      .selectFrom('issue as i')
+      .innerJoin('project as p', 'p.id', 'i.project_id')
+      .select(['i.id', 'i.description'])
+      .where(
+        'p.org_id',
+        '=',
+        db.selectFrom('project').select('org_id').where('id', '=', at.projectId),
+      )
+      .where('i.project_id', 'in', visibleProjectIds(db, access))
+      .where('i.deleted_at', 'is', null)
+      .where('i.description', 'ilike', containsPattern(id))
+      .execute()
+  ).filter((text) => attachmentIdsIn(text.description).includes(id));
+  if (
+    linking.some((text) => text.id === at.issueId) &&
+    (await descriptionWriter(db, at.issueId)) === userId
+  )
+    return false;
+  for (const text of linking)
+    if (text.id !== at.issueId && (await descriptionWriter(db, text.id)) !== userId) return true;
+  return false;
 }
 
 // The caller's held files of an issue among `ids`, locked; the rest are someone else's, taken, deleted or of another issue.

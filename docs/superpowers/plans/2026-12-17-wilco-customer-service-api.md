@@ -198,10 +198,10 @@
 - [ ] **Step 1: Failing tests** in `customers.e2e-spec.ts`:
   - an Owner adds Northwind Logistics (short Northwind) and Lena P. at `lena@northwind.example`: the list shows the company with Lena's face and no count; an Admin may do the same; a Member gets 403 on every route before any lookup;
   - adding `anna@example.com`, or an address with an open invitation → 409 `team_address`; inviting `lena@northwind.example` to the team → 409 `customer_address`; Lena into Oakline Freight while active in Northwind → 409 `customer_elsewhere`;
-  - removing Lena: her session gets 401, her user is disabled, her earlier request (seeded issue with her as reporter) still names her; adding her address again to Oakline Freight: the same user id, enabled;
+  - removing Lena: their session gets 401, their user is disabled, their earlier request (seeded issue with them as reporter) still names them; adding their address again to Oakline Freight: the same user id, enabled;
   - archiving Northwind: Marek's session gets 401;
   - `portal-email` writes one `welcome` row; with `mail.failing` after a failed send the list says `failing: true`;
-  - `GET /api/v1/users`, `GET /api/v1/projects/DSP/people` and `/members` never list a customer; assigning DSP-1 to Lena's id → 422 `assigneeId: unknown`; a note naming her in a mention token writes no `issue_mention` row;
+  - `GET /api/v1/users`, `GET /api/v1/projects/DSP/people` and `/members` never list a customer; assigning DSP-1 to Lena's id → 422 `assigneeId: unknown`; a note naming them in a mention token writes no `issue_mention` row;
   - no audit row's `details` holds an `@`.
 - [ ] **Step 2: Run** it (API e2e). Expected: FAIL (404).
 - [ ] **Step 3: Implement** as in Interfaces; contracts built.

@@ -13,6 +13,7 @@ import {
   Injector,
   LOCALE_ID,
   afterNextRender,
+  afterRenderEffect,
   computed,
   effect,
   inject,
@@ -162,9 +163,17 @@ import { StartWays } from './start-ways';
 import { type LiveRead, LiveUpdates } from '../live/live-updates';
 import { LIVE_TAGS, LiveTags, othersChanged } from '../live/live-tags';
 import { measure, slide, tokenMs, type Stood } from '../live/flip';
+import { BoardLaneSwitch, TWO_LANES } from './board-lane-switch';
 
 /** Below this the board shows one column at a time (plan decision 31). Not a CSS breakpoint (the design system allows 640 and 900 only): the page reads it and sets a class. */
 const SINGLE = '(width < 600px)';
+/** The index of the lane whose start is nearest the strip's scrolled start: the lane it shows while it holds one. */
+function laneInView(strip: HTMLElement): number {
+  const lanes = [...strip.querySelectorAll<HTMLElement>('app-board-column')];
+  const off = (i: number) =>
+    Math.abs(lanes[i]!.offsetLeft - lanes[0]!.offsetLeft - strip.scrollLeft);
+  return lanes.reduce((best, _, i) => (off(i) < off(best) ? i : best), 0);
+}
 /** Below the split drag is off and Move to is the way (plan decision 31). */
 const SPLIT = '(width < 900px)';
 /** Below this the move panel is a sheet at the window's foot (board-c-moves frame 31). */
@@ -248,6 +257,7 @@ const UNDO = $localize`Undo`;
     IssuePreview,
     ViewLine,
     ViewCrumb,
+    BoardLaneSwitch,
   ],
   providers: [
     BoardStore,
@@ -282,7 +292,7 @@ const UNDO = $localize`Undo`;
     '(window:resize)': 'previewResized()',
   },
   templateUrl: './board-page.html',
-  styleUrls: ['./board-page.css', './board-lanes.css'],
+  styleUrls: ['./board-page.css', './board-lanes.css', './board-head.css'],
 })
 export class BoardPage {
   readonly key = toSignal(
@@ -564,6 +574,10 @@ export class BoardPage {
   /** A new answer, or the changed filter turned on or off: the summary is said again even when its sentence stays ("matching your filters"). */
   protected readonly summaryRevision = computed(() => [this.store.shown(), this.changedOnly()]);
   /** The summary line: while filters are asked for or shown, and after a change that failed (a scope change too, and from the no-sprint state, which have no other place to say it). An empty result has its own frame, except while a view is open: its line (changed, Save for everyone, Reset) stays, whatever the result. */
+  /** The summary line is asked for (a view in the address, or filters): the skeleton keeps its row while the board is on its way. */
+  protected readonly summaryAsked = computed(
+    () => this.params().get('view') !== null || this.filtered(),
+  );
   protected readonly summaryLine = computed(() => {
     const view = this.params().get('view') !== null;
     return (
@@ -587,6 +601,26 @@ export class BoardPage {
     const cards = this.board()?.cards ?? [];
     return this.lanes().open.map((status) => ({ status, cards: cardsIn(cards, status.id) }));
   });
+  private readonly strip = viewChild<ElementRef<HTMLElement>>('strip');
+  /** The strip's own width inside its scroll bar (its 100cqi), measured as it changes: a resize, and the Done column opened, folded or widened, which leave the page's width as it is. 0 while there is no strip. */
+  private readonly stripWidth = signal(0);
+  /** The strip holds one lane of several (from 600 to 751 px, from 900 to 991 beside the open sidebar, wider beside an open Done column): the lane switcher shows above it and the strip rests on whole lanes (the owner, 2026-12-24, board-edges item 4 C). */
+  protected readonly oneLane = computed(() => {
+    const width = this.stripWidth();
+    return width > 0 && width < TWO_LANES && this.columns().length > 1;
+  });
+  /** The lane the strip shows while it holds one (`laneInView`), followed as it scrolls. */
+  protected readonly laneShown = signal(0);
+  /** A press on the lane switcher: the strip brings that lane to its start, smoothly, at once under reduced motion. */
+  protected bringLane(index: number): void {
+    const strip = this.strip()?.nativeElement;
+    const lanes = strip?.querySelectorAll<HTMLElement>('app-board-column');
+    if (!strip || !lanes?.[index]) return;
+    strip.scrollTo({
+      left: lanes[index].offsetLeft - lanes[0]!.offsetLeft,
+      behavior: reducedMotion() ? 'instant' : 'smooth',
+    });
+  }
   /** The Column select below 600 px: the open statuses, then one entry for the panel named from its statuses ("Done and Closed"). */
   protected readonly choices = computed(() => {
     const { open, done } = this.lanes();
@@ -736,6 +770,20 @@ export class BoardPage {
       observer.observe(this.host);
       destroy.onDestroy(() => observer.disconnect());
     }
+    // The strip's width and the lane it shows, read from the strip itself after the render that draws it, so the lane switcher comes with the strip and not a frame later.
+    afterRenderEffect((cleanup) => {
+      const strip = this.strip()?.nativeElement;
+      this.stripWidth.set(strip?.clientWidth ?? 0);
+      if (!strip) return;
+      const scrolled = () => this.laneShown.set(laneInView(strip));
+      scrolled();
+      strip.addEventListener('scroll', scrolled, { passive: true });
+      cleanup(() => strip.removeEventListener('scroll', scrolled));
+      if (typeof ResizeObserver !== 'function') return;
+      const observer = new ResizeObserver(() => this.stripWidth.set(strip.clientWidth));
+      observer.observe(strip);
+      cleanup(() => observer.disconnect());
+    });
     // The Done column follows the room each time its answer changes, the person's fold kept (`foldedFor`).
     let measured: string | null = null;
     effect(() => {

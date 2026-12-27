@@ -365,7 +365,7 @@ export async function factsOf(
     const other =
       kind === 'pr'
         ? sql`p.id <> ${subjectId}`
-        : sql`not exists (select 1 from code_branch b where b.id = ${subjectId} and b.repository_id = p.repository_id and b.name = p.head_branch)`;
+        : sql`not exists (select 1 from code_branch b where b.id = ${subjectId} and b.repository_id = p.repository_id and b.name = p.head_branch and p.from_fork is not true)`;
     const { rows } = await sql<{ open: boolean | null; merged: boolean | null }>`
       select bool_or(p.state = 'open' and p.merged_at is null) as open, bool_or(p.merged_at is not null) as merged
       from code_issue_link l
@@ -377,7 +377,7 @@ export async function factsOf(
     otherOpen = rows[0]?.open === true;
     mergedElsewhere = rows[0]?.merged === true;
   }
-  // A deleted branch gave its work up only while no pull request from it (its repository, its name as the head) is open, a draft included, or merged.
+  // A deleted branch gave its work up only while no pull request from it (its repository, its name as the head, not a fork's: 0047) is open, a draft included, or merged.
   const branchPullRequest =
     rule.trigger === 'branch_deleted' &&
     (await db
@@ -387,6 +387,7 @@ export async function factsOf(
       )
       .select('p.id')
       .where('b.id', '=', subjectId)
+      .where('p.from_fork', 'is not', true)
       .where((eb) =>
         eb.or([
           eb.and([eb('p.state', '=', 'open'), eb('p.merged_at', 'is', null)]),

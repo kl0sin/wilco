@@ -28,7 +28,7 @@ The filters above the columns narrow the cards. See [Filter the issue list](filt
 
 ## Read a card
 
-A card shows the issue's key, its epic, its priority and size, who it is assigned to, its labels and its title. Under them:
+A card shows the issue's key, epic, priority, size, who it is assigned to, labels and title. Under them:
 
 - the last change, such as "Maja W. moved this to 1.1, 7 minutes ago", or, when the issue needs you, why;
 - a strip of the last 14 days, with a bar on each day the issue changed.
@@ -60,11 +60,11 @@ Or click the card's **Move** button (the dots at the bottom right of the card):
 - **Back to the backlog** takes it out of the sprint.
 - **Copy line for assistant** copies a line that starts the issue in your assistant.
 
-A status that asks for a resolution, such as **Closed**, opens a small panel first: choose a resolution, such as Duplicate, and confirm.
+A status that asks for a resolution, such as **Closed**, opens a panel first: choose a resolution, such as Duplicate, and confirm.
 
 After each move wilco says what it did at the bottom of the screen, with **Undo**. See [Undo a change](../issues/undo-a-change.md).
 
-If someone else moved the card meanwhile, your move is not saved and the board says so, such as "Somebody moved DSP-14 meanwhile. The board was loaded again."
+If someone else moved the card meanwhile, your move is not saved: "Somebody moved DSP-14 meanwhile. The board was loaded again."
 
 ## Catch up since your last visit
 
@@ -77,11 +77,11 @@ The marks stay while you open cards and come back. When you reload the page or o
 
 ## Open a card
 
-Click a card to see the issue over the board, without leaving it. In it, J and K go to the next and the previous card of the same column, and ← and → to the card beside it in the next column. Escape closes it. See [Preview an issue without leaving the list](../issues/preview-an-issue.md).
+Click a card to see the issue over the board. In it, J and K go to the next and the previous card of the same column, and ← and → to the card beside it in the next column. Escape closes it. See [Preview an issue without leaving the list](../issues/preview-an-issue.md).
 
 ## The Done column
 
-Done issues sit in the column at the right, under their done status, such as **Done** and **Closed**. Drop a card on a section to move it there. Click the arrow at the column's top to fold it into a narrow rail, and click the rail to show it again. A card dropped on the rail goes to the first done status. Where not every column fits beside the open Done column, as on Dispatch's board above, the board starts with the rail, so the columns keep their room; wilco remembers in this browser whether you opened or folded it.
+Done issues sit in the column at the right, under their done status, such as **Done** and **Closed**. Drop a card on a section to move it there. Click the arrow at the column's top to fold it into a narrow rail, and click the rail to show it again. Hold a card on the rail until it says "Lands in Done", then let go; let go sooner and the card goes back. Where not every column fits beside the open Done column, as on Dispatch's board above, the board starts with the rail, so the columns keep their room; wilco remembers in this browser whether you opened or folded it.
 
 To widen the open column, drag its left edge, or focus the edge and press ← or → (Home and End for the narrowest and the widest). It is 320 to 560 pixels wide, and wilco keeps your width in this browser. Where the board has no room for a wider column, it keeps its width.
 
@@ -89,12 +89,12 @@ To widen the open column, drag its left edge, or focus the edge and press ← or
 
 The board shows one column at a time. Choose it under **Column**. Move a card with its **Move** button.
 
-When someone else moves a card of your column to another one, the card stays a moment with their tag and where it went, such as "Piotr moved this to Code review, just now", then slides out.
+When someone else moves a card out of your column, the card stays a moment with their tag and where it went, such as "Piotr moved this to Code review, just now", then slides out.
 
 ## Limits
 
 - A board with many cards shows the first ones; "Some cards are not shown yet." with **Show more** loads the rest.
-- When the columns do not fit, the board scrolls sideways beside the **Done** rail or column.
+- When the columns do not fit, the board scrolls sideways beside the **Done** rail or column. Where only one fits, click a column's name above it to see it.
 - Viewers and people in an archived project read the board and move nothing.
 - The board shows no totals of cards per column.
 

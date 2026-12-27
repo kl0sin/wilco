@@ -120,7 +120,7 @@ Settled for every option:
   - A comment made through `/mcp` with Piotr's token appears in Anna's Activity.
   - Anna creates an issue, and it appears in Piotr's list and his backlog.
   - Anna edits the title while Piotr changes it, and the note shows; Save keeps Anna's.
-  - Piotr deletes the issue Anna has open, and her page shows the deleted state.
+  - Piotr deletes the issue Anna has open, and Anna's page shows the deleted state.
   - A context with `reducedMotion: 'reduce'` sees `document.getAnimations()` empty after a remote move.
   - axe passes in light and dark.
 - **Styleguide.** The who-tag (person, assistant, long name at 390) and the edit note, in light and dark.

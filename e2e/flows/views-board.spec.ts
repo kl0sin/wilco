@@ -99,7 +99,7 @@ test('a saved view on the board and the issue list: made, taken back, renamed, m
     });
     await page.goto(`/projects/${KEY}/board?type=Bug`);
     await expect(page.getByRole('heading', { level: 1, name: 'Board' })).toBeVisible();
-    await expect(page.locator('app-sprint-meter')).toBeVisible();
+    await expect(page.locator('app-sprint-meter').filter({ visible: true })).toBeVisible();
     const plain = await filtersTop(page);
     const short = await api<{ id: string }>(page, 'POST', `/projects/${KEY}/views`, {
       page: 'board',
@@ -108,9 +108,57 @@ test('a saved view on the board and the issue list: made, taken back, renamed, m
     });
     await page.goto(`/projects/${KEY}/board?type=Bug&view=${short.id}`);
     await expect(page.getByRole('heading', { level: 1, name: 'Customer bugs' })).toBeVisible();
-    await expect(page.locator('app-sprint-meter')).toBeVisible();
+    await expect(page.locator('app-sprint-meter').filter({ visible: true })).toBeVisible();
     expect(await filtersTop(page)).toBe(plain);
     await api(page, 'DELETE', `/projects/${KEY}/views/${short.id}?version=1`);
+
+    // A name of 44 characters at 1440 beside the open sidebar: the head does not grow, so the filter row stays where it was and the lanes stand where the outline drew them; the sprint's line shows what fits whole, never a sliver of it (minors round 6, fix round).
+    const LONG = 'Every bug a customer told us about this week';
+    // A visit the server has stamped (the whole board, no filter: BoardStore.stampOnceWhole), so the board draws its since-line as the outline does for someone who came before (BoardStore.returning).
+    const stamped = page.waitForResponse(
+      (answer) => answer.url().endsWith(`/projects/${KEY}/board/visit`) && answer.status() === 204,
+    );
+    await page.goto(`/projects/${KEY}/board`);
+    await stamped;
+    const long = await api<{ id: string }>(page, 'POST', `/projects/${KEY}/views`, {
+      page: 'board',
+      name: LONG,
+      query: 'type=Bug',
+    });
+    const boardAnswer = (url: URL) => url.pathname === `/api/v1/projects/${KEY}/board`;
+    let release = () => undefined as void;
+    const held = new Promise<void>((done) => (release = done));
+    await page.route(boardAnswer, async (route) => {
+      await held;
+      await route.continue().catch(() => undefined);
+    });
+    await page.goto(`/projects/${KEY}/board?type=Bug&view=${long.id}`);
+    const outline = page.locator('app-board-skeleton .column').first();
+    await expect(outline).toBeAttached();
+    const before = await outline.boundingBox();
+    release();
+    await page.unroute(boardAnswer);
+    await expect(page.getByRole('heading', { level: 1, name: LONG })).toBeVisible();
+    const lane = await page.locator('app-board-column').first().boundingBox();
+    expect([lane?.x, lane?.y], 'the first lane on arrival').toEqual([before?.x, before?.y]);
+    expect(await filtersTop(page)).toBe(plain);
+    // Every piece of the sprint's line in sight stands whole on the title's line: none clipped, none stacked under it.
+    const pieces = await page.evaluate(() => {
+      const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      const [title, lead, text] = [rect('h1'), rect('.lead'), rect('app-page-header .text')];
+      return [...document.querySelectorAll('.lead > *')]
+        .map((part) => part.getBoundingClientRect())
+        .filter((at) => at.width > 0 && at.top < Math.min(lead.bottom, text.bottom))
+        .map(
+          (at) =>
+            at.top >= title.top - 0.5 &&
+            at.bottom <= title.bottom + 0.5 &&
+            at.left >= lead.left - 0.5 &&
+            at.right <= Math.min(lead.right, text.right) + 0.5,
+        );
+    });
+    expect(pieces.every(Boolean), 'a piece of the sprint line cut').toBe(true);
+    await api(page, 'DELETE', `/projects/${KEY}/views/${long.id}?version=1`);
 
     // A label filter on the board: Save as a view, V, a name, Enter.
     await page.goto(`/projects/${KEY}/board?scope=open&label=customer`);

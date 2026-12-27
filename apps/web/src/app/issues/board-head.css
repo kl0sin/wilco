@@ -1,0 +1,127 @@
+/* The board's header lines (minors round 6, review B1, B2, I1), in their own file for the component style budget. The sprint's line (the header's context: the sprint's name, its meter, the working days left, its goal; or the scope's words) is drawn twice, beside the title (.lead) and on a line of its own above the filters (.below); the sheet's width shows one (at the end of this file), so the skeleton, which takes this file too, draws the same lines and nothing moves when the board comes. */
+
+/* One line, always one line high: what does not fit whole on it wraps out of sight, so the line never grows and nothing is cut to a sliver. The name, its meter and the days left always fit (the widths below keep room for the longest, 482 px); the goal comes last and shows only where at least --goal-min is left for it (about 20 characters, never a letter and an ellipsis; review I1), then takes the rest up to 40 characters, the whole goal in its title. The zero-width space before them is an empty first item with a text baseline, so the line keeps the title's baseline whatever it shows. */
+.lead,
+.below {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+  min-inline-size: 0;
+  block-size: var(--lh-body);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.lead::before,
+.below::before {
+  content: '\200b';
+  margin-inline-end: calc(-1 * var(--space-12));
+}
+
+/* Beside the title the line keeps what the title, the switch, New issue and the help leave (--lead-room: the gutters 56, the actions 321, the row's gap 20, the title 87 and the hairline's gap 40), so it never wraps under the title. */
+.lead {
+  --lead-room: 524px;
+  max-inline-size: calc(100cqi - var(--lead-room));
+}
+
+/* On an empty board, which has no filter line, the line stands under the header, 12 px under the title's line as on the filter line. */
+.below.alone {
+  margin-block: calc(var(--space-12) - var(--space-24)) var(--space-24);
+}
+
+.below {
+  flex: 1 0 100%;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--text3);
+}
+
+/* With a view open the title is the view's name, so the room beside it is the name's to give: the line takes what the name leaves and shows what fits whole, the name, its meter, the days left, the goal, in that order, and the rest not at all (review B2). The hairline goes with the first piece, drawn on its start where the page header draws it, so where every piece is left out no hairline stands alone after the name. */
+@media not (width < 640px) {
+  .lead.in-view {
+    --in-view-rule: 1px;
+    flex: 1 1 0;
+    max-inline-size: none;
+    margin-inline-start: calc(-1 * var(--space-20));
+  }
+  app-page-header:has(.lead.in-view) {
+    --context-rule: 0px;
+  }
+  .lead.in-view > :first-child {
+    padding-inline-start: calc(var(--space-20) - var(--in-view-rule));
+    border-inline-start: var(--in-view-rule) solid var(--hairline2);
+  }
+}
+
+/* A long name (60 characters) ends in an ellipsis at 28 characters (the whole name in its title); shorter, it is never cut. */
+.sprint {
+  flex: none;
+  max-inline-size: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: var(--fw-strong);
+  color: var(--text);
+}
+
+.lead app-sprint-meter,
+.days {
+  flex-shrink: 0;
+}
+
+.days {
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text3);
+}
+
+.goal {
+  --goal-min: 140px;
+  flex: 1 100 var(--goal-min);
+  min-inline-size: 0;
+  max-inline-size: 40ch;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text3);
+}
+
+/* Under the title below 640 px, the whole line: from 600 px the name, meter and days left fit on it (552 px). */
+@media (width < 640px) {
+  .lead {
+    max-inline-size: none;
+  }
+}
+/* The phone's board below 600 px (.single, board-page.ts), a page that scrolls: the line wraps, the goal on its own lines, two at most. */
+:host(.single) .lead {
+  block-size: auto;
+  overflow: visible;
+  white-space: normal;
+}
+:host(.single) .goal {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  flex-basis: 100%;
+  max-inline-size: none;
+}
+
+/* Where the line stands, by the sheet's width alone. Under 1016 px of sheet the longest line that must stay whole (a name of 28 characters, its meter and "No working days left", 482 px, and 10 px to spare) does not fit beside the title, the switch, New issue and the help: from 640 px it stands on its own line above the filters, the switch and New issue on the title's line; below 640 the page header lays the head out on its own lines (page-header.ts). Last in the file, so .ctx-beside hides the lead whatever display it has above. */
+.ctx-below {
+  display: none;
+}
+@media not (width < 640px) {
+  @container sheet (width < 1016px) {
+    .ctx-beside {
+      display: none;
+    }
+    .ctx-below {
+      display: flex;
+    }
+    /* The lead's place beside the title, empty here, draws no hairline. */
+    app-page-header {
+      --context-rule: 0px;
+    }
+  }
+}

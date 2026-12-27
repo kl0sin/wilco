@@ -43,6 +43,9 @@
           [single]="single()"
           [folded]="doneFolded()"
           [lanes]="store.openLanes()"
+          [statuses]="store.openStatuses()"
+          [scope]="store.runsSprints()"
+          [summary]="summaryAsked()"
           [returning]="store.returning()"
           [style.--board-done-panel.px]="doneWidth()"
         />
@@ -73,7 +76,8 @@
             />
           }
           <h1 heading class="wl-page-title">{{ title() }}</h1>
-          <div lead class="lead">
+          <!-- The sprint's line: beside the title on a wide sheet, else on its own line under it (.ctx-below in the filter line), by the sheet's width (board-head.css). -->
+          <ng-template #context>
             @if (sprint(); as sprint) {
               <b class="sprint" [attr.title]="sprint.name">{{ sprint.name }}</b>
               <app-sprint-meter
@@ -95,7 +99,13 @@
             } @else if (board.scope === 'open') {
               <span i18n>Every open issue</span>
             }
-          </div>
+          </ng-template>
+          <!-- Only with something to say: an empty lead draws no line and no hairline (the Sprint scope with no sprint running). -->
+          @if (sprint() || board.scope === 'open') {
+            <div lead class="lead ctx-beside" [class.in-view]="viewOpen()">
+              <ng-container [ngTemplateOutlet]="context" />
+            </div>
+          }
           <!-- The scope switch only where the project runs sprints: a kanban project has nothing to switch to (flow scan 2026-12-18). -->
           @if (board.runsSprints) {
             <nav actions class="wl-segmented scope" aria-label="Board scope" i18n-aria-label>
@@ -133,6 +143,7 @@
           }
           @if (showBar()) {
             <div filters class="tools">
+              <div class="below ctx-below"><ng-container [ngTemplateOutlet]="context" /></div>
               @if (project) {
                 <app-filter-bar
                   [filters]="filters()"
@@ -172,6 +183,10 @@
             </div>
           }
         </app-page-header>
+        @if (!showBar() && (sprint() || board.scope === 'open')) {
+          <!-- No filter line on an empty board: the sprint's line under the title stands here instead (board-head.css). -->
+          <div class="below ctx-below alone"><ng-container [ngTemplateOutlet]="context" /></div>
+        }
         @if (canMove()) {
           <p class="tw:sr-only" [id]="hintId" i18n>
             Move a card with Alt (Option on a Mac) and the arrow keys, or with its Move button.
@@ -371,9 +386,26 @@
           }
         </div>
       } @else {
+        @if (oneLane()) {
+          <!-- While the strip holds one lane, the lanes by name above it, before it in the focus order (the owner, 2026-12-24). -->
+          <app-board-lane-switch
+            [class.wl-fade-in]="waited()"
+            [lanes]="lanes().open"
+            [current]="laneShown()"
+            (picked)="bringLane($event)"
+          />
+        }
         <div class="body board" [class.wl-fade-in]="waited()" [class.wl-arrive]="arriving()">
-          <!-- The strip is the board's one scroller: the drag scrolls it near its edges, and past its end over the folded Done rail (data-reach). -->
-          <div class="strip" data-reach role="region" aria-label="Board columns" i18n-aria-label>
+          <!-- The strip is the board's one scroller: the drag scrolls it near its edges, and past its end over the folded Done rail (data-reach). While it holds one lane it rests on whole lanes (one-lane, board-lanes.css). -->
+          <div
+            #strip
+            class="strip"
+            [class.one-lane]="oneLane()"
+            data-reach
+            role="region"
+            aria-label="Board columns"
+            i18n-aria-label
+          >
             <div class="columns" [style.--lanes]="columns().length">
               @for (column of columns(); track column.status.id) {
                 <app-board-column
