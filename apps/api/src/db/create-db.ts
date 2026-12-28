@@ -14,5 +14,7 @@ export function createDb<T = unknown>(
   });
   // When the server drops an idle connection the pool emits 'error'; without a listener that crashes the process. The pool discards the client itself and the next query opens a new one.
   pool.on('error', () => {});
+  // The pool listens only while a client is idle: one lost in use emits 'error' with nobody listening, which crashes the process too. The query in hand rejects by itself, and the pool drops the client when it is released.
+  pool.on('connect', (client) => client.on('error', () => {}));
   return new Kysely<T>({ dialect: new PostgresDialect({ pool }) });
 }

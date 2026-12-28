@@ -51,6 +51,7 @@ When you upgrade, first change the tag in `WILCO_IMAGE` in `.env` to the new min
 
 ### Fixed
 
+- A database connection lost while a query runs no longer stops wilco: only the action in hand fails, and the next one opens a new connection.
 - An issue's **Code** row for a branch that got commits after its pull request merged says "since #158, not in main yet" instead of "merged in #158", and `get_issue` says where a merged pull request went ("#160 merged into feature/dsp-30-billing-export").
 - **For you** quotes show `R&D`, `a < b` and escaped characters as they were written, not as `&amp;` or with backslashes.
 - **Needs you** leaves out assignments of issues that are done.

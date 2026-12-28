@@ -60,4 +60,39 @@ describe('ReadinessService', () => {
     expect((await service.check()).status).toBe('ready');
     await db.destroy();
   });
+
+  it('fails only the work in hand when the server drops a connection in use', async () => {
+    const db = createDb<DB>(TEST_APP_URL);
+    const other = createDb(TEST_APP_URL);
+    const lost: unknown[] = [];
+    const onLost = (error: unknown) => lost.push(error);
+    process.on('uncaughtException', onLost);
+    const drop = (pid: number) => sql`select pg_terminate_backend(${pid})`.execute(other);
+    const pidOf = async (on: typeof db) =>
+      (await sql<{ pid: number }>`select pg_backend_pid() as pid`.execute(on)).rows[0]!.pid;
+    try {
+      // While a query runs.
+      await expect(
+        db.connection().execute(async (one) => {
+          const pid = await pidOf(one);
+          const running = sql`select pg_sleep(10)`.execute(one);
+          await Promise.all([running, drop(pid)]);
+        }),
+      ).rejects.toThrow();
+      // Between two queries of a transaction.
+      await expect(
+        db.transaction().execute(async (trx) => {
+          await drop(await pidOf(trx));
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          await pidOf(trx);
+        }),
+      ).rejects.toThrow();
+      expect((await new ReadinessService(db).check()).status).toBe('ready');
+      expect(lost).toEqual([]);
+    } finally {
+      process.off('uncaughtException', onLost);
+      await other.destroy();
+      await db.destroy();
+    }
+  });
 });
