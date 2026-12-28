@@ -58,3 +58,20 @@ test('a solved request within its week says the day over the box and until when 
   );
   await expect(box).toHaveCSS('box-shadow', 'none');
 });
+
+// Beside a side panel the list has far less room than the page: it lays itself out by its own width, so a title keeps room for its words.
+test('a request list with little room of its own stacks its rows and keeps the titles readable', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/styleguide/support');
+  const lists = page.locator('app-request-list:has(.req)');
+  await expect(lists).toHaveCount(2);
+  for (const list of await lists.all()) {
+    await expect(list.locator('.head')).toBeVisible();
+    await list.evaluate((node) => (node.style.inlineSize = '520px'));
+    await expect(list.locator('.head')).toBeHidden();
+    for (const what of await list.locator('.what').all())
+      expect((await what.boundingBox())!.width).toBeGreaterThan(400);
+  }
+});

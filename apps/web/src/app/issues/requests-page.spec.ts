@@ -114,7 +114,7 @@ describe('RequestsPage (Customer Service plan, Task 9)', () => {
     ]);
     expect(rows('requests-replied')[0]?.[5]).toMatch(/^Replied \w{3} 16 Dec$/);
     expect(el.querySelector('a.row-link')?.getAttribute('href')).toBe('/issues/FLT-234');
-    // Below 760 px the heads are gone: each name says what it is (team review minor 10).
+    // Below 1100 px of sheet the heads are gone: each name says what it is (team review minor 10).
     expect(
       [
         ...el
