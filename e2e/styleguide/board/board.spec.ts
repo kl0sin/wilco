@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { checkAccessibility } from '../../accessibility.js';
 import { categoryChecks } from '../checks.js';
+import { facesOffLine } from '../../face-line.js';
 
 // The styleguide's board page (/styleguide/board): the checks every page takes, then its own.
 categoryChecks('board');
@@ -52,16 +53,7 @@ test('the board parts pass axe with a card’s Move to open, toggle the changed 
   expect(lines.length).toBeGreaterThan(0);
   expect(lines).toEqual(lines.map(() => false));
   // The face stands beside the first line, centred on it, also when the line wraps (the owner's choice B, 2026-12-10).
-  const faces = await parts.locator('app-board-card .last').evaluateAll((feet) =>
-    feet.flatMap((foot) => {
-      const face = foot.querySelector('app-face');
-      const words = foot.querySelector('span');
-      if (!face || !words) return [];
-      const first = words.getClientRects()[0]!;
-      const box = face.getBoundingClientRect();
-      return [Math.round(Math.abs(box.top + box.height / 2 - (first.top + first.height / 2)))];
-    }),
-  );
+  const faces = await parts.locator('app-board-card .last').evaluateAll(facesOffLine);
   expect(faces.length).toBeGreaterThan(0);
   expect(
     faces.every((off) => off <= 1),

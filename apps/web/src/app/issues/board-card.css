@@ -97,15 +97,25 @@ app-label-chips {
   box-shadow: var(--divider);
 }
 
-/* The face stands beside the first line when the line wraps (the owner's choice B, 2026-12-10); foot-line.ts centres it on that line. */
+/* The face stands beside the first line when the line wraps (the owner's choice B, 2026-12-10), centred on it: half the gap between the line's height and the face's, up. foot-line.ts, whose face this file cannot reach, takes --face-nudge too. */
 .last {
+  --face-nudge: calc((var(--lh-caption) - 22px) / 2);
   display: flex;
+  align-items: flex-start;
   gap: var(--space-8);
   margin: 0;
   font-size: var(--fs-caption);
   line-height: var(--lh-caption);
   color: var(--text3);
   min-inline-size: 0;
+}
+
+.last > :is(app-face, app-mark) {
+  margin-block-start: var(--face-nudge);
+}
+
+.last > app-customer-face {
+  margin-block-start: calc((var(--lh-caption) - var(--space-20)) / 2);
 }
 
 /* It wraps in whole words, never ending in an ellipsis: the owner chose whole words over cards that keep their height. */
