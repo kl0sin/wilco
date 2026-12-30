@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { facesOffLine } from '../face-line.js';
 import { stampNow } from '../stamp.js';
 
 // The foot line on the work (For you plan, delivery 5): what needs the person stands on the board's card in place of its last change (the changed mark still at its corner), under the title of the issue list's and the backlog's rows and under an idea's owner, in the same words; what merely moved says nothing there. N goes to the next one in the view's order, in the view's frame when one is open, and past the last says "Nothing else needs you here." with Open to For you. Every person is new on each run and every title and key carries the run's stamp, so the flow never meets another flow's rows and is safe when retried.
@@ -161,6 +162,10 @@ test('The foot line on the board, the issue list, the backlog and Ideas, and N w
   );
   await expect(card(C).locator('.last')).toBeVisible();
   await expect(card(C).locator('app-foot-line')).toHaveCount(0);
+  // Every card's face stands on the middle of its first line, clear of the hairline over it, whether the line says what needs her or what changed last.
+  const off = await you.locator('li[data-key] .last').evaluateAll(facesOffLine);
+  expect(off).toHaveLength(3);
+  expect(Math.max(...off), `faces off their lines by ${off.join(', ')} px`).toBeLessThanOrEqual(1);
   await checkAccessibility(you, 'The board with foot lines');
 
   // N on the board, in the board's order, focus on each card; past the last the toast with Open.
