@@ -7,7 +7,7 @@ import { LastChangePipe } from '../ui/format/last-change';
 import { PersonDisc, initials } from './portal-marks';
 import { StateWords } from './state-words';
 
-/** The company's requests (customer-service prototype, option C): a real table on a wide sheet (Request, Status, Latest, Opened by) and stacked lines on a narrow one. Each row opens the request: its title, its product's name and "Request 14" (the company's own number, never a key), its state in words, who wrote last and when, and who opened it. With `oneProduct` the product and Opened by are left out, as on a product's own page. `none` is said when there is no row. */
+/** The company's requests (customer-service prototype, option C): a real table where the list has room (Request, Status, Latest, Opened by) and stacked lines where it has not, by its own width: beside the products' rail it has far less than the page. Each row opens the request: its title, its product's name and "Request 14" (the company's own number, never a key), its state in words, who wrote last and when, and who opened it. With `oneProduct` the product and Opened by are left out, as on a product's own page. `none` is said when there is no row. */
 @Component({
   selector: 'app-request-list',
   imports: [Face, LastChangePipe, PersonDisc, ProjectTile, RouterLink, StateWords],
@@ -94,6 +94,7 @@ import { StateWords } from './state-words';
       --col-by: 150px;
       --row-min: 64px;
       display: block;
+      container: requests / inline-size;
     }
     .table {
       overflow: hidden;
@@ -190,7 +191,7 @@ import { StateWords } from './state-words';
       padding: var(--space-24) var(--space-20);
       color: var(--text2);
     }
-    @container sheet (width < 900px) {
+    @container requests (width < 880px) {
       .head {
         display: none;
       }

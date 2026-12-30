@@ -233,7 +233,7 @@ import { WholeKeys } from '../ui/atoms/whole-keys';
                 <td class="company"><app-request-mark [mark]="row.company.mark" /></td>
                 <td>
                   @if (row.requester; as person) {
-                    <!-- Without the column heads (below 760 px) each name says what it is, so who raised it and who has it read apart (team review minor 10). -->
+                    <!-- Without the column heads (below 1100 px) each name says what it is, so who raised it and who has it read apart (team review minor 10). -->
                     <span class="label" i18n>Raised by</span>
                     <span class="who"
                       ><app-customer-face [name]="person.name" [size]="20" />{{ person.name }}</span
@@ -472,8 +472,8 @@ import { WholeKeys } from '../ui/atoms/whole-keys';
     .label {
       display: none;
     }
-    /* Below 760 px of sheet each request is a block: key and title, then the company, who raised it, who has it and its time on one wrapping line. */
-    @container sheet (width < 760px) {
+    /* Below 1100 px of sheet, where the other columns would leave a title a word or two a line, each request is a block: key and title, then the company, who raised it, who has it and its time on one wrapping line. */
+    @container sheet (width < 1100px) {
       thead,
       colgroup {
         display: none;

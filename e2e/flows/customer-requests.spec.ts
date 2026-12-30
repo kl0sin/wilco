@@ -59,6 +59,12 @@ test('customer requests: the queue a team opens in the morning', async ({ page }
     await expect(page.getByText('No reply waits for the customer.')).toBeVisible();
     await checkAccessibility(page, 'Customer requests');
 
+    // On a small laptop, with the sidebar open, a title still has room for its words.
+    await page.setViewportSize({ width: 1100, height: 800 });
+    for (const title of await page.locator('td.title').all())
+      expect((await title.boundingBox())!.width).toBeGreaterThan(200);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
     // The company filter, kept in the address.
     await page.getByRole('button', { name: 'Company' }).click();
     await page.getByRole('menuitemradio', { name: OAKLINE }).click();
