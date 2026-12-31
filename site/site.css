@@ -372,6 +372,10 @@ p {
   box-shadow: var(--sheet-shadow);
   width: 100%;
 }
+.film {
+  display: block;
+  height: auto;
+}
 .shot-wrap {
   margin: 0;
 }

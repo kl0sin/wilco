@@ -17,6 +17,12 @@
   <a href="docs/self-host/README.md">Run it yourself</a>
 </p>
 
+<p align="center">
+  <a href="https://kl0sin.github.io/wilco/#film">
+    <img src="docs/readme/film-play.jpg" width="800" alt="Watch the film: What is wilco? 35 seconds. A customer says “The map is blank on my phone.”, a developer asks “Who's on this?”, support asks “Is it out yet?”.">
+  </a>
+</p>
+
 Your team plans and ships work in wilco: issues, a backlog with sprints, a board, epics, releases, ideas, and a portal where your customers ask for help. Your assistant works in the same place. Claude, Codex or another assistant connects over MCP, signs in as you, and finds, starts, moves and comments on issues with only the rights you gave it. Every change it makes is in the issue's history, with its name on it.
 
 <p align="center">
