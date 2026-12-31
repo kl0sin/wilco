@@ -294,15 +294,19 @@ function productPage(docs) {
   const host = docs.cats.find((c) => c.id === 'self-host').pages;
   const body = `${hero(file)}
 
-<section id="film">
-  <div class="wrap split">
-    <div class="prose">
-      <p class="kicker">The film</p>
-      <h2>What is wilco? 35 seconds.</h2>
-      <p>A customer reports a problem. A developer asks the assistant to start it. The fix ships, and the customer hears back.</p>
-      <p>The server is yours, and so is the assistant: connect the one you already use. wilco is free software, under the AGPL-3.0.</p>
+<section>
+  <div class="wrap">
+    <div class="split film-head">
+      <div>
+        <p class="kicker">The film</p>
+        <h2>What is wilco? 35 seconds.</h2>
+      </div>
+      <div class="prose">
+        <p>A customer reports a problem. A developer asks the assistant to start it. The fix ships, and the customer hears back.</p>
+        <p>The server is yours, and so is the assistant: connect the one you already use. wilco is free software, under the AGPL-3.0.</p>
+      </div>
     </div>
-    <figure class="shot-wrap reveal">
+    <figure id="film" class="shot-wrap reveal wide-shot">
       <video class="shot film" controls playsinline preload="none" width="1920" height="1080" poster="${to('assets/film.jpg')}" aria-label="The film: What is wilco?">
         <source src="${to('assets/film.mp4')}" type="video/mp4">
         <track kind="captions" srclang="en" label="English" src="${to('assets/film.vtt')}">

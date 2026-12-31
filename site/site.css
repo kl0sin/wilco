@@ -376,6 +376,11 @@ p {
   display: block;
   height: auto;
 }
+/* The heading and its words share the row above the film; the words end where the heading does. */
+.film-head {
+  align-items: end;
+  row-gap: 0;
+}
 .shot-wrap {
   margin: 0;
 }
