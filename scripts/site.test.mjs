@@ -14,7 +14,7 @@ const pages = files.filter((f) => f.endsWith('.html'));
 const read = (f) => readFileSync(join(OUT, f), 'utf8');
 const ids = (html) => new Set([...html.matchAll(/\sid="([^"]+)"/g)].map(([, id]) => id));
 const targets = (html) =>
-  [...html.matchAll(/\s(?:href|src)="([^"]*)"/g)].map(([, t]) => t.replace(/&amp;/g, '&'));
+  [...html.matchAll(/\s(?:href|src|poster)="([^"]*)"/g)].map(([, t]) => t.replace(/&amp;/g, '&'));
 
 test('the site builds the product page, the changelog and every page of the guide', () => {
   assert.ok(pages.includes('index.html'));
