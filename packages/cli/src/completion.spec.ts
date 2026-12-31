@@ -46,16 +46,19 @@ describe('completion', () => {
 
   it('prints scripts each shell reads without an error', () => {
     execFileSync('bash', ['-n'], { input: script('bash') });
-    execFileSync('/bin/zsh', ['-n'], { input: script('zsh') });
     expect(script('zsh')).toMatch(/^#compdef wilco\n/);
-    // Loaded for real, in a zsh that has not run compinit itself.
-    expect(
-      execFileSync('/bin/zsh', ['-fc', 'eval "$(cat)"; print -r -- "${_comps[wilco]}"'], {
-        input: script('zsh'),
-        env: { PATH: process.env['PATH'], HOME: mkdtempSync(join(tmpdir(), 'wilco-zsh-')) },
-        stdio: ['pipe', 'pipe', 'pipe'],
-      }).toString(),
-    ).toBe('_bash_complete -F _wilco\n');
+    // GitHub's Linux runner, where the release workflow runs these, has no zsh.
+    if (existsSync('/bin/zsh')) {
+      execFileSync('/bin/zsh', ['-n'], { input: script('zsh') });
+      // Loaded for real, in a zsh that has not run compinit itself.
+      expect(
+        execFileSync('/bin/zsh', ['-fc', 'eval "$(cat)"; print -r -- "${_comps[wilco]}"'], {
+          input: script('zsh'),
+          env: { PATH: process.env['PATH'], HOME: mkdtempSync(join(tmpdir(), 'wilco-zsh-')) },
+          stdio: ['pipe', 'pipe', 'pipe'],
+        }).toString(),
+      ).toBe('_bash_complete -F _wilco\n');
+    }
     if (existsSync('/opt/homebrew/bin/fish'))
       execFileSync('/opt/homebrew/bin/fish', ['--no-execute'], { input: script('fish') });
     // Real shells, and zsh runs compinit in an empty home: under 1 s on a quiet machine, 4 to 9 s beside a browser run (measured 2026-12-12), so the default 5 s is too tight.
