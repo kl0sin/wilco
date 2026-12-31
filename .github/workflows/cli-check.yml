@@ -1,0 +1,32 @@
+# The wilco CLI's types, tests and build on Linux, on a pull request that changes the CLI or what it is built with. The same commands run again on a release tag before the CLI is staged (cli-publish.yml); here a test that passes only on macOS fails before the merge, not at the release.
+name: CLI check
+
+on:
+  pull_request:
+    paths:
+      - 'packages/cli/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'tsconfig.base.json'
+      - '.nvmrc'
+      - '.github/workflows/cli-check.yml'
+      - '.github/workflows/cli-publish.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile --filter ./packages/cli...
+      - run: pnpm --filter ./packages/cli run typecheck && pnpm --filter ./packages/cli run test && pnpm --filter ./packages/cli run build
