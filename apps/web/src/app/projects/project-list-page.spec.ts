@@ -206,7 +206,9 @@ describe('ProjectListPage', () => {
     await fixture.whenStable();
     const row = archived?.querySelector('.wl-row');
     expect(row?.querySelector('a.wl-row-link')?.getAttribute('href')).toBe('/projects/HRB');
-    expect(row?.querySelector('.archived')?.textContent?.trim()).toBe('Archived 13 Nov');
+    expect(row?.querySelector('.archived')?.textContent?.trim()).toMatch(
+      /^Archived 13 Nov(?: 2026)?$/, // the year shows once it is not this year
+    );
     // Quiet: the tile greyed by its own input (frame 13); the name's second text colour is checked in Chrome (jsdom resolves no colour tokens).
     const tile = row?.querySelector('app-project-tile svg');
     expect(tile ? getComputedStyle(tile).filter : null).toBe('grayscale(1)');
