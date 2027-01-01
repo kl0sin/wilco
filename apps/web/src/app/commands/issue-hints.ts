@@ -26,6 +26,10 @@ export interface IssueHint {
   epics?: boolean;
 }
 
+/** The hint is an epic's: its colour says so, or where no row said one (For you names only the type) its type's glyph, which a standard type may wear only when an Admin gave it. */
+export const epicHint = ({ epicColor, type }: IssueHint): boolean =>
+  epicColor === undefined ? type.icon === 'epic' : epicColor !== null;
+
 /** What a view knows of a row beyond the row itself, from its project: the role, the workflow, the fields and the types. */
 export type HintMore = Pick<IssueHint, 'may' | 'next' | 'fields' | 'epics'>;
 

@@ -1,7 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 import { TEMPLATE_DETAILS, type IdeaShape } from './idea-skeleton-head';
 import type { EpicRef } from '@wilco/contracts';
-import type { IssueHint } from '../commands/issue-hints';
+import { epicHint, type IssueHint } from '../commands/issue-hints';
 import type { SkeletonCrumbs } from './issue-crumbs-skeleton';
 import { IssueSkeletonHead } from './issue-skeleton-head';
 import { SkeletonParent } from './skeleton-parent';
@@ -415,7 +415,7 @@ export class IssueSkeleton {
     if (!idea) {
       const hint = this.hint();
       const { sprints = true, environments = false } = this.project() ?? {};
-      const epic = !!hint?.epicColor;
+      const epic = !!hint && epicHint(hint);
       return [
         ...rowsOf(['status', 'assignee', 'reporter'], null),
         ...rowsOf(['type', 'priority', (!epic || !!hint?.size) && 'size'], 'group'),

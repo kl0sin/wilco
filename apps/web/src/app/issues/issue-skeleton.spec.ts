@@ -605,11 +605,18 @@ describe('IssueSkeleton', () => {
       await share(epic({ todo: 0, inProgress: 0, done: 0 })),
       await share(epic()),
       await share({ ...epic(), epicColor: null, type: { name: 'Task', icon: 'task' } }),
+      // For you says the type alone (round 7).
+      await share({
+        title: 'Night shift handover',
+        status: { name: 'To do', color: 'grey', category: 'todo' },
+        type: { name: 'Epic', icon: 'epic' },
+      }),
     ]).toEqual([
       [1, '40% done', 'hidden'],
       [1, 'No issues yet', 'hidden'],
       [1, '40% done', 'hidden'],
       null,
+      [1, '40% done', 'hidden'],
     ]);
   });
   it('lays out the epic a row said twice, unseen: in the key line and in the Parent row, so a long name takes its lines in both (round 7)', async () => {

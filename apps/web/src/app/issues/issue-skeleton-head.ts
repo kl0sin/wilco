@@ -1,6 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import type { ChildCounts } from '@wilco/contracts';
-import type { IssueHint } from '../commands/issue-hints';
+import { epicHint, type IssueHint } from '../commands/issue-hints';
 import { EpicTag } from '../ui/atoms/epic-tag';
 import { IssueKey } from '../ui/atoms/issue-key';
 import { PersonLabel } from '../ui/atoms/person-label';
@@ -76,7 +76,7 @@ import { SkeletonWords } from './skeleton-words';
         } @else {
           <span class="wl-skeleton pill"></span>
         }
-        @if (known?.epicColor) {
+        @if (known && epic()) {
           <!-- An epic's share, as its header draws it beside the status: the bar and its words, or "No issues yet" (minors round 5). -->
           <app-skeleton-words class="said share"
             ><app-share-bar [counts]="known.children ?? someShare"
@@ -333,7 +333,11 @@ export class IssueSkeletonHead {
   readonly idea = input<IdeaShape | null>(null);
   /** What a row the person saw says of the issue (`IssueHints`): the title takes its lines and the status row its words, an epic's its share from the row's counts; a done issue's row, or one the person may not work on, has neither Send to nor the line to copy. Without one, a title of two lines and an open issue's row. */
   readonly hint = input<IssueHint | null>(null);
-  /** An epic's counts no row said (a board's card): a share of two digits, as most epics have, so the words take their usual room. */
+  protected readonly epic = computed(() => {
+    const hint = this.hint();
+    return !!hint && epicHint(hint);
+  });
+  /** An epic's counts no row said (For you's, a board's card): a share of two digits, as most epics have, so the words take their usual room. */
   protected readonly someShare: ChildCounts = { todo: 3, inProgress: 0, done: 2 };
   /** The issue's key, as the crumbs say it. */
   protected readonly key = computed(() => {

@@ -388,6 +388,34 @@ for (const width of [1440, 1920, 390])
         ).key;
         await move(setup, key, keys[shape], status);
       }
+      // An epic with issues and one without (round 7): For you names only its type, so the counts are not known; "50% done" is as wide as the usual share laid out for them.
+      const { types } = await api<{ types: { id: string; level: string }[] }>(
+        setup,
+        'get',
+        `/projects/${key}`,
+      );
+      for (const [shape, title] of [
+        ['epic', 'Driver app works offline'],
+        ['empty epic', 'Billing export'],
+      ] as const) {
+        const made = await api<{ id: string; key: string }>(
+          setup,
+          'post',
+          `/projects/${key}/issues`,
+          { title, assigneeId: me, typeId: types.find((type) => type.level === 'epic')!.id },
+        );
+        keys[shape] = made.key;
+        if (shape === 'empty epic') continue;
+        for (const status of ['Done', 'In progress']) {
+          const { key: child } = await api<{ key: string }>(
+            setup,
+            'post',
+            `/projects/${key}/issues`,
+            { title: `Gate log, ${status}`, parentId: made.id },
+          );
+          await move(setup, key, child, status);
+        }
+      }
       // Assigned to someone with a long name: "Assigned to" wraps under 640, and at 1440 the row does.
       const long = await person(browser, 1440, run, 'Rosa Teodora Wiśniewska-Kowalczyk');
       await long.context.close();
@@ -430,10 +458,17 @@ for (const width of [1440, 1920, 390])
         const opener = page.locator(`tr[data-for-you="${issue}"] a[data-peek="${issue}"]`);
         await expect(opener).toBeVisible();
         const scope = width < 900 ? 'main' : 'app-issue-preview';
-        await underHead(page, scope, `issue ${width} For you ${shape}`, async () => {
-          if (width < 900) await opener.tap();
-          else await opener.click();
-        });
+        // An epic without issues draws "No issues yet", which For you's row does not say: reported.
+        await underHead(
+          page,
+          scope,
+          `issue ${width} For you ${shape}`,
+          async () => {
+            if (width < 900) await opener.tap();
+            else await opener.click();
+          },
+          { checked: shape !== 'empty epic' },
+        );
       }
       // A board card and a backlog row: the modal and the pane from 900 px, the page under it.
       for (const [view, issue] of [
