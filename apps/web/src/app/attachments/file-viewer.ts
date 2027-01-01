@@ -76,6 +76,8 @@ export class FileViewer {
   protected readonly pages = signal<readonly string[] | 'failed' | null>(null);
   private opener: HTMLElement | null = null;
   private drawn = 0;
+  /** The PDF the pages are of; null while the viewer is closed or on another kind. */
+  private pdf: string | null = null;
 
   constructor() {
     effect(() => {
@@ -84,7 +86,11 @@ export class FileViewer {
         const dialog = this.dialog().nativeElement;
         if (file && !dialog.open) this.show();
         else if (!file && dialog.open && !this.closing()) this.shut();
-        if (file?.look === 'pdf') void this.drawPdf(file);
+        // By its id: a live read of the list brings the same file as a new object, which must not blank the pages and lose the reader's place.
+        const pdf = file?.look === 'pdf' ? file.id : null;
+        if (pdf === this.pdf) return;
+        this.pdf = pdf;
+        if (file && pdf) void this.drawPdf(file);
       });
     });
     inject(DestroyRef).onDestroy(() => {
