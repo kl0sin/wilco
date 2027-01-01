@@ -1,7 +1,7 @@
 ARG NODE_VERSION=24.22.3
 
 FROM node:${NODE_VERSION}-slim AS build
-RUN npm install --global pnpm@12.4.1
+RUN npm install --global pnpm@12.31.0
 WORKDIR /src
 # Dependencies are fetched from the lockfile alone, so a source change does not refetch them.
 COPY pnpm-lock.yaml pnpm-workspace.yaml ./

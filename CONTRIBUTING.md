@@ -16,7 +16,7 @@ What each feature does and why is in its design in [docs/superpowers/specs/](doc
 
 ## Set up
 
-You need Docker, Node 24.15 or newer (`.nvmrc` holds `24`) and pnpm 12.4.1. `corepack enable` gives you the pnpm version pinned in `package.json`.
+You need Docker, Node 24.15 or newer (`.nvmrc` holds `24`) and pnpm 12.31.0. `corepack enable` gives you the pnpm version pinned in `package.json`.
 
 ```sh
 corepack enable
