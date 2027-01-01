@@ -116,7 +116,6 @@
   padding-block: var(--space-4);
   overflow-wrap: anywhere;
   overflow: hidden;
-  resize: none;
   field-sizing: content;
 }
 .pills {
@@ -233,7 +232,6 @@
   margin-inline-end: var(--space-6);
 }
 .epic-name {
-  min-inline-size: 0;
   white-space: normal;
   overflow-wrap: anywhere;
 }
