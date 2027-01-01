@@ -184,16 +184,13 @@ export function rowSeed(item: IssueListItem, project: ProjectDetail): IssueSeed 
   `,
   styles: `
     :host {
-      /* The Epic column: 200 px in the issue list, 150 px in the backlog (epics design). */
+      /* The Epic column (epics design; 200 px in the backlog too since round 7). */
       --row-epic: 200px;
       /* The title's measure: the least it keeps beside the meta (about 40 characters); a cell with less room puts the meta on a line under it. */
       --row-measure: 36ch;
       /* The labels' widest box on the title's line (board-labels prototype). */
       --row-labels: 300px;
       display: contents;
-    }
-    :host(.compact) {
-      --row-epic: 150px;
     }
     /* Public --issue-row-type-inset: room before the type glyph inside its cell, where a list with no lead column starts its rows' content (the backlog's, on its heads' edge). */
     .type {
