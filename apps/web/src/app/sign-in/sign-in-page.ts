@@ -57,6 +57,10 @@ import { PageState } from '../ui/molecules/page-state';
       font-size: var(--fs-small);
       line-height: var(--lh-small);
     }
+    /* No lead beside the title, so nothing to clip but the tail of its "y". */
+    .whole {
+      --page-header-text-overflow: visible;
+    }
     .words {
       display: flex;
       flex-direction: column;

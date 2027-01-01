@@ -1,7 +1,7 @@
 <app-sign-in-frame [busy]="!!flow.pending()" [ring]="flow.view() === 'sent'">
   @switch (flow.view()) {
     @case ('sent') {
-      <app-page-header heading="Check your email" i18n-heading />
+      <app-page-header class="whole" heading="Check your email" i18n-heading />
       <div class="words">
         <p i18n>
           If <b>{{ flow.address() }}</b> may use this wilco, a link is on its way. It works once,
