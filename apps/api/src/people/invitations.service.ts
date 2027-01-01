@@ -64,6 +64,7 @@ export class InvitationsService {
         invitedBy: row.name,
       })),
       domains: [...this.config.allowedEmailDomains],
+      mail: this.config.emailSignIn,
     };
   }
 

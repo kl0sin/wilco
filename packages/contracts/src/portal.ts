@@ -18,7 +18,12 @@ export const portalSignedInSchema = z.object({ next: z.string() });
 export type PortalSignedIn = z.infer<typeof portalSignedInSchema>;
 
 // What the sign-in pages show before anyone is signed in; `mail`, whether the install sends mail (without it no sign-in link goes, so none is promised).
-export const portalHelloSchema = z.object({ organisation: z.string(), mail: z.boolean() });
+// `teamMail`, sent only when the team signs in with a link too (EMAIL_SIGN_IN): the line for team members then names no Google.
+export const portalHelloSchema = z.object({
+  organisation: z.string(),
+  mail: z.boolean(),
+  teamMail: z.optional(z.boolean()),
+});
 export type PortalHello = z.infer<typeof portalHelloSchema>;
 
 const nameAndFace = { name: z.string(), image: z.nullable(z.string()) };

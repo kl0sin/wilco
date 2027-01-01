@@ -39,7 +39,10 @@ describe('InvitationsStore', () => {
 
   it('loads the open invitations and the allowed domains', async () => {
     const { store } = setup({
-      'GET /invitations': { status: 200, body: { invitations: [TOM], domains: ['example.com'] } },
+      'GET /invitations': {
+        status: 200,
+        body: { invitations: [TOM], domains: ['example.com'], mail: false },
+      },
     });
     expect(store.state()).toBe('loading');
     await store.load();
@@ -58,7 +61,7 @@ describe('InvitationsStore', () => {
 
   it('adds the server’s invitation only once it answers', async () => {
     const { store, calls } = setup({
-      'GET /invitations': { status: 200, body: { invitations: [TOM], domains: [] } },
+      'GET /invitations': { status: 200, body: { invitations: [TOM], domains: [], mail: false } },
       'POST /invitations': { status: 201, body: MAJA },
     });
     await store.load();
@@ -75,7 +78,7 @@ describe('InvitationsStore', () => {
 
   it('maps the 409 codes and 403 forbidden to their reasons, everything else to failed', async () => {
     const { store } = setup({
-      'GET /invitations': { status: 200, body: { invitations: [], domains: [] } },
+      'GET /invitations': { status: 200, body: { invitations: [], domains: [], mail: false } },
       'POST /invitations': [
         refused(409, 'already_invited'),
         refused(409, 'already_member'),
@@ -102,7 +105,10 @@ describe('InvitationsStore', () => {
 
   it('removes a cancelled invitation once the server answers, and keeps it on a refusal', async () => {
     const { store, calls } = setup({
-      'GET /invitations': { status: 200, body: { invitations: [TOM, MAJA], domains: [] } },
+      'GET /invitations': {
+        status: 200,
+        body: { invitations: [TOM, MAJA], domains: [], mail: false },
+      },
       [`DELETE /invitations/${TOM.id}`]: { status: 204 },
       [`DELETE /invitations/${MAJA.id}`]: [refused(403, 'forbidden'), refused(404, 'not_found')],
     });

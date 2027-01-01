@@ -12,7 +12,7 @@ export const LEAVE_APP = new InjectionToken<(url: string) => void>('LEAVE_APP', 
 });
 
 type Problem = Exclude<DevSignInResult, 'ok'> | 'server_error';
-const NO_WAYS: AuthMethods = { google: false, dev: false };
+const NO_WAYS: AuthMethods = { google: false, email: false, dev: false };
 export type SignInAttempt = 'google' | 'retry' | 'dev';
 
 const SENTENCES: Record<Problem, string> = {

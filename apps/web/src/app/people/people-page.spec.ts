@@ -81,7 +81,7 @@ const MAJA_INVITED: Invitation = {
 };
 const invitations = (list: readonly Invitation[], domains = ['example.com']): Reply => ({
   status: 200,
-  body: { invitations: list, domains },
+  body: { invitations: list, domains, mail: false },
 });
 
 interface Options {

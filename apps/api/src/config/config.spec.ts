@@ -44,6 +44,7 @@ describe('loadConfig', () => {
       ownerEmail: 'anna@example.com',
       google: undefined,
       devSignIn: true,
+      emailSignIn: false,
       public: false,
       clientDocuments: false,
       remoteImages: false,
@@ -98,6 +99,34 @@ describe('loadConfig', () => {
       );
       expect(failure({ ...production, SMTP_URL: SMTP, MAIL_FROM: 'hunter2' })).toBe(
         'MAIL_FROM: must be an address, such as Support <support@example.com>',
+      );
+    });
+    // Email sign-in design, "Turning it on": a switch of its own, which counts as a way in and needs mail.
+    it('turns the sign-in by email on only when asked, and with mail', () => {
+      const noGoogle = {
+        ...production,
+        GOOGLE_CLIENT_ID: undefined,
+        GOOGLE_CLIENT_SECRET: undefined,
+      };
+      const on = loadConfig({
+        ...noGoogle,
+        EMAIL_SIGN_IN: 'true',
+        SMTP_URL: SMTP,
+        MAIL_FROM: FROM,
+      });
+      expect([on.emailSignIn, on.google, on.devSignIn]).toEqual([true, undefined, false]);
+      // Mail alone opens no second way in, and is no way in by itself.
+      expect(loadConfig({ ...production, SMTP_URL: SMTP, MAIL_FROM: FROM }).emailSignIn).toBe(
+        false,
+      );
+      expect(failure({ ...noGoogle, SMTP_URL: SMTP, MAIL_FROM: FROM })).toContain(
+        'no sign-in method is on: set EMAIL_SIGN_IN=true',
+      );
+      expect(failure({ ...noGoogle, EMAIL_SIGN_IN: 'true' })).toBe(
+        'EMAIL_SIGN_IN: needs SMTP_URL and MAIL_FROM',
+      );
+      expect(failure({ ...production, EMAIL_SIGN_IN: 'yes' })).toBe(
+        'EMAIL_SIGN_IN: must be true or false',
       );
     });
   });

@@ -20,6 +20,8 @@ export type Config = {
   ownerEmail: string;
   google: { clientId: string; clientSecret: string } | undefined;
   devSignIn: boolean;
+  // The team signs in with a link by email too (EMAIL_SIGN_IN, email sign-in design). Its own switch, never on by `mail` alone: an install with Customer Service has mail already, and an upgrade must not open a second way in for its team.
+  emailSignIn: boolean;
   // The install is reachable from the internet, so Claude's servers can connect to it (Claude Desktop and claude.ai connectors, "Add to Claude"). Only the owner knows this: an https address behind a VPN looks the same.
   public: boolean;
   // Clients may name themselves by a Client ID Metadata Document (CIMD), which wilco fetches from the internet (MCP sign-in design, "CIMD"). WILCO_MCP_CIMD, or WILCO_PUBLIC when it is not set: an install on a company network often has no way out, and a client that is told CIMD works does not fall back to registering.
@@ -202,6 +204,10 @@ const schema = z.object({
     .enum(['true', 'false'], { error: 'must be true or false' })
     .default('false')
     .transform((value) => value === 'true'),
+  EMAIL_SIGN_IN: z
+    .enum(['true', 'false'], { error: 'must be true or false' })
+    .default('false')
+    .transform((value) => value === 'true'),
   WILCO_PUBLIC: z
     .enum(['true', 'false'], { error: 'must be true or false' })
     .default('false')
@@ -323,14 +329,20 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   if (raw.GOOGLE_CLIENT_SECRET && !raw.GOOGLE_CLIENT_ID) {
     add('GOOGLE_CLIENT_ID', 'is required when GOOGLE_CLIENT_SECRET is set');
   }
-  if (raw.DEV_SIGN_IN !== 'true' && !(raw.GOOGLE_CLIENT_ID && raw.GOOGLE_CLIENT_SECRET)) {
+  if (
+    raw.DEV_SIGN_IN !== 'true' &&
+    raw.EMAIL_SIGN_IN !== 'true' &&
+    !(raw.GOOGLE_CLIENT_ID && raw.GOOGLE_CLIENT_SECRET)
+  ) {
     add(
       'DEV_SIGN_IN',
-      'no sign-in method is on: set DEV_SIGN_IN=true, or both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET',
+      'no sign-in method is on: set EMAIL_SIGN_IN=true with SMTP_URL and MAIL_FROM, both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or DEV_SIGN_IN=true',
     );
   }
   if (raw.SMTP_URL && !raw.MAIL_FROM) add('MAIL_FROM', 'is required when SMTP_URL is set');
   if (raw.MAIL_FROM && !raw.SMTP_URL) add('SMTP_URL', 'is required when MAIL_FROM is set');
+  if (raw.EMAIL_SIGN_IN === 'true' && !(raw.SMTP_URL && raw.MAIL_FROM))
+    add('EMAIL_SIGN_IN', 'needs SMTP_URL and MAIL_FROM');
   if (raw.SMTP_URL === 'log:' && raw.DEV_SIGN_IN !== 'true')
     add('SMTP_URL', 'must not be log: unless DEV_SIGN_IN=true');
   // Only when domains are set: without them, OWNER_EMAIL is any address.
@@ -361,6 +373,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
         ? { clientId: data.GOOGLE_CLIENT_ID, clientSecret: data.GOOGLE_CLIENT_SECRET }
         : undefined,
     devSignIn: data.DEV_SIGN_IN,
+    emailSignIn: data.EMAIL_SIGN_IN,
     public: data.WILCO_PUBLIC,
     clientDocuments: data.WILCO_MCP_CIMD ?? data.WILCO_PUBLIC,
     remoteImages: data.WILCO_REMOTE_IMAGES,

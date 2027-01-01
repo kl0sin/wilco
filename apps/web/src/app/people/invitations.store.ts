@@ -27,6 +27,7 @@ export class InvitationsStore {
   private readonly list = signal<{
     invitations: readonly Invitation[];
     domains: readonly string[];
+    mail: boolean;
   } | null>(null);
   private readonly failed = signal(false);
   private readonly cancelling = signal<ReadonlySet<string>>(new Set());
@@ -35,6 +36,8 @@ export class InvitationsStore {
 
   readonly invitations = computed(() => this.list()?.invitations ?? []);
   readonly domains = computed(() => this.list()?.domains ?? []);
+  /** The server mails an invitation (the team signs in with a link by email there). */
+  readonly mail = computed(() => this.list()?.mail ?? false);
   readonly state = computed<'loading' | 'ready' | 'failed'>(() =>
     this.failed() ? 'failed' : this.list() ? 'ready' : 'loading',
   );
@@ -71,6 +74,7 @@ export class InvitationsStore {
         this.list.update((list) => ({
           invitations: [...(list?.invitations ?? []), answer.data],
           domains: list?.domains ?? [],
+          mail: list?.mail ?? false,
         }));
         return { ok: true, invitation: answer.data };
       } finally {

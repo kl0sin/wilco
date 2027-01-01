@@ -29,7 +29,9 @@ async function render(
         ? options.methods
         : () =>
             Promise.resolve(
-              options.methods === undefined ? { google: true, dev: true } : options.methods,
+              options.methods === undefined
+                ? { google: true, email: false, dev: true }
+                : options.methods,
             ),
     ),
     devSignIn: vi.fn(() => Promise.resolve(options.dev ?? 'ok')),
@@ -132,12 +134,12 @@ describe('SignInPage', () => {
     expect(alert()).toBeUndefined();
   });
   it('offers only the methods that are on', async () => {
-    const onlyGoogle = await render({ methods: { google: true, dev: false } });
+    const onlyGoogle = await render({ methods: { google: true, email: false, dev: false } });
     expect([
       onlyGoogle.google() !== undefined,
       onlyGoogle.el.querySelector('form') !== null,
     ]).toEqual([true, false]);
-    const onlyDev = await render({ methods: { google: false, dev: true } });
+    const onlyDev = await render({ methods: { google: false, email: false, dev: true } });
     expect([onlyDev.google() !== undefined, onlyDev.el.querySelector('form') !== null]).toEqual([
       false,
       true,
@@ -155,7 +157,7 @@ describe('SignInPage', () => {
       el.querySelector('form'),
       alert(),
     ]).toEqual(['Loading the ways to sign in…', undefined, null, undefined]);
-    answer({ google: true, dev: true });
+    answer({ google: true, email: false, dev: true });
     await fixture.whenStable();
     expect([el.querySelector('section [role="status"]'), google() !== undefined]).toEqual([
       null,
@@ -165,7 +167,8 @@ describe('SignInPage', () => {
   it('says the ways in could not be read, and reads them again on Try again', async () => {
     let calls = 0;
     const { fixture, el, client, alert, retry, google, navigate } = await render({
-      methods: () => Promise.resolve(++calls === 1 ? null : { google: true, dev: false }),
+      methods: () =>
+        Promise.resolve(++calls === 1 ? null : { google: true, email: false, dev: false }),
       refreshed: 'signedOut',
     });
     expect([alert(), retry() !== undefined, google(), el.querySelector('form')]).toEqual([
@@ -195,7 +198,9 @@ describe('SignInPage', () => {
     ]);
   });
   it('says in words that this server offers no way in', async () => {
-    const { el, alert, retry } = await render({ methods: { google: false, dev: false } });
+    const { el, alert, retry } = await render({
+      methods: { google: false, email: false, dev: false },
+    });
     expect([
       el.querySelector('section .none')?.textContent?.trim(),
       alert(),

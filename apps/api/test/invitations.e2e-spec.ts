@@ -57,7 +57,11 @@ describe('invitations', () => {
     const list = invitationListSchema.parse(
       (await call(anna, 'get', '/invitations').expect(200)).body,
     );
-    expect(list).toEqual({ invitations: [created], domains: ['example.com', 'example.org'] });
+    expect(list).toEqual({
+      invitations: [created],
+      domains: ['example.com', 'example.org'],
+      mail: false,
+    });
     expect(await rows(sql`select email_key from invitation where id = ${created.id}`)).toEqual([
       { email_key: 'majaw@gmail.com' },
     ]);
