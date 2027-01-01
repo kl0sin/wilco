@@ -92,6 +92,11 @@
   max-inline-size: calc(100% - var(--after-name));
 }
 
+/* The header clips across alone: a name of three lines beside the title reaches 10 px over its 40 px line, both ways. */
+app-page-header {
+  --page-header-text-overflow: clip visible;
+}
+
 /* A name that may take lines (.long: any beside the title, where capitals wrap at fewer than 28 characters; over 28 under it): the line is as tall as its lines may be and reaches as far over the gaps round it, so the header keeps its height and the lanes stand where the outline drew them: three lines beside the title, two of 16 px under it. The name takes that height, so what does not fit beside it still wraps out of sight. */
 .long {
   --long: 60px;

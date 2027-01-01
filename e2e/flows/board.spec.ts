@@ -2121,7 +2121,23 @@ test('the board’s header: the sprint’s name and its working days left are ne
             const uncut =
               part.scrollWidth <= part.clientWidth + 1 &&
               getComputedStyle(part).textOverflow !== 'ellipsis';
-            return inside && uncut
+            // Nor cut by anything around the line: the page header clips too.
+            let clipped = false;
+            for (let box = part.parentElement; box; box = box.parentElement) {
+              const { overflowX, overflowY } = getComputedStyle(box);
+              const edge = box.getBoundingClientRect();
+              if (
+                overflowY !== 'visible' &&
+                (at.top < edge.top - 0.5 || at.bottom > edge.bottom + 0.5)
+              )
+                clipped = true;
+              if (
+                overflowX !== 'visible' &&
+                (at.left < edge.left - 0.5 || at.right > edge.right + 0.5)
+              )
+                clipped = true;
+            }
+            return inside && uncut && !clipped
               ? 'whole'
               : `${part.textContent?.trim()} at ${Math.round(at.left)},${Math.round(at.top)}-${Math.round(at.right)} of ${Math.round(line.right)},${Math.round(line.bottom)}`;
           }),
@@ -2165,6 +2181,8 @@ test('the board’s header: the sprint’s name and its working days left are ne
     for (const name of [
       'WAREHOUSE MMM WWW HANDOVER W',
       'Morning handover for every depot manager on the WMS',
+      // Three lines beside the title, in a box that reaches past the header's line.
+      'WAREHOUSE MMM WWW HANDOVER WMS MIGRATION WWW MMM GATEWAY MMW',
     ]) {
       const { sprints } = (await (
         await ok(page.request.get(`/api/v1/projects/${KEY}/sprints`))
