@@ -23,6 +23,9 @@ To let your team sign in with a link by email, take `deploy/compose.yml` from th
 
 - A long sprint name on the board shows whole words on more lines instead of ending in an ellipsis.
 - An epic's name on its chip (board cards, the lists, an issue's header and Details) shows whole words on more lines instead of ending in an ellipsis.
+- New issue's chosen Parent, and the epic in the line above an issue's key, show the epic's whole name on more lines instead of ending in an ellipsis.
+- In the backlog's One list, the Epic column is as wide as in the issue list, so an epic's name takes fewer lines.
+- On the board's Done panel, the title no longer sits close under the line above it.
 - An epic with issues opened from For you keeps its description where the loading page drew it.
 - On a phone, the field that adds an issue to an epic shows its hint whole.
 - A file another person adds to an issue, or deletes, shows on the open page without a reload.
