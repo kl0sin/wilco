@@ -34,7 +34,7 @@ function orgTile(org: string): string {
     .trim()
     .split(/\s+/)
     .slice(0, 2)
-    .map((word) => ([...word][0] ?? '').toUpperCase())
+    .map((word) => String.fromCodePoint(word.codePointAt(0) ?? 32).toUpperCase())
     .join('');
   return `<div style="width:32px;height:32px;border-radius:7px;background:${LOOK.button};color:${LOOK.onButton};font:800 14px/32px ${SANS};text-align:center">${escape(initials)}</div>`;
 }

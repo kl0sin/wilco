@@ -6,6 +6,7 @@ import {
   type PortalSignIn,
   portalSignInSchema,
 } from '@wilco/contracts';
+import { isAPIError } from 'better-auth/api';
 import { fromNodeHeaders } from 'better-auth/node';
 import type { Kysely } from 'kysely';
 import { originAllowed, Public } from '../access/auth.guard.js';
@@ -37,7 +38,11 @@ export class PortalSignInController {
       .selectFrom('organisation')
       .select('name')
       .executeTakeFirstOrThrow();
-    return { organisation: name, mail: this.config.mail !== undefined };
+    return {
+      organisation: name,
+      mail: this.config.mail !== undefined,
+      ...(this.config.emailSignIn ? { teamMail: true } : {}),
+    };
   }
 
   // Runs Better Auth's check of the token in process and hands its session cookie on, made to last the customer's 30 days. A used, unknown or expired token is 400 `link_expired`; a person who may not sign in (disabled, removed, an archived company, a team member) is 403 `cannot_sign_in`.
@@ -52,14 +57,19 @@ export class PortalSignInController {
     // Public, so the guard's origin rule is applied here: no other site may sign a visitor in to someone's account.
     if (!originAllowed('POST', req.headers.origin, this.config.baseUrl))
       throw apiError(403, 'origin_not_allowed', 'This request did not come from wilco.');
-    const answer = await this.auth.api.magicLinkVerify({
-      query: { token: body.token },
-      headers: fromNodeHeaders(req.headers),
-      asResponse: true,
-    });
+    const cannot = () => apiError(403, 'cannot_sign_in', 'This address cannot sign in.');
+    const answer = await this.auth.api
+      .magicLinkVerify({
+        query: { token: body.token },
+        headers: fromNodeHeaders(req.headers),
+        asResponse: true,
+      })
+      // A team member's link, refused before Better Auth's check (team-link.ts): thrown, not answered.
+      .catch((error: unknown) => {
+        throw isAPIError(error) && error.statusCode === 403 ? cannot() : error;
+      });
     // The session hook's refusal.
-    if (answer.status === 403)
-      throw apiError(403, 'cannot_sign_in', 'This address cannot sign in.');
+    if (answer.status === 403) throw cannot();
     // Better Auth answers a token it does not take with a redirect that names the error.
     if (/[?&]error=/.test(answer.headers.get('location') ?? ''))
       throw apiError(400, 'link_expired', 'This link has expired. Send a new one.');

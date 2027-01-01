@@ -67,6 +67,7 @@ export class MailOutbox implements OnApplicationBootstrap, OnApplicationShutdown
   private readonly logger = new Logger('MailOutbox');
   private timer: NodeJS.Timeout | undefined;
   private running = false;
+  private again = false;
 
   constructor(
     @Inject(KYSELY) private readonly db: Kysely<DB>,
@@ -80,18 +81,31 @@ export class MailOutbox implements OnApplicationBootstrap, OnApplicationShutdown
   onApplicationBootstrap(): void {
     // The tests run a pass themselves, when they mean to. With mail off a pass only removes old mail.
     if (this.config.nodeEnv === 'test') return;
-    // A pass still sending (a slow server) is not joined by another, which would hold a second connection.
-    const pass = () => {
-      if (this.running) return;
-      this.running = true;
-      void this.run()
-        .catch((error: unknown) =>
-          this.logger.error({ msg: 'mail pass failed', error: failureOf(error) }),
-        )
-        .finally(() => (this.running = false));
-    };
-    pass();
-    this.timer = setInterval(pass, EVERY).unref();
+    this.pass();
+    this.timer = setInterval(() => this.pass(), EVERY).unref();
+  }
+
+  // Sends what was just queued now, not at the next pass: somebody waits for a sign-in link. Behind a pass already sending, one more follows it. Returns at once.
+  sendSoon(): void {
+    if (this.config.nodeEnv === 'test') return;
+    if (this.running) this.again = true;
+    else this.pass();
+  }
+
+  // A pass still sending (a slow server) is not joined by another, which would hold a second connection.
+  private pass(): void {
+    if (this.running) return;
+    this.running = true;
+    void this.run()
+      .catch((error: unknown) =>
+        this.logger.error({ msg: 'mail pass failed', error: failureOf(error) }),
+      )
+      .finally(() => {
+        this.running = false;
+        if (!this.again) return;
+        this.again = false;
+        this.pass();
+      });
   }
 
   onApplicationShutdown(): void {

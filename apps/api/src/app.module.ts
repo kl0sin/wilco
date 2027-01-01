@@ -36,6 +36,7 @@ import { Sender } from './mail/sender.js';
 import { LiveController } from './live/live.controller.js';
 import { McpHandler } from './mcp/mcp.handler.js';
 import { MembershipService } from './people/membership.service.js';
+import { LinkSignInController } from './auth/link-sign-in.controller.js';
 import { InvitationsController } from './people/invitations.controller.js';
 import { InvitationsService } from './people/invitations.service.js';
 import { UsersController } from './people/users.controller.js';
@@ -105,6 +106,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     HelpController,
     LiveController,
     PortalSignInController,
+    LinkSignInController,
     CustomersController,
     ProjectServiceController,
     RequestQueueController,
@@ -170,18 +172,20 @@ export class AppModule {
         { provide: CONFIG, useValue: config },
         {
           provide: AUTH,
-          inject: [KYSELY, AuditLogService, MembershipService, InvitationsService],
+          inject: [KYSELY, AuditLogService, MembershipService, InvitationsService, MailOutbox],
           useFactory: (
             db: Kysely<DB>,
             audit: AuditLogService,
             membership: MembershipService,
             invitations: InvitationsService,
+            outbox: MailOutbox,
           ) =>
             createAuth({
               db,
               config,
               audit,
               invitations,
+              mailQueued: () => outbox.sendSoon(),
               beforeSession: (user, origin, viaDomain) =>
                 membership.ensure(user, origin, viaDomain).then(() => undefined),
             }),

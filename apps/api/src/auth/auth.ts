@@ -9,12 +9,13 @@ import type { Config } from '../config/config.js';
 import type { DB } from '../db/db.types.js';
 import { Limiter } from '../http/limiter.js';
 import { originOf } from '../http/request-context.js';
-import { signInMail, welcomeMail } from '../mail/mail-texts.js';
+import { signInMail, teamSignInMail, welcomeMail } from '../mail/mail-texts.js';
 import { LINK_SECONDS, queueMail } from '../mail/outbox.js';
 import { devSignIn } from './dev-sign-in.js';
 import type { InvitationsService } from '../people/invitations.service.js';
 import { CUSTOMER_SESSION_SECONDS, customerStanding } from '../service/customer-rows.js';
 import { type Admission, addressKey, admit, hostedDomainAllowed } from './domain-rule.js';
+import { linkClaims, type LinkPerson, TEAM_LINK_PATH, teamLink } from './team-link.js';
 
 export const AUTH: unique symbol = Symbol('AUTH');
 
@@ -24,7 +25,9 @@ export type AuthDeps = {
   db: Kysely<DB>;
   config: Config;
   audit: AuditLogService;
-  invitations: Pick<InvitationsService, 'openFor' | 'acceptedBy'>;
+  invitations: Pick<InvitationsService, 'openFor' | 'acceptedBy' | 'isOpen'>;
+  // A sign-in mail was queued: the outbox sends it now. Never awaited, so the answer takes as long for an address that gets no mail.
+  mailQueued: () => void;
   // Runs just before a session is inserted, after the disabled check. `viaDomain`: this very sign-in was let in by an allowed hosted domain. A throw stops the sign-in.
   beforeSession: (
     user: { id: string; email: string },
@@ -33,7 +36,7 @@ export type AuthDeps = {
   ) => Promise<void>;
 };
 
-// What the development sign-in shares with Google's: the four rules, and the mark a domain admission leaves for the session hook of the same request.
+// What the development sign-in and the emailed link share with Google's: the four rules, and the mark a domain admission leaves for the session hook of the same request.
 export type SignInRules = {
   admission: (
     claims: { hd: unknown; emailVerified: boolean; email: string },
@@ -42,7 +45,7 @@ export type SignInRules = {
   markDomain: (context: EndpointContext) => void;
 };
 
-type EndpointContext = GenericEndpointContext | null;
+export type EndpointContext = GenericEndpointContext | null;
 
 const NOT_FOUND = { statusCode: 404, code: 'not_found', message: 'Not found' };
 
@@ -62,14 +65,30 @@ const originFrom = (context: EndpointContext): RequestOrigin =>
 const methodOf = (context: EndpointContext): 'dev' | 'google' | 'magic_link' =>
   context?.path === '/dev/sign-in'
     ? 'dev'
-    : context?.path === '/magic-link/verify'
+    : context?.path === '/magic-link/verify' || context?.path === TEAM_LINK_PATH
       ? 'magic_link'
       : 'google';
 // The request id requestContext set (http/request-context.ts): the same in every context Better Auth builds for one request. None outside a request.
 const requestIdOf = (context: EndpointContext): string | null =>
   (context?.headers ?? context?.request?.headers)?.get('x-request-id') ?? null;
 
-export function createAuth({ db, config, audit, invitations, beforeSession }: AuthDeps) {
+// A page of the team's app to open after sign-in, kept in the link; null for its start and for anything that is not one path of it (another site, the sign-in pages, the customers' portal). The web checks it again (`returnPath`).
+const teamPage = (next: unknown): string | null =>
+  typeof next === 'string' &&
+  next !== '/' &&
+  /^\/(?![/\\])[^\s\p{Cc}]*$/u.test(next) &&
+  !/^\/(?:sign-in|support)(?:[/?#]|$)/.test(next)
+    ? next
+    : null;
+
+export function createAuth({
+  db,
+  config,
+  audit,
+  invitations,
+  mailQueued,
+  beforeSession,
+}: AuthDeps) {
   const open = new Set([
     'POST /sign-out',
     'GET /error',
@@ -77,27 +96,86 @@ export function createAuth({ db, config, audit, invitations, beforeSession }: Au
       ? ['POST /sign-in/social', 'GET /callback/google', 'POST /callback/google']
       : []),
     ...(config.devSignIn ? ['POST /dev/sign-in'] : []),
-    // Customers ask for a link here (Customer Service design, "Sign-in for customers"). The plugin's own GET /magic-link/verify stays closed: a mail scanner that opens links gets 404 and cannot use a token; the portal's page posts it to /api/v1/portal/sign-in.
+    // Customers, and with EMAIL_SIGN_IN the team, ask for a link here (Customer Service design, "Sign-in for customers"). The plugin's own GET /magic-link/verify stays closed: a mail scanner that opens links gets 404 and cannot use a token; the portal's page posts it to /api/v1/portal/sign-in.
     'POST /sign-in/magic-link',
   ]);
 
   // At most five links an hour per address (by its key), whatever the client address; the other answers stay the same.
   const linksPerAddress = new Limiter(5, 60 * 60 * 1000);
 
-  // Mails a sign-in link only to a customer person who may use the portal now; every other address gets the same answer and no mail. `welcome` (Organisation › Customers' "Email them the portal address", a call from Nest code only) words it as a welcome.
-  const sendPortalLink = async (
-    {
-      email,
-      token,
-      metadata,
-    }: { email: string; token: string; metadata?: Record<string, unknown> },
+  // Who an emailed link's address belongs to. A Gmail address is one mailbox however its dots are typed (`addressKey`), so another spelling finds the person already stored and never makes a second one. ponytail: every stored Gmail address is read and keyed for a Gmail address not stored as typed; store the key on `user` past some thousands of people.
+  const personAt = async (address: string): Promise<LinkPerson | undefined> => {
+    const people = db
+      .selectFrom('user')
+      .select(['id', 'name', 'kind', 'email', 'email_verified as verified']);
+    const exact = await people.where('email', '=', address).executeTakeFirst();
+    const key = addressKey(address);
+    if (exact || !key?.endsWith('@gmail.com')) return exact;
+    const gmail = await people
+      .where((eb) =>
+        eb.or([eb('email', 'like', '%@gmail.com'), eb('email', 'like', '%@googlemail.com')]),
+      )
+      .execute();
+    return gmail.find((person) => addressKey(person.email) === key);
+  };
+
+  const organisationName = async (): Promise<string> =>
+    (await db.selectFrom('organisation').select('name').executeTakeFirstOrThrow()).name;
+
+  // The one answer to "email me a link", whatever page asked: the stored person's kind decides what is mailed, never a field from the browser. Every address gets the same answer.
+  const sendLink = async (
+    asked: { email: string; token: string; metadata?: Record<string, unknown> },
     context?: EndpointContext,
   ): Promise<void> => {
     // An install that cannot send mail queues none: it would go out stale once mail is set up.
     if (!config.mail) return;
-    const address = email.trim().toLowerCase();
+    const address = asked.email.trim().toLowerCase();
     const key = addressKey(address);
     if (key === null || !linksPerAddress.hit(key).allowed) return;
+    const person = config.emailSignIn ? await personAt(address) : undefined;
+    if (!config.emailSignIn || person?.kind === 'customer')
+      return sendPortalLink(address, asked, context);
+    await sendTeamLink(address, person, asked.token, context);
+  };
+
+  // The team's link, only to an address the four rules let in now. A refusal is logged without the address (nor its domain: nobody proved it).
+  const sendTeamLink = async (
+    address: string,
+    person: LinkPerson | undefined,
+    token: string,
+    context?: EndpointContext,
+  ): Promise<void> => {
+    const verdict = await admission(linkClaims(address, person), person?.id);
+    if (verdict === 'not_invited' || verdict === 'user_disabled')
+      return rejected(
+        originFrom(context ?? null),
+        { reason: verdict, method: 'magic_link' },
+        person?.id,
+      );
+    const link = new URL('/sign-in/link', config.baseUrl);
+    link.searchParams.set('token', token);
+    link.searchParams.set('as', address);
+    const next = teamPage((context?.body as { callbackURL?: unknown } | undefined)?.callbackURL);
+    if (next !== null) link.searchParams.set('next', next);
+    if (!person) link.searchParams.set('new', '1');
+    await queueMail(db, {
+      to: address,
+      kind: 'sign_in',
+      ...teamSignInMail({
+        org: await organisationName(),
+        name: person?.name ?? null,
+        link: link.toString(),
+      }),
+    });
+    mailQueued();
+  };
+
+  // Mails a portal link only to a customer person who may use the portal now; every other address gets no mail. `welcome` (Organisation › Customers' "Email them the portal address", a call from Nest code only) words it as a welcome.
+  const sendPortalLink = async (
+    address: string,
+    { token, metadata }: { token: string; metadata?: Record<string, unknown> },
+    context?: EndpointContext,
+  ): Promise<void> => {
     const person = await db
       .selectFrom('user as u')
       .innerJoin('customer_person as p', 'p.user_id', 'u.id')
@@ -117,10 +195,7 @@ export function createAuth({ db, config, audit, invitations, beforeSession }: Au
       !callback.startsWith('/support//')
     )
       link.searchParams.set('next', callback);
-    const { name: org } = await db
-      .selectFrom('organisation')
-      .select('name')
-      .executeTakeFirstOrThrow();
+    const org = await organisationName();
     const welcome = metadata?.kind === 'welcome' && !context?.request;
     await queueMail(db, {
       to: address,
@@ -135,6 +210,7 @@ export function createAuth({ db, config, audit, invitations, beforeSession }: Au
           })
         : signInMail({ org, name: person.name, link: link.toString() })),
     });
+    mailQueued();
   };
 
   // Nobody is signed in yet, so the actor is a person with no id. A disabled person is named as the target. Never an email address.
@@ -391,8 +467,10 @@ export function createAuth({ db, config, audit, invitations, beforeSession }: Au
               });
             };
             if (!user || user.disabled_at) throw await refuse();
-            // A customer person joins no organisation (Customer Service design, "Words"): no binding is ever made, and the session lasts 30 days from now, refused unless they are in a company that is not archived. A team member never signs in by a link.
+            // A customer person joins no organisation (Customer Service design, "Words"): no binding is ever made, and the session lasts 30 days from now, refused unless they are in a company that is not archived. A team member never signs in at the customers' door, only by the team's own link.
             if (user.kind === 'customer') {
+              // Never by the team's link, whatever let it get here.
+              if (context?.path === TEAM_LINK_PATH) throw await refuse();
               if (typeof (await customerStanding(db, user.id)) !== 'object') throw await refuse();
               const createdAt = session.createdAt ?? new Date();
               return {
@@ -403,7 +481,7 @@ export function createAuth({ db, config, audit, invitations, beforeSession }: Au
                 },
               };
             }
-            if (methodOf(context) === 'magic_link') throw await refuse();
+            if (context?.path === '/magic-link/verify') throw await refuse();
             try {
               await beforeSession({ id: user.id, email: user.email }, origin, byDomain);
             } catch (error) {
@@ -439,7 +517,10 @@ export function createAuth({ db, config, audit, invitations, beforeSession }: Au
       storage: 'memory',
       customRules: {
         '/sign-in/social': { window: 10, max: 20 },
-        '/sign-in/magic-link': { window: 60, max: 5 },
+        // With the team's links an office behind one address asks here too, as many in a row as the Google start allows; the five an hour per mail address stay (`linksPerAddress`).
+        '/sign-in/magic-link': config.emailSignIn
+          ? { window: 10, max: 20 }
+          : { window: 60, max: 5 },
         ...(config.devSignIn ? { '/dev/sign-in': { window: 10, max: 10_000 } } : {}),
       },
     },
@@ -447,12 +528,20 @@ export function createAuth({ db, config, audit, invitations, beforeSession }: Au
       allowlist(open),
       refusedLink,
       ...(config.devSignIn ? [devSignIn({ audit, admission, markDomain })] : []),
-      // 15 minutes, single use (the plugin consumes a token on its first check), stored hashed in `verification`; never a new account.
+      // 15 minutes, single use (the plugin consumes a token on its first check), stored hashed in `verification`; never a new account (a new team member is made by `teamLink` alone, after the rules).
       magicLink({
         expiresIn: LINK_SECONDS,
         storeToken: 'hashed',
         disableSignUp: true,
-        sendMagicLink: sendPortalLink,
+        sendMagicLink: sendLink,
+      }),
+      teamLink({
+        enabled: config.emailSignIn,
+        admission,
+        markDomain,
+        personAt,
+        invitationOpen: (id) => invitations.isOpen(id),
+        rejected: (context, details, userId) => rejected(originFrom(context), details, userId),
       }),
     ],
   });

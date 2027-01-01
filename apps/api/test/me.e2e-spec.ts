@@ -24,6 +24,7 @@ const PUBLIC_ROUTES = [
   'POST /api/v1/oauth/register',
   'POST /api/v1/oauth/token',
   'POST /api/v1/portal/sign-in',
+  'POST /api/v1/sign-in/link',
   'PUT /api/v1/mcp-files/:ticket',
 ];
 

@@ -197,6 +197,16 @@ export class InvitationsService {
       .execute();
   }
 
+  async isOpen(id: string): Promise<boolean> {
+    const row = await this.db
+      .selectFrom('invitation')
+      .select('id')
+      .where('id', '=', id)
+      .where('accepted_at', 'is', null)
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
   // Whether the person joined by an invitation: rule 3, they keep getting in whatever the domains say.
   async acceptedBy(userId: string): Promise<boolean> {
     const row = await this.db

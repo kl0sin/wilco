@@ -628,8 +628,8 @@ describe('settings that change how Better Auth behaves', () => {
     await app.close();
   });
   // The application stays under NODE_ENV=test. Only its Better Auth instance is built as outside tests.
-  const startLimitedApp = async (): Promise<INestApplication> => {
-    const config = loadConfig(testEnv());
+  const startLimitedApp = async (env: NodeJS.ProcessEnv = {}): Promise<INestApplication> => {
+    const config = loadConfig(testEnv(env));
     const moduleRef = await Test.createTestingModule({ imports: [AppModule.forRoot(config)] })
       .overrideProvider(AUTH)
       .useFactory({
@@ -639,6 +639,7 @@ describe('settings that change how Better Auth behaves', () => {
             config: { ...config, nodeEnv: 'development' },
             audit,
             invitations,
+            mailQueued: () => {},
             beforeSession: async () => {},
           }),
         inject: [KYSELY, AuditLogService, InvitationsService],
@@ -662,6 +663,28 @@ describe('settings that change how Better Auth behaves', () => {
     }
     // Better Auth's own rule allows 3 per 10 s, too few for an office behind one address: the start allows 20.
     expect(statuses).toEqual([...Array.from({ length: 20 }, () => 200), 429]);
+    await app.close();
+  });
+  it.each([
+    // Better Auth keeps one count for the process, so each case asks from an address of its own.
+    ['five a minute for customers alone', {}, 5, '198.51.100.5'],
+    [
+      'as many as the Google start with EMAIL_SIGN_IN',
+      { EMAIL_SIGN_IN: 'true' },
+      20,
+      '198.51.100.6',
+    ],
+  ])('limits requests for a link per client address: %s', async (_, env, max, ip) => {
+    const app = await startLimitedApp({ ...env, TRUSTED_PROXIES: 'loopback' });
+    const statuses: number[] = [];
+    for (let attempt = 0; attempt <= max; attempt++) {
+      const response = await request(app.getHttpServer())
+        .post('/api/auth/sign-in/magic-link')
+        .set({ Origin: TEST_ORIGIN, 'X-Forwarded-For': ip })
+        .send({ email: `p${attempt}@elsewhere.example` });
+      statuses.push(response.status);
+    }
+    expect(statuses).toEqual([...Array.from({ length: max }, () => 200), 429]);
     await app.close();
   });
   it('lets a flows run sign in through the development sign-in far past the general 100 in a row', async () => {
