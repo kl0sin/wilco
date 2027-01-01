@@ -13,11 +13,14 @@ import type { Access } from '../access/access.js';
 import type { Caller } from '../access/caller.js';
 import { AuditLogService, byCaller, Denied } from '../audit/audit-log.service.js';
 import { addressKey } from '../auth/domain-rule.js';
+import { invitationToken } from '../auth/link-token.js';
 import { CONFIG, type Config } from '../config/config.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { isUniqueViolation } from '../db/unique-violation.js';
 import { apiError, forbidden, validationFailed } from '../http/api-error.js';
+import { invitationMail } from '../mail/mail-texts.js';
+import { MailOutbox, queueMail } from '../mail/outbox.js';
 import { customerWithKey } from '../service/customer-rows.js';
 import { lockedAbility } from './organisation-lock.js';
 
@@ -29,13 +32,14 @@ const mayGive = (ability: AppAbility, orgId: string, role: OrganisationRole): bo
   allowed(ability, 'updateRole', subject('User', { id: '', orgRole: role })) &&
   (role !== 'Owner' || allowed(ability, 'nameOwner', subject('Organisation', { id: orgId })));
 
-// Invitations by address (sign-in invitations design): an Owner or Admin names an address and a role; the person whose verified Google address has the same key joins with that role at their first sign-in (`MembershipService.ensure`). No email is sent and no link is made.
+// Invitations by address (sign-in invitations design): an Owner or Admin names an address and a role; the person whose verified Google address has the same key joins with that role at their first sign-in (`MembershipService.ensure`). With EMAIL_SIGN_IN on, a mail with a link tells them (email sign-in design, "Invitations"); without it no email is sent and no link is made.
 @Injectable()
 export class InvitationsService {
   constructor(
     @Inject(KYSELY) private readonly db: Kysely<DB>,
     @Inject(CONFIG) private readonly config: Config,
     private readonly audit: AuditLogService,
+    private readonly outbox: MailOutbox,
   ) {}
 
   // The open invitations, oldest first, and the allowed domains: for an Owner or Admin alone, refused before anything is read.
@@ -71,7 +75,7 @@ export class InvitationsService {
   // Under the organisation lock, as every role change, so it reads the caller's rights and the people as the write will find them. Two invitations of one address at once: the open-key index keeps one, the other answers `already_invited`.
   async create(caller: Caller, body: CreateInvitation): Promise<Invitation> {
     try {
-      return await this.audit.refusals(() =>
+      const invitation = await this.audit.refusals(() =>
         this.db.transaction().execute(async (trx) => {
           const { orgId, ability } = await lockedAbility(trx, caller);
           if (!mayGive(ability, orgId, body.role))
@@ -116,6 +120,7 @@ export class InvitationsService {
             .select('name')
             .where('id', '=', caller.userId)
             .executeTakeFirstOrThrow();
+          if (this.config.emailSignIn) await this.mail(trx, row, inviter.name);
           return {
             id: row.id,
             email: row.email,
@@ -125,11 +130,47 @@ export class InvitationsService {
           };
         }),
       );
+      if (this.config.emailSignIn) this.outbox.sendSoon();
+      return invitation;
     } catch (error) {
       if (isUniqueViolation(error, 'invitation_open_key'))
         throw apiError(409, 'already_invited', 'This address is already invited.');
       throw error;
     }
+  }
+
+  // The invitation's mail, in the transaction that makes it: a link of 7 days, for this invitation only.
+  private async mail(
+    trx: Transaction<DB>,
+    invitation: { id: string; email: string },
+    by: string,
+  ): Promise<void> {
+    const email = invitation.email.toLowerCase();
+    const token = await invitationToken(trx, { email, invitationId: invitation.id });
+    const link = new URL('/sign-in/link', this.config.baseUrl);
+    link.searchParams.set('token', token);
+    link.searchParams.set('as', email);
+    // Somebody stored by a sign-in that never finished has a name already.
+    const stored = await trx
+      .selectFrom('user')
+      .select('id')
+      .where('email', '=', email)
+      .executeTakeFirst();
+    if (!stored) link.searchParams.set('new', '1');
+    const { name: org } = await trx
+      .selectFrom('organisation')
+      .select('name')
+      .executeTakeFirstOrThrow();
+    await queueMail(trx, {
+      to: invitation.email,
+      kind: 'invitation',
+      ...invitationMail({
+        org,
+        by,
+        signIn: `${new URL(this.config.baseUrl).host}/sign-in`,
+        link: link.toString(),
+      }),
+    });
   }
 
   // Deletes an open invitation. Someone who is not an Owner or Admin is refused before the invitation is read; an Admin cannot cancel an Owner invitation. An accepted one is not found: it is what lets its person back in.
@@ -149,7 +190,7 @@ export class InvitationsService {
         if (!mayGive(ability, orgId, 'Member')) throw denied();
         const invitation = await trx
           .selectFrom('invitation')
-          .select('role')
+          .select(['role', 'email'])
           .where('id', '=', id)
           .where('accepted_at', 'is', null)
           .forUpdate()
@@ -158,6 +199,20 @@ export class InvitationsService {
         const role = organisationRoleSchema.parse(invitation.role);
         if (!mayGive(ability, orgId, role)) throw denied(role);
         await trx.deleteFrom('invitation').where('id', '=', id).execute();
+        // A mail not sent yet does not go. One being sent this moment is left, never waited for under the organisation lock: its link opens nothing.
+        await trx
+          .deleteFrom('mail_outbox')
+          .where('id', 'in', (eb) =>
+            eb
+              .selectFrom('mail_outbox')
+              .select('id')
+              .where('kind', '=', 'invitation')
+              .where('to', '=', invitation.email)
+              .where('sent_at', 'is', null)
+              .forUpdate()
+              .skipLocked(),
+          )
+          .execute();
         await this.audit.record(
           {
             action: 'invitation_cancelled',

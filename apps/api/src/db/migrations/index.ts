@@ -44,6 +44,7 @@ import { projectSprints } from './0044_project_sprints.js';
 import { requestTold } from './0045_request_told.js';
 import { ideasDemoOptions } from './0046_ideas_demo_options.js';
 import { pullRequestFork } from './0047_pull_request_fork.js';
+import { invitationMail } from './0048_invitation_mail.js';
 
 // A new migration is a new file plus one entry here. Names sort in the order they run.
 const factories: Record<string, (appRole: string) => Migration> = {
@@ -92,6 +93,7 @@ const factories: Record<string, (appRole: string) => Migration> = {
   '0045_request_told': requestTold,
   '0046_ideas_demo_options': ideasDemoOptions,
   '0047_pull_request_fork': pullRequestFork,
+  '0048_invitation_mail': invitationMail,
 };
 
 export const MIGRATION_NAMES: readonly string[] = Object.keys(factories).sort();

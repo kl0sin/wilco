@@ -6,19 +6,26 @@ import {
   type OnApplicationShutdown,
 } from '@nestjs/common';
 import { type Kysely, sql } from 'kysely';
+import { INVITATION_LINK_SECONDS } from '../auth/link-token.js';
 import { CONFIG, type Config } from '../config/config.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import type { MailText } from './mail-texts.js';
 import { Sender } from './sender.js';
 
-export type MailKind = 'sign_in' | 'welcome' | 'replied' | 'solved';
+export type MailKind = 'sign_in' | 'welcome' | 'replied' | 'solved' | 'invitation';
 
 // What a mail queued deep in a command needs of the settings (a request's reply or solve is queued inside applyTransition, which has no config): whether mail is set up, and the address its links start with. Set once at start. ponytail: one value per process; pass it down if two apps with other addresses ever share one.
 export const mailSite = { ready: false, baseUrl: 'http://localhost:3000' };
 
 // How long a sign-in or welcome link lives (the magic link's `expiresIn`); a mail holding an older one is given up, never sent stale.
 export const LINK_SECONDS = 15 * 60;
+// The mails that hold a live link, and how long it lives: given up once it has expired, and their text not kept once they are sent or given up.
+const LINK_MAILS = {
+  sign_in: LINK_SECONDS,
+  welcome: LINK_SECONDS,
+  invitation: INVITATION_LINK_SECONDS,
+} satisfies Partial<Record<MailKind, number>>;
 // After this many failed sends a mail is given up (`next_attempt_at` null).
 const MAX_ATTEMPTS = 8;
 const EVERY = 30_000;
@@ -61,7 +68,7 @@ export function failureOf(error: unknown): string {
   return first.replace(/[^\s<>()"',;:]+@[^\s<>()"',;:]+/g, '<address>').slice(0, 200) || 'failed';
 }
 
-// Sends what is queued (Customer Service design, "Email": a queued job with retries). Rows are claimed one at a time `for update skip locked` and sent while held, so two API processes never send one row twice. A sent sign-in or welcome row loses its text, which holds a live link; sent rows go after 30 days, and rows given up 30 days after they were queued, whether mail is on or off.
+// Sends what is queued (Customer Service design, "Email": a queued job with retries). Rows are claimed one at a time `for update skip locked` and sent while held, so two API processes never send one row twice. A sign-in, welcome or invitation row loses its text, which holds a live link, once it is sent or given up; sent rows go after 30 days, and rows given up 30 days after they were queued, whether mail is on or off.
 @Injectable()
 export class MailOutbox implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger('MailOutbox');
@@ -112,21 +119,22 @@ export class MailOutbox implements OnApplicationBootstrap, OnApplicationShutdown
     clearInterval(this.timer);
   }
 
-  // One pass: a sign-in or welcome mail whose link has expired given up, then the mails due by `now` (the database's clock when not given) sent, then old mail removed; answers how many were sent. With mail off, nothing is sent: a reply or a solve waits for mail to be on again.
+  // One pass: a mail whose link has expired given up, then the mails due by `now` (the database's clock when not given) sent, then old mail removed; answers how many were sent. With mail off, nothing is sent: a reply or a solve waits for mail to be on again.
   async run(now?: Date): Promise<number> {
     const at = now ?? null;
-    await this.db
-      .updateTable('mail_outbox')
-      .set({ next_attempt_at: null, text: '', html: '' })
-      .where('sent_at', 'is', null)
-      .where('next_attempt_at', 'is not', null)
-      .where('kind', 'in', ['sign_in', 'welcome'])
-      .where(
-        'created_at',
-        '<=',
-        sql<Date>`coalesce(${at}::timestamptz, now()) - make_interval(secs => ${LINK_SECONDS})`,
-      )
-      .execute();
+    for (const [kind, seconds] of Object.entries(LINK_MAILS))
+      await this.db
+        .updateTable('mail_outbox')
+        .set({ next_attempt_at: null, text: '', html: '' })
+        .where('sent_at', 'is', null)
+        .where('next_attempt_at', 'is not', null)
+        .where('kind', '=', kind)
+        .where(
+          'created_at',
+          '<=',
+          sql<Date>`coalesce(${at}::timestamptz, now()) - make_interval(secs => ${seconds})`,
+        )
+        .execute();
     if (!this.config.mail) {
       await this.prune(at);
       return 0;
@@ -145,6 +153,7 @@ export class MailOutbox implements OnApplicationBootstrap, OnApplicationShutdown
           .skipLocked()
           .executeTakeFirst();
         if (!row) return 'none';
+        const emptied = row.kind in LINK_MAILS ? { text: '', html: '' } : {};
         try {
           // The whole mail, sign-in link included, so a person on a development stack can read it here. Safe: `log:` is refused unless DEV_SIGN_IN=true (config.ts), so this never runs in production.
           if (this.sender.logOnly)
@@ -164,6 +173,7 @@ export class MailOutbox implements OnApplicationBootstrap, OnApplicationShutdown
             .set({
               attempts,
               last_error: failureOf(error),
+              ...(backoff === null ? emptied : {}),
               next_attempt_at:
                 backoff === null
                   ? null
@@ -173,12 +183,11 @@ export class MailOutbox implements OnApplicationBootstrap, OnApplicationShutdown
             .execute();
           return 'failed';
         }
-        const secret = row.kind === 'sign_in' || row.kind === 'welcome';
         await trx
           .updateTable('mail_outbox')
           .set({
             sent_at: sql<Date>`coalesce(${at}::timestamptz, now())`,
-            ...(secret ? { text: '', html: '' } : {}),
+            ...emptied,
           })
           .where('id', '=', row.id)
           .execute();

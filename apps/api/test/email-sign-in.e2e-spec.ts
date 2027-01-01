@@ -362,7 +362,99 @@ describe('a customer and the team at either door', () => {
   });
 });
 
+// Email sign-in design, "Invitations": the mail's link lasts 7 days, works once, and only while the invitation is open.
+describe('an invitation by mail', () => {
+  let owner: string;
+  const api = (method: 'get' | 'post' | 'delete', path: string, body?: object) =>
+    request(app.getHttpServer())
+      [method](`/api/v1${path}`)
+      .set('Cookie', owner)
+      .set('Origin', TEST_ORIGIN)
+      .send(body);
+  const invite = async (email: string, role = 'Admin') =>
+    (await api('post', '/invitations', { email, role }).expect(201)).body as { id: string };
+  beforeEach(async () => {
+    await start(INVITE_ONLY);
+    owner = (await join('anna@example.com', 'Anna K.')).cookie;
+    await rows(sql`update organisation set name = 'Harbor Systems'`);
+    await rows(sql`delete from mail_outbox`);
+  });
+
+  it('joins with the role and the name typed at the link, once', async () => {
+    await invite('Ewa.N@elsewhere.example');
+    expect((await api('get', '/invitations').expect(200)).body.mail).toBe(true);
+    const [mail] = await mails();
+    expect(mail).toMatchObject({
+      to: 'Ewa.N@elsewhere.example',
+      kind: 'invitation',
+      subject: 'Anna K. invited you to Harbor Systems',
+    });
+    expect(mail!.text).toContain('ask for a new one at localhost:3000/sign-in.');
+    const { link, token } = await linkTo('Ewa.N@elsewhere.example');
+    expect(link.searchParams.get('as')).toBe('ewa.n@elsewhere.example');
+    expect(link.searchParams.get('new')).toBe('1');
+    const [{ days }] = (await rows(
+      sql`select round(extract(epoch from expires_at - now()) / 86400)::int as days from verification where value like '%invitation%'`,
+    )) as [{ days: number }];
+    expect(days).toBe(7);
+    // The portal takes no invitation.
+    await portalClick(token).expect(400);
+    expect((await click(token).expect(400)).body.code).toBe('name_required');
+    const cookie = cookieOf(await click(token, 'Ewa N.').expect(204));
+    expect((await me(cookie).expect(200)).body).toMatchObject({
+      organisationRole: 'Admin',
+      user: { name: 'Ewa N.', email: 'ewa.n@elsewhere.example' },
+    });
+    expect((await click(token, 'Ewa N.').expect(400)).body.code).toBe('link_expired');
+    expect(JSON.stringify(await rows(sql`select * from audit_log`))).not.toMatch(
+      /elsewhere|token=/,
+    );
+  });
+
+  // Review focus 2.
+  it('opens nothing once cancelled: no session, nobody stored; and an unsent mail does not go', async () => {
+    const { id } = await invite('tom@elsewhere.example');
+    const { token } = await linkTo('tom@elsewhere.example');
+    await ask('tom@elsewhere.example').expect(200);
+    const asked = await linkTo('tom@elsewhere.example');
+    await api('delete', `/invitations/${id}`).expect(204);
+    expect((await mails()).map(({ kind }) => kind)).toEqual(['sign_in']);
+    const before = await sessions();
+    for (const each of [token, asked.token])
+      expect((await click(each, 'Tom R.').expect(403)).body.code).toBe('cannot_sign_in');
+    expect([await person('tom@elsewhere.example'), await sessions()]).toEqual([[], before]);
+    // Invited again, the old link still belongs to the cancelled invitation.
+    await invite('tom@elsewhere.example', 'Member');
+    expect((await click(token, 'Tom R.').expect(400)).body.code).toBe('link_expired');
+  });
+
+  it('is no second way in for a person who joined with another link', async () => {
+    await invite('tom@elsewhere.example');
+    const invited = await linkTo('tom@elsewhere.example');
+    await join('tom@elsewhere.example', 'Tom R.');
+    expect((await click(invited.token).expect(400)).body.code).toBe('link_expired');
+  });
+
+  it('lets a person ask for a link after the invitation’s own has expired', async () => {
+    await invite('tom@elsewhere.example', 'Member');
+    await rows(sql`update verification set expires_at = now() - interval '1 second'`);
+    const { cookie } = await join('tom@elsewhere.example', 'Tom R.');
+    expect((await me(cookie).expect(200)).body.organisationRole).toBe('Member');
+  });
+});
+
 describe('with EMAIL_SIGN_IN off', () => {
+  it('mails no invitation', async () => {
+    await start({});
+    const { cookie } = await signInAs(app, 'anna@example.com', 'Anna K.');
+    await request(app.getHttpServer())
+      .post('/api/v1/invitations')
+      .set({ Cookie: cookie, Origin: TEST_ORIGIN })
+      .send({ email: 'tom@elsewhere.example', role: 'Member' })
+      .expect(201);
+    expect(await mails()).toEqual([]);
+  });
+
   it('mails no team member, logs nothing and has no route for the click', async () => {
     await start({});
     await signInAs(app, 'anna@example.com', 'Anna K.');

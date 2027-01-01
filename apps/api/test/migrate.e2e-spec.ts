@@ -14,7 +14,7 @@ describe('migrations', () => {
   });
 
   it("ends with the forks' pull requests (0047)", () => {
-    expect(migrationNames().at(-1)).toBe('0047_pull_request_fork');
+    expect(migrationNames().at(-1)).toBe('0048_invitation_mail');
   });
 
   it('applies nothing the second time', async () => {
@@ -147,6 +147,7 @@ describe('the next release of projects made before 0029', () => {
       '0045_request_told',
       '0046_ideas_demo_options',
       '0047_pull_request_fork',
+      '0048_invitation_mail',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -224,6 +225,7 @@ describe('last seen of people made before 0033', () => {
       '0045_request_told',
       '0046_ideas_demo_options',
       '0047_pull_request_fork',
+      '0048_invitation_mail',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -322,6 +324,7 @@ describe('the code rules ledger of a database made before 0037', () => {
       '0045_request_told',
       '0046_ideas_demo_options',
       '0047_pull_request_fork',
+      '0048_invitation_mail',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -405,6 +408,7 @@ describe('a request raised before 0041', () => {
       '0045_request_told',
       '0046_ideas_demo_options',
       '0047_pull_request_fork',
+      '0048_invitation_mail',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -496,6 +500,7 @@ describe('requests raised before 0042', () => {
       '0045_request_told',
       '0046_ideas_demo_options',
       '0047_pull_request_fork',
+      '0048_invitation_mail',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -561,6 +566,7 @@ describe('projects made before 0044', () => {
       '0045_request_told',
       '0046_ideas_demo_options',
       '0047_pull_request_fork',
+      '0048_invitation_mail',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -674,6 +680,7 @@ describe('Ideas boards made on 0.1.0', () => {
     expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual([
       '0046_ideas_demo_options',
       '0047_pull_request_fork',
+      '0048_invitation_mail',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -796,7 +803,10 @@ describe('pull requests heard before 0047', () => {
     } finally {
       await db.destroy();
     }
-    expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual(['0047_pull_request_fork']);
+    expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual([
+      '0047_pull_request_fork',
+      '0048_invitation_mail',
+    ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
       const { rows } = await sql<{ number: number; from_fork: boolean | null }>`
