@@ -410,6 +410,23 @@ describe('EpicSection: the adder', () => {
     expect(read.querySelector('.adder')).toBeNull();
   });
 
+  it('under 640 draws shorter words in the field, which an input cannot wrap, and keeps its name (round 7)', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(width < 640px)',
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    try {
+      const input = field((await render()).el);
+      expect([input.placeholder, input.getAttribute('aria-label')]).toEqual([
+        'Add an issue: title, key or words',
+        'Add an issue: a new title, or find one by key or words',
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('searches the project after a pause and lists only standard issues not in this epic, nothing chosen', async () => {
     const found = [
       backlogItem('FLT-283', { title: 'Route cache keeps stale stops' }),
