@@ -99,6 +99,12 @@ export class FileStrip {
           void upload.done.then(() => this.keepFocus(upload.id));
         }
     });
+    // Another person's Delete takes the file that has focus out of the list: this runs before its row leaves the page.
+    effect(() => {
+      const ids = new Set([...this.tiles(), ...this.rows()].map((each) => each.file.id));
+      const held = this.host.querySelector('[data-file]:focus-within')?.getAttribute('data-file');
+      if (held && !ids.has(held)) this.keepFocus(held);
+    });
   }
 
   protected readonly sizeWords = sizeWords;
@@ -135,7 +141,7 @@ export class FileStrip {
     this.files.viewing.set({ id: file.id, opener: event.currentTarget as HTMLElement });
   }
 
-  /** An upload ended or was stopped ("×") while focus was in its row: once drawn again, focus goes to that row's "⋯", else the next (or last) row's control, else "Attach a file"; never the body. After the next render, which may take the strip away with its last file. */
+  /** An upload ended or was stopped ("×"), or another person deleted a file, while focus was in its row: once drawn again, focus goes to that row's "⋯", else the next (or last) row's control, else "Attach a file"; never the body. After the next render, which may take the strip away with its last file. */
   private keepFocus(id: string): void {
     const item = this.host.querySelector(`[data-file="${id}"]`);
     if (!item?.contains(document.activeElement)) return;
