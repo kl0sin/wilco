@@ -251,12 +251,12 @@ async function walk(page: Page, width: number, touch: boolean): Promise<void> {
   await expect(
     page.getByRole('status').filter({ hasText: `${keys.sheet} is now in ${DRIVER}.` }),
   ).toBeVisible();
-  // The 49-character name is cut inside the row, which stays as tall as Sprint.
-  expect((await row('Parent').boundingBox())?.height).toBe(
-    (await row('Sprint').boundingBox())?.height,
+  // The 49-character name is whole words inside the row, which grows by its lines (round 7).
+  expect((await row('Parent').boundingBox())!.height).toBeGreaterThan(
+    (await row('Sprint').boundingBox())!.height,
   );
-  const cut = row('Parent').locator('app-epic-tag .name');
-  expect(await cut.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
+  const whole = row('Parent').locator('app-epic-tag .name');
+  expect(await whole.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByRole('button', { name: 'Parent: None' })).toBeVisible();
   await expect(page.getByText(`${keys.sheet} has no epic now.`)).toBeVisible();
@@ -345,11 +345,12 @@ async function viewerReads(
     const details = tom.getByRole('complementary', { name: 'Details' });
     const row = (term: string) =>
       details.locator('dl > div').filter({ has: tom.locator(`dt:text-is("${term}")`) });
-    // One line, as tall as Sprint, text only. Measured once the Details sheet (at 390) has drawn it: a box read as the sheet opens is none.
+    // As tall as Sprint and the further lines of the epic's name, text only. Measured once the Details sheet (at 390) has drawn it: a box read as the sheet opens is none.
     await expect(row('Parent')).toBeVisible();
-    const height = (await row('Parent').boundingBox())?.height;
-    expect(height).toBe(width < 640 ? 36 : 28);
-    expect(height).toBe((await row('Sprint').boundingBox())?.height);
+    const sprint = (await row('Sprint').boundingBox())!.height;
+    expect(sprint).toBe(width < 640 ? 36 : 28);
+    const tag = (await row('Parent').locator('app-epic-tag').boundingBox())!.height;
+    expect((await row('Parent').boundingBox())!.height).toBe(sprint + tag - 20);
     await expect(tom.getByRole('button', { name: /^Parent:/ })).toHaveCount(0);
     await expect(details.locator('app-parent-property app-epic-tag')).toHaveAttribute(
       'title',

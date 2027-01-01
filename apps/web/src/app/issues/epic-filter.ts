@@ -9,7 +9,7 @@ export interface EpicFilter {
 }
 export const EPIC_FILTER = new InjectionToken<EpicFilter>('EPIC_FILTER');
 
-/** An epic's tag on a board card or a done row (epics design, "Where the tag goes"): with the page's `EPIC_FILTER` a pointer shortcut that filters the board by the epic, as a label chip does (out of the tab order and hidden from screen readers, since the card's link says "Epic: <name>." and the Epic filter is the keyboard's way; a press never takes focus, and a press that travels is the card's drag: `data-lifts`). Under the pointer an inset 1 px ring in the tag's ink, while the board shows that epic an inset 1.5 px ring in --text, as the prototype's `.eshort`. Without the filter the tag alone. It shrinks before anything else on its line, the name cut. */
+/** An epic's tag on a board card or a done row (epics design, "Where the tag goes"): with the page's `EPIC_FILTER` a pointer shortcut that filters the board by the epic, as a label chip does (out of the tab order and hidden from screen readers, since the card's link says "Epic: <name>." and the Epic filter is the keyboard's way; a press never takes focus, and a press that travels is the card's drag: `data-lifts`). Under the pointer an inset 1 px ring in the tag's ink, while the board shows that epic an inset 1.5 px ring in --text, as the prototype's `.eshort`. Without the filter the tag alone. It shrinks before anything else on its line, the name wrapping in whole words. */
 @Component({
   selector: 'app-epic-shortcut',
   host: { 'aria-hidden': 'true' },

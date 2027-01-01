@@ -69,7 +69,7 @@ describe('IssueHints', () => {
         assignee: ANNA,
         priority: 'high',
         size: null,
-        epic: 'Winter fleet',
+        epic: { key: 'FLT-9', title: 'Winter fleet', color: 'olive' },
         fields: FLEET_FIELDS.length,
         may: true,
         next: DONE,

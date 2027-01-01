@@ -11,7 +11,7 @@ const option = (epic: EpicRef): ParentOption => ({
   epic,
 });
 
-/** The Parent row's value in Details (epics design, "The web: the Parent row"): one line, the epic's key in the rail's mono and then its tag, cut with an ellipsis, as tall as every other row (`--prop-row`). For a person who may change the issue it is the rail's property select: "No epic", then the project's epics with key and tag, a search ("Find an epic") and the hint; before the epics are read it shows the issue's own epic. Otherwise the same line as text. Tells the key picked, or null; nothing for the epic it has. */
+/** The Parent row's value in Details (epics design, "The web: the Parent row"): the epic's key in the rail's mono and then its tag, as tall as every other row (`--prop-row`) until the epic's name takes more lines. For a person who may change the issue it is the rail's property select: "No epic", then the project's epics with key and tag, a search ("Find an epic") and the hint; before the epics are read it shows the issue's own epic. Otherwise the same line as text. Tells the key picked, or null; nothing for the epic it has. */
 @Component({
   selector: 'app-parent-property',
   imports: [EpicTag, Select, SelectOptionTemplate],
@@ -71,13 +71,13 @@ const option = (epic: EpicRef): ParentOption => ({
       display: block;
       min-inline-size: 0;
     }
-    /* One line: the key keeps its width, the tag gives way and cuts its name. */
+    /* The key keeps its width on the tag's first line, which stands where a one-line value does; the tag's name wraps in whole words. */
     .line {
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       gap: var(--space-8);
       min-inline-size: 0;
-      white-space: nowrap;
+      margin-block: calc((var(--prop-row, var(--control-tag)) - var(--control-tag)) / 2);
     }
     /* The key in the rail's mono (as Created), in the ink around it, so a chosen option's fill keeps it legible. */
     .key {
@@ -85,7 +85,7 @@ const option = (epic: EpicRef): ParentOption => ({
       font-family: var(--font-mono);
       font-stretch: var(--stretch-mono);
       font-size: var(--fs-mono-xs);
-      line-height: var(--lh-mono-xs);
+      line-height: var(--control-tag);
       font-variant-numeric: tabular-nums;
     }
     app-epic-tag {

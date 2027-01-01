@@ -26,11 +26,12 @@ for (const width of [1280, 390] as const)
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme });
       await page.goto('/styleguide/board');
-      const tags = section(page).locator('.tags app-epic-tag, .cut app-epic-tag');
+      const tags = section(page).locator('.tags app-epic-tag, .tight app-epic-tag');
       await expect(tags).toHaveCount(11);
       for (const tag of await tags.all()) {
         await tag.scrollIntoViewIfNeeded();
-        expect((await tag.boundingBox())?.height).toBe(20);
+        if (!(await tag.evaluate((node) => node.matches('.tight *'))))
+          expect((await tag.boundingBox())?.height).toBe(20);
         expect(await style(tag, 'border-radius')).toBe('5px');
         expect(await style(tag, 'font-size')).toBe('12px');
         expect(await style(tag, 'line-height')).toBe('16px');
@@ -41,30 +42,30 @@ for (const width of [1280, 390] as const)
         const ratio = contrast(await style(tag, 'color'), await style(tag, 'background-color'));
         expect(ratio, String(await tag.getAttribute('data-color'))).toBeGreaterThanOrEqual(4.5);
         const named = (await tag.getAttribute('data-name')) === 'shown';
-        expect(await style(tag, 'padding')).toBe(named ? '0px 7px 0px 5px' : '0px 4px');
+        expect(await style(tag, 'padding')).toBe(named ? '2px 7px 2px 5px' : '2px 4px');
         if (named) expect(await style(tag, 'column-gap')).toBe('4px');
         else expect((await tag.boundingBox())?.width).toBe(20);
       }
-      // A 49-character name ends in an ellipsis inside a 120 px box, the whole name in the title.
-      const cut = section(page).locator('.cut app-epic-tag');
-      const box = await section(page).locator('.cut').boundingBox();
-      const tag = await cut.boundingBox();
+      // A 49-character name wraps in whole words inside a 120 px box, the whole name in the title.
+      const tight = section(page).locator('.tight app-epic-tag');
+      const box = await section(page).locator('.tight').boundingBox();
+      const tag = await tight.boundingBox();
       expect(tag!.x + tag!.width).toBeLessThanOrEqual(box!.x + box!.width);
       expect(tag!.width).toBeLessThanOrEqual(120);
-      const name = cut.locator('.name');
-      expect(await style(name, 'text-overflow')).toBe('ellipsis');
-      expect(await name.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
-      await expect(cut).toHaveAttribute(
+      const name = tight.locator('.name');
+      expect(tag!.height).toBeGreaterThanOrEqual(3 * 16);
+      expect(await name.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+      await expect(tight).toHaveAttribute(
         'title',
         'Driver app works offline in tunnels and car parks',
       );
-      await expect(cut).toHaveAttribute('aria-hidden', 'true');
+      await expect(tight).toHaveAttribute('aria-hidden', 'true');
     });
 
-// Task 2.3: the tag on a board card costs no height (the prototype's worst card, DSP-221, drawn here as DPF-221: stuck, changed, three labels, a 49-character epic; 154 px there, +0).
+// Task 2.3, as round 7 has it: the tag on a board card costs only its name's further lines (the prototype's worst card, DSP-221, drawn here as DPF-221: stuck, changed, three labels, a 49-character epic).
 for (const width of [1280, 390] as const)
   for (const colorScheme of ['light', 'dark'] as const)
-    test(`a board card is as tall with its epic's tag as without, ${colorScheme} at ${width} px`, async ({
+    test(`a board card grows only by the lines of its epic's name, ${colorScheme} at ${width} px`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 900 });
@@ -77,31 +78,26 @@ for (const width of [1280, 390] as const)
       const bare = await card('DPF-220').boundingBox();
       const tagged = await card('DPF-221').boundingBox();
       expect(tagged!.width).toBe(bare!.width);
-      expect(tagged!.height).toBe(bare!.height);
-      // On the key line, right after the key, inside the card, its name cut with an ellipsis.
       const tag = card('DPF-221').locator('.meta app-epic-tag');
       const box = await tag.boundingBox();
-      expect(box!.height).toBe(20);
+      // One line is 20 px inside the meta line's 22; each further one is 16.
+      expect((box!.height - 20) % 16).toBe(0);
+      expect(tagged!.height - bare!.height).toBe(box!.height - 20);
+      // On the key line, right after the key, inside the card, its name whole.
       expect(box!.x + box!.width).toBeLessThanOrEqual(tagged!.x + tagged!.width);
       const key = await card('DPF-221').locator('.meta app-issue-key').boundingBox();
       expect(box!.x).toBeGreaterThan(key!.x + key!.width);
       expect(box!.x - (key!.x + key!.width)).toBeLessThanOrEqual(8);
       const name = tag.locator('.name');
-      expect(await name.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
-      expect(await style(name, 'text-overflow')).toBe('ellipsis');
-      // The meta line keeps its height: the tag fits the line the chips set.
-      const lines = await Promise.all(
-        ['DPF-220', 'DPF-221'].map(
-          async (each) => (await card(each).locator('.meta').boundingBox())!.height,
-        ),
-      );
-      expect(lines[1]).toBe(lines[0]);
+      expect(await name.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+      // The key stands on the tag's first line.
+      expect(Math.abs(key!.y + key!.height / 2 - (box!.y + 10))).toBeLessThanOrEqual(1);
     });
 
-// Task 2.7: the Parent row is one line, as tall as the Sprint row (28 px at 640 and wider, 36 below), the key then the tag, the name cut with an ellipsis inside the row; the whole name in the title and the trigger's name.
+// Task 2.7, as round 7 has it: the Parent row is as tall as the Sprint row (28 px at 640 and wider, 36 below) and grows by 16 for each further line of the epic's name, the key on the first; the whole name in the title and the trigger's name.
 for (const width of [1280, 390] as const)
   for (const colorScheme of ['light', 'dark'] as const)
-    test(`the Parent row is one line as tall as the Sprint row, ${colorScheme} at ${width} px`, async ({
+    test(`the Parent row is as tall as the Sprint row and the further lines of its epic's name, ${colorScheme} at ${width} px`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 900 });
@@ -120,23 +116,24 @@ for (const width of [1280, 390] as const)
         await expect(row('Parent')).toBeVisible();
         const sprint = await row('Sprint').boundingBox();
         const parent = await row('Parent').boundingBox();
-        expect(parent!.height, rail).toBe(sprint!.height);
-        expect(parent!.height, rail).toBe(width < 640 ? 36 : 28);
-        if (rail === 'parent-none') continue;
+        expect(sprint!.height, rail).toBe(width < 640 ? 36 : 28);
+        if (rail === 'parent-none') {
+          expect(parent!.height, rail).toBe(sprint!.height);
+          continue;
+        }
         const value = row('Parent').locator('dd');
         const key = await value.locator('.key').boundingBox();
         const tag = value.locator('app-epic-tag');
         const tagBox = await tag.boundingBox();
         const valueBox = await value.boundingBox();
-        // Key first, then the tag, on one line, inside the row.
+        expect((tagBox!.height - 20) % 16).toBe(0);
+        expect(parent!.height - sprint!.height, rail).toBe(tagBox!.height - 20);
+        // Key first, then the tag, the key on its first line, inside the row.
         expect(tagBox!.x).toBeGreaterThan(key!.x + key!.width);
-        expect(
-          Math.abs(tagBox!.y + tagBox!.height / 2 - (key!.y + key!.height / 2)),
-        ).toBeLessThanOrEqual(1);
+        expect(Math.abs(tagBox!.y + 10 - (key!.y + key!.height / 2))).toBeLessThanOrEqual(1);
         expect(tagBox!.x + tagBox!.width).toBeLessThanOrEqual(valueBox!.x + valueBox!.width);
         const name = tag.locator('.name');
-        expect(await style(name, 'text-overflow')).toBe('ellipsis');
-        expect(await name.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
+        expect(await name.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
         await expect(tag).toHaveAttribute(
           'title',
           'Driver app works offline in tunnels and car parks',

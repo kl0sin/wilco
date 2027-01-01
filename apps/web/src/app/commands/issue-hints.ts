@@ -1,5 +1,5 @@
 import { Injectable, effect, inject } from '@angular/core';
-import type { ChildCounts, EpicColor, PersonRef, Priority, Size } from '@wilco/contracts';
+import type { ChildCounts, EpicColor, EpicRef, PersonRef, Priority, Size } from '@wilco/contracts';
 import { SessionStore } from '../session/session.store';
 
 interface Said {
@@ -8,7 +8,7 @@ interface Said {
   category: string;
 }
 
-/** What a row the person saw says of an issue before its read: its title, status and type, and where the view knows them its assignee, priority, size, epic colour, an epic's children by category (the issue list's rows: the share its header draws) and the title of the epic it is under (null: none; the page's crumbs), whether the person may work on it (Send to and the copy line), Send to's status (null for none), how many of its project's fields Details shows for its type and whether its project has an epic-level type (Details' Parent row). What a view does not know is left out, and a row seen again keeps what an earlier view said of it. */
+/** What a row the person saw says of an issue before its read: its title, status and type, and where the view knows them its assignee, priority, size, epic colour, an epic's children by category (the issue list's rows: the share its header draws) and the epic it is under (null: none; the page's crumbs, the key line and Details' Parent row), whether the person may work on it (Send to and the copy line), Send to's status (null for none), how many of its project's fields Details shows for its type and whether its project has an epic-level type (Details' Parent row). What a view does not know is left out, and a row seen again keeps what an earlier view said of it. */
 export interface IssueHint {
   title: string;
   status: Said;
@@ -18,7 +18,7 @@ export interface IssueHint {
   size?: Size | null;
   epicColor?: EpicColor | null;
   children?: ChildCounts | null;
-  epic?: string | null;
+  epic?: EpicRef | null;
   may?: boolean;
   next?: { name: string; color: string } | null;
   fields?: number;
@@ -31,7 +31,7 @@ export type HintMore = Pick<IssueHint, 'may' | 'next' | 'fields' | 'epics'>;
 
 type Row = Omit<IssueHint, keyof HintMore | 'epic' | 'children'> & {
   key: string;
-  parent?: { title: string } | null;
+  parent?: EpicRef | null;
   /** The issue list's rows say it for an epic; other views leave it out. */
   children?: ChildCounts | null | undefined;
 };
@@ -71,7 +71,7 @@ export class IssueHints {
         size,
         epicColor,
         children,
-        epic: parent === undefined ? undefined : (parent?.title ?? null),
+        epic: parent,
         ...more?.(row),
       });
       const hint = { ...before, ...said } as IssueHint;

@@ -4,7 +4,7 @@ import { DetailsRail, narrowWindow } from '../issues/details-rail';
 import { FLEET, PEOPLE, SPRINTS, fleetIssue } from '../issues/testing';
 import { EpicTag } from '../ui/atoms/epic-tag';
 
-/** The epic's tag (epics design, "The web: the tag") in its five colours, name shown and hidden, and a 49-character name cut inside a 120 px box; on the card surface the tag sits on. Then the Details rail with its Parent row, and an epic's rail with its Colour row (delivery 4). Invented data only (the prototype's Dispatch epics). */
+/** The epic's tag (epics design, "The web: the tag") in its five colours, name shown and hidden, and a 49-character name wrapping inside a 120 px box; on the card surface the tag sits on. Then the Details rail with its Parent row, and an epic's rail with its Colour row (delivery 4). Invented data only (the prototype's Dispatch epics). */
 @Component({
   selector: 'app-epic-parts',
   imports: [DetailsRail, EpicTag],
@@ -23,8 +23,8 @@ import { EpicTag } from '../ui/atoms/epic-tag';
       }
     </ul>
 
-    <h3 i18n>Epic tag with a 49-character name, cut inside a 120 px box</h3>
-    <div class="cut"><app-epic-tag [epic]="long" /></div>
+    <h3 i18n>Epic tag with a 49-character name, wrapping inside a 120 px box</h3>
+    <div class="tight"><app-epic-tag [epic]="long" /></div>
 
     <h3 i18n>
       Details rail with its Parent row: a 49-character epic, no epic, and read-only (epics design,
@@ -87,7 +87,7 @@ import { EpicTag } from '../ui/atoms/epic-tag';
   `,
   styles: `
     :host {
-      --cut-width: 120px;
+      --tight-width: 120px;
       display: block;
     }
     h3 {
@@ -97,7 +97,7 @@ import { EpicTag } from '../ui/atoms/epic-tag';
       color: var(--text2);
     }
     .tags,
-    .cut {
+    .tight {
       display: flex;
       flex-wrap: wrap;
       gap: var(--space-12);
@@ -107,9 +107,9 @@ import { EpicTag } from '../ui/atoms/epic-tag';
       border-radius: var(--radius-card);
       background: var(--card);
     }
-    .cut {
+    .tight {
       box-sizing: content-box;
-      inline-size: var(--cut-width);
+      inline-size: var(--tight-width);
     }
     .rails {
       display: flex;

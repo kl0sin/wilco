@@ -135,9 +135,10 @@ app-board-handle {
   }
 }
 
+/* The epic's tag wraps in whole words: what stands beside it keeps to its first line, as on a card. */
 .line {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-8);
   min-block-size: var(--control-chip);
   min-inline-size: 0;
@@ -151,6 +152,19 @@ app-board-handle {
 
 .grow {
   flex: 1;
+}
+
+.line > app-changed-mark {
+  align-items: center;
+  min-block-size: var(--control-chip);
+}
+
+.line > :is(app-issue-key, .resolution) {
+  line-height: var(--control-chip);
+}
+
+.line > app-epic-shortcut {
+  margin-block: calc((var(--control-chip) - var(--control-tag)) / 2);
 }
 
 /* The key keeps its width: the epic's tag after it shrinks first. */

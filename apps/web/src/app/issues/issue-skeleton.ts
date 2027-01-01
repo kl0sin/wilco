@@ -1,8 +1,10 @@
 import { Component, computed, input } from '@angular/core';
 import { TEMPLATE_DETAILS, type IdeaShape } from './idea-skeleton-head';
+import type { EpicRef } from '@wilco/contracts';
 import type { IssueHint } from '../commands/issue-hints';
 import type { SkeletonCrumbs } from './issue-crumbs-skeleton';
 import { IssueSkeletonHead } from './issue-skeleton-head';
+import { SkeletonParent } from './skeleton-parent';
 import { SkeletonTerm } from './skeleton-term';
 import { SkeletonWords } from './skeleton-words';
 import { PersonLabel } from '../ui/atoms/person-label';
@@ -12,11 +14,15 @@ import { StatusLabel } from '../ui/atoms/status-label';
 import { TypeLabel } from '../ui/atoms/type-label';
 
 interface SkeletonRow {
+  /** The rail's row it stands for (an issue's). */
+  name?: RowName;
   w: string;
   group?: true;
   start?: true;
   /** A field's name, laid out unseen in the term's column: the row is as tall as its lines. */
   term?: string;
+  /** Parent's epic, as a row said it: the row is as tall as its name's lines. */
+  epic?: EpicRef | null | undefined;
 }
 
 /** Each Details row's value bar, by the row it stands for. */
@@ -41,6 +47,7 @@ const rowsOf = (names: readonly (RowName | false)[], mark: 'group' | 'start' | n
   names
     .filter((name) => name !== false)
     .map((name, at): SkeletonRow => ({
+      name,
       w: WIDTHS[name],
       ...(at === 0 && mark && { [mark]: true }),
     }));
@@ -61,6 +68,7 @@ export interface SkeletonProject {
     PersonLabel,
     PriorityLabel,
     SizeChip,
+    SkeletonParent,
     SkeletonTerm,
     SkeletonWords,
     StatusLabel,
@@ -124,7 +132,11 @@ export interface SkeletonProject {
               <!-- The name in the rail's term column and type, unseen (review-phone fix round). -->
               <app-skeleton-term class="term-words" [term]="term" />
             }
-            <span class="wl-skeleton value" [style.--w]="row.w"></span>
+            @if (row.epic; as epic) {
+              <app-skeleton-parent [epic]="epic" />
+            } @else {
+              <span class="wl-skeleton value" [style.--w]="row.w"></span>
+            }
           </div>
         }
       </div>
@@ -416,7 +428,7 @@ export class IssueSkeleton {
             'labels',
           ],
           'start',
-        ),
+        ).map((row) => (row.name === 'parent' ? { ...row, epic: hint?.epic } : row)),
         ...Array.from({ length: hint?.fields ?? 0 }, (_, at) => ({
           w: FIELD_WIDTHS[at % 8]!,
           ...(at === 0 && { group: true as const }),

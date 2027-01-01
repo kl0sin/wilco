@@ -22,6 +22,7 @@ To let your team sign in with a link by email, take `deploy/compose.yml` from th
 ### Fixed
 
 - A long sprint name on the board shows whole words on more lines instead of ending in an ellipsis.
+- An epic's name on its chip (board cards, the lists, an issue's header and Details) shows whole words on more lines instead of ending in an ellipsis.
 
 ## [0.3.0] - 2026-12-30
 

@@ -202,16 +202,15 @@
 .parent {
   max-inline-size: min(100%, var(--parent-pill));
 }
-/* Parent's options, one line as the Parent row's menu (epics design): the key in mono keeps its width, the tag gives way and cuts its name. */
+/* Parent's options, as the Parent row's menu (epics design): the key in mono keeps its width on the tag's first line, the tag's name wraps in whole words. */
 .epic-line {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-8);
   min-inline-size: 0;
-  white-space: nowrap;
 }
-.epic-line app-epic-tag {
-  min-inline-size: 0;
+.epic-line > .epic-key {
+  line-height: var(--control-tag);
 }
 .epic-key {
   flex: none;

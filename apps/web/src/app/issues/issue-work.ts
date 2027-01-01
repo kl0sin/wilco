@@ -744,7 +744,7 @@ export class IssueWork {
     return {
       idea: false,
       project: this.projectList.projects()?.find((each) => each.key === project)?.name ?? null,
-      epic: this.hints.of(key)?.epic ?? null,
+      epic: this.hints.of(key)?.epic?.title ?? null,
       key,
     };
   });
