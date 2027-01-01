@@ -225,6 +225,12 @@ async function walk(page: Page, width: number, touch: boolean): Promise<void> {
     `/issues/${keys.driver}`,
   );
   await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText(DRIVER);
+  // "More" keeps its 32 px square, clear of the tag that may stand on the line under it.
+  const keyline = page.locator('app-issue-header .keyline');
+  const more = (await keyline.locator('.more').boundingBox())!;
+  const tag = (await keyline.locator('.epic').boundingBox())!;
+  expect([more.width, more.height]).toEqual([32, 32]);
+  expect(tag.x + tag.width <= more.x || tag.y >= more.y + more.height).toBe(true);
   await noSideScroll(page, width);
   await checkAccessibility(page, `a child's page at ${width}`);
 
@@ -294,6 +300,23 @@ async function walk(page: Page, width: number, touch: boolean): Promise<void> {
   await expect(parentPill).toBeVisible();
   await parentPill.click();
   await page.getByRole('option', { name: `${keys.driver}, ${DRIVER}` }).click();
+  // The chosen epic's name is whole in the pill, inside the pill and the dialog.
+  await expect(parentPill.locator('.epic-name')).toHaveText(DRIVER);
+  expect(
+    await parentPill.evaluate((pill) => {
+      const name = pill.querySelector('.epic-name')!;
+      const [inner, outer, around] = [name, pill, pill.closest('.pills')!].map((each) =>
+        each.getBoundingClientRect(),
+      );
+      return (
+        name.scrollWidth <= name.clientWidth &&
+        getComputedStyle(name).textOverflow !== 'ellipsis' &&
+        inner!.right <= outer!.right &&
+        inner!.bottom <= outer!.bottom &&
+        outer!.right <= around!.right
+      );
+    }),
+  ).toBe(true);
   await dialog.getByRole('button', { name: /^Create issue/ }).click();
   await expect(dialog).toHaveCount(0);
   const made = await page.request.get(
