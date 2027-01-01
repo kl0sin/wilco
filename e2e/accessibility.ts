@@ -35,6 +35,25 @@ export async function checkAccessibility(page: Page, name: string): Promise<void
         violation.nodes = violation.nodes.filter((_, at) => !inPicker[at]);
         if (!violation.nodes.length) continue;
       }
+      // A control scrolled half under the phone's top bar counts as a small target: it is the scroll's place, not its size. Only what that bar covers.
+      if (violation.id === 'target-size') {
+        const underBar = await page.evaluate(
+          (covers) =>
+            covers.map(
+              (by) =>
+                by.length > 0 &&
+                by.every((target) => !!document.querySelector(target)?.closest('app-sidebar')),
+            ),
+          violation.nodes.map((node) =>
+            node.any
+              .filter((check) => check.data?.messageKey === 'partiallyObscured')
+              .flatMap((check) => check.relatedNodes ?? [])
+              .map((related) => String(related.target[0])),
+          ),
+        );
+        violation.nodes = violation.nodes.filter((_, at) => !underBar[at]);
+        if (!violation.nodes.length) continue;
+      }
       violations.push(violation);
     }
     const found = violations.map(
