@@ -60,6 +60,19 @@ describe('mail texts', () => {
     ]);
   });
 
+  it('names the request under a mail about it, escaped, in the HTML alone', () => {
+    const mail = repliedMail({
+      org: ORG,
+      number: 14,
+      title: 'Gate 3 <offline>',
+      by: 'Piotr',
+      reply: 'Done.',
+      link: LINK,
+    });
+    expect(mail.html).toContain('>Request 14, Gate 3 &lt;offline&gt;</td>');
+    expect(mail.text.endsWith('Harbor Systems support')).toBe(true);
+  });
+
   it('draws every mail with one button, nothing remote and no picture', () => {
     const link = 'https://wilco.example.com/x?a="><img src=y>&b=1';
     const href = 'href="https://wilco.example.com/x?a=&quot;&gt;&lt;img src=y&gt;&amp;b=1"';

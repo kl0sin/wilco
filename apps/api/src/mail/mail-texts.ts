@@ -49,6 +49,8 @@ type Parts = {
   quote?: string;
   link: { label: string; href: string };
   after: string;
+  // The small line under the card; who the mail is from when not given.
+  foot?: string;
 };
 
 // The one HTML template: tables and inline styles, nothing remote and no picture.
@@ -71,12 +73,13 @@ function htmlOf(org: string, subject: string, sign: string, parts: Parts): strin
     ...(quote === undefined
       ? []
       : [
-          `<div style="font:400 16px/25px ${SANS};color:${LOOK.text};overflow-x:auto">${markdownHtml(quote)}</div>`,
+          // The first block brings a margin of its own on top, which this box does not fold into the heading's.
+          `<div style="margin-top:-16px;font:400 16px/25px ${SANS};color:${LOOK.text};overflow-x:auto">${markdownHtml(quote)}</div>`,
         ]),
     `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:${LOOK.buttonMargin}"><tr><td style="background:${LOOK.button};border-radius:999px"><a href="${escape(link.href)}" style="display:inline-block;padding:13px 28px;font:700 16px/22px ${SANS};color:${LOOK.onButton};text-decoration:none">${escape(link.label)}</a></td></tr></table>`,
     paragraph(after, `font-size:14px;line-height:21px;color:${LOOK.quiet}`),
     '</td></tr>',
-    `<tr><td style="padding:18px 4px 0;font:400 13px/19px ${SANS};color:${LOOK.quiet}">${escape(sign)}</td></tr>`,
+    `<tr><td style="padding:18px 4px 0;font:400 13px/19px ${SANS};color:${LOOK.quiet}">${escape(parts.foot ?? sign)}</td></tr>`,
     '</table></td></tr></table></body></html>',
   ].join('\n');
 }
@@ -167,6 +170,7 @@ export function repliedMail(m: {
     lines: [],
     quote: m.reply,
     link: { label: 'Open the request', href: m.link },
+    foot: `Request ${m.number}, ${m.title}`,
     after:
       "Signed out? Sign in and the link opens the request. Answer on the request's page; replying to this email does not reach the team.",
   });
@@ -189,6 +193,7 @@ export function solvedMail(m: {
       `Your request ${m.number}, “${m.title}”, is ${word}.${m.update ? ' The fix is in today’s update.' : ''}`,
     ],
     link: { label: 'Open the request', href: m.link },
+    foot: `Request ${m.number}, ${m.title}`,
     after: m.closed
       ? `Questions about it? Answer on the request until ${m.until}.`
       : `Still something wrong? Answer on the request until ${m.until}.`,
