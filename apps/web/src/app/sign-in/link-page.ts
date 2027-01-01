@@ -152,7 +152,7 @@ export class LinkPage {
     this.busy.set(true);
     this.failed.set(false);
     const result = await trackPending(this.tasks, () =>
-      this.client.linkSignIn(this.token || '-', name),
+      this.client.linkSignIn(this.token || '-', this.address, name),
     );
     if (result === 'ok') return this.leave(this.next);
     this.busy.set(false);

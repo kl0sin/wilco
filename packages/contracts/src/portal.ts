@@ -7,9 +7,10 @@ import { portalFileSchema, portalStateSchema } from './requests.js';
 
 // The support portal's contracts (Customer Service design, "The portal API"): a customer's answers are built from these alone, never from the team's.
 
-// The page a sign-in link opens posts its token here; the session starts only on that click (design, "Sign-in for customers"). `next` is a page of the portal to open afterwards.
+// The page a sign-in link opens posts its token here; the session starts only on that click (design, "Sign-in for customers"). `as` is the address the page shows, refused when it is not the link's; `next` is a page of the portal to open afterwards.
 export const portalSignInSchema = z.object({
   token: z.string().check(z.minLength(1), z.maxLength(200)),
+  as: z.optional(z.string().check(z.maxLength(400))),
   next: z.optional(z.string().check(z.maxLength(2000))),
 });
 export type PortalSignIn = z.infer<typeof portalSignInSchema>;

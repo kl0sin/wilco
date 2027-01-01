@@ -19,6 +19,9 @@ export function addressKey(email: string): string | null {
   return `${lower.slice(0, at).replaceAll('.', '')}@gmail.com`;
 }
 
+// An address key without its +tag: many mail servers deliver `tom+1@` to `tom@`, so the two may be one mailbox. Only for what an emailed link may not do twice (its limits, and the domain rule below); an invitation and OWNER_EMAIL still match the whole key. Other aliases of one mailbox cannot be told from the address.
+export const untagged = (key: string): string => key.replace(/^([^+@]+)\+.*@/, '$1@');
+
 // Whether an address is the one OWNER_EMAIL names.
 export function isOwnerEmail(email: string, ownerEmail: string): boolean {
   const key = addressKey(email);
@@ -36,15 +39,20 @@ export interface AdmissionInput {
   disabled: boolean;
   openInvitation: boolean; // an open invitation matches the address key
   acceptedInvitation: boolean; // the person joined by an invitation
+  storedUntagged?: boolean; // by an emailed link only: nobody is stored under the address, but somebody is under the same one without its +tag
 }
 
-// The four rules, in order. A disabled person stays out whatever else holds. Rule 4 (the named owner) applies only when no domains are set, so an installation with domains keeps today's behaviour.
+// The four rules, in order. A disabled person stays out whatever else holds. Rule 4 (the named owner) applies only when no domains are set, so an installation with domains keeps today's behaviour. By an emailed link, a +tag of a stored address is no new person of the domain (a disabled person would come back by it): it needs an invitation of its own.
 export function admit(
   input: AdmissionInput,
   config: { allowedEmailDomains: readonly string[]; ownerEmail: string },
 ): Admission | 'not_invited' | 'user_disabled' {
   if (input.disabled) return 'user_disabled';
-  if (hostedDomainAllowed({ hd: input.hd }, config.allowedEmailDomains)) return 'domain';
+  if (
+    hostedDomainAllowed({ hd: input.hd }, config.allowedEmailDomains) &&
+    (!input.storedUntagged || input.openInvitation)
+  )
+    return 'domain';
   if (input.acceptedInvitation) return 'joined';
   if (!input.bound && input.emailVerified && input.openInvitation) return 'invited';
   if (

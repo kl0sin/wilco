@@ -24,6 +24,7 @@ type Deps = SignInRules & {
 
 // What the address of a link proves, for the four rules: its own domain stands in for Google's hosted domain (email sign-in design, "Who gets a link") and it counts as verified, except for a person stored from a Google account whose address Google had not verified. Such a person gets in by their domain or as one who joined, and the stored mark stays as it is, so a link never makes that Google account count as verified.
 export const linkClaims = (address: string, person: LinkPerson | undefined) => ({
+  byLink: true,
   hd: address.slice(address.lastIndexOf('@') + 1),
   emailVerified: person?.verified ?? true,
   email: address,
@@ -33,6 +34,10 @@ const expired = () =>
   new APIError('BAD_REQUEST', { code: 'link_expired', message: 'This link has expired.' });
 const refused = () =>
   new APIError('FORBIDDEN', { code: 'cannot_sign_in', message: 'This address cannot sign in.' });
+
+// The page shows the address its own address bar names (`as`), so that one must be the token's: somebody could otherwise be shown one address and signed in as another. A click that shows none is taken.
+const shownIs = (as: unknown, email: string): boolean =>
+  typeof as !== 'string' || as.trim().toLowerCase() === email.toLowerCase();
 
 // A name somebody can read: spaces folded, and something visible in it.
 const shownName = (name: string | undefined): string | null => {
@@ -50,13 +55,17 @@ export const teamLink = ({ admission, markDomain, personAt, invitationOpen, reje
         {
           method: 'POST',
           requireHeaders: true,
-          body: z.object({ token: z.string(), name: z.string().optional() }),
+          body: z.object({
+            token: z.string(),
+            as: z.string().optional(),
+            name: z.string().optional(),
+          }),
         },
         async (ctx) => {
           const internal = ctx.context.internalAdapter;
           const identifier = linkIdentifier(ctx.body.token);
           const record = linkRecord(await internal.findVerificationValue(identifier));
-          if (!record) throw expired();
+          if (!record || !shownIs(ctx.body.as, record.email)) throw expired();
           const email = record.email.toLowerCase();
           const person = await personAt(email);
           // The stored person's kind decides, never the door: a customer's link opens the portal only.
@@ -109,13 +118,14 @@ export const teamLink = ({ admission, markDomain, personAt, invitationOpen, reje
           // The portal's door, also with EMAIL_SIGN_IN off again while a link is out: a team member, or somebody new to the team, is refused before Better Auth's check uses their link up or touches their linked accounts.
           matcher: (context) => context.path === '/magic-link/verify',
           handler: createAuthMiddleware(async (ctx) => {
-            const token = (ctx.query as { token?: unknown } | undefined)?.token;
+            const { token, as } = (ctx.query ?? {}) as { token?: unknown; as?: unknown };
             if (typeof token !== 'string') return;
             const record = linkRecord(
               await ctx.context.internalAdapter.findVerificationValue(linkIdentifier(token)),
             );
             // Better Auth answers for a used, unknown or expired link.
             if (!record) return;
+            if (!shownIs(as, record.email)) throw expired();
             const person = await personAt(record.email.toLowerCase());
             if (!person) throw expired();
             if (person.kind === 'customer') return;

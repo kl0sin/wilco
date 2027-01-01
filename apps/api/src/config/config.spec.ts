@@ -129,6 +129,21 @@ describe('loadConfig', () => {
         'EMAIL_SIGN_IN: must be true or false',
       );
     });
+    it.each(['gmail.com', 'example.com, GoogleMail.com'])(
+      'refuses %s as an allowed domain once a link by email opens it to everyone',
+      (ALLOWED_EMAIL_DOMAINS) => {
+        const env = { ...valid, ALLOWED_EMAIL_DOMAINS, OWNER_EMAIL: 'anna@gmail.com' };
+        const owner = ALLOWED_EMAIL_DOMAINS.startsWith('example')
+          ? { OWNER_EMAIL: 'anna@example.com' }
+          : {};
+        const mail = { SMTP_URL: SMTP, MAIL_FROM: FROM };
+        expect(failure({ ...env, ...owner, ...mail, EMAIL_SIGN_IN: 'true' })).toBe(
+          'ALLOWED_EMAIL_DOMAINS: must not list gmail.com or googlemail.com while EMAIL_SIGN_IN=true: anyone can get an address there, and would get in',
+        );
+        // With Google alone such a domain lets nobody in: Google names no hosted domain for a Gmail account.
+        expect(loadConfig({ ...env, ...owner, ...mail }).emailSignIn).toBe(false);
+      },
+    );
   });
   it('reads the attachments limit in MB, 1 to 1024, and the directory as an absolute path', () => {
     expect(

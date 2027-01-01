@@ -35,7 +35,7 @@ describe('the outbox', () => {
     expect([1, 2, 3, 7, 8, 9].map(backoffMinutes)).toEqual([2, 4, 8, 128, null, null]);
   });
 
-  it('keeps a failure by its code, or its first line with no address in it', () => {
+  it('keeps a failure by its code, or its first line with no address or link in it', () => {
     expect(
       failureOf(
         Object.assign(new Error('Recipient lena@northwind.example refused'), {
@@ -50,6 +50,11 @@ describe('the outbox', () => {
     expect(
       failureOf(new Error('550 5.1.1 <lena@northwind.example>: unknown user\nmore detail')),
     ).toBe('550 5.1.1 <<address>>: unknown user');
+    expect(
+      failureOf(
+        new Error('554 spam: https://wilco.example.com/sign-in/link?token=abc&new=1 listed'),
+      ),
+    ).toBe('554 spam: <link> listed');
     expect(failureOf('mailbox full for marek@northwind.example')).toBe(
       'mailbox full for <address>',
     );

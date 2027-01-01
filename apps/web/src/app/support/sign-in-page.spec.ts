@@ -179,7 +179,7 @@ describe('the page a sign-in link opens', () => {
       {
         method: 'POST',
         path: '/portal/sign-in',
-        body: { token: 't1', next: '/support/requests/14' },
+        body: { token: 't1', as: 'lena@northwind.example', next: '/support/requests/14' },
       },
     ]);
     expect(load.mock.calls).toEqual([['/support/requests/14']]);

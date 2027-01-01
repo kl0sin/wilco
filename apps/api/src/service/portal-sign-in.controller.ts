@@ -59,13 +59,15 @@ export class PortalSignInController {
       throw apiError(403, 'origin_not_allowed', 'This request did not come from wilco.');
     const cannot = () => apiError(403, 'cannot_sign_in', 'This address cannot sign in.');
     const expired = () => apiError(400, 'link_expired', 'This link has expired. Send a new one.');
+    // `as` is for the check before Better Auth's own (team-link.ts), which drops it.
+    const query = { token: body.token, as: body.as };
     const answer = await this.auth.api
       .magicLinkVerify({
-        query: { token: body.token },
+        query,
         headers: fromNodeHeaders(req.headers),
         asResponse: true,
       })
-      // A team member's link, refused before Better Auth's check (team-link.ts): thrown, not answered.
+      // A team member's link, or one whose page shows another address, refused before Better Auth's check (team-link.ts): thrown, not answered.
       .catch((error: unknown) => {
         if (isAPIError(error) && error.statusCode === 403) throw cannot();
         throw isAPIError(error) && error.statusCode === 400 ? expired() : error;

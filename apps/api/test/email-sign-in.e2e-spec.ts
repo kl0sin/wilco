@@ -4,6 +4,7 @@ import request from 'supertest';
 import { cookieOf, googleSignIn, signInAs } from './support/auth.js';
 import { seedCustomer } from './support/customers.js';
 import { auditRows, freshDatabase, one, rows } from './support/db.js';
+import { MailOutbox } from '../src/mail/outbox.js';
 import { startApp, TEST_ORIGIN } from './support/env.js';
 
 // The team signs in with a link by email (email sign-in design): the four rules of the invitations design, run before a mail is queued and again at the click.
@@ -21,21 +22,27 @@ const restart = async (env: NodeJS.ProcessEnv) => {
   await app.close();
   app = await startApp(env);
 };
-const ask = (email: string, callbackURL?: string) =>
+const ask = (email: string, callbackURL?: string, from = '198.51.100.1') =>
   request(app.getHttpServer())
     .post('/api/auth/sign-in/magic-link')
     .set('Origin', TEST_ORIGIN)
+    // Read only with TRUSTED_PROXIES.
+    .set('X-Forwarded-For', from)
     .send({ email, ...(callbackURL === undefined ? {} : { callbackURL }) });
-const click = (token: string, name?: string, origin = TEST_ORIGIN) =>
+const click = (token: string, name?: string, origin = TEST_ORIGIN, as?: string) =>
   request(app.getHttpServer())
     .post('/api/v1/sign-in/link')
     .set('Origin', origin)
-    .send({ token, ...(name === undefined ? {} : { name }) });
-const portalClick = (token: string) =>
+    .send({
+      token,
+      ...(name === undefined ? {} : { name }),
+      ...(as === undefined ? {} : { as }),
+    });
+const portalClick = (token: string, as?: string) =>
   request(app.getHttpServer())
     .post('/api/v1/portal/sign-in')
     .set('Origin', TEST_ORIGIN)
-    .send({ token });
+    .send({ token, ...(as === undefined ? {} : { as }) });
 type Mail = { to: string; kind: string; subject: string; text: string };
 const mails = () =>
   rows(sql<Mail>`select "to", kind, subject, text from mail_outbox order by created_at`);
@@ -257,14 +264,119 @@ describe('the team signs in with a link by email', () => {
         .expect(404);
   });
 
-  it('sends at most five links an hour to one address, and logs no more refusals than that', async () => {
-    await start(ON);
+  // With a trusted proxy, so each request names its client address.
+  const PROXIED = { ...ON, TRUSTED_PROXIES: 'loopback' };
+  const from = (n: number) => `198.51.100.${n}`;
+
+  it('sends five links an hour to one address for one client, its +tags counted with it', async () => {
+    await start(PROXIED);
     for (let i = 0; i < 7; i++) {
-      await ask('anna@example.com').expect(200);
-      await ask('olek@elsewhere.example').expect(200);
+      await ask(i % 2 ? `anna+${i}@example.com` : 'anna@example.com').expect(200);
+      await ask(i % 2 ? `olek+${i}@elsewhere.example` : 'olek@elsewhere.example').expect(200);
     }
     expect(await mails()).toHaveLength(5);
     expect(await refusals()).toHaveLength(5);
+    // Somebody elsewhere who used those up takes none from Anna.
+    await ask('anna@example.com', undefined, from(2)).expect(200);
+    expect(await mails()).toHaveLength(6);
+  });
+
+  it('sends twenty links an hour to one address in all, counting only what each client may ask', async () => {
+    await start(PROXIED);
+    for (let client = 1; client <= 5; client++)
+      for (let i = 0; i < 6; i++)
+        await ask('anna@example.com', undefined, from(client)).expect(200);
+    // Five from each of four clients: the sixth of each was refused before it counted here.
+    expect(await mails()).toHaveLength(20);
+  });
+
+  it('takes sixty requests an hour from one client', async () => {
+    await start(PROXIED);
+    for (let i = 0; i < 62; i++) await ask(`person${i}@example.com`).expect(200);
+    expect(await mails()).toHaveLength(60);
+    await ask('person61@example.com', undefined, from(2)).expect(200);
+    expect(await mails()).toHaveLength(61);
+  });
+
+  // A disabled person would otherwise come back by a plus address, which reaches the same mailbox.
+  it('lets no +tag of a stored address in by its domain, at the request and at the click', async () => {
+    await start(ON);
+    await signInAs(app, 'anna@example.com', 'Anna K.');
+    await ask('tom+2@example.com').expect(200);
+    const early = await linkTo('tom+2@example.com');
+    const tom = await signInAs(app, 'tom@example.com', 'Tom R.');
+    await signInAs(app, 'piotr+work@example.com', 'Piotr');
+    await rows(sql`update "user" set disabled_at = now() where id = ${tom.userId}`);
+    await rows(sql`delete from mail_outbox`);
+    // Both sides are compared without their tag.
+    for (const email of ['tom+1@example.com', 'piotr@example.com', 'Piotr+Home@Example.com'])
+      expect((await ask(email).expect(200)).body).toEqual({ status: true });
+    expect(await mails()).toEqual([]);
+    expect((await click(early.token, 'Tom R.').expect(403)).body.code).toBe('cannot_sign_in');
+    expect(await person('tom+2@example.com')).toEqual([]);
+    expect((await refusals()).map(({ details }) => details)).toEqual(
+      Array.from({ length: 4 }, () => ({ reason: 'not_invited', method: 'magic_link' })),
+    );
+    // Another person's address at the domain, and the stored address itself, as before.
+    await ask('tomasz@example.com').expect(200);
+    await ask('piotr+work@example.com').expect(200);
+    expect((await mails()).map(({ to }) => to)).toEqual([
+      'tomasz@example.com',
+      'piotr+work@example.com',
+    ]);
+  });
+
+  it('lets a +tag of a stored address in when that very address is invited', async () => {
+    await start(ON);
+    const { cookie } = await signInAs(app, 'anna@example.com', 'Anna K.');
+    await request(app.getHttpServer())
+      .post('/api/v1/invitations')
+      .set({ Cookie: cookie, Origin: TEST_ORIGIN })
+      .send({ email: 'anna+depot@example.com', role: 'Admin' })
+      .expect(201);
+    const joined = await join('anna+depot@example.com', 'Anna at the depot');
+    expect((await me(joined.cookie).expect(200)).body.organisationRole).toBe('Admin');
+  });
+
+  it('refuses a link whose page shows another address, and does not use it up', async () => {
+    await start(ON);
+    await ask('ewa.n@example.com').expect(200);
+    const { token } = await linkTo('ewa.n@example.com');
+    const shown = (as: string) => click(token, 'Ewa N.', TEST_ORIGIN, as);
+    expect((await shown('anna@example.com').expect(400)).body.code).toBe('link_expired');
+    expect([await person('ewa.n@example.com'), await sessions()]).toEqual([[], 0]);
+    await shown('Ewa.N@example.com').expect(204);
+  });
+
+  // The link counts as a verified address only for somebody new: for a stored person, what Google said of it stands.
+  it('lets no named owner in by a link whose address Google never verified', async () => {
+    const google = { EMAIL_SIGN_IN: 'true' };
+    await start(google);
+    await googleSignIn(app, {
+      sub: 'g-anna',
+      email: 'anna@example.com',
+      name: 'Anna K.',
+      hd: 'example.com',
+      email_verified: false,
+    });
+    await rows(sql`delete from session`);
+    await ask('anna@example.com').expect(200);
+    const { token } = await linkTo('anna@example.com');
+    await rows(sql`delete from mail_outbox`);
+    await restart({ ...google, ALLOWED_EMAIL_DOMAINS: '' });
+    await ask('anna@example.com').expect(200);
+    expect(await mails()).toEqual([]);
+    expect((await click(token).expect(403)).body.code).toBe('cannot_sign_in');
+    expect(await sessions()).toBe(0);
+  });
+
+  it('has the outbox send a link at once, and wakes it for nobody refused', async () => {
+    await start(ON);
+    const soon = vi.spyOn(app.get(MailOutbox), 'sendSoon');
+    await ask('olek@elsewhere.example').expect(200);
+    expect(soon).not.toHaveBeenCalled();
+    await ask('anna@example.com').expect(200);
+    expect(soon).toHaveBeenCalledTimes(1);
   });
 
   it('finds a Gmail person however the dots are typed, and makes no second one', async () => {
@@ -348,6 +460,17 @@ describe('a customer and the team at either door', () => {
     const customer = cookieOf(await portalClick(lena.token).expect(200));
     expect((await me(customer).expect(403)).body.code).toBe('portal_only');
     await me(cookieOf(await click(anna.token).expect(204))).expect(200);
+  });
+
+  it('refuses a portal link whose page shows another address, and does not use it up', async () => {
+    const lena = 'lena@northwind.example';
+    await ask(lena).expect(200);
+    const { token } = await linkTo(lena);
+    expect((await portalClick(token, 'marek@northwind.example').expect(400)).body.code).toBe(
+      'link_expired',
+    );
+    expect(await sessions()).toBe(0);
+    await portalClick(token, lena).expect(200);
   });
 
   it('opens no portal and stores nobody for a new team member’s link', async () => {

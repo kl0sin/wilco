@@ -125,7 +125,9 @@ describe('the sign-in page with links by email', () => {
       '/sign-in?state=expired&as=anna@example.com',
     );
     expect(heading()?.textContent).toBe('This link has expired');
-    expect(text()).toContain('A link works once, for 15 minutes. Send yourself a new one.');
+    expect(text()).toContain(
+      'A link works once, and only for a short time. Send yourself a new one.',
+    );
     expect(field()?.value).toBe('anna@example.com');
     await press('Email me a link');
     expect(posted()).toEqual([[ASK, { email: 'anna@example.com', callbackURL: '/' }]]);
@@ -150,7 +152,7 @@ describe('the sign-in page with links by email', () => {
 
   it.each([
     [true, 'This address signs in with a link by email.'],
-    [false, 'Sign-in failed. Try again.'],
+    [false, 'This address is tied to another way to sign in. Ask whoever runs your wilco.'],
   ])('explains an address tied to another way in, links on: %s', async (email, sentence) => {
     const { host } = await open('/sign-in?error=account_not_linked', {
       'GET /auth/methods': methods(email),
@@ -171,7 +173,8 @@ describe('the page a team member’s link opens', () => {
     expect(text()).toContain('As anna@example.com');
     expect([field('name'), posted()]).toEqual([null, []]);
     await press('Sign in');
-    expect(posted()).toEqual([[CLICK, { token: 't1' }]]);
+    // The address the page shows goes with the token: the server refuses one that is not the link's.
+    expect(posted()).toEqual([[CLICK, { token: 't1', as: 'anna@example.com' }]]);
     expect(leave.mock.calls).toEqual([['/projects/DSP']]);
   });
 
@@ -188,7 +191,7 @@ describe('the page a team member’s link opens', () => {
     expect([document.activeElement, posted()]).toEqual([field('name'), []]);
     field('name')!.value = ' Ewa N. ';
     await press('Join');
-    expect(posted()).toEqual([[CLICK, { token: 't1', name: 'Ewa N.' }]]);
+    expect(posted()).toEqual([[CLICK, { token: 't1', as: 'ewa.n@example.com', name: 'Ewa N.' }]]);
     expect(leave.mock.calls).toEqual([['/']]);
   });
 

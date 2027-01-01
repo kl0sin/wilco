@@ -119,6 +119,7 @@ describe('the mail outbox', () => {
           }),
         ),
     });
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     try {
       await queue('lena@northwind.example');
       // A moment ahead, so the row (stamped by the database's clock) is surely due.
@@ -128,10 +129,15 @@ describe('the mail outbox', () => {
       expect(row).toMatchObject({ attempts: 1, sent_at: null, last_error: 'EENVELOPE 550' });
       expect(row!.next_attempt_at!.getTime()).toBe(before.getTime() + 2 * 60_000);
       expect(await outbox.failing()).toBe(true);
+      // For whoever runs the server: what kind of mail and why, never whose or its link.
+      expect(warn.mock.calls).toEqual([
+        [{ msg: 'mail not sent', kind: 'sign_in', error: 'EENVELOPE 550' }],
+      ]);
       // Not due again until then.
       expect(await outbox.run(before)).toBe(0);
       expect((await outboxRows())[0]!.attempts).toBe(1);
     } finally {
+      warn.mockRestore();
       app.get(Sender).useTransport(working);
     }
     // Due later, and the server works again.

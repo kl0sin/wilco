@@ -1,4 +1,4 @@
-import { addressKey, admit, hostedDomainAllowed, isOwnerEmail } from './domain-rule.js';
+import { addressKey, admit, hostedDomainAllowed, isOwnerEmail, untagged } from './domain-rule.js';
 
 describe('hostedDomainAllowed', () => {
   it.each([
@@ -56,6 +56,18 @@ describe('addressKey', () => {
     ['', null],
   ])('%j → %j', (email, expected) => {
     expect(addressKey(email)).toBe(expected);
+  });
+});
+
+describe('untagged', () => {
+  it.each([
+    ['tom+1@example.com', 'tom@example.com'],
+    ['tom+a+b@example.com', 'tom@example.com'],
+    ['tom@example.com', 'tom@example.com'],
+    ['+tom@example.com', '+tom@example.com'], // nothing before the tag: the whole name
+    ['tom-1@example.com', 'tom-1@example.com'],
+  ])('%j → %j', (key, expected) => {
+    expect(untagged(key)).toBe(expected);
   });
 });
 

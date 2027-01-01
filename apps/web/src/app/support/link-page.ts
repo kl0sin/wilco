@@ -120,7 +120,11 @@ export class PortalLinkPage {
     const answer = await trackPending(this.tasks, () =>
       this.client.post(
         '/sign-in',
-        { token: this.token || '-', ...(this.next ? { next: this.next } : {}) },
+        {
+          token: this.token || '-',
+          ...(this.address ? { as: this.address } : {}),
+          ...(this.next ? { next: this.next } : {}),
+        },
         portalSignedInSchema,
       ),
     );

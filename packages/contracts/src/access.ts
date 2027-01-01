@@ -10,9 +10,10 @@ export const authMethodsSchema = z.object({
 });
 export type AuthMethods = z.infer<typeof authMethodsSchema>;
 
-// The click on a team member's emailed link (email sign-in design, "The link"). `name`: a new person's, who is asked for it there.
+// The click on a team member's emailed link (email sign-in design, "The link"). `name`: a new person's, who is asked for it there. `as`: the address the page shows, refused when it is not the link's.
 export const linkSignInSchema = z.object({
   token: z.string().check(z.minLength(1), z.maxLength(200)),
+  as: z.optional(z.string().check(z.maxLength(400))),
   name: z.optional(z.string().check(z.maxLength(100))),
 });
 export type LinkSignIn = z.infer<typeof linkSignInSchema>;

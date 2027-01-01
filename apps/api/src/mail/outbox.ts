@@ -55,7 +55,7 @@ export function backoffMinutes(attempts: number): number | null {
   return attempts >= MAX_ATTEMPTS ? null : 2 ** attempts;
 }
 
-// What a failure is kept as: its code (an SMTP error's, with the server's answer code), else its first line with every address taken out. Never the recipient.
+// What a failure is kept as: its code (an SMTP error's, with the server's answer code), else its first line with every address and link taken out. Never the recipient, nor a link that signs them in.
 export function failureOf(error: unknown): string {
   const { code, responseCode, message } = (error ?? {}) as {
     code?: unknown;
@@ -65,7 +65,12 @@ export function failureOf(error: unknown): string {
   if (typeof code === 'string' && code !== '')
     return typeof responseCode === 'number' ? `${code} ${responseCode}` : code;
   const first = (typeof message === 'string' ? message : String(error)).split('\n')[0] ?? '';
-  return first.replace(/[^\s<>()"',;:]+@[^\s<>()"',;:]+/g, '<address>').slice(0, 200) || 'failed';
+  return (
+    first
+      .replace(/\bhttps?:\/\/\S+/gi, '<link>')
+      .replace(/[^\s<>()"',;:]+@[^\s<>()"',;:]+/g, '<address>')
+      .slice(0, 200) || 'failed'
+  );
 }
 
 // Sends what is queued (Customer Service design, "Email": a queued job with retries). Rows are claimed one at a time `for update skip locked` and sent while held, so two API processes never send one row twice. A sign-in, welcome or invitation row loses its text, which holds a live link, once it is sent or given up; sent rows go after 30 days, and rows given up 30 days after they were queued, whether mail is on or off.
@@ -167,12 +172,15 @@ export class MailOutbox implements OnApplicationBootstrap, OnApplicationShutdown
           else await this.sender.send(row);
         } catch (error) {
           const attempts = row.attempts + 1;
+          const failure = failureOf(error);
+          // Nobody else tells the person who waits for a link that none came.
+          this.logger.warn({ msg: 'mail not sent', kind: row.kind, error: failure });
           const backoff = backoffMinutes(attempts);
           await trx
             .updateTable('mail_outbox')
             .set({
               attempts,
-              last_error: failureOf(error),
+              last_error: failure,
               ...(backoff === null ? emptied : {}),
               next_attempt_at:
                 backoff === null

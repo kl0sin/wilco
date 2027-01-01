@@ -14,7 +14,7 @@ import { LINK_SECONDS, queueMail } from '../mail/outbox.js';
 import { devSignIn } from './dev-sign-in.js';
 import type { InvitationsService } from '../people/invitations.service.js';
 import { CUSTOMER_SESSION_SECONDS, customerStanding } from '../service/customer-rows.js';
-import { type Admission, addressKey, admit, hostedDomainAllowed } from './domain-rule.js';
+import { type Admission, addressKey, admit, hostedDomainAllowed, untagged } from './domain-rule.js';
 import { linkClaims, type LinkPerson, TEAM_LINK_PATH, teamLink } from './team-link.js';
 
 export const AUTH: unique symbol = Symbol('AUTH');
@@ -39,7 +39,7 @@ export type AuthDeps = {
 // What the development sign-in and the emailed link share with Google's: the four rules, and the mark a domain admission leaves for the session hook of the same request.
 export type SignInRules = {
   admission: (
-    claims: { hd: unknown; emailVerified: boolean; email: string },
+    claims: { hd: unknown; emailVerified: boolean; email: string; byLink?: boolean },
     userId: string | undefined,
   ) => Promise<Admission | 'not_invited' | 'user_disabled'>;
   markDomain: (context: EndpointContext) => void;
@@ -100,8 +100,21 @@ export function createAuth({
     'POST /sign-in/magic-link',
   ]);
 
-  // At most five links an hour per address (by its key), whatever the client address; the other answers stay the same.
-  const linksPerAddress = new Limiter(5, 60 * 60 * 1000);
+  // How many links an hour (email sign-in design, "The link"), the address counted without its +tag. Five for one address from one client, so a stranger who uses theirs up takes none from its owner; sixty from one client, whatever the addresses; twenty for one address from everywhere. Each counts only what the one before let through. Past a limit the answer stays the same.
+  const HOUR = 60 * 60 * 1000;
+  const linksPerPair = new Limiter(5, HOUR);
+  const linksPerClient = new Limiter(60, HOUR);
+  const linksPerAddress = new Limiter(20, HOUR);
+  const linkAllowed = (key: string, context: EndpointContext): boolean => {
+    const address = untagged(key);
+    const client = originFrom(context).ip ?? '';
+    return (
+      linksPerPair.hit(`${client} ${address}`).allowed &&
+      // A welcome mail is a call from Nest code, with no client to count.
+      (!context?.request || linksPerClient.hit(client).allowed) &&
+      linksPerAddress.hit(address).allowed
+    );
+  };
 
   // Who an emailed link's address belongs to. A Gmail address is one mailbox however its dots are typed (`addressKey`), so another spelling finds the person already stored and never makes a second one. ponytail: every stored Gmail address is read and keyed for a Gmail address not stored as typed; store the key on `user` past some thousands of people.
   const personAt = async (address: string): Promise<LinkPerson | undefined> => {
@@ -119,6 +132,17 @@ export function createAuth({
     return gmail.find((person) => addressKey(person.email) === key);
   };
 
+  // Whether somebody is stored under the same address less its +tag. Asked only for an address of an allowed domain, which holds no character LIKE reads. ponytail: reads every stored address of that domain; store the key on `user` past some thousands of people.
+  const storedUntagged = async (address: string): Promise<boolean> => {
+    const key = untagged(addressKey(address) ?? '');
+    const people = await db
+      .selectFrom('user')
+      .select('email')
+      .where('email', 'like', `%${key.slice(key.lastIndexOf('@'))}`)
+      .execute();
+    return people.some(({ email }) => untagged(addressKey(email) ?? '') === key);
+  };
+
   const organisationName = async (): Promise<string> =>
     (await db.selectFrom('organisation').select('name').executeTakeFirstOrThrow()).name;
 
@@ -131,7 +155,7 @@ export function createAuth({
     if (!config.mail) return;
     const address = asked.email.trim().toLowerCase();
     const key = addressKey(address);
-    if (key === null || !linksPerAddress.hit(key).allowed) return;
+    if (key === null || !linkAllowed(key, context ?? null)) return;
     const person = config.emailSignIn ? await personAt(address) : undefined;
     if (!config.emailSignIn || person?.kind === 'customer')
       return sendPortalLink(address, asked, context);
@@ -249,9 +273,9 @@ export function createAuth({
 
   // Who gets in (sign-in invitations design), read before any row of this sign-in is written, so a refusal leaves nothing behind. `userId` is the stored person, if any: one with no organisation binding counts as new.
   const admission: SignInRules['admission'] = async (claims, userId) => {
-    // Nobody stored, so nobody disabled or bound: a domain person's first sign-in needs no query. It runs inside Better Auth's open create transaction, and a second pool connection taken there by many first sign-ins at once could wait out the pool.
-    if (userId === undefined && hostedDomainAllowed({ hd: claims.hd }, config.allowedEmailDomains))
-      return 'domain';
+    const byDomain = hostedDomainAllowed({ hd: claims.hd }, config.allowedEmailDomains);
+    // Nobody stored, so nobody disabled or bound: a domain person's first sign-in with Google needs no query. It runs inside Better Auth's open create transaction, and a second pool connection taken there by many first sign-ins at once could wait out the pool.
+    if (userId === undefined && byDomain && !claims.byLink) return 'domain';
     const person =
       userId === undefined
         ? undefined
@@ -281,6 +305,11 @@ export function createAuth({
         openInvitation:
           key !== null && (await invitations.openFor(db, key, { lock: false })) !== undefined,
         acceptedInvitation: userId !== undefined && (await invitations.acceptedBy(userId)),
+        storedUntagged:
+          userId === undefined &&
+          byDomain &&
+          claims.byLink === true &&
+          (await storedUntagged(claims.email)),
       },
       config,
     );
@@ -517,7 +546,7 @@ export function createAuth({
       storage: 'memory',
       customRules: {
         '/sign-in/social': { window: 10, max: 20 },
-        // With the team's links an office behind one address asks here too, as many in a row as the Google start allows; the five an hour per mail address stay (`linksPerAddress`).
+        // With the team's links an office behind one address asks here too, as many in a row as the Google start allows; the limits an hour stay (`linkAllowed`).
         '/sign-in/magic-link': config.emailSignIn
           ? { window: 10, max: 20 }
           : { window: 60, max: 5 },

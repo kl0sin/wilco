@@ -71,10 +71,14 @@ export class SessionClient {
     }
   }
 
-  /** The click on the page a link opens; `name` for somebody new. */
-  async linkSignIn(token: string, name?: string): Promise<LinkSignInResult> {
+  /** The click on the page a link opens; `as`, the address that page shows; `name` for somebody new. */
+  async linkSignIn(token: string, as: string | null, name?: string): Promise<LinkSignInResult> {
     try {
-      const response = await post('/api/v1/sign-in/link', { token, ...(name ? { name } : {}) });
+      const response = await post('/api/v1/sign-in/link', {
+        token,
+        ...(as ? { as } : {}),
+        ...(name ? { name } : {}),
+      });
       if (response.ok) return 'ok';
       if (response.status === 404) return 'off';
       // A token that cannot be one.

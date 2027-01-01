@@ -343,6 +343,17 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   if (raw.MAIL_FROM && !raw.SMTP_URL) add('SMTP_URL', 'is required when MAIL_FROM is set');
   if (raw.EMAIL_SIGN_IN === 'true' && !(raw.SMTP_URL && raw.MAIL_FROM))
     add('EMAIL_SIGN_IN', 'needs SMTP_URL and MAIL_FROM');
+  // With a link the address's own domain counts, and these give anyone an address. ponytail: the two that wilco knows by name; the page on sign-in says never to list any public mail domain.
+  if (
+    raw.EMAIL_SIGN_IN === 'true' &&
+    domainList(raw.ALLOWED_EMAIL_DOMAINS ?? '').some((domain) =>
+      ['gmail.com', 'googlemail.com'].includes(domain),
+    )
+  )
+    add(
+      'ALLOWED_EMAIL_DOMAINS',
+      'must not list gmail.com or googlemail.com while EMAIL_SIGN_IN=true: anyone can get an address there, and would get in',
+    );
   if (raw.SMTP_URL === 'log:' && raw.DEV_SIGN_IN !== 'true')
     add('SMTP_URL', 'must not be log: unless DEV_SIGN_IN=true');
   // Only when domains are set: without them, OWNER_EMAIL is any address.

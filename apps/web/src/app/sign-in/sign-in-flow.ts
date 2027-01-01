@@ -11,7 +11,8 @@ export const LEAVE_APP = new InjectionToken<(url: string) => void>('LEAVE_APP', 
   },
 });
 
-type Problem = Exclude<DevSignInResult, 'ok'> | 'server_error' | 'not_sent' | 'not_linked';
+type Problem =
+  Exclude<DevSignInResult, 'ok'> | 'server_error' | 'not_sent' | 'not_linked' | 'other_way';
 const NO_WAYS: AuthMethods = { google: false, email: false, dev: false };
 export type SignInAttempt = 'email' | 'google' | 'retry' | 'dev';
 /** What the card shows: the ways in, "Check your email" once a link was asked for, or what a link came to (`?state=`, from the page a link opens). */
@@ -23,6 +24,7 @@ const SENTENCES: Record<Problem, string> = {
   failed: $localize`Sign-in failed. Try again.`,
   not_sent: $localize`The link could not be sent. Try again.`,
   not_linked: $localize`This address signs in with a link by email.`,
+  other_way: $localize`This address is tied to another way to sign in. Ask whoever runs your wilco.`,
   server_error: $localize`Something went wrong on our side. Try again in a moment.`,
 };
 
@@ -30,7 +32,7 @@ function problemOf(error: string | null): Problem | null {
   if (error === null) return null;
   // `domain_not_allowed` is what a server before invitations sends for the same refusal.
   if (error === 'not_invited' || error === 'domain_not_allowed') return 'not_invited';
-  // Somebody who joined with a link by email, at Google's button: the accounts are never joined.
+  // Somebody who joined with a link by email (or with another Google account), at Google's button: the accounts are never joined.
   if (error === 'account_not_linked') return 'not_linked';
   return error === 'user_disabled' || error === 'server_error' ? error : 'failed';
 }
@@ -74,9 +76,9 @@ export class SignInFlow {
   readonly sentence = computed(() => {
     const problem = this.problem();
     if (problem !== 'not_linked') return problem ? SENTENCES[problem] : null;
-    // True only where links are on; said once the server has answered whether they are.
+    // A link helps only where links are on; said once the server has answered whether they are.
     if (this.loading()) return null;
-    return SENTENCES[this.methods().email ? 'not_linked' : 'failed'];
+    return SENTENCES[this.methods().email ? 'not_linked' : 'other_way'];
   });
   private readonly shown = signal<SignInView>(viewOf(this.query.get('state')));
   readonly view = computed<SignInView>(() =>
