@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import type { Attachment } from '@wilco/contracts';
 import { provideRouter } from '@angular/router';
 import { fakeServer, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
@@ -349,6 +350,79 @@ describe('AttachmentsStore', () => {
     FakeXhr.made.at(-1)!.answer(201, { ...PAD_SIZES, id, name: 'pad-before-fix.zip' });
     await vi.waitFor(() => expect(files.uploads()).toHaveLength(0));
     expect(files.rows().filter((each) => each.id === id)).toHaveLength(1);
+  });
+
+  /** Each later read of the list waits for its own answer, given in any order; the rest is answered by the fake server. */
+  function heldReads() {
+    const answer = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    const reads: ((status: number, items?: readonly Attachment[]) => void)[] = [];
+    vi.mocked(globalThis.fetch).mockImplementation((input, init) =>
+      String(input).endsWith('/issues/DSP-221/attachments')
+        ? new Promise((resolve) =>
+            reads.push((status, items = DSP_221_FILES) =>
+              resolve(
+                new Response(JSON.stringify(fileList(items)), {
+                  status,
+                  headers: { 'content-type': 'application/json' },
+                }),
+              ),
+            ),
+          )
+        : answer(input, init),
+    );
+    return reads;
+  }
+
+  it('an answer that left before an upload ended is read again, so the new file stays', async () => {
+    const { files } = await setUp();
+    const reads = heldReads();
+    const loading = files.load('DSP-221');
+    const [upload] = files.attach([named('bay-6-tablet.jpg')], 'issue');
+    const file = stored(FakeXhr.made.at(-1)!, { held: false });
+    FakeXhr.made.at(-1)!.answer(201, file);
+    await upload!.done;
+    reads[0]!(200);
+    await vi.waitFor(() => expect(reads).toHaveLength(2));
+    expect(files.items().some((each) => each.id === file.id)).toBe(true);
+    reads[1]!(200, [file, ...DSP_221_FILES]);
+    await loading;
+    expect(files.items().map((each) => each.id)).toEqual(
+      [file, ...DSP_221_FILES].map((each) => each.id),
+    );
+  });
+
+  it('an answer that left before an Undo ended is read again, so the file stays back', async () => {
+    const { files } = await setUp({
+      [`POST /attachments/${PAD_SIZES.id}/restore`]: { status: 200, body: PAD_SIZES },
+    });
+    const without = DSP_221_FILES.filter((each) => each.id !== PAD_SIZES.id);
+    files.items.set(without);
+    const reads = heldReads();
+    const loading = files.load('DSP-221');
+    await files.restore(PAD_SIZES, '019ad2c0-0000-7000-8000-0000000000f1');
+    reads[0]!(200, without);
+    await vi.waitFor(() => expect(reads).toHaveLength(2));
+    expect(files.items().some((each) => each.id === PAD_SIZES.id)).toBe(true);
+    reads[1]!(200);
+    await loading;
+    expect(files.items()).toHaveLength(DSP_221_FILES.length);
+  });
+
+  it('keeps the older answer when the newer read fails, and drops it when the newer one was drawn', async () => {
+    const { files } = await setUp();
+    const reads = heldReads();
+    const two = [files.load('DSP-221'), files.load('DSP-221')];
+    reads[1]!(500);
+    await two[1];
+    reads[0]!(200, [PAD_SIZES]);
+    await two[0];
+    expect(files.items().map((each) => each.id)).toEqual([PAD_SIZES.id]);
+    const more = [files.load('DSP-221'), files.load('DSP-221')];
+    reads[3]!(200);
+    await more[1];
+    reads[2]!(200, []);
+    await more[0];
+    expect(files.items()).toHaveLength(DSP_221_FILES.length);
   });
 
   it('a refused delete puts the file back and says why', async () => {

@@ -82,6 +82,8 @@ export class AttachmentsStore implements ViewerFiles {
   private readonly location = inject(Location);
   private key: string | null = null;
   private run = 0;
+  /** The newest read drawn: an older answer that lands after it is dropped, and one that lands while (or after) a newer read fails is kept. */
+  private applied = 0;
   /** How often a write here changed the list (an upload stored, a Delete, an Undo, a poster): a read that left before one is read again. */
   private writes = 0;
   /** This issue's list has been drawn once: what a later read changes glides. */
@@ -148,7 +150,7 @@ export class AttachmentsStore implements ViewerFiles {
       .sort((a, b) => Number(!!a.fromCustomer) - Number(!!b.fromCustomer)),
   );
 
-  /** Reads the issue's files, again on a live read, where a file that came or went glides; another issue's answer that lands late is dropped, and one that left before a write here ended is asked for again, so it never undoes that write. */
+  /** Reads the issue's files, again on a live read, where a file that came or went glides; another issue's answer, or one older than what is drawn, is dropped, and one that left before a write here ended is asked for again, so it never undoes that write. */
   async load(key: string): Promise<void> {
     if (key !== this.key) {
       this.items.set([]);
@@ -162,7 +164,7 @@ export class AttachmentsStore implements ViewerFiles {
       `/issues/${encodeURIComponent(key)}/attachments`,
       attachmentListSchema,
     );
-    if (run !== this.run || !answer.ok) return;
+    if (key !== this.key || run < this.applied || !answer.ok) return;
     if (writes !== this.writes) return this.load(key);
     const items = answer.data.items.filter((each) => !this.leaving.has(each.id));
     const ids = (files: readonly Attachment[]) => files.map((each) => each.id).join();
@@ -170,6 +172,7 @@ export class AttachmentsStore implements ViewerFiles {
     if (this.read && ids(items) !== ids(this.items())) this.motion(() => this.items.set(items));
     else this.items.set(items);
     this.read = true;
+    this.applied = run;
     this.maxBytes.set(answer.data.maxBytes);
   }
 
