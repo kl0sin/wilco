@@ -1,6 +1,6 @@
 # The team signs in with a link by email
 
-Status: draft, waits for the owner's word on the look and on the two decisions marked **Owner**.
+Status: the owner picked look A (email in sight) on 2027-01-01, and with it the two rules below on turning it on and on who gets a link. He asked for a mail that is "not such plain text"; which of its two looks is still his to pick.
 
 ## Why
 
@@ -22,11 +22,11 @@ OpenID Connect (the next step, its own design), passwords, one-time codes, linki
 - **OpenID Connect first.** One setting for many providers, but someone must run a provider. Second step.
 - **Passwords.** Needs resets, so it needs mail anyway, and is the weakest.
 
-## Turning it on (**Owner**)
+## Turning it on
 
 A new setting, `EMAIL_SIGN_IN=true`, which needs `SMTP_URL` and `MAIL_FROM`. It is not on by itself when mail is set: an install with Customer Service has mail already, and an upgrade must not open a second way in for its team. The start-up check "no sign-in method is on" accepts it as a method. `GET /api/v1/auth/methods` gains `email`.
 
-## Who gets a link (**Owner**)
+## Who gets a link
 
 - The same four rules, with the address's own domain standing in for Google's hosted domain and the address taken as verified, as the development sign-in does. So an address in `ALLOWED_EMAIL_DOMAINS` gets in by its mailbox. The self-host page says what that means: anyone who can read mail at such an address can join, shared mailboxes included.
 - A person who signed in with Google before may use a link too. The page says plainly that a mailbox given to somebody else gives the old person's access: disable people who leave.
@@ -49,7 +49,11 @@ With `EMAIL_SIGN_IN` on, inviting sends a mail whose link lasts 7 days, works on
 
 ## The look
 
-Prototype: `.superpowers/prototypes/email-sign-in/`. Three looks of the sign-in page (email in sight, two buttons, no card); the other screens are the same in each: Check your email (one ring goes out from behind the card), the link's page, the name, the expired link, People's Invite line, both mails.
+Prototype: `.superpowers/prototypes/email-sign-in/`. The sign-in page is look A: the email field and "Email me a link" in sight, "or" and Continue with Google under them when the server has Google, the development sign-in last. The other screens: Check your email (one ring goes out from behind the card), the link's page, the name, the expired link, People's Invite line, both mails.
+
+## The mails
+
+One HTML template for every mail wilco sends, the customers' included (`mail.js` in the prototype): tables and inline styles, nothing remote and no picture, a hidden preview line, the mark (wilco's for the team, the organisation's initials and "<Org> support" for customers), a large heading, the text, one button, a quiet note and a foot. Look 1 is a white card on the canvas like the sign-in page; look 2 is navy. The colours sit in one object, so the pick changes only that. The plain text part stays as it is. A reply's Markdown is drawn as today, without a quote box or a side line.
 
 ## Checks
 
