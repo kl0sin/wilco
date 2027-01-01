@@ -57,7 +57,7 @@ Anyone else joins by invitation. An invitation names their email address and the
 
 wilco says it, such as "zofia.l@example.org invited as Member.", and they show at the top of the table with **Invited** and "Invited today by Anna K.", until they sign in. The **Invited** chip shows only them. To cancel an invitation, click **⋯** (**More for zofia.l@example.org**) on its row and choose **Cancel invitation**.
 
-- Where the line says "wilco emails them an invitation. They join with this role.", they get an email with a link. They click **Join** and the address in it, type their name, and are in. The link works once, for 7 days; after that they ask for a new one on the sign-in page.
+- Where the line says "wilco emails them an invitation. They join with this role.", they get an email with a link. They open it, type their name and click **Join**. The link works once, for 7 days; after that they ask for a new one on the sign-in page.
 - Where it says "wilco sends no email", tell the person to sign in with Google, with the account of that address.
 - At their first sign-in they join with the invited role, and the invitation is used. After that they keep getting in, until someone disables them.
 - An invitation matches the address whatever its letter case, and for Gmail whatever dots it has before the `@`: an invitation for `Jan.Kowalski@gmail.com` lets `jankowalski@gmail.com` in.
