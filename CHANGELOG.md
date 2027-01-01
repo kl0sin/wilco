@@ -25,6 +25,7 @@ To let your team sign in with a link by email, take `deploy/compose.yml` from th
 - An epic's name on its chip (board cards, the lists, an issue's header and Details) shows whole words on more lines instead of ending in an ellipsis.
 - An epic with issues opened from For you keeps its description where the loading page drew it.
 - On a phone, the field that adds an issue to an epic shows its hint whole.
+- A file another person adds to an issue, or deletes, shows on the open page without a reload.
 
 ## [0.3.0] - 2026-12-30
 

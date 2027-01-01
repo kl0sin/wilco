@@ -301,6 +301,56 @@ describe('AttachmentsStore', () => {
     });
   });
 
+  it('a read that left before a Delete ended does not bring the file back: it reads again (round 7)', async () => {
+    const without = fileList(DSP_221_FILES.filter((each) => each.id !== PAD_SIZES.id));
+    const { files, server } = await setUp({
+      'GET /issues/DSP-221/attachments': [
+        { status: 200, body: fileList() },
+        { status: 200, body: fileList() },
+        { status: 200, body: without },
+      ],
+      [`DELETE /attachments/${PAD_SIZES.id}`]: {
+        status: 200,
+        body: {
+          id: PAD_SIZES.id,
+          removal: '019ad2c0-0000-7000-8000-0000000000f1',
+          until: '2026-12-02T12:00:00.000Z',
+        },
+      },
+    });
+    const drawn: string[][] = [];
+    const reading = files.load('DSP-221');
+    const deleting = files.remove(PAD_SIZES.id);
+    drawn.push(files.rows().map((each) => each.name));
+    await Promise.all([reading, deleting]);
+    drawn.push(files.rows().map((each) => each.name));
+    expect(drawn).toEqual([['signature-trace.zip'], ['signature-trace.zip']]);
+    expect(server.calls.filter((call) => call.method === 'GET').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('a read that already holds a file still on its way here draws it once, as the upload (round 7)', async () => {
+    const { files } = await setUp();
+    files.attach([named('pad-before-fix.zip')], 'issue');
+    const { id } = files.uploads()[0]!;
+    vi.mocked(globalThis.fetch).mockImplementation(
+      fakeServer({
+        'GET /issues/DSP-221/attachments': {
+          status: 200,
+          body: fileList([{ ...PAD_SIZES, id, name: 'pad-before-fix.zip' }, ...DSP_221_FILES]),
+        },
+      }).fetch,
+    );
+    await files.load('DSP-221');
+    expect([
+      files.uploads().map((each) => each.id),
+      files.rows().filter((each) => each.id === id),
+      files.items().some((each) => each.id === id),
+    ]).toEqual([[id], [], true]);
+    FakeXhr.made.at(-1)!.answer(201, { ...PAD_SIZES, id, name: 'pad-before-fix.zip' });
+    await vi.waitFor(() => expect(files.uploads()).toHaveLength(0));
+    expect(files.rows().filter((each) => each.id === id)).toHaveLength(1);
+  });
+
   it('a refused delete puts the file back and says why', async () => {
     const { files, toasts } = await setUp({
       [`DELETE /attachments/${PAD_AFTER_FIX.id}`]: {

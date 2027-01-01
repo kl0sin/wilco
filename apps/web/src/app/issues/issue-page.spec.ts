@@ -15,6 +15,7 @@ import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { keepDraft, readDraft } from '../session/drafts';
 import { ANNA, PIOTR } from '../session/testing';
+import { PAD_SIZES, fileList } from '../attachments/testing';
 import { fakeLive } from '../live/testing';
 import { IssuePage } from './issue-page';
 import { IssueWork } from './issue-work';
@@ -270,6 +271,21 @@ describe('IssuePage', () => {
       await vi.waitFor(() =>
         expect(document.getElementById('wl-announcer')?.textContent).toBe('Maja W. commented.'),
       );
+    });
+
+    it('reads the files with it: one another person added is in the strip without a reload (round 7)', async () => {
+      const file = { ...PAD_SIZES, issueKey: 'FLT-449' };
+      const { el, fixture } = await render({
+        'GET /issues/FLT-449': ok(issue),
+        'GET /issues/FLT-449/activity': ok({ items: [titled], nextCursor: null }),
+        'GET /issues/FLT-449/attachments': [ok(fileList([])), ok(fileList([file]))],
+      });
+      expect(el.textContent).not.toContain(file.name);
+      await fakeLive().tell({ project: 'FLT', keys: ['FLT-449'] });
+      await vi.waitFor(async () => {
+        await fixture.whenStable();
+        expect(el.textContent).toContain(file.name);
+      });
     });
 
     it('under 640, with Details folded, stands the tag of the newest change beside the header’s status too (review 2026-12-11)', async () => {

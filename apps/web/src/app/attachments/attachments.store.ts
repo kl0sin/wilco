@@ -82,6 +82,12 @@ export class AttachmentsStore implements ViewerFiles {
   private readonly location = inject(Location);
   private key: string | null = null;
   private run = 0;
+  /** How often a write here changed the list (an upload stored, a Delete, an Undo, a poster): a read that left before one is read again. */
+  private writes = 0;
+  /** This issue's list has been drawn once: what a later read changes glides. */
+  private read = false;
+  /** The files being deleted here, out of the list before the server answers: a read meanwhile does not bring them back. */
+  private readonly leaving = new Set<string>();
   private readonly requests = new Map<string, XMLHttpRequest>();
   /** The files kept unsent, by id: each sends itself to the key it is given, or ends unsent with null. */
   private readonly unsent = new Map<string, (key: string | null) => void>();
@@ -118,8 +124,11 @@ export class AttachmentsStore implements ViewerFiles {
         ),
       ),
   );
-  /** The files everyone reading the issue sees: not held. */
-  readonly shown = computed(() => this.items().filter((each) => !each.held));
+  /** The files everyone reading the issue sees: not held, and not one still drawn as an upload (a read may hear of it before its own request ends). */
+  readonly shown = computed(() => {
+    const sending = new Set(this.uploads().map((each) => each.id));
+    return this.items().filter((each) => !each.held && !sending.has(each.id));
+  });
   /** The strip's tiles (pictures, PDFs, videos) and rows (any other file), newest first; the description's own files left out, so nothing shows twice. Uploads to the issue stand first. The strip shows the customer's files (`fromCustomer`) in a group of their own. */
   readonly tiles = computed(() =>
     this.shown().filter((each) => !each.inDescription && each.look !== 'file'),
@@ -139,20 +148,28 @@ export class AttachmentsStore implements ViewerFiles {
       .sort((a, b) => Number(!!a.fromCustomer) - Number(!!b.fromCustomer)),
   );
 
-  /** Reads the issue's files; another issue's answer that lands late is dropped. */
+  /** Reads the issue's files, again on a live read, where a file that came or went glides; another issue's answer that lands late is dropped, and one that left before a write here ended is asked for again, so it never undoes that write. */
   async load(key: string): Promise<void> {
     if (key !== this.key) {
       this.items.set([]);
       this.composerIds.set([]);
+      this.read = false;
     }
     this.key = key;
     const run = ++this.run;
+    const { writes } = this;
     const answer = await this.api.get(
       `/issues/${encodeURIComponent(key)}/attachments`,
       attachmentListSchema,
     );
     if (run !== this.run || !answer.ok) return;
-    this.items.set(answer.data.items);
+    if (writes !== this.writes) return this.load(key);
+    const items = answer.data.items.filter((each) => !this.leaving.has(each.id));
+    const ids = (files: readonly Attachment[]) => files.map((each) => each.id).join();
+    // Only a file that came or went glides: the same files read again are set as they are.
+    if (this.read && ids(items) !== ids(this.items())) this.motion(() => this.items.set(items));
+    else this.items.set(items);
+    this.read = true;
     this.maxBytes.set(answer.data.maxBytes);
   }
 
@@ -271,11 +288,14 @@ export class AttachmentsStore implements ViewerFiles {
   async remove(id: string): Promise<boolean> {
     const file = this.items().find((each) => each.id === id);
     if (!file) return false;
+    this.leaving.add(id);
     this.motion(() => this.items.update((items) => items.filter((each) => each.id !== id)));
     const answer = await this.api.delete(
       `/attachments/${encodeURIComponent(id)}`,
       attachmentRemovedSchema,
     );
+    this.leaving.delete(id);
+    this.writes++;
     if (!answer.ok) {
       this.put(file);
       this.toasts.show(answer.error.message);
@@ -350,6 +370,7 @@ export class AttachmentsStore implements ViewerFiles {
 
   /** A poster came for a PDF or a video: its tile draws the thumbnail. */
   postered(id: string): void {
+    this.writes++;
     this.items.update((items) =>
       items.map((each) => (each.id === id ? { ...each, thumb: true } : each)),
     );
@@ -357,6 +378,7 @@ export class AttachmentsStore implements ViewerFiles {
 
   /** In its place by time, newest first. */
   private put(file: Attachment): void {
+    this.writes++;
     this.motion(() =>
       this.items.update((items) =>
         [...items.filter((each) => each.id !== file.id), file].sort((a, b) =>
