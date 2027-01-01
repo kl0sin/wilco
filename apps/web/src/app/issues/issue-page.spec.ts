@@ -460,10 +460,9 @@ describe('IssuePage', () => {
     expect([
       epic?.getAttribute('href'),
       epic?.classList.contains('wl-link--crumb'),
-      epic?.getAttribute('title'),
-      epic?.querySelector('.cut') !== null,
+      epic?.querySelector('.cut'),
       epic?.querySelector('app-epic-tag'),
-    ]).toEqual(['/issues/FLT-180', true, driver.title, true, null]);
+    ]).toEqual(['/issues/FLT-180', true, null, null]);
   });
   it('has no epic crumb for an issue without an epic', async () => {
     const { el } = await render();

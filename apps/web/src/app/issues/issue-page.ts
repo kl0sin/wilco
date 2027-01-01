@@ -124,15 +124,10 @@ const COMMENT_FRAGMENT = /^comment-([0-9a-f-]{36})$/;
               >
               <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
               @if (issue.parent; as parent) {
-                <!-- Its epic (epics design, "The web: the epic page"): a plain crumb, its name cut at the crumb's width. -->
-                <a
-                  appLink
-                  tone="crumb"
-                  class="epic-crumb"
-                  [routerLink]="['/issues', parent.key]"
-                  [title]="parent.title"
-                  ><span class="cut">{{ parent.title }}</span></a
-                >
+                <!-- Its epic (epics design, "The web: the epic page"): a plain crumb, its whole name on as many lines as it needs. -->
+                <a appLink tone="crumb" class="epic-crumb" [routerLink]="['/issues', parent.key]">{{
+                  parent.title
+                }}</a>
                 <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
               }
               <span [attr.aria-current]="'page'">{{ issue.key }}</span>
@@ -169,11 +164,11 @@ const COMMENT_FRAGMENT = /^comment-([0-9a-f-]{36})$/;
     </app-page>
   `,
   styles: `
-    /* The epic's crumb: a long name ends in an ellipsis where the crumb strip runs out. */
+    /* The epic's crumb wraps in whole words where the strip runs out (page-text.css); an idea's title ends in an ellipsis there. */
     .epic-crumb {
       max-inline-size: 100%;
     }
-    .epic-crumb .cut {
+    .wl-crumb-title .cut {
       min-inline-size: 0;
       overflow: hidden;
       white-space: nowrap;
