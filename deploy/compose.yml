@@ -50,11 +50,13 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env}
       ALLOWED_EMAIL_DOMAINS: ${ALLOWED_EMAIL_DOMAINS:-}
       OWNER_EMAIL: ${OWNER_EMAIL:?set OWNER_EMAIL in .env}
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?set GOOGLE_CLIENT_ID in .env}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?set GOOGLE_CLIENT_SECRET in .env}
+      # How people sign in: by email, with Google, or both; with neither wilco refuses to start and says so.
+      EMAIL_SIGN_IN: ${EMAIL_SIGN_IN:-false}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       WILCO_PUBLIC: ${WILCO_PUBLIC:-false}
       WILCO_UPDATE_CHECK: ${WILCO_UPDATE_CHECK:-true}
-      # Mail for Customer Service: both or neither (docs/self-host/settings.md).
+      # Mail for the sign-in by email and for Customer Service: both or neither (docs/self-host/settings.md).
       SMTP_URL: ${SMTP_URL:-}
       MAIL_FROM: ${MAIL_FROM:-}
       # The image's own name, so the update notice knows an install pinned to a full version (0.1.1) must change its tag, not only pull.

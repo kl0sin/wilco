@@ -2,7 +2,7 @@
 title: Sign in and find your way
 summary: Sign in, open a project, and learn the sidebar, the theme and the phone layout.
 for: Everyone who signs in to wilco.
-also: log in, login, account, session, stay signed in, sidebar, navigation, menu, dark mode, theme, mobile, phone, projects, home, sign out, log out, last page, remember, default view, start page, open on board
+also: email link, sign-in link, log in, login, account, session, stay signed in, sidebar, navigation, menu, dark mode, theme, mobile, phone, projects, home, sign out, log out, last page, remember, default view, start page, open on board
 ---
 
 # Sign in and find your way
@@ -12,30 +12,33 @@ wilco keeps your team's work as issues, in projects. This page shows where every
 ## Sign in
 
 1. Open your wilco's address, such as `https://wilco.example.com`.
-2. Click **Continue with Google** and choose your Google account.
+2. Use what the page offers. Type your address and click **Email me a link**, then open the link and click **Sign in**. Or click **Continue with Google**.
 
-The first time you sign in, wilco makes your account. You see the projects you are a member of, and the projects your organisation lets everyone read.
+The first time, a link asks for your name: type it and click **Join**. You see your projects, and those your organisation lets everyone read.
 
 | You see                                          | It means                                                                                             |
 | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
 | "This Google account has no access to this wilco. Ask an Owner or Admin to invite it." | Use your work account, or ask to be invited. |
-| "This account has been disabled."                | An Owner or Admin of your organisation has turned your account off. Ask them to turn it on again.    |
-| "Your session ended. Sign in to continue."       | Your sign-in ended, as below. Sign in again: wilco takes you back to the page you were on.           |
-| "Sign-in failed. Try again."                     | The sign-in did not go through. Click **Continue with Google** again.                                |
+| "Check your email", but none comes | Look in spam, then ask an Owner or Admin to invite your address. |
+| "This link has expired" | Ask for a new one. |
+| "This address signs in with a link by email." | Use a link instead of Google. |
+| "This account has been disabled."                | Ask an Owner or Admin to turn it on again.    |
+| "Your session ended. Sign in to continue."       | Sign in again: you return to the page you were on.           |
+| "Sign-in failed. Try again."                     | The sign-in did not go through.                                |
 | "Something went wrong on our side. Try again in a moment." | wilco could not answer. Click **Try again** in a moment.                                    |
 | "This server has no way to sign in turned on yet." | Ask whoever runs your wilco to turn on a way to sign in.                                           |
 
 ## Stay signed in
 
-You stay signed in while you use wilco: each day you use it, your sign-in is renewed. It ends after seven days without use, and 30 days after you signed in at the latest, however often you use it. Then wilco asks you to sign in again.
+Each day you use wilco, your sign-in is renewed. It ends after seven days without use, and 30 days after you signed in at the latest, however often you use it.
 
-A description or comment you were writing is kept in that browser tab, and comes back when you open it again. Other changes you had not saved are lost.
+A description or comment you were writing is kept in that browser tab. Other unsaved changes are lost.
 
 ## Open a project
 
 After you sign in, **Projects** lists every project you can see. Each row says how much is assigned to you, such as "4 assigned to you", a link to them, and when it last changed. Click a project to open it. The first time, it opens on **Issues**. After that, it opens on the page you used last in it, such as its **Board** or **Backlog**. Your browser remembers this until you sign out; a link always opens its own page.
 
-Members, Settings, Customer requests and an issue's page do not count: the project keeps the page you used before them. A saved view counts as its page, but the project opens it later without the view. Each browser keeps its own.
+Members, Settings, Customer requests and an issue's page do not count: the project keeps the page you used before them. A saved view counts as its page, but the project opens it later without the view.
 
 ## The sidebar
 
@@ -56,7 +59,7 @@ The sidebar is on the left of every page.
 
 ### Why Dispatch has two rows for ideas
 
-A project can keep its own ideas. Dispatch does, so it has an **Ideas** row among its pages. Those are Dispatch's ideas. **All ideas** under **Workspace** leads to every place for ideas you can read: the organisation's Ideas board, shared by everyone, and Dispatch's own. See [Give a project its own ideas](../ideas/give-a-project-its-own-ideas.md).
+Dispatch keeps its own ideas, so it has an **Ideas** row among its pages. **All ideas** under **Workspace** leads to every place for ideas you can read: the organisation's Ideas board, shared by everyone, and Dispatch's own. See [Give a project its own ideas](../ideas/give-a-project-its-own-ideas.md).
 
 ### Fold the sidebar
 
