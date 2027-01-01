@@ -86,11 +86,11 @@ services:
       db:
         condition: service_healthy
 
-  app-e2e:
+  app-e2e: &app-e2e
     profiles: [e2e]
     build: .
     image: ${WILCO_E2E_IMAGE:-wilco:e2e}
-    environment:
+    environment: &app-e2e-env
       DATABASE_URL: postgres://wilco_app:wilco_app@db:5432/${WILCO_E2E_DB:-wilco_e2e}
       NODE_ENV: development
       WILCO_BASE_URL: http://localhost:${WILCO_E2E_PORT:-3100}
@@ -120,6 +120,16 @@ services:
       interval: 2s
       timeout: 5s
       retries: 30
+
+  # The same app over the same database with the team's sign-in by email on, one port up: every other flow signs in on a page without it (e2e/flows/email-sign-in.spec.ts).
+  app-e2e-mail:
+    <<: *app-e2e
+    environment:
+      <<: *app-e2e-env
+      WILCO_BASE_URL: http://localhost:${WILCO_E2E_MAIL_PORT:-3101}
+      EMAIL_SIGN_IN: 'true'
+    ports:
+      - '127.0.0.1:${WILCO_E2E_MAIL_PORT:-3101}:3000'
 
 volumes:
   db-data:

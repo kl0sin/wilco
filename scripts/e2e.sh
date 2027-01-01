@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the end-to-end flows against their own stack: the compose services `migrate-e2e` and `app-e2e` (profile e2e) on port 3100, with the database `wilco_e2e`, which is dropped and created empty before the run and dropped again after it. The development app on port 3000 and its database `wilco` are never touched. The `db` container keeps running.
+# Runs the end-to-end flows against their own stack: the compose services `migrate-e2e`, `app-e2e` on port 3100 and `app-e2e-mail` (the same with EMAIL_SIGN_IN on) on port 3101 (profile e2e), with the database `wilco_e2e`, which is dropped and created empty before the run and dropped again after it. The development app on port 3000 and its database `wilco` are never touched. The `db` container keeps running.
 # Set WILCO_E2E_CHANNEL=chrome to run the flow in the installed Google Chrome instead of Playwright's own Chromium, which is then not downloaded.
 # Set WILCO_E2E_SLOT to one letter from b to z to run a second stack beside the first, e.g. from a worktree: slot b is the compose project wilco-e2e-b with the image wilco:e2e-b, port 3110 and the database wilco_e2e_b (3100 + 10 per letter after a), and its cleanup removes only those. It reaches the shared `db` container over the network wilco_default (docker/e2e-slot.yml).
 set -euo pipefail
@@ -19,6 +19,7 @@ else
   echo "WILCO_E2E_SLOT is $slot: a slot is one letter from b to z" >&2
   exit 1
 fi
+export WILCO_E2E_MAIL_PORT=$((WILCO_E2E_PORT + 1))
 
 # The styleguide's project drives the development server that e2e/playwright.config.ts starts, never the app on the stack: a run of that project alone (`--project styleguide`, a category's folder given or not, e.g. `pnpm run e2e styleguide/board/ --project styleguide`) brings up no stack and builds no image. The names after --project run up to the next option, as Playwright reads them.
 styleguide_only() {
@@ -58,8 +59,8 @@ database() {
 
 cleanup() {
   status=$?
-  if [[ $status != 0 ]]; then "${e2e[@]}" logs --no-color --tail 100 app-e2e || true; fi
-  "${e2e[@]}" rm -sf app-e2e migrate-e2e || true
+  if [[ $status != 0 ]]; then "${e2e[@]}" logs --no-color --tail 100 app-e2e app-e2e-mail || true; fi
+  "${e2e[@]}" rm -sf app-e2e app-e2e-mail migrate-e2e || true
   database || true
   exit "$status"
 }
@@ -70,7 +71,7 @@ rm -rf apps/web/.angular/cache/*/web/dev-server
 
 # A running db is left as it is: `up` from another checkout would recreate it, since its bind mount's path differs.
 [[ -n $("${db[@]}" ps -q --status running db) ]] || "${db[@]}" up -d --wait db
-"${e2e[@]}" rm -sf app-e2e migrate-e2e
+"${e2e[@]}" rm -sf app-e2e app-e2e-mail migrate-e2e
 database create
 # The image is built only when what it is built from changed: every file the build context sends (tracked or new, not ignored, less .dockerignore's docs and .superpowers, but with the guide the image ships, docs/guide), by content, uncommitted changes included. The flows' own files (e2e/, but its package.json) go into the context but never into the image, so a changed flow does not rebuild it. The hash is the image's label wilco.inputs; WILCO_E2E_BUILD=1 builds it anyway.
 inputs=$({ git ls-files -co --exclude-standard -- . ':!docs' ':!.superpowers'; git ls-files -co --exclude-standard -- docs/guide; } | awk '!/^e2e\// || $0 == "e2e/package.json"' |
@@ -83,7 +84,7 @@ else
 fi
 # --no-deps, so this run never creates or recreates `db` or `app`.
 "${e2e[@]}" up --no-deps --exit-code-from migrate-e2e migrate-e2e
-"${e2e[@]}" up -d --wait --no-deps app-e2e
+"${e2e[@]}" up -d --wait --no-deps app-e2e app-e2e-mail
 # The guard's second half (the first is in e2e/playwright.config.ts): the app the flows will drive must sit on the run's database.
 [[ $("${e2e[@]}" exec -T app-e2e printenv DATABASE_URL) == */"$WILCO_E2E_DB" ]] || {
   echo "app-e2e is not on the database $WILCO_E2E_DB: refusing to run the flows" >&2
