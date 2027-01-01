@@ -1,11 +1,13 @@
-/* An issue's key line with its epic ("☑ DSP-221 · in [Driver app works offline]"), for the header and its skeleton alike, so the line is as tall in both. The epic's name is whole words: where a narrow header (under 640) has no room for it beside the key, the tag takes lines of its own under it, as wide as the header. The line's end keeps the room of the faces (64) and "More" (32), whoever is there, so nobody's coming or going wraps the tag anew. */
+/* An issue's key line with its epic ("☑ DSP-221 · in [Driver app works offline]"), for the header and its skeleton alike, so the line is as tall in both. The epic's name is whole words: where a narrow header (under 640) has no room for it beside the key, the tag takes lines of its own under it, as wide as the header. The line's end keeps the room of the faces (64) and "More" (32), whoever is there, so nobody's coming or going wraps the tag anew. Lines stand 6 px apart, which also keeps the 32 px of "More" (6 past its 20 px line) off the tag under it. */
 .keyline:has(> .epic) {
+  --keyline-row: var(--space-6);
   --keyline-end: calc(var(--space-24) * 2 + var(--space-16) + var(--space-8) + var(--control-md));
 }
 @media (width < 640px) {
   .keyline:has(> .epic) {
     display: block;
     position: relative;
+    margin-block-end: calc(-1 * var(--keyline-row));
   }
   .keyline:has(> .epic)::before {
     content: '';
@@ -19,6 +21,7 @@
     vertical-align: top;
     min-block-size: var(--space-20);
     margin-inline-end: var(--space-8);
+    margin-block-end: var(--keyline-row);
   }
   .keyline:has(> .epic) > .epic {
     max-inline-size: 100%;
@@ -32,6 +35,9 @@
     inset-block-start: 0;
     inset-inline-end: 0;
     margin-inline-end: 0;
+  }
+  .keyline:has(> .epic) > .more {
+    min-block-size: var(--control-md);
   }
   .keyline:has(> .epic) > app-presence-line:has(+ .more) {
     inset-inline-end: calc(var(--control-md) + var(--space-8));
@@ -42,6 +48,7 @@
   .keyline:has(> .epic) {
     display: block;
     position: relative;
+    margin-block-end: calc(-1 * var(--keyline-row));
   }
   .keyline:has(> .epic)::before {
     content: '';
@@ -55,6 +62,7 @@
     vertical-align: top;
     min-block-size: var(--space-20);
     margin-inline-end: var(--space-8);
+    margin-block-end: var(--keyline-row);
   }
   .keyline:has(> .epic) > .epic {
     max-inline-size: 100%;
@@ -68,6 +76,9 @@
     inset-block-start: 0;
     inset-inline-end: 0;
     margin-inline-end: 0;
+  }
+  .keyline:has(> .epic) > .more {
+    min-block-size: var(--control-md);
   }
   .keyline:has(> .epic) > app-presence-line:has(+ .more) {
     inset-inline-end: calc(var(--control-md) + var(--space-8));
