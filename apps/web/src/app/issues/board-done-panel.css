@@ -64,6 +64,7 @@ section {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--space-6);
   padding: var(--space-6) var(--space-8) var(--space-6) var(--space-4);
   border-radius: var(--radius-md);
   transition: var(--transition-colors);
