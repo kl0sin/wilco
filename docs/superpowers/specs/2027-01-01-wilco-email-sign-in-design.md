@@ -1,6 +1,6 @@
 # The team signs in with a link by email
 
-Status: the owner picked look A (email in sight) on 2027-01-01, and with it the two rules below on turning it on and on who gets a link. He asked for a mail that is "not such plain text"; which of its two looks is still his to pick.
+Status: the owner picked look A (email in sight) on 2027-01-01, and with it the two rules below on turning it on and on who gets a link. He asked for a mail that is "not such plain text", and picked its look 1, the card, on 2027-01-01.
 
 ## Why
 
@@ -28,9 +28,10 @@ A new setting, `EMAIL_SIGN_IN=true`, which needs `SMTP_URL` and `MAIL_FROM`. It 
 
 ## Who gets a link
 
-- The same four rules, with the address's own domain standing in for Google's hosted domain and the address taken as verified, as the development sign-in does. So an address in `ALLOWED_EMAIL_DOMAINS` gets in by its mailbox. The self-host page says what that means: anyone who can read mail at such an address can join, shared mailboxes included.
+- The same four rules, with the address's own domain standing in for Google's hosted domain and the address taken as verified, as the development sign-in does. So an address in `ALLOWED_EMAIL_DOMAINS` gets in by its mailbox. The self-host page says what that means: anyone who can read mail at such an address can join, shared and group mailboxes included. `gmail.com` and `googlemail.com` are refused as allowed domains at start while links are on; the docs say never to list any public mail domain.
+- A +tag is no new person (ruling after the review, 2027-01-01): for somebody not stored and without an open invitation for that exact address, the domain rule by link does not admit an address that equals a stored person's once both lose their `+tag`. So a disabled person does not come back by a plus address. Google's path and the matching of invitations stay as they are. Other aliases of one mailbox cannot be recognised; the docs say so.
 - A person who signed in with Google before may use a link too. The page says plainly that a mailbox given to somebody else gives the old person's access: disable people who leave.
-- A person who joined by a link and then tries Google is refused as today (`account_not_linked`); the sentence becomes "This address signs in with a link by email."
+- A person who joined by a link and then tries Google is refused as today (`account_not_linked`); the sentence becomes "This address signs in with a link by email.", or, on a server without links, "This address is tied to another way to sign in. Ask whoever runs your wilco." The docs warn of it before the setting is turned off.
 - Rules run twice: before a mail is queued, and again at the click, for returning people too, so a removed domain, a disabled person or a cancelled invitation stops a link already sent. `MembershipService.ensure` still gives the first role.
 - Someone who may not get in gets the same answer on the page and no mail. The refusal goes to the audit log without the address.
 - The stored person's kind decides the mail, never a field from the browser: a customer gets the portal's link, a team member the team's.
@@ -39,8 +40,11 @@ A new setting, `EMAIL_SIGN_IN=true`, which needs `SMTP_URL` and `MAIL_FROM`. It 
 
 - 15 minutes, single use, stored hashed, as the customers'. It opens `/sign-in/link`, whose button starts the session, so a mail scanner cannot use it up. A page asked for while signed out is kept through the link (`returnPath`), so connecting an assistant still works.
 - A new person types their name there before joining: a link carries no name and the app has no place to change one. The token is not used up by a missing name.
+- The page sends the address it shows (`as`) with the token, at the team's door and the portal's. One that is not the link's is refused as `link_expired`, and the link still works.
+- The expired page says "A link works once, and only for a short time. Send yourself a new one.", true of a sign-in's 15 minutes and an invitation's 7 days.
+- A mail that could not be sent leaves one warning in the log: its kind and the reason, never an address or a link.
 - A sign-in mail is sent at once, not at the outbox's next pass (up to 30 seconds). The customers' links gain this too.
-- Requests from one client address: as many as the Google start allows (20 in a row per 10 seconds), since an office shares one address. Five links an hour per mail address stay.
+- Requests from one client address: as many as the Google start allows (20 in a row per 10 seconds), since an office shares one address, and sixty an hour. Links an hour to one mail address, counted without its `+tag`: five for each client address, so a stranger cannot use up somebody else's, and twenty in all. The customers' links the same. Past a limit the answer stays the same.
 - A team session is the same as after Google: seven days from the last use, 30 at most.
 
 ## Invitations
@@ -53,7 +57,7 @@ Prototype: `.superpowers/prototypes/email-sign-in/`. The sign-in page is look A:
 
 ## The mails
 
-One HTML template for every mail wilco sends, the customers' included (`mail.js` in the prototype): tables and inline styles, nothing remote and no picture, a hidden preview line, the mark (wilco's for the team, the organisation's initials and "<Org> support" for customers), a large heading, the text, one button, a quiet note and a foot. Look 1 is a white card on the canvas like the sign-in page; look 2 is navy. The colours sit in one object, so the pick changes only that. The plain text part stays as it is. A reply's Markdown is drawn as today, without a quote box or a side line.
+One HTML template for every mail wilco sends, the customers' included (`mail.js` in the prototype): tables and inline styles, nothing remote and no picture, a hidden preview line, the mark (wilco's for the team, the organisation's initials and "<Org> support" for customers), a large heading, the text, one button, a quiet note and a foot. The owner picked look 1, the card, on 2027-01-01: a white card on the canvas like the sign-in page (look 2, navy, was not picked). The colours sit in one object. The plain text part stays as it is. A reply's Markdown is drawn as today, without a quote box or a side line.
 
 ## Checks
 

@@ -10,12 +10,14 @@ To let your team sign in with a link by email, take `deploy/compose.yml` from th
 
 ### Added
 
-- **Sign in with a link by email.** With `EMAIL_SIGN_IN=true`, your team signs in with a link wilco emails them, beside Google or instead of it, so wilco no longer needs a Google account or a Workspace. The same people get in as before: an allowed domain, an invitation, somebody who joined, or the named owner. The first Owner can come by a link too. A link works once, for 15 minutes, and only on a click.
+- **Sign in with a link by email.** With `EMAIL_SIGN_IN=true`, your team signs in with a link wilco emails them, beside Google or instead of it, so wilco no longer needs a Google account or a Workspace. The four rules stay (an allowed domain, an invitation, somebody who joined, the named owner), but with a link an address is proved by its mailbox: anyone who can read mail at an allowed domain gets in, shared and group mailboxes included, and a mailbox given to somebody else gives them the old person's access, so disable people who leave. `gmail.com` and `googlemail.com` cannot be allowed domains with it. The first Owner can come by a link too. A link works once, for 15 minutes, and only on a click.
 - Where the sign-in by email is on, inviting someone under **People** emails them a link to join with. It works once, for 7 days, and ends when the invitation is cancelled.
 
 ### Changed
 
 - The mails wilco sends have a new look: a white card with the message and one button. Their plain text is as before.
+- Sign-in links, the customers' too, are limited to five an hour to one address for each client address, twenty to it in all, and sixty from one client address; a `+tag` does not make another address. Before, anybody could use up an address's five.
+- Each mail that could not be sent leaves a line `mail not sent` in the log, with its kind and the reason.
 - `deploy/compose.yml` no longer asks for a Google client: with no way to sign in set, wilco refuses to start and says which settings to choose from.
 
 ## [0.3.0] - 2026-12-30

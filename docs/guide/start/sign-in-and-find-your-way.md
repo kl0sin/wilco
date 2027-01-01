@@ -22,11 +22,12 @@ The first time, a link asks for your name: type it and click **Join**. You see y
 | "Check your email", but none comes | Look in spam, then ask an Owner or Admin to invite your address. |
 | "This link has expired" | Ask for a new one. |
 | "This address signs in with a link by email." | Use a link instead of Google. |
+| "This address is tied to another way to sign in." | Ask whoever runs your wilco. |
 | "This account has been disabled."                | Ask an Owner or Admin to turn it on again.    |
 | "Your session ended. Sign in to continue."       | Sign in again: you return to the page you were on.           |
 | "Sign-in failed. Try again."                     | The sign-in did not go through.                                |
-| "Something went wrong on our side. Try again in a moment." | wilco could not answer. Click **Try again** in a moment.                                    |
-| "This server has no way to sign in turned on yet." | Ask whoever runs your wilco to turn on a way to sign in.                                           |
+| "Something went wrong on our side. Try again in a moment." | Click **Try again** in a moment.                                    |
+| "This server has no way to sign in turned on yet." | Ask whoever runs your wilco.                                           |
 
 ## Stay signed in
 
