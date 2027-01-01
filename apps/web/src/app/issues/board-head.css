@@ -53,12 +53,12 @@
   }
 }
 
-/* A long name (60 characters) ends in an ellipsis at 28 characters (the whole name in its title); shorter, it is never cut. */
+/* The name is whole words at every width: a long one (up to 60 characters) wraps at 28 characters beside the title, and on its own line under it leaves the meter and the days left their room (226 px). */
 .sprint {
   flex: none;
   max-inline-size: 28ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
   font-weight: var(--fw-strong);
   color: var(--text);
 }
@@ -87,6 +87,37 @@
   color: var(--text3);
 }
 
+.below .sprint {
+  --after-name: 226px;
+  max-inline-size: calc(100% - var(--after-name));
+}
+
+/* A name that may take lines (.long: any beside the title, where capitals wrap at fewer than 28 characters; over 28 under it): the line is as tall as its lines may be and reaches as far over the gaps round it, so the header keeps its height and the lanes stand where the outline drew them: three lines beside the title, two of 16 px under it. The name takes that height, so what does not fit beside it still wraps out of sight. */
+.long {
+  --long: 60px;
+  --reach-up: calc((var(--lh-body) - var(--long)) / 2);
+  --reach-down: var(--reach-up);
+  block-size: var(--long);
+  margin-block: var(--reach-up) var(--reach-down);
+}
+.below.long {
+  --long: 32px;
+  --reach-up: calc(var(--space-8) * -1);
+  --reach-down: calc(var(--space-4) * -1);
+}
+.below.alone.long {
+  margin-block: calc(var(--space-4) - var(--space-24)) calc(var(--space-24) - var(--space-4));
+}
+.long .sprint {
+  display: grid;
+  align-content: center;
+  min-block-size: var(--long);
+}
+.below.long .sprint {
+  font-size: var(--fs-small);
+  line-height: var(--space-16);
+}
+
 /* Under the title below 640 px, the whole line: from 600 px the name, meter and days left fit on it (552 px). */
 @media (width < 640px) {
   .lead {
@@ -96,8 +127,12 @@
 /* The phone's board below 600 px (.single, board-page.ts), a page that scrolls: the line wraps, the goal on its own lines, two at most. */
 :host(.single) .lead {
   block-size: auto;
+  margin-block: 0;
   overflow: visible;
   white-space: normal;
+}
+:host(.single) .sprint {
+  min-block-size: 0;
 }
 :host(.single) .goal {
   display: -webkit-box;

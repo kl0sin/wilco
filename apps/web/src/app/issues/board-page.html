@@ -79,7 +79,7 @@
           <!-- The sprint's line: beside the title on a wide sheet, else on its own line under it (.ctx-below in the filter line), by the sheet's width (board-head.css). -->
           <ng-template #context>
             @if (sprint(); as sprint) {
-              <b class="sprint" [attr.title]="sprint.name">{{ sprint.name }}</b>
+              <b class="sprint">{{ sprint.name }}</b>
               <app-sprint-meter
                 [start]="sprint.startDate"
                 [end]="sprint.endDate"
@@ -102,7 +102,12 @@
           </ng-template>
           <!-- Only with something to say: an empty lead draws no line and no hairline (the Sprint scope with no sprint running). -->
           @if (sprint() || board.scope === 'open') {
-            <div lead class="lead ctx-beside" [class.in-view]="viewOpen()">
+            <div
+              lead
+              class="lead ctx-beside"
+              [class.in-view]="viewOpen()"
+              [class.long]="!!sprint()"
+            >
               <ng-container [ngTemplateOutlet]="context" />
             </div>
           }
@@ -143,7 +148,9 @@
           }
           @if (showBar()) {
             <div filters class="tools">
-              <div class="below ctx-below"><ng-container [ngTemplateOutlet]="context" /></div>
+              <div class="below ctx-below" [class.long]="longSprint()">
+                <ng-container [ngTemplateOutlet]="context" />
+              </div>
               @if (project) {
                 <app-filter-bar
                   [filters]="filters()"
@@ -185,7 +192,9 @@
         </app-page-header>
         @if (!showBar() && (sprint() || board.scope === 'open')) {
           <!-- No filter line on an empty board: the sprint's line under the title stands here instead (board-head.css). -->
-          <div class="below ctx-below alone"><ng-container [ngTemplateOutlet]="context" /></div>
+          <div class="below ctx-below alone" [class.long]="longSprint()">
+            <ng-container [ngTemplateOutlet]="context" />
+          </div>
         }
         @if (canMove()) {
           <p class="tw:sr-only" [id]="hintId" i18n>

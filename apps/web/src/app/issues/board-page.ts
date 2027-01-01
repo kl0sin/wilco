@@ -531,6 +531,8 @@ export class BoardPage {
     const board = this.board();
     return board?.scope === 'sprint' ? board.sprint : null;
   });
+  /** A sprint's name that may take more than one line of the header (board-head.css `.long`). */
+  protected readonly longSprint = computed(() => (this.sprint()?.name.length ?? 0) > 28);
   protected readonly left = computed(() => {
     const board = this.board();
     const sprint = this.sprint();

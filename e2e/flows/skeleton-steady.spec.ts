@@ -237,7 +237,7 @@ const BANDS: { width: number; folded?: boolean; done?: boolean }[] = [
 ];
 
 for (const { width, folded = false, done = false } of BANDS)
-  test(`the board's lanes do not move when it arrives at ${width}${folded ? ', the sidebar folded' : ''}${done ? ', Done open' : ''}: the outline draws the header's lines and the lane switcher as the board will, with a sprint and without`, async ({
+  test(`the board's lanes do not move when it arrives at ${width}${folded ? ', the sidebar folded' : ''}${done ? ', Done open' : ''}: the outline draws the header's lines and the lane switcher as the board will, with a sprint (a name of one line and of more) and without`, async ({
     browser,
   }) => {
     const keys: string[] = [];
@@ -250,17 +250,21 @@ for (const { width, folded = false, done = false } of BANDS)
         },
         { folded, done },
       );
-      for (const sprint of [true, false]) {
+      // A name of 28 characters and a goal: the longest sprint line the header lays out on one line; a name of 60 takes lines of its own (round 7).
+      for (const sprint of [
+        'Route changes for the depots',
+        'Morning handover for every depot manager and the night crews',
+        null,
+      ]) {
         const key = `SK${stamp()}`;
         keys.push(key);
         await api(page, 'post', '/projects', { key, name: 'Dispatch', template: 'software' });
         for (const title of ['Driver app drops the route after a phone call', 'Retry queue stalls'])
           await api(page, 'post', `/projects/${key}/issues`, { title });
         if (sprint) {
-          // A name of 28 characters and a goal: the longest sprint line the header lays out whole.
           const { today } = await api<{ today: string }>(page, 'get', `/projects/${key}/sprints`);
           await api(page, 'post', `/projects/${key}/sprints`, {
-            name: 'Route changes for the depots',
+            name: sprint,
             startDate: today,
             goal: 'Crews see every route change within a minute of it',
           });
@@ -284,7 +288,7 @@ for (const { width, folded = false, done = false } of BANDS)
         await expect(page.locator('app-board-column').first()).toBeVisible();
         await frames(page);
         const after = await boxes(page, 'app-board-column');
-        const name = `board ${width}${folded ? ' folded' : ''}${done ? ' Done open' : ''} ${sprint ? 'sprint' : 'no sprint'}`;
+        const name = `board ${width}${folded ? ' folded' : ''}${done ? ' Done open' : ''} ${sprint ? `sprint of ${sprint.length}` : 'no sprint'}`;
         moved(`${name}: lane 1 left`, after[0]!.x - before[0]!.x);
         moved(`${name}: lane 1 top`, after[0]!.y - before[0]!.y);
         moved(`${name}: lanes in sight`, after.length - before.length);
