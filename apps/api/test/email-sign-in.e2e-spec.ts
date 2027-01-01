@@ -352,8 +352,11 @@ describe('a customer and the team at either door', () => {
 
   it('opens no portal and stores nobody for a new team member’s link', async () => {
     await ask('ewa.n@example.com').expect(200);
-    await portalClick((await linkTo('ewa.n@example.com')).token).expect(400);
+    const { token } = await linkTo('ewa.n@example.com');
+    expect((await portalClick(token).expect(400)).body.code).toBe('link_expired');
     expect([await sessions(), await person('ewa.n@example.com')]).toEqual([0, []]);
+    // Nor is the link used up: it still opens the team's door.
+    await click(token, 'Ewa N.').expect(204);
   });
 
   it('says on the portal’s hello that the team has links too', async () => {
@@ -466,7 +469,12 @@ describe('with EMAIL_SIGN_IN off', () => {
 
   it('opens nothing with a team link sent before it was turned off', async () => {
     await start(ON);
-    await signInAs(app, 'anna@example.com', 'Anna K.');
+    const { userId } = await signInAs(app, 'anna@example.com', 'Anna K.');
+    // A person Google never verified, whose Google account Better Auth's own check would remove.
+    await rows(sql`update "user" set email_verified = false where id = ${userId}`);
+    await rows(
+      sql`insert into account (user_id, provider_id, account_id) values (${userId}, 'google', 'g-anna')`,
+    );
     await rows(sql`delete from session`);
     await ask('anna@example.com').expect(200);
     const { token } = await linkTo('anna@example.com');
@@ -474,5 +482,6 @@ describe('with EMAIL_SIGN_IN off', () => {
     await click(token).expect(404);
     await portalClick(token).expect(403);
     expect(await sessions()).toBe(0);
+    expect(await rows(sql`select account_id from account`)).toEqual([{ account_id: 'g-anna' }]);
   });
 });

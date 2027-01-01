@@ -536,7 +536,6 @@ export function createAuth({
         sendMagicLink: sendLink,
       }),
       teamLink({
-        enabled: config.emailSignIn,
         admission,
         markDomain,
         personAt,

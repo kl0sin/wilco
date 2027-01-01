@@ -263,6 +263,25 @@ describe('loadConfig', () => {
     expect(message).toContain('DEV_SIGN_IN');
     expect(message).toContain('production');
   });
+  // What deploy/compose.yml passes on for an install with no Google client.
+  it('starts a production install on the sign-in by email alone, with empty Google settings', () => {
+    const config = loadConfig({
+      ...valid,
+      NODE_ENV: 'production',
+      WILCO_BASE_URL: 'https://wilco.example.com',
+      DATABASE_URL: 'postgres://wilco_app:0f3c9a71@db:5432/wilco',
+      BETTER_AUTH_SECRET: 'k'.repeat(44),
+      ALLOWED_EMAIL_DOMAINS: '',
+      DEV_SIGN_IN: undefined,
+      EMAIL_SIGN_IN: 'true',
+      SMTP_URL: 'smtps://user:pass@smtp.example:465',
+      MAIL_FROM: 'Wilco <wilco@example.com>',
+      GOOGLE_CLIENT_ID: '',
+      GOOGLE_CLIENT_SECRET: '',
+    });
+    expect([config.emailSignIn, config.google, config.devSignIn]).toEqual([true, undefined, false]);
+  });
+
   it('takes Google credentials as a pair, and refuses to start with no sign-in method', () => {
     expect(failure({ ...valid, GOOGLE_CLIENT_ID: 'id' })).toContain('GOOGLE_CLIENT_SECRET');
     expect(failure({ ...valid, GOOGLE_CLIENT_SECRET: 'secret' })).toContain('GOOGLE_CLIENT_ID');

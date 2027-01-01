@@ -13,8 +13,6 @@ export const TEAM_LINK_PATH = '/team-link/verify';
 export type LinkPerson = { id: string; name: string; kind: string; verified: boolean };
 
 type Deps = SignInRules & {
-  // EMAIL_SIGN_IN: the portal's door looks at the kind of account first only when the team's links exist.
-  enabled: boolean;
   personAt: (address: string) => Promise<LinkPerson | undefined>;
   invitationOpen: (id: string) => Promise<boolean>;
   rejected: (
@@ -43,14 +41,7 @@ const shownName = (name: string | undefined): string | null => {
 };
 
 // Better Auth's own check of a magic link uses the token up before anything else, never makes a person here (`disableSignUp`) and removes the linked accounts of a person whose address is not marked verified. This one reads the token first and runs the rules again, and uses it up only when the click will sign somebody in: a missing name is asked for and the same link still works, a person is made only after the rules pass, and no linked account is touched.
-export const teamLink = ({
-  enabled,
-  admission,
-  markDomain,
-  personAt,
-  invitationOpen,
-  rejected,
-}: Deps) =>
+export const teamLink = ({ admission, markDomain, personAt, invitationOpen, rejected }: Deps) =>
   ({
     id: 'wilco-team-link',
     endpoints: {
@@ -115,16 +106,19 @@ export const teamLink = ({
     hooks: {
       before: [
         {
-          // The portal's door: a team member is refused before Better Auth's check uses their link up or touches their linked accounts.
-          matcher: (context) => enabled && context.path === '/magic-link/verify',
+          // The portal's door, also with EMAIL_SIGN_IN off again while a link is out: a team member, or somebody new to the team, is refused before Better Auth's check uses their link up or touches their linked accounts.
+          matcher: (context) => context.path === '/magic-link/verify',
           handler: createAuthMiddleware(async (ctx) => {
             const token = (ctx.query as { token?: unknown } | undefined)?.token;
             if (typeof token !== 'string') return;
             const record = linkRecord(
               await ctx.context.internalAdapter.findVerificationValue(linkIdentifier(token)),
             );
-            const person = record && (await personAt(record.email.toLowerCase()));
-            if (!person || person.kind === 'customer') return;
+            // Better Auth answers for a used, unknown or expired link.
+            if (!record) return;
+            const person = await personAt(record.email.toLowerCase());
+            if (!person) throw expired();
+            if (person.kind === 'customer') return;
             await rejected(ctx, { reason: 'user_disabled', method: 'magic_link' }, person.id);
             throw refused();
           }),

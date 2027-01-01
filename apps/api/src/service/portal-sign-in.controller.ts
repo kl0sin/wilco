@@ -58,6 +58,7 @@ export class PortalSignInController {
     if (!originAllowed('POST', req.headers.origin, this.config.baseUrl))
       throw apiError(403, 'origin_not_allowed', 'This request did not come from wilco.');
     const cannot = () => apiError(403, 'cannot_sign_in', 'This address cannot sign in.');
+    const expired = () => apiError(400, 'link_expired', 'This link has expired. Send a new one.');
     const answer = await this.auth.api
       .magicLinkVerify({
         query: { token: body.token },
@@ -66,13 +67,13 @@ export class PortalSignInController {
       })
       // A team member's link, refused before Better Auth's check (team-link.ts): thrown, not answered.
       .catch((error: unknown) => {
-        throw isAPIError(error) && error.statusCode === 403 ? cannot() : error;
+        if (isAPIError(error) && error.statusCode === 403) throw cannot();
+        throw isAPIError(error) && error.statusCode === 400 ? expired() : error;
       });
     // The session hook's refusal.
     if (answer.status === 403) throw cannot();
     // Better Auth answers a token it does not take with a redirect that names the error.
-    if (/[?&]error=/.test(answer.headers.get('location') ?? ''))
-      throw apiError(400, 'link_expired', 'This link has expired. Send a new one.');
+    if (/[?&]error=/.test(answer.headers.get('location') ?? '')) throw expired();
     if (answer.status !== 200) throw new Error(`The link check answered ${answer.status}.`);
     for (const cookie of answer.headers.getSetCookie())
       res.appendHeader(
