@@ -37,7 +37,7 @@ export const portalNext = (next: string | null): string | null =>
   template: `
     @if (hello(); as hello) {
       @let org = hello.organisation;
-      <app-auth-frame [organisation]="org">
+      <app-auth-frame [organisation]="org" [teamMail]="!!hello.teamMail">
         @switch (state()) {
           @case ('sent') {
             <h1 class="wl-page-title" tabindex="-1" #heading i18n>Check your email</h1>

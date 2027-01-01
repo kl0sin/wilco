@@ -63,6 +63,13 @@ describe('the portal’s sign-in', () => {
     expect(routed).toBe(false);
     expect(text()).toContain('Runs on wilco');
   });
+  it('does not name Google to team members where they have links by email', async () => {
+    const { text } = await open('/support/sign-in', {
+      'GET /portal/hello': { status: 200, body: { ...HELLO.body, teamMail: true } },
+    });
+    expect(text()).toContain('Team members: sign in');
+    expect(text()).not.toContain('Google');
+  });
   it('refuses a blank or malformed address beside the field, and focuses it', async () => {
     const { harness, host, calls } = await open('/support/sign-in');
     const input = host().querySelector('input')!;

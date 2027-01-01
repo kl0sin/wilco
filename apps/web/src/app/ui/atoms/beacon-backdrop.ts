@@ -16,7 +16,7 @@ interface Orbit {
 /** Invented people only: the drawings are what shows, never a name. */
 const NOBODY: PersonRef = { id: 'backdrop', name: '', image: null };
 
-/** The sign-in backdrop (signin mockup): a signal pulsing out from behind the card over four still rings, and the drawn faces of the mockup orbiting on them, upright. Decoration only: hidden from screen readers, never in the way of a pointer, contained, resting while a dialog is open, and still under reduced motion (the pulses at a quiet pose, the faces at their start angles). It reaches up behind the top bar as drawn, and is centred on the stage under it; the faces fade out before they reach the bar. The Connected page (connect-done prototype, take A) reuses it: `arrival` sends one ring out from behind the card, once, and the assistant's ink tile (its icon) joins the people on Piotr's and Jan's orbit, between them and at their pace; `quiet` leaves the pulses out (Not connected: the signal did not go out). Every one-shot declares only its start, so reduced motion and a finished run are the same picture.
+/** The sign-in backdrop (signin mockup): a signal pulsing out from behind the card over four still rings, and the drawn faces of the mockup orbiting on them, upright. Decoration only: hidden from screen readers, never in the way of a pointer, contained, resting while a dialog is open, and still under reduced motion (the pulses at a quiet pose, the faces at their start angles). It reaches up behind the top bar as drawn, and is centred on the stage under it; the faces fade out before they reach the bar. The Connected page (connect-done prototype, take A) reuses it: `arrival` sends one ring out from behind the card, once, and the assistant's ink tile (its icon) joins the people on Piotr's and Jan's orbit, between them and at their pace; `ring` sends that ring alone (a sign-in link on its way); `quiet` leaves the pulses out (Not connected: the signal did not go out). Every one-shot declares only its start, so reduced motion and a finished run are the same picture.
  *
  * `centred`: the empty state's stage (empty-states prototype, take A, approved 2026-12-04). The drawing sits in the middle of its host, a tenth larger, and the pulses start outside the words (at 0.42, past the block's corners) a little quieter, so no line crosses a sentence; under 640 px it shrinks to 60 % and the faces leave (they would cross the words). `faces` false leaves the people out; `lone` draws one still ring only (a filter with no match). */
 @Component({
@@ -41,7 +41,7 @@ const NOBODY: PersonRef = { id: 'backdrop', name: '', image: null };
           ></circle>
         }
       }
-      @if (arrival()) {
+      @if (arrival() || ring()) {
         <circle class="arrive" cx="700" cy="700" r="700" fill="none"></circle>
       }
     </svg>
@@ -293,6 +293,8 @@ export class BeaconBackdrop {
   readonly quiet = input(false, { transform: booleanAttribute });
   /** The icon of an assistant that just arrived: one ring goes out and its tile joins the orbit. */
   readonly arrival = input<IconName | null>(null);
+  /** That one ring alone, once: a sign-in link is on its way (email-sign-in prototype, "sent"). */
+  readonly ring = input(false, { transform: booleanAttribute });
   /** In the middle of its host, a tenth larger, the pulses from outside the words: the empty state's stage. */
   readonly centred = input(false, { transform: booleanAttribute });
   /** The people orbiting; false leaves only the rings. */

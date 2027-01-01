@@ -15,7 +15,7 @@ import { portalNext } from './sign-in-page';
   imports: [AuthFrame, ButtonDirective, PageState],
   template: `
     @if (hello(); as hello) {
-      <app-auth-frame [organisation]="hello.organisation">
+      <app-auth-frame [organisation]="hello.organisation" [teamMail]="!!hello.teamMail">
         <h1 class="wl-page-title" i18n>Sign in to {{ possessive(hello.organisation) }} support</h1>
         @if (address) {
           <p i18n>

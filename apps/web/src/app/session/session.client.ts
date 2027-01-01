@@ -2,6 +2,9 @@ import { Injectable } from '@angular/core';
 import type { AuthMethods, Me } from '@wilco/contracts/access';
 
 export type DevSignInResult = 'ok' | 'not_invited' | 'user_disabled' | 'failed';
+/** What a click on a link came to; `off` when this server has no links. */
+export type LinkSignInResult =
+  'ok' | 'link_expired' | 'name_required' | 'cannot_sign_in' | 'off' | 'failed';
 
 const TIMEOUT_MS = 5000;
 
@@ -51,6 +54,35 @@ export class SessionClient {
       const code = await codeOf(response);
       if (code === 'not_invited' || code === 'domain_not_allowed') return 'not_invited';
       return code === 'user_disabled' ? code : 'failed';
+    } catch {
+      return 'failed';
+    }
+  }
+
+  /** Asks for a sign-in link by email, which opens `callbackURL` after sign-in. Whether the server took it; it never says what it did with the address. */
+  async emailLink(email: string, callbackURL = '/'): Promise<boolean> {
+    const ask = (to: string) => post('/api/auth/sign-in/magic-link', { email, callbackURL: to });
+    try {
+      const response = await ask(callbackURL);
+      // Better Auth refuses an address of ours with an unusual character in it: the link then opens the app's start.
+      return response.status === 403 && callbackURL !== '/' ? (await ask('/')).ok : response.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  /** The click on the page a link opens; `name` for somebody new. */
+  async linkSignIn(token: string, name?: string): Promise<LinkSignInResult> {
+    try {
+      const response = await post('/api/v1/sign-in/link', { token, ...(name ? { name } : {}) });
+      if (response.ok) return 'ok';
+      if (response.status === 404) return 'off';
+      // A token that cannot be one.
+      if (response.status === 422) return 'link_expired';
+      const code = await codeOf(response);
+      return code === 'link_expired' || code === 'name_required' || code === 'cannot_sign_in'
+        ? code
+        : 'failed';
     } catch {
       return 'failed';
     }

@@ -11,14 +11,18 @@ export const LEAVE_APP = new InjectionToken<(url: string) => void>('LEAVE_APP', 
   },
 });
 
-type Problem = Exclude<DevSignInResult, 'ok'> | 'server_error';
+type Problem = Exclude<DevSignInResult, 'ok'> | 'server_error' | 'not_sent' | 'not_linked';
 const NO_WAYS: AuthMethods = { google: false, email: false, dev: false };
-export type SignInAttempt = 'google' | 'retry' | 'dev';
+export type SignInAttempt = 'email' | 'google' | 'retry' | 'dev';
+/** What the card shows: the ways in, "Check your email" once a link was asked for, or what a link came to (`?state=`, from the page a link opens). */
+export type SignInView = 'form' | 'sent' | 'expired' | 'blocked';
 
 const SENTENCES: Record<Problem, string> = {
   not_invited: $localize`This Google account has no access to this wilco. Ask an Owner or Admin to invite it.`,
   user_disabled: $localize`This account has been disabled.`,
   failed: $localize`Sign-in failed. Try again.`,
+  not_sent: $localize`The link could not be sent. Try again.`,
+  not_linked: $localize`This address signs in with a link by email.`,
   server_error: $localize`Something went wrong on our side. Try again in a moment.`,
 };
 
@@ -26,8 +30,13 @@ function problemOf(error: string | null): Problem | null {
   if (error === null) return null;
   // `domain_not_allowed` is what a server before invitations sends for the same refusal.
   if (error === 'not_invited' || error === 'domain_not_allowed') return 'not_invited';
+  // Somebody who joined with a link by email, at Google's button: the accounts are never joined.
+  if (error === 'account_not_linked') return 'not_linked';
   return error === 'user_disabled' || error === 'server_error' ? error : 'failed';
 }
+
+const viewOf = (state: string | null): SignInView =>
+  state === 'expired' || state === 'blocked' ? state : 'form';
 
 /** A path of this app to go back to after signing in: one `/`, no other site, not the sign-in page itself; anything else is `/`. */
 export function returnPath(value: string | null): string {
@@ -58,14 +67,25 @@ export class SignInFlow {
   /** The server answered, and offers no way in at all. */
   readonly noWays = computed(() => {
     const ways = this.ways();
-    return !!ways && !ways.google && !ways.dev;
+    return !!ways && !ways.google && !ways.email && !ways.dev;
   });
   private readonly problem = signal<Problem | null>(problemOf(this.query.get('error')));
   /** Why the last attempt failed, or null. */
   readonly sentence = computed(() => {
     const problem = this.problem();
-    return problem ? SENTENCES[problem] : null;
+    if (problem !== 'not_linked') return problem ? SENTENCES[problem] : null;
+    // True only where links are on; said once the server has answered whether they are.
+    if (this.loading()) return null;
+    return SENTENCES[this.methods().email ? 'not_linked' : 'failed'];
   });
+  private readonly shown = signal<SignInView>(viewOf(this.query.get('state')));
+  readonly view = computed<SignInView>(() =>
+    // No new link where the server sends none: the ways in instead.
+    this.shown() === 'expired' && !this.loading() && !this.methods().email ? 'form' : this.shown(),
+  );
+  /** The address a link was asked for, or an expired link's, so a new one is one click away. */
+  private readonly asked = signal(this.query.get('as') ?? '');
+  readonly address = this.asked.asReadonly();
   /** The session or the ways in could not be read: reading them again is the way on. */
   readonly offerRetry = computed(() => this.problem() === 'server_error');
   /** A request met an ended session: the page says so, and signing in goes back there. */
@@ -82,6 +102,27 @@ export class SignInFlow {
   waits(kind: SignInAttempt): boolean {
     const pending = this.running();
     return pending !== null && pending !== kind;
+  }
+
+  /** Asks for a link. The server answers the same whatever the address, so any answer is "Check your email". */
+  emailLink(address: string): Promise<void> {
+    return this.attempt('email', async () => {
+      this.asked.set(address);
+      if (await this.client.emailLink(address, this.returnUrl)) this.shown.set('sent');
+      else this.problem.set('not_sent');
+    });
+  }
+
+  /** Back to the ways in, with nothing typed. */
+  another(): void {
+    this.asked.set('');
+    this.shown.set('form');
+    // The address and the state leave the page's address too, so a reload shows what the page shows.
+    void this.router.navigate([], {
+      queryParams: { state: null, as: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 
   google(): Promise<void> {

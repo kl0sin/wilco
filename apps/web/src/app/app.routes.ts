@@ -357,6 +357,13 @@ export const routes: Routes = [
     title: $localize`Sign in – wilco`,
   },
   {
+    // The page a team member's emailed link opens (email sign-in design, "The link"). No guard: it may be another person's link than who is signed in here; without the shell, as sign-in.
+    path: 'sign-in/link',
+    loadComponent: () => import('./sign-in/link-page').then((m) => m.LinkPage),
+    data: { bare: true },
+    title: $localize`Sign in – wilco`,
+  },
+  {
     // The support portal's sign-in (Customer Service design, "Sign-in for customers"): a page of its own, without the portal's header, and the page a sign-in link opens.
     path: 'support/sign-in',
     loadComponent: () => import('./support/sign-in-page').then((m) => m.PortalSignInPage),
