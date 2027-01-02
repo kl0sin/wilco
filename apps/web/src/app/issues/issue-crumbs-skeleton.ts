@@ -63,12 +63,6 @@ export type SkeletonCrumbs =
       --words-full: 100%;
       --words-last: 100%;
     }
-    /* The epic's crumb keeps to one line, cut where the strip ends. */
-    .epic > app-skeleton-words {
-      min-inline-size: 0;
-      overflow: hidden;
-      white-space: nowrap;
-    }
     .tile {
       flex-shrink: 0;
       inline-size: var(--crumbs-tile);

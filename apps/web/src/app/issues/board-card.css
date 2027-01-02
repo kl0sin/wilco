@@ -32,12 +32,22 @@
   outline: none;
 }
 
+/* The epic's tag wraps in whole words: what stands beside it keeps to its first line, --control-chip high. */
 .meta {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-6);
   min-block-size: var(--control-chip);
   min-inline-size: 0;
+}
+
+.meta > :is(app-type-icon, app-priority-glyph, app-changed-mark, .request-mark) {
+  align-items: center;
+  min-block-size: var(--control-chip);
+}
+
+.meta > app-issue-key {
+  line-height: var(--control-chip);
 }
 
 .grow {
@@ -52,6 +62,7 @@
 
 .meta > app-epic-shortcut {
   flex-shrink: 1000;
+  margin-block: calc((var(--control-chip) - var(--control-tag)) / 2);
 }
 
 /* The key keeps its width: the epic's tag after it shrinks first (app-epic-shortcut). */

@@ -128,8 +128,8 @@ import { Enter, Leave } from '../ui/atoms/enter-leave';
           [appEnter]="'wl-fade-in'"
           [appLeave]="'wl-fade-out'"
         />
-      } @else if (idea()) {
-        <!-- An idea's key line keeps the faces' room while nobody is there: its stage control gives way to them as much with them as without, so its label never folds onto a second line when someone arrives (review 2026-12-12). An issue's epic tag gives way sideways only. -->
+      } @else if (idea() || issue().parent) {
+        <!-- An idea's key line, and one that names an epic, keeps the faces' room while nobody is there: its stage control gives way to them as much with them as without, so its label never folds onto a second line when someone arrives (review 2026-12-12), and nor does the epic's name. -->
         <span class="presence-room" aria-hidden="true"></span>
       }
       @if (canDelete()) {
@@ -293,6 +293,7 @@ import { Enter, Leave } from '../ui/atoms/enter-leave';
       />
     }
   `,
+  styleUrl: './issue-keyline.css',
   styles: `
     :host {
       --keyline-height: 20px;
@@ -306,7 +307,7 @@ import { Enter, Leave } from '../ui/atoms/enter-leave';
       min-block-size: var(--keyline-height);
       min-inline-size: 0;
     }
-    /* The glyph and the key never give way: the epic's tag is cut first. */
+    /* The glyph and the key never give way: the epic's tag wraps first. */
     .keyline > app-type-icon,
     .keyline > app-issue-key,
     .dot,
@@ -332,7 +333,7 @@ import { Enter, Leave } from '../ui/atoms/enter-leave';
       border-radius: var(--radius-md);
       color: var(--text);
     }
-    /* Presence starts from its floor (three faces' box) and grows into the line's free room up to its words, so it never takes room a neighbour needs: only below its floor are the epic's tag or an idea's stage squeezed. The words go first (clipped away whole), then the tag is cut. */
+    /* Presence starts from its floor (three faces' box) and grows into the line's free room up to its words, so it never takes room a neighbour needs: only below its floor are the epic's tag or an idea's stage squeezed. The words go first (clipped away whole), then the tag wraps (issue-keyline.css). */
     app-presence-line,
     .presence-room {
       flex: 1 1 calc(2 * var(--space-24) + var(--space-16));
@@ -350,7 +351,7 @@ import { Enter, Leave } from '../ui/atoms/enter-leave';
     .presence-room + .more {
       margin-inline-start: 0;
     }
-    /* The tag is cut with an ellipsis where the line runs out (390). */
+    /* The tag wraps in whole words where the line runs out (issue-keyline.css). */
     .epic {
       display: flex;
       min-inline-size: 0;

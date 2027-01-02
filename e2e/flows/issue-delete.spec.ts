@@ -182,7 +182,7 @@ for (const width of [1440, 390]) {
       });
       expect(member.ok()).toBe(true);
 
-      // The key line: 20 px with and without the "⋯", the title at the same top, for Anna and for Piotr.
+      // The key line: 20 px with and without the "⋯", and at 390 the epic's tag on a line of its own under it (20, and 6 px round it), the title at the same top, for Anna and for Piotr.
       await page.goto(`/issues/${route}`);
       const heading = page.getByRole('heading', { level: 1, name: ROUTE });
       await expect(heading).toBeVisible();
@@ -192,24 +192,21 @@ for (const width of [1440, 390]) {
       await expect(piotr.getByRole('heading', { level: 1, name: ROUTE })).toBeVisible();
       await expect(piotr.getByRole('button', { name: `More for ${route}` })).toHaveCount(0);
       const admin = await measure(page);
-      expect(admin.height).toBe(20);
+      expect(admin.height).toBe(narrow ? 52 : 20);
       expect(await measure(piotr)).toEqual(admin);
-      // The "⋯" at the line's end, the help button's 32 px square centred on the line; at 390 the long epic tag is cut before it.
+      // The "⋯" at the line's end, the help button's 32 px square centred on the key's line; the epic's tag is whole.
       const line = (await page.locator('app-issue-header .keyline').boundingBox())!;
       const button = (await more.boundingBox())!;
       expect([button.width, button.height]).toEqual([32, 32]);
-      expect(button.y + button.height / 2).toBeCloseTo(line.y + line.height / 2, 0);
+      expect(button.y + button.height / 2).toBeCloseTo(line.y + 10, 0);
       expect(button.x + button.width).toBeLessThanOrEqual(line.x + line.width + 0.5);
-      if (narrow)
-        expect(
-          await page
-            .locator('app-issue-header .keyline .epic app-epic-tag')
-            .evaluate((tag) =>
-              [tag, ...tag.querySelectorAll('*')].some(
-                (each) => each.scrollWidth > each.clientWidth,
-              ),
-            ),
-        ).toBe(true);
+      expect(
+        await page
+          .locator('app-issue-header .keyline .epic app-epic-tag')
+          .evaluate((tag) =>
+            [tag, ...tag.querySelectorAll('*')].some((each) => each.scrollWidth > each.clientWidth),
+          ),
+      ).toBe(false);
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

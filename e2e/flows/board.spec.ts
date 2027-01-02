@@ -2102,28 +2102,45 @@ test('the board’s header: the sprint’s name and its working days left are ne
       sprint: [1],
     });
     await openBoard(page, KEY, '', false);
-    /** The sprint's name and days left, each in sight and whole inside its one-line box (beside the title, or on its own line under it), not wrapped out of it; a name over 28 characters ends in its ellipsis at 28 by design (`capped`). */
-    const whole = (capped: boolean) =>
-      page.evaluate(
-        (capped) =>
-          [...document.querySelectorAll<HTMLElement>('app-page-header :is(.sprint, .days)')]
-            .filter((part) => part.getBoundingClientRect().width > 0)
-            .map((part) => {
-              const at = part.getBoundingClientRect();
-              const line = part.parentElement!.getBoundingClientRect();
-              const inside =
-                at.left >= line.left - 0.5 &&
-                at.right <= line.right + 0.5 &&
-                at.top >= line.top - 0.5 &&
-                at.bottom <= line.bottom + 0.5;
-              const uncut =
-                part.scrollWidth <= part.clientWidth + 1 ||
-                (capped && part.classList.contains('sprint'));
-              return inside && uncut
-                ? 'whole'
-                : `${part.textContent?.trim()} at ${Math.round(at.left)},${Math.round(at.top)}-${Math.round(at.right)} of ${Math.round(line.right)},${Math.round(line.bottom)}`;
-            }),
-        capped,
+    /** The sprint's name and days left, each in sight and whole inside its one-line box (beside the title, or on its own line under it), not wrapped out of it; a name over 28 characters takes lines in a box as tall as they are (round 7). */
+    const whole = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('app-page-header :is(.sprint, .days)')]
+          .filter((part) => part.getBoundingClientRect().width > 0)
+          .map((part) => {
+            // The words themselves, not only their box.
+            const words = document.createRange();
+            words.selectNodeContents(part);
+            const at = words.getBoundingClientRect();
+            const line = part.parentElement!.getBoundingClientRect();
+            const inside =
+              at.left >= line.left - 0.5 &&
+              at.right <= line.right + 0.5 &&
+              at.top >= line.top - 0.5 &&
+              at.bottom <= line.bottom + 0.5;
+            const uncut =
+              part.scrollWidth <= part.clientWidth + 1 &&
+              getComputedStyle(part).textOverflow !== 'ellipsis';
+            // Nor cut by anything around the line: the page header clips too.
+            let clipped = false;
+            for (let box = part.parentElement; box; box = box.parentElement) {
+              const { overflowX, overflowY } = getComputedStyle(box);
+              const edge = box.getBoundingClientRect();
+              if (
+                overflowY !== 'visible' &&
+                (at.top < edge.top - 0.5 || at.bottom > edge.bottom + 0.5)
+              )
+                clipped = true;
+              if (
+                overflowX !== 'visible' &&
+                (at.left < edge.left - 0.5 || at.right > edge.right + 0.5)
+              )
+                clipped = true;
+            }
+            return inside && uncut && !clipped
+              ? 'whole'
+              : `${part.textContent?.trim()} at ${Math.round(at.left)},${Math.round(at.top)}-${Math.round(at.right)} of ${Math.round(line.right)},${Math.round(line.bottom)}`;
+          }),
       );
     /** The goal in sight: its width, 0 where it is not shown (wrapped out of its one-line box, or not drawn); a sliver (a letter or a word and an ellipsis) is under 140 px, about 20 characters (review I1, I3). */
     const goal = () =>
@@ -2137,7 +2154,7 @@ test('the board’s header: the sprint’s name and its working days left are ne
           }),
         ),
       );
-    const sweep = async (capped: boolean, widths: readonly number[]) => {
+    const sweep = async (long: boolean, widths: readonly number[]) => {
       for (const folded of [false, true])
         for (const width of widths) {
           await page.setViewportSize({ width, height: 900 });
@@ -2147,36 +2164,39 @@ test('the board’s header: the sprint’s name and its working days left are ne
             if (folded && (await fold.isVisible())) await fold.click();
             if (!folded && (await unfold.isVisible())) await unfold.click();
           } else if (folded) continue;
-          const at = `${width}, the sidebar ${folded ? 'folded' : 'open'}${capped ? ', the longest name' : ''}`;
-          await expect.poll(() => whole(capped), { message: at }).toEqual(['whole', 'whole']);
+          const at = `${width}, the sidebar ${folded ? 'folded' : 'open'}${long ? ', a long name' : ''}`;
+          await expect.poll(() => whole(), { message: at }).toEqual(['whole', 'whole']);
           const shown = await goal();
           expect(shown === 0 || shown >= 140, `${at}: the goal ${Math.round(shown)} px wide`).toBe(
             true,
           );
-          if (width >= 1440 && !capped)
-            expect(shown, `${at}: the goal`).toBeGreaterThanOrEqual(140);
+          if (width >= 1440 && !long) expect(shown, `${at}: the goal`).toBeGreaterThanOrEqual(140);
         }
     };
     await sweep(
       false,
       [600, 640, 700, 751, 800, 899, 900, 960, 991, 1024, 1087, 1088, 1271, 1272, 1280, 1440, 1920],
     );
-    // The longest line the header keeps whole: a name at its 28-character cap (a longer one, cut there), its meter and days left, on both sides of the edges where it goes under the title (1016 px of sheet).
-    const { sprints } = (await (
-      await ok(page.request.get(`/api/v1/projects/${KEY}/sprints`))
-    ).json()) as { sprints: { version: number }[] };
-    await ok(
-      page.request.patch(`/api/v1/projects/${KEY}/sprints/1`, {
-        data: {
-          version: sprints[0]!.version,
-          name: 'Morning handover for every depot manager on the WMS',
-        },
-        headers: origin(page),
-      }),
-    );
-    await page.reload();
-    await expect(page.locator('app-board-column').first()).toBeVisible();
-    await sweep(true, [640, 700, 1087, 1088, 1271, 1272]);
+    // A name over 28 characters, and one of 28 in capitals wider than the name's measure, whole on their lines, with the meter and days left, on both sides of the edges where they go under the title (1016 px of sheet).
+    for (const name of [
+      'WAREHOUSE MMM WWW HANDOVER W',
+      'Morning handover for every depot manager on the WMS',
+      // Three lines beside the title, in a box that reaches past the header's line.
+      'WAREHOUSE MMM WWW HANDOVER WMS MIGRATION WWW MMM GATEWAY MMW',
+    ]) {
+      const { sprints } = (await (
+        await ok(page.request.get(`/api/v1/projects/${KEY}/sprints`))
+      ).json()) as { sprints: { version: number }[] };
+      await ok(
+        page.request.patch(`/api/v1/projects/${KEY}/sprints/1`, {
+          data: { version: sprints[0]!.version, name },
+          headers: origin(page),
+        }),
+      );
+      await page.reload();
+      await expect(page.locator('app-board-column').first()).toBeVisible();
+      await sweep(true, [640, 700, 1087, 1088, 1271, 1272]);
+    }
     // The switch and New issue stay centred on the title's line, with the context beside the title (1440) or under it (700).
     for (const width of [1440, 700]) {
       await page.setViewportSize({ width, height: 900 });

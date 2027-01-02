@@ -237,7 +237,7 @@ const BANDS: { width: number; folded?: boolean; done?: boolean }[] = [
 ];
 
 for (const { width, folded = false, done = false } of BANDS)
-  test(`the board's lanes do not move when it arrives at ${width}${folded ? ', the sidebar folded' : ''}${done ? ', Done open' : ''}: the outline draws the header's lines and the lane switcher as the board will, with a sprint and without`, async ({
+  test(`the board's lanes do not move when it arrives at ${width}${folded ? ', the sidebar folded' : ''}${done ? ', Done open' : ''}: the outline draws the header's lines and the lane switcher as the board will, with a sprint (a name of one line and of more) and without`, async ({
     browser,
   }) => {
     const keys: string[] = [];
@@ -250,17 +250,21 @@ for (const { width, folded = false, done = false } of BANDS)
         },
         { folded, done },
       );
-      for (const sprint of [true, false]) {
+      // A name of 28 characters and a goal: the longest sprint line the header lays out on one line; a name of 60 takes lines of its own (round 7).
+      for (const sprint of [
+        'Route changes for the depots',
+        'Morning handover for every depot manager and the night crews',
+        null,
+      ]) {
         const key = `SK${stamp()}`;
         keys.push(key);
         await api(page, 'post', '/projects', { key, name: 'Dispatch', template: 'software' });
         for (const title of ['Driver app drops the route after a phone call', 'Retry queue stalls'])
           await api(page, 'post', `/projects/${key}/issues`, { title });
         if (sprint) {
-          // A name of 28 characters and a goal: the longest sprint line the header lays out whole.
           const { today } = await api<{ today: string }>(page, 'get', `/projects/${key}/sprints`);
           await api(page, 'post', `/projects/${key}/sprints`, {
-            name: 'Route changes for the depots',
+            name: sprint,
             startDate: today,
             goal: 'Crews see every route change within a minute of it',
           });
@@ -284,7 +288,7 @@ for (const { width, folded = false, done = false } of BANDS)
         await expect(page.locator('app-board-column').first()).toBeVisible();
         await frames(page);
         const after = await boxes(page, 'app-board-column');
-        const name = `board ${width}${folded ? ' folded' : ''}${done ? ' Done open' : ''} ${sprint ? 'sprint' : 'no sprint'}`;
+        const name = `board ${width}${folded ? ' folded' : ''}${done ? ' Done open' : ''} ${sprint ? `sprint of ${sprint.length}` : 'no sprint'}`;
         moved(`${name}: lane 1 left`, after[0]!.x - before[0]!.x);
         moved(`${name}: lane 1 top`, after[0]!.y - before[0]!.y);
         moved(`${name}: lanes in sight`, after.length - before.length);
@@ -384,6 +388,34 @@ for (const width of [1440, 1920, 390])
         ).key;
         await move(setup, key, keys[shape], status);
       }
+      // An epic with issues and one without (round 7): For you names only its type, so the counts are not known; "50% done" is as wide as the usual share laid out for them.
+      const { types } = await api<{ types: { id: string; level: string }[] }>(
+        setup,
+        'get',
+        `/projects/${key}`,
+      );
+      for (const [shape, title] of [
+        ['epic', 'Driver app works offline'],
+        ['empty epic', 'Billing export'],
+      ] as const) {
+        const made = await api<{ id: string; key: string }>(
+          setup,
+          'post',
+          `/projects/${key}/issues`,
+          { title, assigneeId: me, typeId: types.find((type) => type.level === 'epic')!.id },
+        );
+        keys[shape] = made.key;
+        if (shape === 'empty epic') continue;
+        for (const status of ['Done', 'In progress']) {
+          const { key: child } = await api<{ key: string }>(
+            setup,
+            'post',
+            `/projects/${key}/issues`,
+            { title: `Gate log, ${status}`, parentId: made.id },
+          );
+          await move(setup, key, child, status);
+        }
+      }
       // Assigned to someone with a long name: "Assigned to" wraps under 640, and at 1440 the row does.
       const long = await person(browser, 1440, run, 'Rosa Teodora Wiśniewska-Kowalczyk');
       await long.context.close();
@@ -426,10 +458,17 @@ for (const width of [1440, 1920, 390])
         const opener = page.locator(`tr[data-for-you="${issue}"] a[data-peek="${issue}"]`);
         await expect(opener).toBeVisible();
         const scope = width < 900 ? 'main' : 'app-issue-preview';
-        await underHead(page, scope, `issue ${width} For you ${shape}`, async () => {
-          if (width < 900) await opener.tap();
-          else await opener.click();
-        });
+        // An epic without issues draws "No issues yet", which For you's row does not say: reported.
+        await underHead(
+          page,
+          scope,
+          `issue ${width} For you ${shape}`,
+          async () => {
+            if (width < 900) await opener.tap();
+            else await opener.click();
+          },
+          { checked: shape !== 'empty epic' },
+        );
       }
       // A board card and a backlog row: the modal and the pane from 900 px, the page under it.
       for (const [view, issue] of [

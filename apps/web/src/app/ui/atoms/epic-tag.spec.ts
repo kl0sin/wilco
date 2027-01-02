@@ -52,7 +52,7 @@ describe('EpicTag', () => {
     ]).toEqual(['hidden', null, true, '', LONG]);
   });
 
-  it('cuts a long name with an ellipsis inside the width its caller gives', async () => {
+  it('wraps a long name in whole words inside the width its caller gives', async () => {
     const el = await render({ key: 'DSP-180', title: LONG, color: 'violet' });
     const host = getComputedStyle(el);
     const name = getComputedStyle(el.querySelector('.name')!);
@@ -60,9 +60,9 @@ describe('EpicTag', () => {
       host.getPropertyValue('max-inline-size'),
       host.getPropertyValue('min-inline-size'),
       host.whiteSpace,
-      name.overflow,
+      name.overflowWrap,
       name.textOverflow,
       el.querySelector('.name')?.textContent,
-    ]).toEqual(['100%', '0px', 'nowrap', 'hidden', 'ellipsis', LONG]);
+    ]).toEqual(['100%', '0px', 'normal', 'anywhere', 'clip', LONG]);
   });
 });

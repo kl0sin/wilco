@@ -1,6 +1,8 @@
 import { Component, computed, input } from '@angular/core';
 import type { ChildCounts } from '@wilco/contracts';
-import type { IssueHint } from '../commands/issue-hints';
+import { epicHint, type IssueHint } from '../commands/issue-hints';
+import { EpicTag } from '../ui/atoms/epic-tag';
+import { IssueKey } from '../ui/atoms/issue-key';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { ShareBar } from '../ui/molecules/share-bar';
 import { IdeaSkeletonHead, type IdeaShape } from './idea-skeleton-head';
@@ -10,7 +12,15 @@ import { SkeletonWords } from './skeleton-words';
 /** The issue skeleton's header, as tall as the drawn header so nothing under it jumps when the issue arrives: on the page the crumbs as the page will draw them (`app-issue-crumbs-skeleton`, over the help's room as the page's strip is) and the help's room beside the heading (a frame has neither); for an idea's key the idea's header (`idea`); otherwise the key line, a title of two lines, the status row wrapping as the page's does (the pill, an epic's share, Send to, the two copies, Assigned to), and the follow line. Its own part only to keep each part's style under its budget; drawn by `app-issue-skeleton` alone. */
 @Component({
   selector: 'app-issue-skeleton-head',
-  imports: [IdeaSkeletonHead, IssueCrumbsSkeleton, PersonLabel, ShareBar, SkeletonWords],
+  imports: [
+    EpicTag,
+    IdeaSkeletonHead,
+    IssueCrumbsSkeleton,
+    IssueKey,
+    PersonLabel,
+    ShareBar,
+    SkeletonWords,
+  ],
   host: { '[class.framed]': 'framed()' },
   template: `
     @if (!framed()) {
@@ -32,9 +42,21 @@ import { SkeletonWords } from './skeleton-words';
         [post]="shape.post !== false"
       />
     } @else {
-      <div class="key">
-        <span class="wl-skeleton icon"></span><span class="wl-skeleton key-text"></span>
-      </div>
+      @if (hint()?.epic; as parent) {
+        <!-- "· in" and the epic a row said, laid out unseen as the key line draws them (issue-keyline.css): a long name takes its lines. -->
+        <div class="key keyline">
+          <span><span class="wl-skeleton icon"></span></span
+          ><app-skeleton-words class="said"
+            ><app-issue-key size="sm" [key]="key()" /></app-skeleton-words
+          ><span class="unseen">·</span><span class="unseen" i18n>in</span
+          ><span class="wl-skeleton epic"><app-epic-tag class="unseen" [epic]="parent" /></span
+          ><span class="presence-room"></span>
+        </div>
+      } @else {
+        <div class="key">
+          <span class="wl-skeleton icon"></span><span class="wl-skeleton key-text"></span>
+        </div>
+      }
       <div class="title">
         @if (hint(); as known) {
           <!-- The title the row said, in the title's type: it takes the title's lines, a bar on each. -->
@@ -54,7 +76,7 @@ import { SkeletonWords } from './skeleton-words';
         } @else {
           <span class="wl-skeleton pill"></span>
         }
-        @if (known?.epicColor) {
+        @if (known && epic()) {
           <!-- An epic's share, as its header draws it beside the status: the bar and its words, or "No issues yet" (minors round 5). -->
           <app-skeleton-words class="said share"
             ><app-share-bar [counts]="known.children ?? someShare"
@@ -86,6 +108,7 @@ import { SkeletonWords } from './skeleton-words';
       <span class="wl-skeleton follow"></span>
     }
   `,
+  styleUrl: './issue-keyline.css',
   styles: `
     /* The sizes are the drawn header's for an open issue (2026-12-13), the pill frame 01's: the pill, Send to and the copies as wide together as a To do issue's (645), so the row wraps where its row does (the copies beside Send to at 1440, under it at 768). */
     :host {
@@ -124,6 +147,24 @@ import { SkeletonWords } from './skeleton-words';
     }
     .key {
       min-block-size: var(--space-20);
+    }
+    .unseen {
+      visibility: hidden;
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+    .epic {
+      block-size: auto;
+      min-inline-size: 0;
+    }
+    .epic > * {
+      font-size: var(--fs-caption);
+      line-height: var(--lh-caption);
+    }
+    .presence-room {
+      flex: none;
+      inline-size: var(--keyline-end);
+      margin-inline-start: auto;
     }
     .line {
       min-block-size: var(--control-sm);
@@ -292,8 +333,17 @@ export class IssueSkeletonHead {
   readonly idea = input<IdeaShape | null>(null);
   /** What a row the person saw says of the issue (`IssueHints`): the title takes its lines and the status row its words, an epic's its share from the row's counts; a done issue's row, or one the person may not work on, has neither Send to nor the line to copy. Without one, a title of two lines and an open issue's row. */
   readonly hint = input<IssueHint | null>(null);
-  /** An epic's counts no row said (a board's card): a share of two digits, as most epics have, so the words take their usual room. */
+  protected readonly epic = computed(() => {
+    const hint = this.hint();
+    return !!hint && epicHint(hint);
+  });
+  /** An epic's counts no row said (For you's, a board's card): a share of two digits, as most epics have, so the words take their usual room. */
   protected readonly someShare: ChildCounts = { todo: 3, inProgress: 0, done: 2 };
+  /** The issue's key, as the crumbs say it. */
+  protected readonly key = computed(() => {
+    const said = this.crumbs();
+    return said && !said.idea ? said.key : '';
+  });
   protected readonly open = computed(
     () => this.hint()?.status.category !== 'done' && this.hint()?.may !== false,
   );

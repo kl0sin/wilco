@@ -1,7 +1,7 @@
 import { Component, input } from '@angular/core';
 import type { EpicRef } from '@wilco/contracts';
 
-/** An epic, the one shape it has everywhere (epics design, "The web: the tag"): a tinted pill with the outlined epic glyph and the name in the epic's colour, the name cut with an ellipsis inside whatever width the caller gives and whole in the title. Hidden from screen readers: the row, card or control it sits in says "Epic: <name>". A page that makes it act wraps it. */
+/** An epic, the one shape it has everywhere (epics design, "The web: the tag"): a tinted pill with the outlined epic glyph and the name in the epic's colour, the name whole, wrapping in whole words inside whatever width the caller gives (the glyph stays on its first line). Hidden from screen readers: the row, card or control it sits in says "Epic: <name>". A page that makes it act wraps it. */
 @Component({
   selector: 'app-epic-tag',
   host: {
@@ -29,33 +29,34 @@ import type { EpicRef } from '@wilco/contracts';
       --tag-pad-end: 7px;
       --tag-glyph: 12px;
       display: inline-flex;
-      align-items: center;
+      align-items: flex-start;
       gap: var(--space-4);
       box-sizing: border-box;
-      block-size: var(--control-tag);
+      min-block-size: var(--control-tag);
       min-inline-size: 0;
       max-inline-size: 100%;
-      padding: 0 var(--tag-pad-end) 0 var(--tag-pad-start);
+      padding: var(--space-2) var(--tag-pad-end) var(--space-2) var(--tag-pad-start);
       border-radius: var(--radius-key);
       background: var(--tag-tint);
       color: var(--tag-ink);
       font-size: var(--fs-caption);
       line-height: var(--lh-caption);
       font-weight: var(--fw-semibold);
-      white-space: nowrap;
+      white-space: normal;
+      text-align: start;
     }
     :host([data-name='hidden']) {
-      padding: 0 var(--space-4);
+      padding-inline: var(--space-4);
     }
     svg {
       flex: none;
       inline-size: var(--tag-glyph);
       block-size: var(--tag-glyph);
+      margin-block: calc((var(--lh-caption) - var(--tag-glyph)) / 2);
     }
     .name {
       min-inline-size: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      overflow-wrap: anywhere;
     }
     :host([data-color='indigo']) {
       --tag-ink: var(--epic-indigo-ink);

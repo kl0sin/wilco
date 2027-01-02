@@ -299,7 +299,7 @@ describe('IssueHeader', () => {
       link?.querySelector('app-epic-tag')?.getAttribute('data-name'),
       link?.querySelector('app-epic-tag')?.getAttribute('title'),
     ]).toEqual([
-      ['app-type-icon', 'app-issue-key', 'span', 'span', 'a'],
+      ['app-type-icon', 'app-issue-key', 'span', 'span', 'a', 'span'],
       'in',
       'true',
       '/issues/FLT-180',
@@ -308,6 +308,20 @@ describe('IssueHeader', () => {
       driver.title,
     ]);
     expect(text(line)).not.toContain('Bug');
+  });
+
+  it('keeps the faces’ room on a key line that names an epic while nobody is there, so the name does not wrap anew when someone comes (round 7)', async () => {
+    const parent = { key: 'DSP-180', title: 'Billing export', color: 'plum' as const };
+    const { el, fixture } = await render(fleetIssue({ parent }));
+    const room = () =>
+      ['.presence-room', 'app-presence-line'].map((each) => !!el.querySelector(`.keyline ${each}`));
+    const empty = room();
+    fixture.componentRef.setInput('here', [{ id: 'maja', name: 'Maja W.', image: null }]);
+    await fixture.whenStable();
+    expect([empty, room()]).toEqual([
+      [true, false],
+      [false, true],
+    ]);
   });
 
   it('keeps the key line the type glyph and the key for an issue without an epic', async () => {

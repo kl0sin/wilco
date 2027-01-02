@@ -63,6 +63,32 @@ describe('FileViewer', () => {
     expect(dialog.textContent).not.toMatch(/\d+ of \d+/);
   });
 
+  it('draws a PDF once: the same files read again leave its pages alone, and closing and opening it again draws it anew', async () => {
+    const { files, fixture, opener, dialog } = await render();
+    const pdf = DSP_221_FILES.find((each) => each.look === 'pdf')!;
+    const fetched = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() => Promise.resolve(new Response(null, { status: 500 })));
+    try {
+      const draws = () => fetched.mock.calls.length;
+      files.viewing.set({ id: pdf.id, opener });
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(draws()).toBe(1));
+      files.items.set(DSP_221_FILES.map((each) => ({ ...each })));
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(draws()).toBe(1);
+      files.viewing.set(null);
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(dialog.open).toBe(false));
+      files.viewing.set({ id: pdf.id, opener });
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(draws()).toBe(2));
+    } finally {
+      fetched.mockRestore();
+    }
+  });
+
   it('walks with → and ← in the strip’s order, the description’s picture last, and plays a video in place', async () => {
     const { files, fixture, dialog, opener } = await render();
     files.viewing.set({ id: PAD_AFTER_FIX.id, opener });

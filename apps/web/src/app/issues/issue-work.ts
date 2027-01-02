@@ -483,7 +483,7 @@ export class IssueWork {
   protected readonly editor = inject(IssueEditor);
   private readonly toasts = inject(ToastService);
   private readonly requests = inject(RequestsStore);
-  /** The issue's files (attachments design): read once the issue is, and again after each text that may take or let go of one is saved or sent. */
+  /** The issue's files (attachments design): read once the issue is, again on each live read, and after each text that may take or let go of one is saved or sent. */
   protected readonly files = inject(AttachmentsStore);
   protected readonly viewerOn = signal(false);
   private readonly injector = inject(Injector);
@@ -744,7 +744,7 @@ export class IssueWork {
     return {
       idea: false,
       project: this.projectList.projects()?.find((each) => each.key === project)?.name ?? null,
-      epic: this.hints.of(key)?.epic ?? null,
+      epic: this.hints.of(key)?.epic?.title ?? null,
       key,
     };
   });
@@ -929,9 +929,12 @@ export class IssueWork {
     return who ? editNote('description', who) : null;
   });
 
-  /** A live read (live updates design, "What is live"): the issue, its links and Activity read again quietly once every write here has its answer; an epic's issues and an idea's Delivered by with them. New entries fade in and the rest slide down; a field someone else changed wears their who-tag beside its value; a title or description being written here gets the note under it (a catch-up too, which marks nobody); another person's comment is said politely. */
+  /** A live read (live updates design, "What is live"): the issue, its links and Activity read again quietly once every write here has its answer; an epic's issues and an idea's Delivered by with them. New entries fade in and the rest slide down; a field someone else changed wears their who-tag beside its value; a title or description being written here gets the note under it (a catch-up too, which marks nobody); another person's comment is said politely. The issue's files are read with it. */
   private async liveRead(read: LiveRead): Promise<void> {
     const key = this.key();
+    // The issue's files beside it, so a file another person added or deleted shows as its entry in Activity does.
+    if (this.store.state() === 'ready' && this.store.issue()?.key === key)
+      void this.files.load(key);
     // Where the rows stand just before the answer is drawn, not when the read began: a read that waited out the page's first load (the stream's catch-up on a slow load) would find no rows yet and fade in every row the load had drawn meanwhile.
     let measured = null as Stood | null;
     const answer = await this.store.live(() => (measured = measure(this.host)));

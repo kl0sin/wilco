@@ -6,7 +6,6 @@
   --dialog-drop: 6px;
   --dialog-lift: 10px;
   --labels-field: 200px;
-  --parent-pill: 240px;
   display: block;
 }
 .dialog {
@@ -117,7 +116,6 @@
   padding-block: var(--space-4);
   overflow-wrap: anywhere;
   overflow: hidden;
-  resize: none;
   field-sizing: content;
 }
 .pills {
@@ -198,20 +196,15 @@
   }
 }
 
-/* Parent: a long epic's name ends in an ellipsis, so the pill stays a pill's width. */
-.parent {
-  max-inline-size: min(100%, var(--parent-pill));
-}
-/* Parent's options, one line as the Parent row's menu (epics design): the key in mono keeps its width, the tag gives way and cuts its name. */
+/* Parent's options, as the Parent row's menu (epics design): the key in mono keeps its width on the tag's first line, the tag's name wraps in whole words. */
 .epic-line {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-8);
   min-inline-size: 0;
-  white-space: nowrap;
 }
-.epic-line app-epic-tag {
-  min-inline-size: 0;
+.epic-line > .epic-key {
+  line-height: var(--control-tag);
 }
 .epic-key {
   flex: none;
@@ -220,12 +213,13 @@
   font-size: var(--fs-mono-xs);
   line-height: var(--lh-mono-xs);
 }
-/* Parent chosen, in the pill: "Parent", the key, then the name cut with an ellipsis. */
+/* Parent chosen, in the pill: "Parent", the key, then the whole name: the pill grows to the row's width, then the name wraps in whole words beside the key. */
 .picked {
   display: flex;
   align-items: baseline;
   min-inline-size: 0;
-  white-space: nowrap;
+  padding-block: calc((var(--control-md) - var(--lh-small)) / 2);
+  text-align: start;
 }
 .picked .epic-key {
   margin-inline-end: var(--space-6);
@@ -233,11 +227,11 @@
 /* The epic's mark before its key: the tag's glyph alone on its tint, as the command menu's rows and the Epic filter draw it. */
 .picked app-epic-tag {
   flex: none;
-  align-self: center;
+  align-self: flex-start;
+  margin-block: calc((var(--lh-small) - var(--control-tag)) / 2);
   margin-inline-end: var(--space-6);
 }
 .epic-name {
-  min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

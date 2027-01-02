@@ -38,6 +38,7 @@ import { LinkDirective } from '../ui/atoms/link';
 import { refocusAfterRender } from '../ui/atoms/refocus';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { TypeIcon } from '../ui/atoms/type-icon';
+import { narrowWindow } from './details-rail';
 import { undoMessage, undoNotSaved } from './backlog-messages';
 import { OPEN_CAP, doneFold, openChildren, parentSaid, skeletonRows } from './epic-words';
 import { IssueRow } from './issue-row';
@@ -54,6 +55,8 @@ const TEXT_MAX = 100;
 const TITLE_MAX = 255;
 
 const ADD_WORDS = $localize`Add an issue: a new title, or find one by key or words`;
+/** The same in a field too narrow for it (the window under 640): an input's placeholder cannot wrap. */
+const ADD_WORDS_SHORT = $localize`Add an issue: title, key or words`;
 const UNDO = $localize`Undo`;
 const TITLE_LONG = $localize`A title has at most 255 characters.`;
 const ARCHIVED = $localize`This project is archived.`;
@@ -222,7 +225,7 @@ let sections = 0;
               spellcheck="false"
               [attr.aria-autocomplete]="'list'"
               [attr.aria-label]="addWords"
-              [placeholder]="addWords"
+              [placeholder]="narrow() ? addWordsShort : addWords"
               [attr.aria-controls]="uid + '-options'"
               [attr.aria-expanded]="options().length > 0"
               [attr.aria-activedescendant]="active() >= 0 ? uid + '-option-' + active() : null"
@@ -293,6 +296,8 @@ export class EpicSection {
 
   protected readonly uid = `wl-epic-section-${++sections}`;
   protected readonly addWords = ADD_WORDS;
+  protected readonly addWordsShort = ADD_WORDS_SHORT;
+  protected readonly narrow = narrowWindow();
   protected readonly doneName = $localize`Done`;
   /** A skeleton row for each open issue the epic counts (`skeletonRows`), so the card arrives near its height. */
   protected readonly placeholders = computed(() =>

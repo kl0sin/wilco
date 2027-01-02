@@ -8,6 +8,7 @@ import {
   type Request,
 } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { uploadAttachment } from '../attachments.js';
 import { oneList } from '../backlog-view.js';
 import { stampNow } from '../stamp.js';
 import { reduceMotion } from '../motion.js';
@@ -236,6 +237,13 @@ test('another person’s changes show on the board, the issue page, the list and
       LIVE,
     );
     await expect(field).toHaveValue('Export a shift’s stops and windows as CSV');
+    // A file Piotr adds shows in the strip meanwhile, her text and its focus kept (round 7).
+    await uploadAttachment(piotr, export_.key, Buffer.from('stop,window\n'), {
+      name: 'stop-windows.csv',
+    });
+    await expect(page.locator('app-file-strip').getByText('stop-windows.csv')).toBeVisible(LIVE);
+    await expect(field).toHaveValue('Export a shift’s stops and windows as CSV');
+    await expect(field).toBeFocused();
     await field.press('Enter');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(
       'Export a shift’s stops and windows as CSV',

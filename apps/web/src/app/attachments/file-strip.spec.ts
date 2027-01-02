@@ -199,6 +199,39 @@ describe('FileStrip', () => {
     });
   });
 
+  it('when another person deletes the file that has focus, moves it to the next row, else the previous, else “Attach a file”', async () => {
+    const { el, files, fixture } = await render();
+    const card = document.body.appendChild(document.createElement('app-description-card'));
+    card.innerHTML = '<button class="attach"></button>';
+    card.append(el);
+    const gone = async (id: string) => {
+      files.items.update((items) =>
+        items.filter((each) => each.id !== id).map((each) => ({ ...each })),
+      );
+      await fixture.whenStable();
+      const at = document.activeElement;
+      return at?.closest('[data-file]')?.getAttribute('data-file') ?? at?.className;
+    };
+    try {
+      files.items.set([ROTATION, SIGNATURE, PAD_SIZES]);
+      await fixture.whenStable();
+      el.querySelector<HTMLElement>(`[data-file="${SIGNATURE.id}"] a.name`)!.focus();
+      expect([await gone(SIGNATURE.id), await gone(PAD_SIZES.id)]).toEqual([
+        PAD_SIZES.id,
+        'attach',
+      ]);
+      files.items.set([ROTATION, SIGNATURE, PAD_SIZES]);
+      await fixture.whenStable();
+      el.querySelector<HTMLElement>(`[data-file="${PAD_SIZES.id}"] a.name`)!.focus();
+      expect(await gone(PAD_SIZES.id)).toBe(SIGNATURE.id);
+      // Focus elsewhere stays where it is.
+      card.querySelector<HTMLElement>('.attach')!.focus();
+      expect(await gone(SIGNATURE.id)).toBe('attach');
+    } finally {
+      card.remove();
+    }
+  });
+
   it('opens the viewer from a tile, with the tile as its opener', async () => {
     const { el, files } = await render();
     const tile = el.querySelectorAll<HTMLButtonElement>('button.tile')[1]!;

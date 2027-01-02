@@ -605,11 +605,37 @@ describe('IssueSkeleton', () => {
       await share(epic({ todo: 0, inProgress: 0, done: 0 })),
       await share(epic()),
       await share({ ...epic(), epicColor: null, type: { name: 'Task', icon: 'task' } }),
+      // For you says the type alone (round 7).
+      await share({
+        title: 'Night shift handover',
+        status: { name: 'To do', color: 'grey', category: 'todo' },
+        type: { name: 'Epic', icon: 'epic' },
+      }),
     ]).toEqual([
       [1, '40% done', 'hidden'],
       [1, 'No issues yet', 'hidden'],
       [1, '40% done', 'hidden'],
       null,
+      [1, '40% done', 'hidden'],
+    ]);
+  });
+  it('lays out the epic a row said twice, unseen: in the key line and in the Parent row, so a long name takes its lines in both (round 7)', async () => {
+    const title = 'Driver app works offline in tunnels and car parks';
+    const el = await render('all', false, null, {
+      title: 'Retry queue stalls',
+      status: { name: 'To do', color: 'grey', category: 'todo' },
+      type: { name: 'Task', icon: 'task' },
+      epicColor: null,
+      epic: { key: 'DSP-180', title, color: 'violet' },
+    });
+    expect(
+      ['.keyline > .epic', '.rail .rows > .row app-skeleton-parent'].map((each) => {
+        const tag = el.querySelector(`${each} app-epic-tag`)!;
+        return [tag.textContent?.trim(), getComputedStyle(tag).visibility];
+      }),
+    ).toEqual([
+      [title, 'hidden'],
+      [title, 'hidden'],
     ]);
   });
   it('keeps the default room for what the row did not say (For you: no assignee, priority or project), and leaves out Send to, the line to copy and Linked issues for a person who may not work on the issue', async () => {
