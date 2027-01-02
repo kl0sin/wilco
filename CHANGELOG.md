@@ -19,6 +19,7 @@ To let your team sign in with a link by email, take `deploy/compose.yml` from th
 - Sign-in links, the customers' too, are limited to five an hour to one address for each client address, twenty to it in all, and sixty from one client address; a `+tag` does not make another address. Before, anybody could use up an address's five.
 - Each mail that could not be sent leaves a line `mail not sent` in the log, with its kind and the reason.
 - `deploy/compose.yml` no longer asks for a Google client: with no way to sign in set, wilco refuses to start and says which settings to choose from.
+
 ### Fixed
 
 - A long sprint name on the board shows whole words on more lines instead of ending in an ellipsis.
