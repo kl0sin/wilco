@@ -18,7 +18,11 @@ import { OrgMark } from './portal-marks';
       </section>
       <div class="foot">
         <!-- A full page load: the team's app starts from its own session, never one the portal's tab left behind. -->
-        <a href="/sign-in" i18n>Team members: sign in with Google</a>
+        @if (teamMail()) {
+          <a href="/sign-in" i18n>Team members: sign in</a>
+        } @else {
+          <a href="/sign-in" i18n>Team members: sign in with Google</a>
+        }
         <span i18n>Runs on wilco</span>
       </div>
     </div>
@@ -88,4 +92,6 @@ import { OrgMark } from './portal-marks';
 })
 export class AuthFrame {
   readonly organisation = input.required<string>();
+  /** The team has links by email too, so its line does not name Google. */
+  readonly teamMail = input(false);
 }

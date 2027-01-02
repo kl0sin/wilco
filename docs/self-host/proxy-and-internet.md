@@ -81,6 +81,7 @@ It is on unless `WILCO_UPDATE_CHECK` is `false`. An install that cannot reach `a
 | What                         | Limit                                                                                       |
 | ---------------------------- | ------------------------------------------------------------------------------------------- |
 | Google sign-in starts        | 20 per 10 seconds per client address                                                        |
+| Requests for a sign-in link | 20 per 10 seconds per client address (5 a minute while `EMAIL_SIGN_IN` is off), and 60 an hour; 5 links an hour to one mail address for each client address, 20 in all |
 | `/mcp` per token             | 300 requests or 300 tool calls a minute (each call of a batch counts), then 429             |
 | Failed tokens on `/mcp`      | 30 from one address in 10 minutes, then 429                                                 |
 | A request to `/mcp`          | 512 kB                                                                                      |

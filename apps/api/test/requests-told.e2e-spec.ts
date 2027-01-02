@@ -835,7 +835,7 @@ describe('requests told when their fix ships', () => {
     const [mail] = await mails(request.id);
     const line = `Still something wrong? Answer on the request until ${mailDay(day)}.`;
     expect(mail!.text).toContain(line);
-    expect(mail!.html).toContain(`<p>${line}</p>`);
+    expect(mail!.html).toContain(`>${line}</p>`);
     expect(mail!.text).not.toContain('Raise a new request');
     for (const raw of ['**', '](', '<']) expect(mail!.text).not.toContain(raw);
   });

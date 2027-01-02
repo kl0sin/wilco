@@ -10,7 +10,7 @@ import { FormField } from '../ui/molecules/form-field';
 import { Select, type SelectOption } from '../ui/molecules/select';
 import { ROLE_NAMES } from './role-names';
 
-/** People's Invite line (sign-in invitations design, "The People page", option A): one line under the header, no box: Google address, Role, Invite and Cancel, and the sentence under them. `focus()` puts the caret in the address; Cancel or Escape emits `dismiss`. A refusal (`refusal`, or an address that is not one) shows under the address and the line keeps what was typed. It sends nothing itself: `invite` carries the trimmed address and the role. */
+/** People's Invite line (sign-in invitations design, "The People page", option A): one line under the header, no box: Google address (Email where wilco mails the invitation, `mail`), Role, Invite and Cancel, and the sentence under them. `focus()` puts the caret in the address; Cancel or Escape emits `dismiss`. A refusal (`refusal`, or an address that is not one) shows under the address and the line keeps what was typed. It sends nothing itself: `invite` carries the trimmed address and the role. */
 @Component({
   selector: 'app-invite-form',
   imports: [ButtonDirective, FormField, InputDirective, Select],
@@ -23,7 +23,7 @@ import { ROLE_NAMES } from './role-names';
       (keydown.escape)="dismiss.emit()"
     >
       <div class="line">
-        <app-form-field #field class="address" label="Google address" i18n-label [error]="error()">
+        <app-form-field #field class="address" [label]="words().label" [error]="error()">
           <input
             #address
             appInput
@@ -31,8 +31,7 @@ import { ROLE_NAMES } from './role-names';
             name="email"
             autocomplete="off"
             spellcheck="false"
-            placeholder="name@gmail.com"
-            i18n-placeholder
+            [placeholder]="words().example"
             [value]="email()"
             (input)="email.set($any($event.target).value)"
           />
@@ -57,10 +56,14 @@ import { ROLE_NAMES } from './role-names';
           </button>
         </div>
       </div>
-      <p class="wl-hint" i18n>
-        They sign in with Google on this address and join with this role. wilco sends no email: tell
-        them yourself.
-      </p>
+      @if (mail()) {
+        <p class="wl-hint" i18n>wilco emails them an invitation. They join with this role.</p>
+      } @else {
+        <p class="wl-hint" i18n>
+          They sign in with Google on this address and join with this role. wilco sends no email:
+          tell them yourself.
+        </p>
+      }
     </form>
   `,
   styles: `
@@ -104,6 +107,8 @@ export class InviteForm {
   readonly roles = input.required<readonly OrganisationRole[]>();
   /** Why the server refused the last address, as a sentence. */
   readonly refusal = input<string | null>(null);
+  /** The server mails the invitation, and any address may join (the team's sign-in by email is on). */
+  readonly mail = input(false);
   /** An invitation is on its way. */
   readonly busy = input(false);
   readonly invite = output<CreateInvitation>();
@@ -113,7 +118,14 @@ export class InviteForm {
   protected readonly role = signal<OrganisationRole>('Member');
   private readonly invalid = signal(false);
   protected readonly error = computed(() =>
-    this.invalid() ? $localize`Enter an address such as name@gmail.com.` : this.refusal(),
+    this.invalid()
+      ? $localize`Enter an address such as ${this.words().example}:example:.`
+      : this.refusal(),
+  );
+  protected readonly words = computed(() =>
+    this.mail()
+      ? { label: $localize`Email`, example: 'name@example.com' }
+      : { label: $localize`Google address`, example: 'name@gmail.com' },
   );
   protected readonly roleOptions = computed<readonly SelectOption<OrganisationRole>[]>(() =>
     this.roles().map((value) => ({ value, label: ROLE_NAMES[value] })),

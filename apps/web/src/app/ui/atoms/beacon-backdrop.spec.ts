@@ -54,6 +54,11 @@ describe('BeaconBackdrop', () => {
     await fixture.whenStable();
     expect(count()).toEqual([6, 1, 1, 5]);
     fixture.componentRef.setInput('arrival', null);
+    // A sign-in link on its way: the ring alone.
+    fixture.componentRef.setInput('ring', true);
+    await fixture.whenStable();
+    expect(count()).toEqual([6, 1, 0, 5]);
+    fixture.componentRef.setInput('ring', false);
     fixture.componentRef.setInput('quiet', true);
     await fixture.whenStable();
     expect(count()).toEqual([0, 0, 0, 5]);

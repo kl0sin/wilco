@@ -439,7 +439,7 @@ docker compose up</code></pre>
     <div class="prose">
       <p class="kicker">Run it for your team</p>
       <h2>One image and PostgreSQL.</h2>
-      <p>One container image and PostgreSQL 18. Sign-in with Google Workspace, no passwords. Your data stays in your database.</p>
+      <p>One container image and PostgreSQL 18. Sign-in with a link by email or with Google, no passwords. Your data stays in your database.</p>
       <p class="muted">wilco is new. Read the known limits before you move a team onto it.</p>
     </div>
     <ul class="links">

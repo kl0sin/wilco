@@ -99,7 +99,7 @@ Products you cannot read yourself are left out, and the bar says so.
 2. The page answers the same whatever the address, so it never tells a stranger who is a customer.
 3. The link works once, for 15 minutes. It opens a page with a **Sign in** button, and the session starts only when they click it.
 
-A session lasts 30 days. A team member's address never gets a link: team members keep Google.
+A session lasts 30 days. A team member's address never gets a link to the portal.
 
 ## Limits
 

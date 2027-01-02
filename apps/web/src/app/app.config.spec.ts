@@ -81,6 +81,7 @@ describe('appConfig', () => {
       // Lazy since M7 web part 2: its readiness schema would bring zod into the initial bundle.
       ['status', 'Status – wilco', 1, true],
       ['sign-in', 'Sign in – wilco', 1, true],
+      ['sign-in/link', 'Sign in – wilco', 0, true],
       // The support portal (Customer Service web plan, Task 1): no team guard, its own client.
       ['support/sign-in', 'Sign in – Support', 0, true],
       ['support/sign-in/link', 'Sign in – Support', 0, true],

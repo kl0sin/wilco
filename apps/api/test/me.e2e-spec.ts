@@ -24,6 +24,7 @@ const PUBLIC_ROUTES = [
   'POST /api/v1/oauth/register',
   'POST /api/v1/oauth/token',
   'POST /api/v1/portal/sign-in',
+  'POST /api/v1/sign-in/link',
   'PUT /api/v1/mcp-files/:ticket',
 ];
 
@@ -42,14 +43,14 @@ describe('who am I', () => {
   it('tells anyone which sign-in methods are on', async () => {
     await request(app.getHttpServer())
       .get('/api/v1/auth/methods')
-      .expect(200, { google: true, dev: true });
+      .expect(200, { google: true, email: false, dev: true });
     const noGoogle = await startApp({
       GOOGLE_CLIENT_ID: undefined,
       GOOGLE_CLIENT_SECRET: undefined,
     });
     await request(noGoogle.getHttpServer())
       .get('/api/v1/auth/methods')
-      .expect(200, { google: false, dev: true });
+      .expect(200, { google: false, email: false, dev: true });
     await noGoogle.close();
   });
   it('answers 401 as JSON without a session, and with a made-up cookie', async () => {

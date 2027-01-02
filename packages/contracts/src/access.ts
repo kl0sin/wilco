@@ -3,8 +3,20 @@ import * as z from 'zod/mini';
 export const organisationRoleSchema = z.enum(['Owner', 'Admin', 'Member']);
 export type OrganisationRole = z.infer<typeof organisationRoleSchema>;
 
-export const authMethodsSchema = z.object({ google: z.boolean(), dev: z.boolean() });
+export const authMethodsSchema = z.object({
+  google: z.boolean(),
+  email: z.boolean(),
+  dev: z.boolean(),
+});
 export type AuthMethods = z.infer<typeof authMethodsSchema>;
+
+// The click on a team member's emailed link (email sign-in design, "The link"). `name`: a new person's, who is asked for it there. `as`: the address the page shows, refused when it is not the link's.
+export const linkSignInSchema = z.object({
+  token: z.string().check(z.minLength(1), z.maxLength(200)),
+  as: z.optional(z.string().check(z.maxLength(400))),
+  name: z.optional(z.string().check(z.maxLength(100))),
+});
+export type LinkSignIn = z.infer<typeof linkSignInSchema>;
 
 export const personSchema = z.object({
   id: z.uuid(),
@@ -123,5 +135,7 @@ export type Invitation = z.infer<typeof invitationSchema>;
 export const invitationListSchema = z.object({
   invitations: z.array(invitationSchema),
   domains: z.array(z.string()),
+  // Whether an invitation is mailed (EMAIL_SIGN_IN): People words its Invite line by it.
+  mail: z.boolean(),
 });
 export type InvitationList = z.infer<typeof invitationListSchema>;

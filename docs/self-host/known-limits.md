@@ -7,7 +7,7 @@ What wilco does not do yet, and where it stops. Each limit says what to do inste
 
 ## Access and tokens
 
-- People sign in only with Google: a Google Workspace account from a domain in `ALLOWED_EMAIL_DOMAINS`, or any Google account whose address an Owner or Admin invited (or the development sign-in). Passwords and other sign-in providers are not supported. See [Set up sign-in](sign-in.md).
+- People sign in with a link by email, or with Google: an address or a Google Workspace account from a domain in `ALLOWED_EMAIL_DOMAINS`, or one an Owner or Admin invited (or the development sign-in). Somebody who first came by a link cannot switch to Google. Passwords and other sign-in providers are not supported. See [Set up sign-in](sign-in.md).
 - Web sessions have no rate limit, so a Viewer's deliberate script can append refused-command entries to the audit log without bound. A per-person limit is the fix when it is needed.
 - Removing a person's project role ends that access at once and revokes only their tokens limited to that project; their sessions live on.
 - Lowering an organisation Owner or Admin to Member revokes no token: their tokens limited to a private project they lost read nothing, and read again if they are raised back.
@@ -60,7 +60,7 @@ What wilco does not do yet, and where it stops. Each limit says what to do inste
 - A customer cannot close their own request or change its status, priority or fields: the team moves it.
 - Response targets are per project, not per company or priority. Neither clock pauses, working hours know no holidays, and a request's due times are fixed when it arrives.
 - An assistant cannot reply to a customer: over MCP, a comment on a request is always an internal note. A comment cannot change from a note to a reply, or back.
-- Mail waits in the database and goes through `SMTP_URL`. A send that fails is tried again after 2, 4, 8 minutes and so on, and given up after 8 tries. A sign-in or welcome mail is given up once its link has expired. Sent mail leaves the database 30 days after it was sent, and mail given up 30 days after it was queued, also while mail is not set up; a reply or a "solved" waiting to be sent waits for mail to be set up again.
+- Mail waits in the database and goes through `SMTP_URL`. A send that fails is tried again after 2, 4, 8 minutes and so on, and given up after 8 tries. A mail with a link is given up once its link has expired: 15 minutes for a sign-in or welcome mail, 7 days for an invitation. Sent mail leaves the database 30 days after it was sent, and mail given up 30 days after it was queued, also while mail is not set up; a reply or a "solved" waiting to be sent waits for mail to be set up again.
 
 ## The epic's branch
 

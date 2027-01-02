@@ -37,7 +37,7 @@ describe('the mail outbox', () => {
     rows(
       sql<Row>`select "to", kind, text, html, attempts, sent_at, next_attempt_at, last_error from mail_outbox order by created_at`,
     );
-  const queue = (to: string, kind: 'sign_in' | 'replied' = 'sign_in') =>
+  const queue = (to: string, kind: 'sign_in' | 'replied' | 'invitation' = 'sign_in') =>
     db.transaction().execute((trx) =>
       queueMail(trx, {
         to,
@@ -119,6 +119,7 @@ describe('the mail outbox', () => {
           }),
         ),
     });
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     try {
       await queue('lena@northwind.example');
       // A moment ahead, so the row (stamped by the database's clock) is surely due.
@@ -128,10 +129,15 @@ describe('the mail outbox', () => {
       expect(row).toMatchObject({ attempts: 1, sent_at: null, last_error: 'EENVELOPE 550' });
       expect(row!.next_attempt_at!.getTime()).toBe(before.getTime() + 2 * 60_000);
       expect(await outbox.failing()).toBe(true);
+      // For whoever runs the server: what kind of mail and why, never whose or its link.
+      expect(warn.mock.calls).toEqual([
+        [{ msg: 'mail not sent', kind: 'sign_in', error: 'EENVELOPE 550' }],
+      ]);
       // Not due again until then.
       expect(await outbox.run(before)).toBe(0);
       expect((await outboxRows())[0]!.attempts).toBe(1);
     } finally {
+      warn.mockRestore();
       app.get(Sender).useTransport(working);
     }
     // Due later, and the server works again.
@@ -150,6 +156,9 @@ describe('the mail outbox', () => {
         attempts: 8,
         next_attempt_at: null,
         last_error: 'down',
+        // Nobody will send it, so its live link is not kept.
+        text: '',
+        html: '',
       });
     } finally {
       app.get(Sender).useTransport(working);
@@ -169,6 +178,16 @@ describe('the mail outbox', () => {
       sent_at: null,
       next_attempt_at: null,
     });
+  });
+
+  // Email sign-in design, "Invitations": the link lives 7 days, so the mail is worth sending that long.
+  it('still sends an invitation days later, empties it, and gives it up once its link has expired', async () => {
+    await queue('tom@example.com', 'invitation');
+    expect(await outbox.run(new Date(Date.now() + 6 * 86_400_000))).toBe(1);
+    expect((await outboxRows())[0]).toMatchObject({ text: '', html: '' });
+    await queue('ewa.n@example.com', 'invitation');
+    expect(await outbox.run(new Date(Date.now() + 8 * 86_400_000))).toBe(0);
+    expect((await outboxRows()).at(-1)).toMatchObject({ text: '', next_attempt_at: null });
   });
 
   it('never sends a mail whose transaction rolled back', async () => {

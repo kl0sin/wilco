@@ -4,7 +4,7 @@
 
 The `audit_log` table records, with who, when, from which address and with which outcome:
 
-- sign-ins (a customer's by its link as `magic_link`), rejected sign-ins (with the reason, such as `not_invited`, or `customer_account` for a customer's address at the team's sign-in) and sign-outs;
+- sign-ins (one by an emailed link, a customer's or a team member's, as `magic_link`), rejected sign-ins (with the reason, such as `not_invited`, or `customer_account` for a customer's address at the team's sign-in; a team member's request for a link that was refused counts as one too, never with the address) and sign-outs;
 - organisation role changes, disables and enables (a disable with the number of tokens it revoked);
 - invitations made and cancelled (`invitation_created`, `invitation_cancelled`), by the invitation's id and role, never its address;
 - changes of the organisation's name or time zone (`organisation_updated`, saying which of the two changed, never the values);

@@ -44,6 +44,7 @@ describe('loadConfig', () => {
       ownerEmail: 'anna@example.com',
       google: undefined,
       devSignIn: true,
+      emailSignIn: false,
       public: false,
       clientDocuments: false,
       remoteImages: false,
@@ -100,6 +101,49 @@ describe('loadConfig', () => {
         'MAIL_FROM: must be an address, such as Support <support@example.com>',
       );
     });
+    // Email sign-in design, "Turning it on": a switch of its own, which counts as a way in and needs mail.
+    it('turns the sign-in by email on only when asked, and with mail', () => {
+      const noGoogle = {
+        ...production,
+        GOOGLE_CLIENT_ID: undefined,
+        GOOGLE_CLIENT_SECRET: undefined,
+      };
+      const on = loadConfig({
+        ...noGoogle,
+        EMAIL_SIGN_IN: 'true',
+        SMTP_URL: SMTP,
+        MAIL_FROM: FROM,
+      });
+      expect([on.emailSignIn, on.google, on.devSignIn]).toEqual([true, undefined, false]);
+      // Mail alone opens no second way in, and is no way in by itself.
+      expect(loadConfig({ ...production, SMTP_URL: SMTP, MAIL_FROM: FROM }).emailSignIn).toBe(
+        false,
+      );
+      expect(failure({ ...noGoogle, SMTP_URL: SMTP, MAIL_FROM: FROM })).toContain(
+        'no sign-in method is on: set EMAIL_SIGN_IN=true',
+      );
+      expect(failure({ ...noGoogle, EMAIL_SIGN_IN: 'true' })).toBe(
+        'EMAIL_SIGN_IN: needs SMTP_URL and MAIL_FROM',
+      );
+      expect(failure({ ...production, EMAIL_SIGN_IN: 'yes' })).toBe(
+        'EMAIL_SIGN_IN: must be true or false',
+      );
+    });
+    it.each(['gmail.com', 'example.com, GoogleMail.com'])(
+      'refuses %s as an allowed domain once a link by email opens it to everyone',
+      (ALLOWED_EMAIL_DOMAINS) => {
+        const env = { ...valid, ALLOWED_EMAIL_DOMAINS, OWNER_EMAIL: 'anna@gmail.com' };
+        const owner = ALLOWED_EMAIL_DOMAINS.startsWith('example')
+          ? { OWNER_EMAIL: 'anna@example.com' }
+          : {};
+        const mail = { SMTP_URL: SMTP, MAIL_FROM: FROM };
+        expect(failure({ ...env, ...owner, ...mail, EMAIL_SIGN_IN: 'true' })).toBe(
+          'ALLOWED_EMAIL_DOMAINS: must not list gmail.com or googlemail.com while EMAIL_SIGN_IN=true: anyone can get an address there, and would get in',
+        );
+        // With Google alone such a domain lets nobody in: Google names no hosted domain for a Gmail account.
+        expect(loadConfig({ ...env, ...owner, ...mail }).emailSignIn).toBe(false);
+      },
+    );
   });
   it('reads the attachments limit in MB, 1 to 1024, and the directory as an absolute path', () => {
     expect(
@@ -234,6 +278,25 @@ describe('loadConfig', () => {
     expect(message).toContain('DEV_SIGN_IN');
     expect(message).toContain('production');
   });
+  // What deploy/compose.yml passes on for an install with no Google client.
+  it('starts a production install on the sign-in by email alone, with empty Google settings', () => {
+    const config = loadConfig({
+      ...valid,
+      NODE_ENV: 'production',
+      WILCO_BASE_URL: 'https://wilco.example.com',
+      DATABASE_URL: 'postgres://wilco_app:0f3c9a71@db:5432/wilco',
+      BETTER_AUTH_SECRET: 'k'.repeat(44),
+      ALLOWED_EMAIL_DOMAINS: '',
+      DEV_SIGN_IN: undefined,
+      EMAIL_SIGN_IN: 'true',
+      SMTP_URL: 'smtps://user:pass@smtp.example:465',
+      MAIL_FROM: 'Wilco <wilco@example.com>',
+      GOOGLE_CLIENT_ID: '',
+      GOOGLE_CLIENT_SECRET: '',
+    });
+    expect([config.emailSignIn, config.google, config.devSignIn]).toEqual([true, undefined, false]);
+  });
+
   it('takes Google credentials as a pair, and refuses to start with no sign-in method', () => {
     expect(failure({ ...valid, GOOGLE_CLIENT_ID: 'id' })).toContain('GOOGLE_CLIENT_SECRET');
     expect(failure({ ...valid, GOOGLE_CLIENT_SECRET: 'secret' })).toContain('GOOGLE_CLIENT_ID');

@@ -79,9 +79,13 @@ const MAJA_INVITED: Invitation = {
   createdAt: daysAgo(3),
   invitedBy: 'Anna K.',
 };
-const invitations = (list: readonly Invitation[], domains = ['example.com']): Reply => ({
+const invitations = (
+  list: readonly Invitation[],
+  domains = ['example.com'],
+  mail = false,
+): Reply => ({
   status: 200,
-  body: { invitations: list, domains },
+  body: { invitations: list, domains, mail },
 });
 
 interface Options {
@@ -745,6 +749,14 @@ describe('PeoplePage', () => {
       });
       expect(without.el.textContent?.replace(/\s+/g, ' ')).toContain(
         `People you invite join by signing in with Google at ${location.host}/sign-in`,
+      );
+      TestBed.resetTestingModule();
+      const mailed = await render({
+        'GET /users': ok(PEOPLE),
+        'GET /invitations': invitations([], [], true),
+      });
+      expect(mailed.el.textContent?.replace(/\s+/g, ' ')).toContain(
+        `People you invite join by signing in at ${location.host}/sign-in`,
       );
     });
 

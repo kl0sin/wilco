@@ -23,6 +23,7 @@ const OPEN: Record<string, string> = {
   'POST /api/v1/oauth/token': "public: MCP sign-in's token exchange, by code",
   'GET /api/v1/portal/hello': "public: the organisation's name on the portal's sign-in pages",
   'POST /api/v1/portal/sign-in': "public: a sign-in link's token starts a customer's session",
+  'POST /api/v1/sign-in/link': "public: a team link's token starts a team member's session",
   'GET /api/v1/portal/me': 'portal: the customer, their company and the organisation',
   'GET /api/v1/portal/projects': "portal: the products the customer's company may ask about",
   'GET /api/v1/portal/requests': "portal: the company's requests",

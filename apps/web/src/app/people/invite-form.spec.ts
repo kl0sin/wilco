@@ -10,6 +10,7 @@ import { InviteForm } from './invite-form';
       [roles]="roles()"
       [refusal]="refusal()"
       [busy]="busy()"
+      [mail]="mail()"
       (invite)="sent.push($event)"
       (dismiss)="dismissed = dismissed + 1"
     />
@@ -20,6 +21,7 @@ class Host {
   readonly roles = signal<readonly OrganisationRole[]>(['Member', 'Admin']);
   readonly refusal = signal<string | null>(null);
   readonly busy = signal(false);
+  readonly mail = signal(false);
   readonly sent: CreateInvitation[] = [];
   dismissed = 0;
 }
@@ -59,6 +61,20 @@ describe('InviteForm', () => {
       'They sign in with Google on this address and join with this role. wilco sends no email: tell them yourself.',
     );
     expect(field?.getAttribute('aria-invalid')).toBeNull();
+  });
+
+  // Email sign-in design, "Invitations": wilco mails it, and any address will do.
+  it('says that wilco mails the invitation where it does', async () => {
+    const { fixture, host, first, field, submit } = await render();
+    host.mail.set(true);
+    await fixture.whenStable();
+    expect(first?.querySelector('label')?.textContent?.trim()).toBe('Email');
+    expect(field?.placeholder).toBe('name@example.com');
+    const text = () => first?.textContent?.replace(/\s+/g, ' ');
+    expect(text()).toContain('wilco emails them an invitation. They join with this role.');
+    expect(text()).not.toContain('Google');
+    await submit();
+    expect(text()).toContain('Enter an address such as name@example.com.');
   });
 
   it('sends the trimmed address and the role, Member unless chosen', async () => {

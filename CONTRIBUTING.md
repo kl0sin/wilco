@@ -101,7 +101,7 @@ Run the smallest check that proves your change while you work, and the checks be
 
 ### End-to-end flows
 
-`pnpm run e2e` builds and starts a stack of its own (the compose services `migrate-e2e` and `app-e2e`, profile `e2e`) on port 3100 with the database `wilco_e2e`, signs in as `anna@example.com` through the development sign-in and runs the flows in `e2e/flows/`, each with an accessibility check (axe, WCAG 2.2 AA) in light and in dark. It drops `wilco_e2e` before and after the run and never touches the development app on port 3000 or its database `wilco`; `e2e/playwright.config.ts` refuses a URL on port 3000. It needs Docker and a free port 3100.
+`pnpm run e2e` builds and starts a stack of its own (the compose services `migrate-e2e`, `app-e2e` and, with the sign-in by email on, `app-e2e-mail`, profile `e2e`) on ports 3100 and 3101 with the database `wilco_e2e`, signs in as `anna@example.com` through the development sign-in and runs the flows in `e2e/flows/`, each with an accessibility check (axe, WCAG 2.2 AA) in light and in dark. It drops `wilco_e2e` before and after the run and never touches the development app on port 3000 or its database `wilco`; `e2e/playwright.config.ts` refuses a URL on port 3000. It needs Docker and free ports 3100 and 3101.
 
 The flows run side by side, each on projects and people of its own, named with `stampNow()` from `e2e/stamp.ts`. The flows that change what the organisation has only one of (the demo data, the GitHub connection) are the project `chromium-shared`, run one at a time beside them; a run of chosen flow files names both projects. A flow path matches as a pattern, so `backlog.spec.ts` also runs `epics-backlog.spec.ts`: give the full name.
 

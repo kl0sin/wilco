@@ -9,7 +9,7 @@ A real install runs the published image `ghcr.io/kl0sin/wilco` with the files in
 - A Linux server with Docker Engine and its Compose plugin, version 2 (`docker compose version`), installed as [Docker's own guide](https://docs.docker.com/engine/install/) says. The `docker.io` package of Ubuntu's own repository has no `docker compose`.
 - An Intel or AMD processor: the image is for `linux/amd64`. On an ARM server `docker compose pull` stops with `no matching manifest`. There, build the image from the release instead (`git clone --branch v0.3.0 https://github.com/kl0sin/wilco.git`, then `docker build --build-arg WILCO_VERSION=0.3.0 -t wilco:0.3.0 .` in it), set `WILCO_IMAGE=wilco:0.3.0` in `.env`, and leave out `docker compose pull`: an upgrade builds the new release the same way.
 - A domain, such as `wilco.example.com`, pointing at the server, with ports 80 and 443 open to it. Caddy gets the certificate for it.
-- A Google OAuth client, and a Google Workspace if your people should join by their domain. Everyone signs in with a Google account; without a Workspace, people join by invitation. See [Set up sign-in](sign-in.md#google): the client's redirect URI is `https://<your domain>/api/auth/callback/google`. To let in accounts outside your Workspace, such as Gmail ones, the OAuth consent screen must be **External** and published.
+- A way for your people to sign in: an SMTP server, so wilco emails them a link, or a Google OAuth client, or both. See [Set up sign-in](sign-in.md). With a link by email you need nothing from Google. With Google, the client's redirect URI is `https://<your domain>/api/auth/callback/google`. To let in accounts outside your Workspace, such as Gmail ones, the OAuth consent screen must be **External** and published.
 
 ## Install
 
@@ -31,7 +31,7 @@ A real install runs the published image `ghcr.io/kl0sin/wilco` with the files in
    ```
 
 3. Make the secrets. Run `openssl rand -hex 32` three times and put one result in each of `POSTGRES_PASSWORD`, `WILCO_MIGRATOR_PASSWORD` and `WILCO_APP_PASSWORD`. Use hex, not a password of your own: the two role passwords go into a `postgres://` address, where characters such as `@`, `/`, `:`, `#` or `+` break it. Run `openssl rand -base64 32` once for `BETTER_AUTH_SECRET`.
-4. Fill in the rest of `.env`: `WILCO_DOMAIN` (the name alone, such as `wilco.example.com`, with no `https://`), `ALLOWED_EMAIL_DOMAINS` (optional: leave it empty to let people in by invitation only), `OWNER_EMAIL`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. For Customer Service, also set `SMTP_URL` and `MAIL_FROM`, both or neither, such as `smtps://user:pass@smtp.example:465` and `Support <support@example.com>`: without them no project can switch it on (see [Mail for Customer Service](#mail-for-customer-service)). `SMTP_URL=log:` only writes mail to the log and is for development: it is refused without `DEV_SIGN_IN=true`. Each line of `.env.example` says what it is, and [Settings](settings.md) has the details.
+4. Fill in the rest of `.env`: `WILCO_DOMAIN` (the name alone, such as `wilco.example.com`, with no `https://`), `ALLOWED_EMAIL_DOMAINS` (optional: leave it empty to let people in by invitation only), `OWNER_EMAIL`, and how people sign in: `EMAIL_SIGN_IN=true`, or `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, or all three. Sign-in by email and Customer Service need `SMTP_URL` and `MAIL_FROM`, both or neither, such as `smtps://user:pass@smtp.example:465` and `Support <support@example.com>` (see [Mail](#mail)). `SMTP_URL=log:` only writes mail to the log and is for development: it is refused without `DEV_SIGN_IN=true`. Each line of `.env.example` says what it is, and [Settings](settings.md) has the details.
 5. Start it:
 
    ```sh
@@ -46,9 +46,9 @@ The database passwords are read only the first time, when the database volume is
 
 `TRUSTED_PROXIES` is set to `1` in `compose.yml`, for Caddy, the one proxy in front of wilco. With a load balancer in front of the server as well, raise it in `compose.yml` and tell Caddy to trust the load balancer too (`trusted_proxies` in the Caddyfile's global options), or every person shows as the load balancer's address. See [Run behind a proxy and on the internet](proxy-and-internet.md).
 
-## Mail for Customer Service
+## Mail
 
-Customer Service sends three mails: the sign-in link, "The team replied" and "Your request is solved". wilco sends them through an SMTP server you give it in `SMTP_URL`; it does not run one. Without it no project can switch Customer Service on, and everything else works as before.
+The team's sign-in by email sends sign-in links and invitations. Customer Service sends customers their sign-in link, "The team replied" and "Your request is solved". wilco sends them through an SMTP server you give it in `SMTP_URL`; it does not run one. Without it neither can be switched on, and everything else works as before.
 
 1. **Pick a sending service.** Do not run a mail server of your own: mail from a new server mostly lands in spam. Any service that gives you an SMTP address works: a service made for an application's mail, your cloud's own (on Azure, Azure Communication Services Email), or your company's mail if it lets an application send (Google Workspace's SMTP relay, for example).
 2. **Send from a domain the service has checked.** A subdomain of its own, such as `support@mail.example.com`, leaves your company's mail records as they are. Add the records the service gives you to your DNS (the domain check, SPF and DKIM), or the mail lands in spam.
@@ -58,7 +58,7 @@ Customer Service sends three mails: the sign-in link, "The team replied" and "Yo
    MAIL_FROM=Support <support@mail.example.com>
    ```
    Use `smtp://<user>:<password>@<host>:587` for a server that starts TLS on port 587. Write `@`, `/`, `:` and `#` in the user or the password as `%40`, `%2F`, `%3A` and `%23`.
-4. **Try it.** Under Organisation › Customers, add a test company and an address of yours that is not a team member's, open `/support`, ask for a link and see that it arrives. When a mail cannot be sent, wilco tries again for a while, then **Customers** tells Owners and Admins "Some emails could not be sent.".
+4. **Try it.** With `EMAIL_SIGN_IN=true`, ask for a link on the sign-in page with the address in `OWNER_EMAIL` and see that it arrives. For Customer Service, under Organisation › Customers, add a test company and an address of yours that is not a team member's, open `/support`, ask for a link and see that it arrives. When a mail cannot be sent, wilco tries again for a while, then **Customers** tells Owners and Admins "Some emails could not be sent.". When no mail comes, look in the log: `docker compose logs app` has a line `mail not sent` with the reason for each failed try.
 
 On Azure, Communication Services Email sends through `smtp.azurecomm.net` on port 587. Link your checked domain to the Communication Services resource, give a Microsoft Entra application the role Communication and Email Service Owner on it, and add an SMTP username under the resource's **SMTP Usernames**: the user is that name and the password is the application's client secret. A client secret ends on the date it was given: renew it before then, or the mail stops that day. See Microsoft's [SMTP authentication](https://learn.microsoft.com/en-us/azure/communication-services/quickstarts/email/send-email-smtp/smtp-authentication).
 

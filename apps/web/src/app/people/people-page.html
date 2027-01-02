@@ -8,6 +8,11 @@
             People from <span class="address">{{ domains() }}</span> join by signing in at
             <span class="address">{{ signInAddress }}</span>. Invite anyone else.
           </p>
+        } @else if (invitations.mail()) {
+          <p i18n>
+            People you invite join by signing in at
+            <span class="address">{{ signInAddress }}</span>
+          </p>
         } @else {
           <p i18n>
             People you invite join by signing in with Google at
@@ -45,6 +50,7 @@
             <app-invite-form
               [roles]="inviteRoles()"
               [refusal]="refusal()"
+              [mail]="invitations.mail()"
               [busy]="invitations.inviting()"
               (invite)="invite($event)"
               (dismiss)="closeInvite()"

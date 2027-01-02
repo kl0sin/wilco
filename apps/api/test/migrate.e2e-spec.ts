@@ -13,8 +13,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it("ends with the forks' pull requests (0047)", () => {
-    expect(migrationNames().at(-1)).toBe('0047_pull_request_fork');
+  it('ends with the mailed invitations (0048)', () => {
+    expect(migrationNames().at(-1)).toBe('0048_invitation_mail');
   });
 
   it('applies nothing the second time', async () => {
@@ -147,6 +147,7 @@ describe('the next release of projects made before 0029', () => {
       '0045_request_told',
       '0046_ideas_demo_options',
       '0047_pull_request_fork',
+      '0048_invitation_mail',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -224,6 +225,7 @@ describe('last seen of people made before 0033', () => {
       '0045_request_told',
       '0046_ideas_demo_options',
       '0047_pull_request_fork',
+      '0048_invitation_mail',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -322,6 +324,7 @@ describe('the code rules ledger of a database made before 0037', () => {
       '0045_request_told',
       '0046_ideas_demo_options',
       '0047_pull_request_fork',
+      '0048_invitation_mail',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -405,6 +408,7 @@ describe('a request raised before 0041', () => {
       '0045_request_told',
       '0046_ideas_demo_options',
       '0047_pull_request_fork',
+      '0048_invitation_mail',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -496,6 +500,7 @@ describe('requests raised before 0042', () => {
       '0045_request_told',
       '0046_ideas_demo_options',
       '0047_pull_request_fork',
+      '0048_invitation_mail',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -561,6 +566,7 @@ describe('projects made before 0044', () => {
       '0045_request_told',
       '0046_ideas_demo_options',
       '0047_pull_request_fork',
+      '0048_invitation_mail',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -674,6 +680,7 @@ describe('Ideas boards made on 0.1.0', () => {
     expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual([
       '0046_ideas_demo_options',
       '0047_pull_request_fork',
+      '0048_invitation_mail',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -796,7 +803,10 @@ describe('pull requests heard before 0047', () => {
     } finally {
       await db.destroy();
     }
-    expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual(['0047_pull_request_fork']);
+    expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual([
+      '0047_pull_request_fork',
+      '0048_invitation_mail',
+    ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
       const { rows } = await sql<{ number: number; from_fork: boolean | null }>`
@@ -807,6 +817,41 @@ describe('pull requests heard before 0047', () => {
       expect(rows).toEqual([{ number: 280, from_fork: null }]);
     } finally {
       await check.destroy();
+    }
+  });
+});
+
+// Invitations by mail (0048, email sign-in design): the outbox takes the new kind, over the mail already in it.
+describe('the mail queued before 0048', () => {
+  beforeEach(resetTestDatabase);
+
+  it('stays as it was, and an invitation goes beside it', async () => {
+    const db = connect(TEST_MIGRATION_URL);
+    const queue = (kind: string) =>
+      sql`insert into mail_outbox ("to", kind, subject, text, html) values ('lena@northwind.example', ${kind}, ${kind}, 'text', 'html')`.execute(
+        db,
+      );
+    const mails = async () =>
+      (await sql`select * from mail_outbox order by subject`.execute(db)).rows;
+    try {
+      const before = migrations('wilco_app');
+      for (const name of migrationNames()) if (name >= '0048') delete before[name];
+      const { error } = await new Migrator({
+        db,
+        provider: { getMigrations: () => Promise.resolve(before) },
+      }).migrateToLatest();
+      if (error) throw error;
+      for (const kind of ['sign_in', 'welcome', 'replied', 'solved']) await queue(kind);
+      await sql`update mail_outbox set sent_at = now() where kind = 'solved'`.execute(db);
+      await expect(queue('invitation')).rejects.toMatchObject({ code: '23514' });
+      const filled = await mails();
+      expect(filled).toHaveLength(4);
+      expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual(['0048_invitation_mail']);
+      expect(await mails()).toEqual(filled);
+      await queue('invitation');
+      await expect(queue('postcard')).rejects.toMatchObject({ code: '23514' });
+    } finally {
+      await db.destroy();
     }
   });
 });

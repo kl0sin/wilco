@@ -9,7 +9,7 @@ function setUp(query: Record<string, string> = {}, customer = false) {
   let finish = () => undefined as void;
   const held = new Promise<void>((resolve) => (finish = resolve));
   const client = {
-    methods: () => Promise.resolve({ google: true, dev: true }),
+    methods: () => Promise.resolve({ google: true, email: false, dev: true }),
     devSignIn: vi.fn(() => held.then(() => 'failed' as const)),
     googleUrl: vi.fn(() => Promise.resolve('https://accounts.example.com/start')),
   };

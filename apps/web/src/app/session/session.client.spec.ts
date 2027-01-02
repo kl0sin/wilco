@@ -58,6 +58,22 @@ describe('SessionClient', () => {
       });
     },
   );
+  it('asks for a link with the page to open, or the start when the server refuses that page', async () => {
+    const fetch = answer(200, { status: true });
+    expect(await client().emailLink('anna@example.com', '/projects/DSP')).toBe(true);
+    expect(sent(fetch)).toEqual({
+      url: '/api/auth/sign-in/magic-link',
+      method: 'POST',
+      body: { email: 'anna@example.com', callbackURL: '/projects/DSP' },
+    });
+    fetch.mockClear();
+    fetch.mockResolvedValueOnce(new Response('{}', { status: 403 }));
+    expect(await client().emailLink('anna@example.com', '/projects/DSP?q=a,b')).toBe(true);
+    expect([fetch.mock.calls.length, sent(fetch).body]).toEqual([
+      2,
+      { email: 'anna@example.com', callbackURL: '/' },
+    ]);
+  });
   it('gets the address to continue at Google, or none', async () => {
     const fetch = answer(200, {
       url: 'https://accounts.example.com/start?state=abc',

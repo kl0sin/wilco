@@ -7,9 +7,10 @@ import { portalFileSchema, portalStateSchema } from './requests.js';
 
 // The support portal's contracts (Customer Service design, "The portal API"): a customer's answers are built from these alone, never from the team's.
 
-// The page a sign-in link opens posts its token here; the session starts only on that click (design, "Sign-in for customers"). `next` is a page of the portal to open afterwards.
+// The page a sign-in link opens posts its token here; the session starts only on that click (design, "Sign-in for customers"). `as` is the address the page shows, refused when it is not the link's; `next` is a page of the portal to open afterwards.
 export const portalSignInSchema = z.object({
   token: z.string().check(z.minLength(1), z.maxLength(200)),
+  as: z.optional(z.string().check(z.maxLength(400))),
   next: z.optional(z.string().check(z.maxLength(2000))),
 });
 export type PortalSignIn = z.infer<typeof portalSignInSchema>;
@@ -18,7 +19,12 @@ export const portalSignedInSchema = z.object({ next: z.string() });
 export type PortalSignedIn = z.infer<typeof portalSignedInSchema>;
 
 // What the sign-in pages show before anyone is signed in; `mail`, whether the install sends mail (without it no sign-in link goes, so none is promised).
-export const portalHelloSchema = z.object({ organisation: z.string(), mail: z.boolean() });
+// `teamMail`, sent only when the team signs in with a link too (EMAIL_SIGN_IN): the line for team members then names no Google.
+export const portalHelloSchema = z.object({
+  organisation: z.string(),
+  mail: z.boolean(),
+  teamMail: z.optional(z.boolean()),
+});
 export type PortalHello = z.infer<typeof portalHelloSchema>;
 
 const nameAndFace = { name: z.string(), image: z.nullable(z.string()) };

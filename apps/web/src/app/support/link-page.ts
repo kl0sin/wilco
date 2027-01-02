@@ -15,7 +15,7 @@ import { portalNext } from './sign-in-page';
   imports: [AuthFrame, ButtonDirective, PageState],
   template: `
     @if (hello(); as hello) {
-      <app-auth-frame [organisation]="hello.organisation">
+      <app-auth-frame [organisation]="hello.organisation" [teamMail]="!!hello.teamMail">
         <h1 class="wl-page-title" i18n>Sign in to {{ possessive(hello.organisation) }} support</h1>
         @if (address) {
           <p i18n>
@@ -120,7 +120,11 @@ export class PortalLinkPage {
     const answer = await trackPending(this.tasks, () =>
       this.client.post(
         '/sign-in',
-        { token: this.token || '-', ...(this.next ? { next: this.next } : {}) },
+        {
+          token: this.token || '-',
+          ...(this.address ? { as: this.address } : {}),
+          ...(this.next ? { next: this.next } : {}),
+        },
         portalSignedInSchema,
       ),
     );

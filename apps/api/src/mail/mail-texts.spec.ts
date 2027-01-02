@@ -1,4 +1,11 @@
-import { repliedMail, signInMail, solvedMail, welcomeMail } from './mail-texts.js';
+import {
+  invitationMail,
+  repliedMail,
+  signInMail,
+  solvedMail,
+  teamSignInMail,
+  welcomeMail,
+} from './mail-texts.js';
 
 const ORG = 'Harbor Systems';
 const LINK = 'http://localhost:3000/support/sign-in/link?token=abc&as=lena%40northwind.example';
@@ -14,7 +21,74 @@ describe('mail texts', () => {
       'Did not ask for it? Ignore this email.',
       'Harbor Systems support',
     ]);
-    expect(mail.html).toContain(`<a href="${LINK.replace('&', '&amp;')}">Sign in</a>`);
+    expect(mail.html).toMatch(/<a href="[^"]*" style="[^"]*">Sign in<\/a>/);
+    expect(mail.html).toContain(`href="${LINK.replace('&', '&amp;')}"`);
+  });
+
+  // Email sign-in design, "The mails": the prototype's words, wilco's mark, one button.
+  it("words a team member's link, by name only when the person is stored", () => {
+    const link = 'https://wilco.example.com/sign-in/link?token=abc&as=anna%40example.com';
+    const mail = teamSignInMail({ org: ORG, name: 'Anna K.', link });
+    expect(mail.subject).toBe('Your link to sign in');
+    expect(mail.text.split('\n\n')).toEqual([
+      'Sign in to Harbor Systems',
+      'Hello Anna, here is your link. It works once, for 15 minutes.',
+      `Sign in: ${link}`,
+      'Did not ask for it? Ignore this email. Nobody gets in without it.',
+      'Harbor Systems runs on wilco',
+    ]);
+    expect(mail.html).toContain('>wilco</td>');
+    expect(mail.html).not.toContain('Harbor Systems support');
+    expect(teamSignInMail({ org: ORG, name: null, link }).text).toContain('Hello, here is your');
+  });
+
+  it('words an invitation', () => {
+    const link = 'https://wilco.example.com/sign-in/link?token=abc&as=ewa.n%40example.com&new=1';
+    const mail = invitationMail({
+      org: ORG,
+      by: 'Anna K.',
+      signIn: 'wilco.example.com/sign-in',
+      link,
+    });
+    expect(mail.subject).toBe('Anna K. invited you to Harbor Systems');
+    expect(mail.text.split('\n\n')).toEqual([
+      'Anna K. invited you to Harbor Systems',
+      'Harbor Systems plans its work in wilco, an issue tracker. Open it and tell the team your name.',
+      `Join Harbor Systems: ${link}`,
+      'The link works once, for 7 days. After that, ask for a new one at wilco.example.com/sign-in.',
+      'Harbor Systems runs on wilco',
+    ]);
+  });
+
+  it('names the request under a mail about it, escaped, in the HTML alone', () => {
+    const mail = repliedMail({
+      org: ORG,
+      number: 14,
+      title: 'Gate 3 <offline>',
+      by: 'Piotr',
+      reply: 'Done.',
+      link: LINK,
+    });
+    expect(mail.html).toContain('>Request 14, Gate 3 &lt;offline&gt;</td>');
+    expect(mail.text.endsWith('Harbor Systems support')).toBe(true);
+  });
+
+  it('draws every mail with one button, nothing remote and no picture', () => {
+    const link = 'https://wilco.example.com/x?a="><img src=y>&b=1';
+    const href = 'href="https://wilco.example.com/x?a=&quot;&gt;&lt;img src=y&gt;&amp;b=1"';
+    const org = 'Harbor <i>Systems</i>';
+    for (const { html } of [
+      signInMail({ org, name: 'Lena', link }),
+      teamSignInMail({ org, name: '<b>Anna</b>', link }),
+      invitationMail({ org, by: '<b>Anna</b>', signIn: 'wilco.example.com/sign-in', link }),
+      welcomeMail({ org, name: 'Kasia', company: 'N', portal: 'the portal', link }),
+      repliedMail({ org, number: 1, title: 't', by: 'Piotr', reply: 'Done.', link }),
+    ]) {
+      expect(html.match(/<a /g)).toHaveLength(1);
+      expect(html).toContain(href);
+      expect(html).not.toMatch(/<img|<i>|<b>|<link|<style|<script|url\(|\ssrc="/);
+      expect(html.replace(href, '')).not.toMatch(/https?:/);
+    }
   });
 
   it('words the welcome', () => {
@@ -128,7 +202,7 @@ describe('mail texts', () => {
       'Your request 14, “Route export leaves out the last stop”, is solved. The fix is in today’s update.',
     ]);
     expect(mail.html).toContain(
-      '<p>Your request 14, “Route export leaves out the last stop”, is solved. The fix is in today’s update.</p>',
+      '>Your request 14, “Route export leaves out the last stop”, is solved. The fix is in today’s update.</p>',
     );
     for (const raw of ['**', '](', '#']) expect(mail.text).not.toContain(raw);
   });
@@ -153,7 +227,7 @@ describe('mail texts', () => {
       'Harbor Systems support',
     ]);
     expect(solved.html).toContain(
-      '<p>Still something wrong? Answer on the request until Thu 31 Dec.</p>',
+      '>Still something wrong? Answer on the request until Thu 31 Dec.</p>',
     );
     const closed = solvedMail({
       org: ORG,
@@ -166,7 +240,7 @@ describe('mail texts', () => {
     });
     expect(closed.text).toContain('Questions about it? Answer on the request until Thu 31 Dec.');
     expect(closed.html).toContain(
-      '<p>Questions about it? Answer on the request until Thu 31 Dec.</p>',
+      '>Questions about it? Answer on the request until Thu 31 Dec.</p>',
     );
     for (const mail of [solved, closed]) {
       expect(mail.text).not.toContain('Raise a new request');
@@ -190,6 +264,9 @@ describe('mail texts', () => {
     expect(mail.html).not.toContain('<b>Piotr');
     expect(mail.html).toContain('&lt;b&gt;Piotr&lt;/b&gt; replied');
     expect(mail.html).toContain('A &amp; B support');
+    // The title too, and the initials.
+    expect(mail.html).toContain('<title>Request 1: &lt;script&gt;');
+    expect(mail.html).toContain('>A&amp;</div>');
     expect(mail.html).toContain('href="http://localhost:3000/support/requests/1?&quot;x"');
     for (const each of [
       signInMail({ org: ORG, name: 'Lena', link: LINK }),
@@ -224,7 +301,7 @@ describe('mail texts', () => {
       link: LINK,
     });
     expect(mail.html).not.toMatch(
-      /<img|<script|<b>|<div|<input|javascript:|onmouseover="|onclick="|evil\.example/,
+      /<img|<script|<b>|<div onclick|<input|javascript:|onmouseover="|onclick="|evil\.example/,
     );
     expect(mail.html).toContain('<li>[ ] check the seal</li>');
     expect(mail.html).toContain('click and ours');
